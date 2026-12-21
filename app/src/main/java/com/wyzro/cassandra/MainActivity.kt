@@ -1,0 +1,381 @@
+package com.wyzro.cassandra
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Bundle
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation3.runtime.NavKey
+import androidx.navigation3.runtime.entryProvider
+import androidx.navigation3.runtime.rememberNavBackStack
+import androidx.navigation3.ui.NavDisplay
+import com.wyzro.cassandra.feature.CassandraViewModel
+import com.wyzro.cassandra.feature.cookies.CookieProfilesScreen
+import com.wyzro.cassandra.feature.downloads.DownloadsScreen
+import com.wyzro.cassandra.feature.downloads.TaskDetailScreen
+import com.wyzro.cassandra.feature.home.HomeScreen
+import com.wyzro.cassandra.feature.settings.SettingsScreen
+import com.wyzro.cassandra.notification.NotificationActions
+import com.wyzro.cassandra.ui.theme.CassandraTheme
+import kotlinx.serialization.Serializable
+
+@Serializable
+private data object HomeRoute : NavKey
+
+@Serializable
+private data object DownloadsRoute : NavKey
+
+@Serializable
+private data object SettingsRoute : NavKey
+
+@Serializable
+private data object CookieProfilesRoute : NavKey
+
+@Serializable
+private data class TaskDetailRoute(val taskId: String) : NavKey
+
+private enum class TopLevelDestination(
+    val route: NavKey,
+    val label: String,
+    val icon: ImageVector,
+) {
+    HOME(HomeRoute, "Home", Icons.Filled.Home),
+    DOWNLOADS(DownloadsRoute, "Downloads", Icons.Filled.Download),
+    SETTINGS(SettingsRoute, "Settings", Icons.Filled.Settings),
+}
+
+class MainActivity : ComponentActivity() {
+    private var requestedTaskId by mutableStateOf<String?>(null)
+    private var requestedSharedText by mutableStateOf<String?>(null)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        requestedTaskId = intent.getStringExtra(NotificationActions.EXTRA_TASK_ID)
+        requestedSharedText = intent.getStringExtra(QuickDownloadActivity.EXTRA_SHARED_TEXT)
+        setContent {
+            val viewModel: CassandraViewModel = viewModel()
+            val settings by viewModel.settings.collectAsState()
+            CassandraTheme(settings = settings) {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.background,
+                ) {
+                    CassandraApp(
+                        viewModel = viewModel,
+                        requestedTaskId = requestedTaskId,
+                        requestedSharedText = requestedSharedText,
+                        onRequestedTaskHandled = { requestedTaskId = null },
+                        onRequestedSharedTextHandled = { requestedSharedText = null },
+                        onExit = ::finish,
+                    )
+                }
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        requestedTaskId = intent.getStringExtra(NotificationActions.EXTRA_TASK_ID)
+        requestedSharedText = intent.getStringExtra(QuickDownloadActivity.EXTRA_SHARED_TEXT)
+    }
+}
+
+@Composable
+private fun CassandraApp(
+    viewModel: CassandraViewModel,
+    requestedTaskId: String?,
+    requestedSharedText: String?,
+    onRequestedTaskHandled: () -> Unit,
+    onRequestedSharedTextHandled: () -> Unit,
+    onExit: () -> Unit,
+) {
+    val settings by viewModel.settings.collectAsState()
+    val tasks by viewModel.tasks.collectAsState()
+    val message by viewModel.message.collectAsState()
+    val backStack = rememberNavBackStack(HomeRoute)
+    val snackbarHostState = remember { SnackbarHostState() }
+    val context = LocalContext.current
+    val activity = context as? ComponentActivity
+    var notificationPermissionRequested by rememberSaveable { mutableStateOf(false) }
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { }
+
+    val activeCount = tasks.count {
+        it.status in setOf("QUEUED", "RUNNING", "PROBING", "SCHEDULED", "CANCELING")
+    }
+    val currentRoute = backStack.lastOrNull() ?: HomeRoute
+    val selectedDestination = when (currentRoute) {
+        DownloadsRoute, is TaskDetailRoute -> TopLevelDestination.DOWNLOADS
+        SettingsRoute, CookieProfilesRoute -> TopLevelDestination.SETTINGS
+        else -> TopLevelDestination.HOME
+    }
+
+    SideEffect {
+        val window = activity?.window ?: return@SideEffect
+        if (settings.secureScreen) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
+    }
+
+    LaunchedEffect(requestedTaskId) {
+        val taskId = requestedTaskId?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
+        if (backStack.lastOrNull() != TaskDetailRoute(taskId)) {
+            backStack.add(TaskDetailRoute(taskId))
+        }
+        onRequestedTaskHandled()
+    }
+
+    LaunchedEffect(requestedSharedText) {
+        if (!requestedSharedText.isNullOrBlank()) {
+            while (backStack.size > 1) backStack.removeLastOrNull()
+            if (backStack.isEmpty()) backStack.add(HomeRoute)
+        }
+    }
+
+    LaunchedEffect(message) {
+        val text = message ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(text)
+        viewModel.consumeMessage()
+    }
+
+    LaunchedEffect(activeCount, settings.notificationsEnabled) {
+        if (
+            activeCount > 0 &&
+            settings.notificationsEnabled &&
+            !notificationPermissionRequested &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermissionRequested = true
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    fun selectDestination(destination: TopLevelDestination) {
+        if (destination == TopLevelDestination.HOME) {
+            while (backStack.size > 1) backStack.removeLastOrNull()
+            if (backStack.isEmpty()) backStack.add(HomeRoute)
+            return
+        }
+        val current = backStack.lastOrNull()
+        if (current == destination.route) return
+        if (current is TaskDetailRoute || current == CookieProfilesRoute) {
+            backStack.removeLastOrNull()
+        }
+        val updatedCurrent = backStack.lastOrNull()
+        if (updatedCurrent == destination.route) return
+        if (updatedCurrent == DownloadsRoute || updatedCurrent == SettingsRoute) {
+            backStack[backStack.lastIndex] = destination.route
+        } else {
+            backStack.add(destination.route)
+        }
+    }
+
+    fun goBack() {
+        if (backStack.size > 1) {
+            backStack.removeLastOrNull()
+        } else {
+            onExit()
+        }
+    }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val useRail = maxWidth >= 720.dp
+        Scaffold(
+            snackbarHost = { SnackbarHost(snackbarHostState) },
+            bottomBar = {
+                if (!useRail) {
+                    NavigationBar {
+                        TopLevelDestination.entries.forEach { destination ->
+                            NavigationBarItem(
+                                selected = selectedDestination == destination,
+                                onClick = { selectDestination(destination) },
+                                icon = {
+                                    DestinationIcon(
+                                        destination = destination,
+                                        activeCount = activeCount,
+                                    )
+                                },
+                                label = { Text(destination.label) },
+                            )
+                        }
+                    }
+                }
+            },
+        ) { padding ->
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding),
+            ) {
+                if (useRail) {
+                    NavigationRail(
+                        header = {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier.padding(vertical = 16.dp),
+                            ) {
+                                Text(
+                                    text = "C",
+                                    style = MaterialTheme.typography.headlineMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Text(
+                                    text = "Cassandra",
+                                    style = MaterialTheme.typography.labelMedium,
+                                )
+                            }
+                        },
+                    ) {
+                        Spacer(Modifier.height(12.dp))
+                        TopLevelDestination.entries.forEach { destination ->
+                            NavigationRailItem(
+                                selected = selectedDestination == destination,
+                                onClick = { selectDestination(destination) },
+                                icon = {
+                                    DestinationIcon(
+                                        destination = destination,
+                                        activeCount = activeCount,
+                                    )
+                                },
+                                label = { Text(destination.label) },
+                            )
+                        }
+                    }
+                }
+
+                NavDisplay(
+                    backStack = backStack,
+                    onBack = ::goBack,
+                    modifier = Modifier.weight(1f),
+                    entryProvider = entryProvider {
+                        entry<HomeRoute> {
+                            HomeScreen(
+                                viewModel = viewModel,
+                                initialInput = requestedSharedText.orEmpty(),
+                                onInitialInputHandled = onRequestedSharedTextHandled,
+                                onOpenDownloads = {
+                                    selectDestination(TopLevelDestination.DOWNLOADS)
+                                },
+                                onOpenTask = { taskId ->
+                                    backStack.add(TaskDetailRoute(taskId))
+                                },
+                            )
+                        }
+                        entry<DownloadsRoute> {
+                            DownloadsScreen(
+                                viewModel = viewModel,
+                                onOpenTask = { taskId ->
+                                    backStack.add(TaskDetailRoute(taskId))
+                                },
+                            )
+                        }
+                        entry<SettingsRoute> {
+                            SettingsScreen(
+                                viewModel = viewModel,
+                                onOpenCookieProfiles = {
+                                    backStack.add(CookieProfilesRoute)
+                                },
+                            )
+                        }
+                        entry<CookieProfilesRoute> {
+                            CookieProfilesScreen(
+                                viewModel = viewModel,
+                                onBack = ::goBack,
+                                onOpenHome = {
+                                    selectDestination(TopLevelDestination.HOME)
+                                },
+                            )
+                        }
+                        entry<TaskDetailRoute> { route ->
+                            TaskDetailScreen(
+                                viewModel = viewModel,
+                                taskId = route.taskId,
+                                onBack = ::goBack,
+                                onOpenCookieProfiles = {
+                                    backStack.add(CookieProfilesRoute)
+                                },
+                            )
+                        }
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DestinationIcon(
+    destination: TopLevelDestination,
+    activeCount: Int,
+) {
+    if (destination == TopLevelDestination.DOWNLOADS && activeCount > 0) {
+        BadgedBox(
+            badge = {
+                Badge {
+                    Text(activeCount.coerceAtMost(99).toString())
+                }
+            },
+        ) {
+            Icon(destination.icon, contentDescription = destination.label)
+        }
+    } else {
+        Icon(destination.icon, contentDescription = destination.label)
+    }
+}

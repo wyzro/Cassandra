@@ -1,0 +1,48 @@
+# Cassandra
+
+Cassandra is an Android media downloader powered by yt-dlp. It provides a native Material 3 interface for analyzing links, selecting formats, managing download queues, and organizing completed files.
+
+## Features
+
+- Video, audio, subtitle, playlist, and channel downloads
+- Format and quality selection with advanced download options
+- Persistent queue with pause, resume, retry, scheduling, and notifications
+- Cookie profiles with encrypted storage and WebView sign-in
+- Metadata, thumbnail, chapter, SponsorBlock, clip, and custom command support
+- MediaStore and Storage Access Framework destinations
+- yt-dlp stable and nightly update channels
+
+## Technology
+
+- Kotlin
+- Jetpack Compose
+- Material 3
+- Room
+- WorkManager
+- yt-dlp, FFmpeg, and aria2c
+
+## Build
+
+Requirements:
+
+- JDK 21
+- Android SDK Platform 37.1
+- Android SDK Build Tools 36.0.0
+
+Build a debug APK:
+
+```bash
+./gradlew assembleDebug
+```
+
+Build a release APK:
+
+```bash
+./gradlew assembleRelease
+```
+
+Release signing is configured through an untracked `keystore.properties` file with `storeFile`, `storePassword`, `keyAlias`, and `keyPassword` entries.
+
+## License
+
+Cassandra is licensed under the GNU General Public License v3.0. See [LICENSE](LICENSE).

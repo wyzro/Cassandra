@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Cassandra</string>
+    <string name="quick_download">Download with Cassandra</string>
+</resources>

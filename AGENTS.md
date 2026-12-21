@@ -1,0 +1,36 @@
+# Cassandra
+
+## Project
+
+Cassandra is a native Android media downloader powered by yt-dlp. The application is written in Kotlin with Jetpack Compose and Material 3.
+
+## Architecture
+
+- `core/model`: typed download specifications and shared domain models.
+- `core/data`: Room database, entities, and repositories.
+- `core/engine`: yt-dlp probing, command construction, execution, progress, and error classification.
+- `core/security`: encrypted cookie profiles and credential handling.
+- `core/storage`: temporary download storage and publishing to MediaStore or SAF.
+- `core/settings`: DataStore-backed application settings.
+- `feature`: Compose screens and feature state.
+- `service`: foreground download execution.
+- `worker`: deferred scheduling, observation, recovery, and update checks.
+
+The UI must not call the yt-dlp Android library directly. Downloads flow through repositories, the scheduler, and the engine layer. Room is the source of truth for queue and history state.
+
+## Development
+
+- Use JDK 21.
+- Build with `./gradlew assembleDebug`.
+- Run unit tests with `./gradlew testDebugUnitTest`.
+- Run lint with `./gradlew lintDebug`.
+- Keep source code and technical text in professional English.
+- Avoid comments unless they explain a non-obvious technical decision.
+- Do not log cookies, authorization headers, proxy credentials, PO tokens, or signed media URLs.
+- Treat cookie profiles as credentials. Plaintext cookie files may exist only in app-private storage during an active job.
+- Keep download commands typed. Do not construct shell command strings.
+- Preserve pause and resume behavior by retaining partial files and rerunning the same typed specification.
+
+## Commits
+
+Use Conventional Commits in English, for example `feat: add playlist download queue`.

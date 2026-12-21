@@ -1,0 +1,211 @@
+package com.wyzro.cassandra.core.engine
+
+import android.content.Context
+import com.wyzro.cassandra.core.model.DownloadOptions
+import com.wyzro.cassandra.core.model.DownloadSpec
+import com.wyzro.cassandra.core.model.EngineProgress
+import com.wyzro.cassandra.core.model.EngineResult
+import com.wyzro.cassandra.core.model.MediaMetadata
+import com.wyzro.cassandra.core.model.UpdateChannel
+import com.yausername.aria2c.Aria2c
+import com.yausername.ffmpeg.FFmpeg
+import com.yausername.youtubedl_android.YoutubeDL
+import com.yausername.youtubedl_android.YoutubeDLException
+import com.yausername.youtubedl_android.YoutubeDLRequest
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.util.UUID
+
+enum class EngineState {
+    NOT_INITIALIZED,
+    INITIALIZING,
+    READY,
+    FAILED,
+}
+
+class EngineCanceledException : Exception("Download canceled.")
+
+class EngineExecutionException(
+    val output: String,
+    val exitCode: Int = 1,
+    cause: Throwable? = null,
+) : Exception(output.lineSequence().lastOrNull { it.isNotBlank() } ?: "Download engine failed.", cause)
+
+class YtDlpEngine(
+    context: Context,
+    private val probeParser: ProbeParser,
+) {
+    private val appContext = context.applicationContext
+    private val initMutex = Mutex()
+    private val _state = MutableStateFlow(EngineState.NOT_INITIALIZED)
+    val state: StateFlow<EngineState> = _state.asStateFlow()
+
+    suspend fun initialize() {
+        if (_state.value == EngineState.READY) return
+        initMutex.withLock {
+            if (_state.value == EngineState.READY) return
+            _state.value = EngineState.INITIALIZING
+            try {
+                withContext(Dispatchers.IO) {
+                    YoutubeDL.init(appContext)
+                    FFmpeg.init(appContext)
+                    Aria2c.init(appContext)
+                }
+                _state.value = EngineState.READY
+            } catch (error: Throwable) {
+                _state.value = EngineState.FAILED
+                throw error
+            }
+        }
+    }
+
+    suspend fun probe(
+        url: String,
+        flatPlaylist: Boolean,
+        options: DownloadOptions,
+        cookieFile: File? = null,
+        processId: String = "probe-${UUID.randomUUID()}",
+    ): MediaMetadata {
+        initialize()
+        val arguments = CommandBuilder.probeArguments(
+            flatPlaylist = flatPlaylist,
+            cookieFile = cookieFile,
+            options = options,
+        )
+        val result = execute(url, arguments, processId, null, null)
+        return probeParser.parse(result.output)
+    }
+
+    suspend fun download(
+        spec: DownloadSpec,
+        processId: String,
+        context: CommandContext,
+        onProgress: (EngineProgress) -> Unit,
+        onLog: (String) -> Unit,
+    ): EngineResult {
+        initialize()
+        val arguments = CommandBuilder.downloadArguments(spec, context)
+        var progress = EngineProgress()
+        return execute(
+            url = spec.url,
+            arguments = arguments,
+            processId = processId,
+            onLine = { line ->
+                onLog(line)
+                ProgressParser.parse(line, progress)?.let { parsed ->
+                    progress = parsed
+                    onProgress(parsed)
+                }
+            },
+            onLibraryProgress = { percent, etaSeconds, line ->
+                if (percent >= 0f) {
+                    progress = progress.copy(
+                        percent = percent.coerceIn(0f, 100f),
+                        etaSeconds = etaSeconds.coerceAtLeast(0),
+                    )
+                    onProgress(progress)
+                }
+                if (line.isNotBlank()) {
+                    ProgressParser.parse(line, progress)?.let { parsed ->
+                        progress = parsed
+                        onProgress(parsed)
+                    }
+                }
+            },
+        )
+    }
+
+    fun cancel(processId: String): Boolean {
+        return runCatching { YoutubeDL.destroyProcessById(processId) }.getOrDefault(false)
+    }
+
+    suspend fun update(channel: UpdateChannel): String {
+        initialize()
+        return withContext(Dispatchers.IO) {
+            val libraryChannel = when (channel) {
+                UpdateChannel.STABLE -> YoutubeDL.UpdateChannel.STABLE
+                UpdateChannel.NIGHTLY -> YoutubeDL.UpdateChannel.NIGHTLY
+            }
+            val status = YoutubeDL.updateYoutubeDL(appContext, libraryChannel)
+            when (status) {
+                YoutubeDL.UpdateStatus.DONE -> "yt-dlp updated to ${version()}"
+                YoutubeDL.UpdateStatus.ALREADY_UP_TO_DATE -> "yt-dlp is already up to date (${version()})"
+                null -> "yt-dlp update finished (${version()})"
+                else -> "yt-dlp update finished (${version()})"
+            }
+        }
+    }
+
+    fun version(): String {
+        return runCatching { YoutubeDL.version(appContext) }
+            .getOrNull()
+            ?.takeIf { it.isNotBlank() }
+            ?: BUNDLED_YTDLP_VERSION
+    }
+
+    fun versionName(): String {
+        return runCatching { YoutubeDL.versionName(appContext) }
+            .getOrNull()
+            ?.takeIf { it.isNotBlank() }
+            ?: BUNDLED_YTDLP_VERSION
+    }
+
+    private suspend fun execute(
+        url: String,
+        arguments: List<String>,
+        processId: String,
+        onLine: ((String) -> Unit)?,
+        onLibraryProgress: ((Float, Long, String) -> Unit)?,
+    ): EngineResult = withContext(Dispatchers.IO) {
+        val startedAt = System.currentTimeMillis()
+        val request = YoutubeDLRequest(url).apply {
+            addCommands(arguments)
+        }
+        try {
+            val response = YoutubeDL.execute(request, processId) { progress, etaSeconds, line ->
+                if (line.isNotBlank()) onLine?.invoke(line)
+                onLibraryProgress?.invoke(progress, etaSeconds, line)
+            }
+            val output = listOf(response.out.orEmpty(), response.err.orEmpty())
+                .filter { it.isNotBlank() }
+                .joinToString("\n")
+            EngineResult(
+                exitCode = response.exitCode,
+                output = output,
+                outputPaths = parseOutputPaths(output),
+                elapsedMillis = response.elapsedTime.takeIf { it > 0 }
+                    ?: (System.currentTimeMillis() - startedAt),
+            )
+        } catch (error: YoutubeDL.CanceledException) {
+            throw EngineCanceledException()
+        } catch (error: YoutubeDLException) {
+            val output = error.message.orEmpty()
+            if (output.contains("canceled", ignoreCase = true) ||
+                output.contains("cancelled", ignoreCase = true)
+            ) {
+                throw EngineCanceledException()
+            }
+            throw EngineExecutionException(output, cause = error)
+        }
+    }
+
+    private fun parseOutputPaths(output: String): List<String> {
+        return output.lineSequence()
+            .map { it.trim() }
+            .filter { it.startsWith(CommandBuilder.FILE_PREFIX) }
+            .map { it.removePrefix(CommandBuilder.FILE_PREFIX).trim() }
+            .filter { it.isNotBlank() }
+            .distinct()
+            .toList()
+    }
+
+    companion object {
+        const val BUNDLED_YTDLP_VERSION = "2025.11.12"
+    }
+}

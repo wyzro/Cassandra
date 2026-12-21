@@ -1,0 +1,1266 @@
+package com.wyzro.cassandra.feature.cookies
+
+import android.graphics.Bitmap
+import android.net.http.SslError
+import android.webkit.CookieManager
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.SslErrorHandler
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebStorage
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Cookie
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.FileDownload
+import androidx.compose.material.icons.filled.FileUpload
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.WarningAmber
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.webkit.CookieManagerCompat
+import androidx.webkit.WebViewFeature
+import com.wyzro.cassandra.core.data.CookieProfileEntity
+import com.wyzro.cassandra.core.security.CookieImportPreview
+import com.wyzro.cassandra.core.security.CookieRecord
+import com.wyzro.cassandra.core.security.NetscapeCookies
+import com.wyzro.cassandra.core.util.Formatting
+import com.wyzro.cassandra.core.util.Urls
+import com.wyzro.cassandra.feature.CassandraViewModel
+import com.wyzro.cassandra.ui.EmptyState
+import com.wyzro.cassandra.ui.OptionTextField
+import com.wyzro.cassandra.ui.SectionTitle
+import com.wyzro.cassandra.ui.SettingRow
+import com.wyzro.cassandra.ui.SettingsCard
+import com.wyzro.cassandra.ui.StatusChip
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.time.LocalDateTime
+import java.time.ZoneOffset
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+private data class LoginPreset(
+    val label: String,
+    val startUrl: String,
+    val siteKey: String,
+)
+
+private data class LoginRequest(
+    val existingId: String?,
+    val label: String,
+    val startUrl: String,
+    val siteKey: String,
+    val captureMode: String,
+    val isDefaultForSite: Boolean,
+)
+
+private val loginPresets = listOf(
+    LoginPreset("YouTube", "https://www.youtube.com/", "youtube.com"),
+    LoginPreset("Instagram", "https://www.instagram.com/accounts/login/", "instagram.com"),
+    LoginPreset("X", "https://x.com/i/flow/login", "x.com"),
+    LoginPreset("TikTok", "https://www.tiktok.com/login", "tiktok.com"),
+    LoginPreset("Facebook", "https://www.facebook.com/login", "facebook.com"),
+    LoginPreset("Reddit", "https://www.reddit.com/login", "reddit.com"),
+    LoginPreset("Twitch", "https://www.twitch.tv/login", "twitch.tv"),
+    LoginPreset("Vimeo", "https://vimeo.com/log_in", "vimeo.com"),
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun CookieProfilesScreen(
+    viewModel: CassandraViewModel,
+    onBack: () -> Unit,
+    onOpenHome: () -> Unit,
+) {
+    val profiles by viewModel.cookieProfiles.collectAsState()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var loginSetup by remember { mutableStateOf<LoginPreset?>(null) }
+    var existingLoginSetup by remember { mutableStateOf<CookieProfileEntity?>(null) }
+    var activeLogin by remember { mutableStateOf<LoginRequest?>(null) }
+    var importText by remember { mutableStateOf("") }
+    var importPreview by remember { mutableStateOf<CookieImportPreview?>(null) }
+    var pendingExport by remember { mutableStateOf<CookieProfileEntity?>(null) }
+    var pendingExportId by remember { mutableStateOf<String?>(null) }
+    var pendingDelete by remember { mutableStateOf<CookieProfileEntity?>(null) }
+    var showClearAll by remember { mutableStateOf(false) }
+
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val text = withContext(Dispatchers.IO) {
+                    context.contentResolver.openInputStream(uri)
+                        ?.bufferedReader()
+                        ?.use { it.readText() }
+                        .orEmpty()
+                }
+                runCatching { NetscapeCookies.preview(text) }
+                    .onSuccess { preview ->
+                        importText = text
+                        importPreview = preview
+                    }
+                    .onFailure { error ->
+                        viewModel.showMessage(
+                            error.message ?: "Could not read that cookie file.",
+                        )
+                    }
+            }
+        }
+    }
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/plain"),
+    ) { uri ->
+        val profileId = pendingExportId
+        pendingExportId = null
+        if (uri != null && profileId != null) {
+            scope.launch {
+                runCatching {
+                    val text = viewModel.exportCookies(profileId)
+                    withContext(Dispatchers.IO) {
+                        context.contentResolver.openOutputStream(uri, "w")
+                            ?.bufferedWriter()
+                            ?.use { it.write(text) }
+                            ?: error("Could not open the export file.")
+                    }
+                }.onSuccess {
+                    viewModel.showMessage("Cookie profile exported. Keep the file private.")
+                }.onFailure { error ->
+                    viewModel.showMessage(error.message ?: "Cookie export failed.")
+                }
+            }
+        }
+    }
+
+    activeLogin?.let { request ->
+        CookieLoginScreen(
+            request = request,
+            onCancel = { activeLogin = null },
+            onSave = { records, onComplete ->
+                viewModel.saveCookieProfile(
+                    existingId = request.existingId,
+                    label = request.label,
+                    siteKey = request.siteKey,
+                    records = records,
+                    captureMode = request.captureMode,
+                    isDefaultForSite = request.isDefaultForSite,
+                    onComplete = { success ->
+                        onComplete(success)
+                        if (success) activeLogin = null
+                    },
+                )
+            },
+        )
+        return
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Cookie profiles") },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back",
+                        )
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding),
+            contentPadding = PaddingValues(20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            item {
+                Card(
+                    shape = RoundedCornerShape(28.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    ),
+                ) {
+                    Column(modifier = Modifier.padding(20.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Filled.Lock, contentDescription = null)
+                            Spacer(Modifier.width(12.dp))
+                            Text(
+                                "Sessions stay encrypted",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            "Cassandra stores each profile separately with Android Keystore. " +
+                                "A plaintext cookies.txt exists only in private storage while " +
+                                "a download is running. Cookie values are never shown here.",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            "Use cookies only for content your own account can access. " +
+                                "Automated use can trigger account challenges.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+            }
+
+            item {
+                SectionTitle(
+                    title = "Sign in",
+                    subtitle = "Snapshot mode is recommended, especially for YouTube.",
+                )
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    loginPresets.forEach { preset ->
+                        FilterChip(
+                            selected = false,
+                            onClick = { loginSetup = preset },
+                            label = { Text(preset.label) },
+                            leadingIcon = {
+                                Icon(
+                                    Icons.Filled.Cookie,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            },
+                        )
+                    }
+                    FilterChip(
+                        selected = false,
+                        onClick = {
+                            loginSetup = LoginPreset(
+                                label = "Website",
+                                startUrl = "https://",
+                                siteKey = "",
+                            )
+                        },
+                        label = { Text("Other website") },
+                        leadingIcon = {
+                            Icon(
+                                Icons.Filled.Add,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        },
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
+                OutlinedButton(
+                    onClick = {
+                        importLauncher.launch(
+                            arrayOf("text/plain", "text/*", "application/octet-stream"),
+                        )
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(Icons.Filled.FileUpload, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Import Netscape cookies.txt")
+                }
+            }
+
+            item {
+                SectionTitle(
+                    title = "Saved profiles",
+                    subtitle = "One profile is selected per download. Profiles are never merged.",
+                )
+            }
+
+            if (profiles.isEmpty()) {
+                item {
+                    EmptyState(
+                        icon = Icons.Filled.Cookie,
+                        title = "No cookie profiles",
+                        message = "Most public media does not need cookies. Add a profile " +
+                            "only when a site requires your account.",
+                    )
+                }
+            } else {
+                items(profiles, key = { it.id }) { profile ->
+                    CookieProfileCard(
+                        profile = profile,
+                        onTest = {
+                            viewModel.testCookieProfile(profile.id)
+                            onOpenHome()
+                        },
+                        onSignInAgain = { existingLoginSetup = profile },
+                        onDefaultChange = { isDefault ->
+                            viewModel.setDefaultCookieProfile(profile.id, isDefault)
+                        },
+                        onExport = { pendingExport = profile },
+                        onDelete = { pendingDelete = profile },
+                    )
+                }
+            }
+
+            item {
+                SectionTitle("Browser data")
+                SettingsCard {
+                    SettingRow(
+                        icon = Icons.Filled.Delete,
+                        title = "Clear login browser data",
+                        subtitle = "Removes WebView cookies, cache, history, and site storage. " +
+                            "Saved encrypted profiles are not deleted.",
+                        onClick = {
+                            clearWebViewData(context)
+                            viewModel.showMessage("Login browser data cleared.")
+                        },
+                    )
+                    if (profiles.isNotEmpty()) {
+                        SettingRow(
+                            icon = Icons.Filled.WarningAmber,
+                            title = "Delete all cookie profiles",
+                            subtitle = "This cannot be undone.",
+                            onClick = { showClearAll = true },
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    loginSetup?.let { preset ->
+        LoginSetupDialog(
+            initialLabel = preset.label,
+            initialUrl = preset.startUrl,
+            initialSiteKey = preset.siteKey,
+            onDismiss = { loginSetup = null },
+            onStart = { label, url, siteKey, captureMode, isDefault ->
+                loginSetup = null
+                activeLogin = LoginRequest(
+                    existingId = null,
+                    label = label,
+                    startUrl = url,
+                    siteKey = siteKey,
+                    captureMode = captureMode,
+                    isDefaultForSite = isDefault,
+                )
+            },
+        )
+    }
+
+    existingLoginSetup?.let { profile ->
+        LoginSetupDialog(
+            initialLabel = profile.label,
+            initialUrl = "https://${profile.siteKey}",
+            initialSiteKey = profile.siteKey,
+            onDismiss = { existingLoginSetup = null },
+            onStart = { label, url, siteKey, captureMode, isDefault ->
+                existingLoginSetup = null
+                activeLogin = LoginRequest(
+                    existingId = profile.id,
+                    label = label,
+                    startUrl = url,
+                    siteKey = siteKey,
+                    captureMode = captureMode,
+                    isDefaultForSite = isDefault,
+                )
+            },
+        )
+    }
+
+    importPreview?.let { preview ->
+        ImportCookiesDialog(
+            preview = preview,
+            onDismiss = {
+                importPreview = null
+                importText = ""
+            },
+            onImport = { label, domainFilter, isDefault ->
+                viewModel.importCookies(
+                    label = label,
+                    text = importText,
+                    domainFilter = domainFilter,
+                    isDefaultForSite = isDefault,
+                )
+                importPreview = null
+                importText = ""
+            },
+        )
+    }
+
+    pendingExport?.let { profile ->
+        AlertDialog(
+            onDismissRequest = { pendingExport = null },
+            icon = { Icon(Icons.Filled.WarningAmber, contentDescription = null) },
+            title = { Text("Export session cookies?") },
+            text = {
+                Text(
+                    "Anyone with the exported file may be able to use this signed-in " +
+                        "session. Store it like a password and delete it when finished.",
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pendingExportId = profile.id
+                        pendingExport = null
+                        exportLauncher.launch(
+                            "cassandra-${profile.siteKey}-cookies.txt",
+                        )
+                    },
+                ) {
+                    Text("Export")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingExport = null }) {
+                    Text("Cancel")
+                }
+            },
+        )
+    }
+
+    pendingDelete?.let { profile ->
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text("Delete ${profile.label}?") },
+            text = {
+                Text("The encrypted session for ${profile.siteKey} will be removed.")
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.deleteCookieProfile(profile.id)
+                        pendingDelete = null
+                    },
+                ) {
+                    Text("Delete")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDelete = null }) {
+                    Text("Cancel")
+                }
+            },
+        )
+    }
+
+    if (showClearAll) {
+        AlertDialog(
+            onDismissRequest = { showClearAll = false },
+            title = { Text("Delete all cookie profiles?") },
+            text = {
+                Text("Every saved session will be removed. This cannot be undone.")
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.clearCookieProfiles()
+                        showClearAll = false
+                    },
+                ) {
+                    Text("Delete all")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearAll = false }) {
+                    Text("Cancel")
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun CookieProfileCard(
+    profile: CookieProfileEntity,
+    onTest: () -> Unit,
+    onSignInAgain: () -> Unit,
+    onDefaultChange: (Boolean) -> Unit,
+    onExport: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    Card(
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        ),
+    ) {
+        Column(modifier = Modifier.padding(18.dp)) {
+            Row(verticalAlignment = Alignment.Top) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        profile.label,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        profile.siteKey,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                StatusChip(
+                    text = profile.status
+                        .replace('-', ' ')
+                        .replaceFirstChar { it.uppercase() },
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+            Text(
+                buildList {
+                    add("${profile.cookieCount} cookies")
+                    add(profile.captureMode.replaceFirstChar { it.uppercase() })
+                    if (profile.earliestExpiryMillis > 0) {
+                        add("earliest expiry ${Formatting.date(profile.earliestExpiryMillis)}")
+                    } else {
+                        add("expiry unknown")
+                    }
+                    if (profile.lastValidatedAtMillis > 0) {
+                        add("updated ${Formatting.date(profile.lastValidatedAtMillis)}")
+                    }
+                }.joinToString(" · "),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(14.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        "Default for ${profile.siteKey}",
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    Text(
+                        "Used automatically when no profile is chosen.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = profile.isDefaultForSite,
+                    onCheckedChange = onDefaultChange,
+                )
+            }
+            Spacer(Modifier.height(14.dp))
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                FilledTonalButton(onClick = onTest) {
+                    Icon(Icons.Filled.CheckCircle, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Test")
+                }
+                OutlinedButton(onClick = onSignInAgain) {
+                    Icon(Icons.Filled.Refresh, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Sign in again")
+                }
+                OutlinedButton(onClick = onExport) {
+                    Icon(Icons.Filled.FileDownload, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Export")
+                }
+                OutlinedButton(onClick = onDelete) {
+                    Icon(Icons.Filled.Delete, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Delete")
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun LoginSetupDialog(
+    initialLabel: String,
+    initialUrl: String,
+    initialSiteKey: String,
+    onDismiss: () -> Unit,
+    onStart: (
+        label: String,
+        url: String,
+        siteKey: String,
+        captureMode: String,
+        isDefault: Boolean,
+    ) -> Unit,
+) {
+    var label by remember(initialLabel) { mutableStateOf(initialLabel) }
+    var url by remember(initialUrl) { mutableStateOf(initialUrl) }
+    var captureMode by remember { mutableStateOf("snapshot") }
+    var isDefault by remember { mutableStateOf(true) }
+    val normalizedUrl = Urls.normalize(url.trim())
+    val siteKey = initialSiteKey.ifBlank { Urls.siteKey(normalizedUrl) }
+    val valid = label.isNotBlank() &&
+        normalizedUrl.startsWith("https://", ignoreCase = true) &&
+        siteKey.isNotBlank() &&
+        Urls.host(normalizedUrl).isNotBlank()
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Sign in to capture cookies") },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                OptionTextField(
+                    label = "Profile name",
+                    value = label,
+                    onValueChange = { label = it },
+                )
+                OptionTextField(
+                    label = "Login URL",
+                    value = url,
+                    onValueChange = { url = it },
+                    supportingText = "Check the domain before entering credentials.",
+                )
+                Text(
+                    "Capture mode",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    listOf("snapshot" to "Snapshot", "persistent" to "Persistent")
+                        .forEachIndexed { index, option ->
+                            SegmentedButton(
+                                selected = captureMode == option.first,
+                                onClick = { captureMode = option.first },
+                                shape = SegmentedButtonDefaults.itemShape(
+                                    index = index,
+                                    count = 2,
+                                ),
+                                label = { Text(option.second) },
+                            )
+                        }
+                }
+                Text(
+                    if (captureMode == "snapshot") {
+                        "Recommended. Cassandra clears the login browser before and after " +
+                            "saving. This reduces cookie rotation, especially on YouTube."
+                    } else {
+                        "Keeps the login browser session for easier refresh. A live session " +
+                            "and exported cookies can invalidate each other."
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            "Default for ${siteKey.ifBlank { "this site" }}",
+                            fontWeight = FontWeight.Medium,
+                        )
+                        Text(
+                            "Use automatically for matching downloads.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(checked = isDefault, onCheckedChange = { isDefault = it })
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = valid,
+                onClick = {
+                    onStart(label.trim(), normalizedUrl, siteKey, captureMode, isDefault)
+                },
+            ) {
+                Text("Open login")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        },
+    )
+}
+
+@Composable
+private fun ImportCookiesDialog(
+    preview: CookieImportPreview,
+    onDismiss: () -> Unit,
+    onImport: (label: String, domainFilter: String, isDefault: Boolean) -> Unit,
+) {
+    var label by remember(preview) {
+        mutableStateOf(preview.domains.firstOrNull().orEmpty())
+    }
+    var domainFilter by remember(preview) {
+        mutableStateOf(
+            preview.domains.firstOrNull()?.let { Urls.registrableDomain("https://$it") }
+                .orEmpty(),
+        )
+    }
+    var isDefault by remember { mutableStateOf(true) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Import cookie profile") },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Text(
+                    "${preview.records.size} cookies found. Cookie values will not be shown.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Text(
+                    "Domains: ${preview.domains.joinToString(", ")}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (preview.earliestExpiryMillis > 0) {
+                    Text(
+                        "Earliest expiry: ${Formatting.date(preview.earliestExpiryMillis)}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                OptionTextField(
+                    label = "Profile name",
+                    value = label,
+                    onValueChange = { label = it },
+                )
+                OptionTextField(
+                    label = "Only import domain",
+                    value = domainFilter,
+                    onValueChange = { domainFilter = it },
+                    supportingText = "Leave blank to import every domain in the file.",
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Default for site", fontWeight = FontWeight.Medium)
+                        Text(
+                            "Use automatically for matching downloads.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(checked = isDefault, onCheckedChange = { isDefault = it })
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = label.isNotBlank(),
+                onClick = { onImport(label.trim(), domainFilter.trim(), isDefault) },
+            ) {
+                Text("Import")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        },
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CookieLoginScreen(
+    request: LoginRequest,
+    onCancel: () -> Unit,
+    onSave: (records: List<CookieRecord>, onComplete: (Boolean) -> Unit) -> Unit,
+) {
+    val context = LocalContext.current
+    var currentUrl by remember(request) { mutableStateOf(request.startUrl) }
+    var progress by remember(request) { mutableIntStateOf(0) }
+    var pageMessage by remember(request) { mutableStateOf("") }
+    var pendingRecords by remember(request) { mutableStateOf<List<CookieRecord>?>(null) }
+    var saving by remember(request) { mutableStateOf(false) }
+
+    val webView = remember(request) {
+        if (request.captureMode == "snapshot") {
+            clearWebViewData(context)
+        }
+        WebView(context).apply {
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.databaseEnabled = true
+            settings.allowFileAccess = false
+            settings.allowContentAccess = false
+            settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            settings.safeBrowsingEnabled = true
+            settings.loadsImagesAutomatically = true
+            settings.mediaPlaybackRequiresUserGesture = true
+            CookieManager.getInstance().setAcceptCookie(true)
+            CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+            webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(
+                    view: WebView?,
+                    webRequest: WebResourceRequest?,
+                ): Boolean {
+                    val url = webRequest?.url?.toString().orEmpty()
+                    return if (
+                        url.startsWith("https://", ignoreCase = true) ||
+                        url.startsWith("http://", ignoreCase = true)
+                    ) {
+                        false
+                    } else {
+                        pageMessage = "Cassandra blocked an external app link during login."
+                        true
+                    }
+                }
+
+                override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                    if (!url.isNullOrBlank()) currentUrl = url
+                    pageMessage = ""
+                }
+
+                override fun onPageFinished(view: WebView?, url: String?) {
+                    if (!url.isNullOrBlank()) currentUrl = url
+                    progress = 100
+                    CookieManager.getInstance().flush()
+                }
+
+                override fun onRenderProcessGone(
+                    view: WebView?,
+                    detail: RenderProcessGoneDetail?,
+                ): Boolean {
+                    pageMessage = "The login browser stopped. Reload the page and try again."
+                    progress = 0
+                    return true
+                }
+
+                override fun onReceivedSslError(
+                    view: WebView?,
+                    handler: SslErrorHandler?,
+                    error: SslError?,
+                ) {
+                    handler?.cancel()
+                    pageMessage = "The login page certificate could not be verified. " +
+                        "Cassandra stopped loading it."
+                }
+            }
+            webChromeClient = object : WebChromeClient() {
+                override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                    progress = newProgress
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(webView, request.startUrl) {
+        webView.loadUrl(request.startUrl)
+    }
+
+    DisposableEffect(webView) {
+        onDispose {
+            webView.stopLoading()
+            webView.webChromeClient = null
+            webView.webViewClient = object : WebViewClient() {
+                override fun onRenderProcessGone(
+                    view: WebView?,
+                    detail: RenderProcessGoneDetail?,
+                ): Boolean = true
+            }
+            webView.destroy()
+        }
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    Column {
+                        Text(
+                            "Sign in: ${request.label}",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            Urls.host(currentUrl).ifBlank { request.siteKey },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                },
+                navigationIcon = {
+                    IconButton(onClick = onCancel) {
+                        Icon(Icons.Filled.Close, contentDescription = "Cancel login")
+                    }
+                },
+                actions = {
+                    IconButton(onClick = { webView.reload() }) {
+                        Icon(Icons.Filled.Refresh, contentDescription = "Reload")
+                    }
+                },
+            )
+        },
+        bottomBar = {
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                tonalElevation = 4.dp,
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    if (pageMessage.isNotBlank()) {
+                        Row(verticalAlignment = Alignment.Top) {
+                            Icon(
+                                Icons.Filled.WarningAmber,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error,
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                pageMessage,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                        Spacer(Modifier.height(12.dp))
+                    }
+                    Text(
+                        "Finish signing in, open the site home page if needed, then save " +
+                            "the session. Cassandra does not read your password.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        OutlinedButton(
+                            onClick = {
+                                clearWebViewData(context)
+                                webView.clearHistory()
+                                webView.loadUrl(request.startUrl)
+                            },
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text("Clear session")
+                        }
+                        Button(
+                            onClick = {
+                                CookieManager.getInstance().flush()
+                                val records = captureCookies(
+                                    siteKey = request.siteKey,
+                                    startUrl = request.startUrl,
+                                    currentUrl = currentUrl,
+                                )
+                                if (records.isEmpty()) {
+                                    pageMessage = "No cookies for ${request.siteKey} were " +
+                                        "found yet. Finish signing in and try again."
+                                } else {
+                                    pendingRecords = records
+                                }
+                            },
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Icon(Icons.Filled.Cookie, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Save session")
+                        }
+                    }
+                }
+            }
+        },
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding),
+        ) {
+            if (progress in 1..99) {
+                LinearProgressIndicator(
+                    progress = { progress / 100f },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            Box(modifier = Modifier.fillMaxSize()) {
+                AndroidView(
+                    factory = { webView },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+    }
+
+    pendingRecords?.let { records ->
+        val domains = records.map { it.domain.removePrefix(".") }.distinct().sorted()
+        val earliestExpiry = records
+            .map { it.expiresAtSeconds }
+            .filter { it > 0 }
+            .minOrNull()
+            ?.times(1000)
+            ?: 0
+        AlertDialog(
+            onDismissRequest = { if (!saving) pendingRecords = null },
+            title = { Text("Save cookie profile?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("${records.size} cookies will be encrypted for ${request.label}.")
+                    Text(
+                        "Domains: ${domains.joinToString(", ")}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        if (earliestExpiry > 0) {
+                            "Earliest expiry: ${Formatting.date(earliestExpiry)}"
+                        } else {
+                            "Expiry is unknown or session-based."
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (request.captureMode == "snapshot") {
+                        Text(
+                            "After saving, Cassandra will clear this login browser session.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !saving,
+                    onClick = {
+                        saving = true
+                        onSave(records) { success ->
+                            saving = false
+                            if (success) {
+                                pendingRecords = null
+                                if (request.captureMode == "snapshot") {
+                                    clearWebViewData(context)
+                                    webView.clearHistory()
+                                }
+                            }
+                        }
+                    },
+                ) {
+                    Text(if (saving) "Saving..." else "Save profile")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !saving,
+                    onClick = { pendingRecords = null },
+                ) {
+                    Text("Keep signing in")
+                }
+            },
+        )
+    }
+}
+
+private fun captureCookies(
+    siteKey: String,
+    startUrl: String,
+    currentUrl: String,
+): List<CookieRecord> {
+    val cookieManager = CookieManager.getInstance()
+    cookieManager.flush()
+    val urls = listOf(
+        currentUrl,
+        startUrl,
+        "https://$siteKey",
+        "https://www.$siteKey",
+    ).filter { it.startsWith("https://", ignoreCase = true) }.distinct()
+    val records = mutableListOf<CookieRecord>()
+
+    if (WebViewFeature.isFeatureSupported(WebViewFeature.GET_COOKIE_INFO)) {
+        urls.forEach { url ->
+            runCatching { CookieManagerCompat.getCookieInfo(cookieManager, url) }
+                .getOrDefault(emptyList())
+                .forEach { setCookie ->
+                    parseSetCookie(setCookie, url)?.let(records::add)
+                }
+        }
+    }
+
+    if (records.isEmpty()) {
+        urls.forEach { url ->
+            val host = Urls.host(url)
+            cookieManager.getCookie(url)
+                ?.split(';')
+                ?.map { it.trim() }
+                ?.filter { it.contains('=') }
+                ?.forEach { pair ->
+                    val name = pair.substringBefore('=').trim()
+                    val value = pair.substringAfter('=', "")
+                    if (name.isNotBlank() && host.isNotBlank()) {
+                        records += CookieRecord(
+                            domain = host,
+                            includeSubdomains = false,
+                            path = "/",
+                            secure = true,
+                            expiresAtSeconds = 0,
+                            name = name,
+                            value = value,
+                            httpOnly = false,
+                        )
+                    }
+                }
+        }
+    }
+
+    return records
+        .filter { record ->
+            val domain = record.domain.removePrefix(".").lowercase()
+            Urls.registrableDomain("https://$domain") == siteKey ||
+                domain == siteKey ||
+                domain.endsWith(".$siteKey")
+        }
+        .distinctBy { listOf(it.domain.lowercase(), it.path, it.name) }
+        .sortedWith(compareBy<CookieRecord> { it.domain }.thenBy { it.name })
+}
+
+private fun parseSetCookie(setCookie: String, requestUrl: String): CookieRecord? {
+    val parts = setCookie.split(';').map { it.trim() }.filter { it.isNotBlank() }
+    val first = parts.firstOrNull() ?: return null
+    val name = first.substringBefore('=', "").trim()
+    if (name.isBlank() || !first.contains('=')) return null
+    val value = first.substringAfter('=', "")
+    val attributes = parts.drop(1).associate { part ->
+        val key = part.substringBefore('=', part).trim().lowercase()
+        val attributeValue = if (part.contains('=')) {
+            part.substringAfter('=', "").trim()
+        } else {
+            ""
+        }
+        key to attributeValue
+    }
+    val requestHost = Urls.host(requestUrl)
+    val domainAttribute = attributes["domain"]?.trim()?.lowercase().orEmpty()
+    val domain = domainAttribute.ifBlank { requestHost }
+    if (domain.isBlank()) return null
+    val maxAge = attributes["max-age"]?.toLongOrNull()
+    val expires = when {
+        maxAge != null && maxAge > 0 -> System.currentTimeMillis() / 1000 + maxAge
+        maxAge != null && maxAge <= 0 -> 1
+        else -> parseCookieExpiry(attributes["expires"].orEmpty())
+    }
+    return CookieRecord(
+        domain = domain,
+        includeSubdomains = domain.startsWith(".") || domainAttribute.isNotBlank(),
+        path = attributes["path"]?.ifBlank { "/" } ?: "/",
+        secure = attributes.containsKey("secure") ||
+            requestUrl.startsWith("https://", ignoreCase = true),
+        expiresAtSeconds = expires,
+        name = name,
+        value = value,
+        httpOnly = attributes.containsKey("httponly"),
+    )
+}
+
+private fun parseCookieExpiry(value: String): Long {
+    if (value.isBlank()) return 0
+    val zonedFormatters = listOf(
+        DateTimeFormatter.RFC_1123_DATE_TIME,
+        DateTimeFormatter.ofPattern("EEE, dd-MMM-yyyy HH:mm:ss zzz", Locale.US),
+        DateTimeFormatter.ofPattern("EEE, dd MMM yyyy HH:mm:ss zzz", Locale.US),
+    )
+    zonedFormatters.forEach { formatter ->
+        runCatching {
+            return ZonedDateTime.parse(value, formatter).toEpochSecond()
+        }
+    }
+    val localFormatters = listOf(
+        DateTimeFormatter.ofPattern("EEE, dd-MMM-yyyy HH:mm:ss 'GMT'", Locale.US),
+        DateTimeFormatter.ofPattern("EEE, dd MMM yyyy HH:mm:ss 'GMT'", Locale.US),
+    )
+    localFormatters.forEach { formatter ->
+        runCatching {
+            return LocalDateTime.parse(value, formatter)
+                .toEpochSecond(ZoneOffset.UTC)
+        }
+    }
+    return 0
+}
+
+private fun clearWebViewData(context: android.content.Context) {
+    CookieManager.getInstance().removeAllCookies(null)
+    CookieManager.getInstance().flush()
+    WebStorage.getInstance().deleteAllData()
+    runCatching {
+        WebView(context).apply {
+            clearCache(true)
+            clearHistory()
+            clearFormData()
+            destroy()
+        }
+    }
+}

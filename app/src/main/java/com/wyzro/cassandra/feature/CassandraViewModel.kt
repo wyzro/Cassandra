@@ -1,0 +1,639 @@
+package com.wyzro.cassandra.feature
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.wyzro.cassandra.CassandraApplication
+import com.wyzro.cassandra.core.data.CommandTemplateEntity
+import com.wyzro.cassandra.core.data.CookieProfileEntity
+import com.wyzro.cassandra.core.data.DownloadTaskEntity
+import com.wyzro.cassandra.core.data.ObservedSourceEntity
+import com.wyzro.cassandra.core.engine.EngineCanceledException
+import com.wyzro.cassandra.core.engine.EngineExecutionException
+import com.wyzro.cassandra.core.engine.ErrorClassifier
+import com.wyzro.cassandra.core.model.DownloadOptions
+import com.wyzro.cassandra.core.model.DownloadSpec
+import com.wyzro.cassandra.core.model.MediaMetadata
+import com.wyzro.cassandra.core.model.PlaylistEntry
+import com.wyzro.cassandra.core.security.CookieRecord
+import com.wyzro.cassandra.core.security.NetscapeCookies
+import com.wyzro.cassandra.core.settings.AppSettings
+import com.wyzro.cassandra.core.util.Urls
+import com.wyzro.cassandra.worker.WorkScheduler
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import java.io.File
+import java.util.UUID
+
+sealed interface ProbeState {
+    data object Idle : ProbeState
+    data class Analyzing(val url: String) : ProbeState
+    data class Ready(val url: String, val metadata: MediaMetadata) : ProbeState
+    data class Failed(val url: String, val message: String, val technicalDetail: String = "") : ProbeState
+}
+
+@Serializable
+data class CassandraBackup(
+    val schemaVersion: Int = 1,
+    val exportedAtMillis: Long,
+    val settings: AppSettings,
+    val templates: List<BackupTemplate> = emptyList(),
+    val observedSources: List<BackupObservedSource> = emptyList(),
+)
+
+@Serializable
+data class BackupTemplate(
+    val name: String,
+    val arguments: String,
+    val optionsJson: String = "",
+)
+
+@Serializable
+data class BackupObservedSource(
+    val label: String,
+    val url: String,
+    val optionsJson: String,
+    val destinationUri: String = "",
+    val enabled: Boolean = true,
+    val intervalMinutes: Long = 360,
+    val wifiOnly: Boolean = true,
+    val chargingOnly: Boolean = false,
+)
+
+class CassandraViewModel(application: Application) : AndroidViewModel(application) {
+    private val container = (application as CassandraApplication).container
+
+    val settings: StateFlow<AppSettings> = container.settingsStore.settings
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppSettings())
+
+    val tasks: StateFlow<List<DownloadTaskEntity>> = container.database.downloadTasks().observeAll()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val cookieProfiles: StateFlow<List<CookieProfileEntity>> = container.cookieVault.observeProfiles()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val templates: StateFlow<List<CommandTemplateEntity>> = container.database.commandTemplates().observeAll()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val observedSources: StateFlow<List<ObservedSourceEntity>> = container.database.observedSources().observeAll()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val engineState = container.engine.state
+
+    suspend fun currentSettings(): AppSettings = container.settingsStore.current()
+
+    private val _probeState = MutableStateFlow<ProbeState>(ProbeState.Idle)
+    val probeState: StateFlow<ProbeState> = _probeState.asStateFlow()
+
+    private val _message = MutableStateFlow<String?>(null)
+    val message: StateFlow<String?> = _message.asStateFlow()
+
+    private var probeJob: Job? = null
+    private var probeProcessId: String = ""
+
+    fun analyze(rawInput: String, options: DownloadOptions = settings.value.defaultOptions) {
+        val url = Urls.first(rawInput) ?: rawInput.trim()
+        if (!Urls.isSupportedInput(url)) {
+            _probeState.value = ProbeState.Failed(url, "Enter a valid media link or search query.")
+            return
+        }
+        probeJob?.cancel()
+        if (probeProcessId.isNotBlank()) container.engine.cancel(probeProcessId)
+        probeJob = viewModelScope.launch {
+            _probeState.value = ProbeState.Analyzing(url)
+            var cookieFile: File? = null
+            var cookieProfileId: String? = null
+            try {
+                cookieProfileId = container.cookieVault.resolveProfileId(options.cookieProfileId, url)
+                if (cookieProfileId != null) {
+                    cookieFile = container.cookieVault.materialize(cookieProfileId, "probe-${UUID.randomUUID()}")
+                }
+                probeProcessId = "probe-${UUID.randomUUID()}"
+                val flat = container.engine.probe(
+                    url = url,
+                    flatPlaylist = true,
+                    options = options,
+                    cookieFile = cookieFile,
+                    processId = probeProcessId,
+                )
+                val metadata = if (flat.playlistEntries.size == 1 && flat.formats.isEmpty()) {
+                    val entry = flat.playlistEntries.first()
+                    runCatching {
+                        container.engine.probe(
+                            url = entry.url.ifBlank { url },
+                            flatPlaylist = false,
+                            options = options,
+                            cookieFile = cookieFile,
+                            processId = "probe-${UUID.randomUUID()}",
+                        )
+                    }.getOrDefault(flat)
+                } else if (flat.playlistEntries.isEmpty() && flat.formats.isEmpty()) {
+                    runCatching {
+                        container.engine.probe(
+                            url = url,
+                            flatPlaylist = false,
+                            options = options,
+                            cookieFile = cookieFile,
+                            processId = "probe-${UUID.randomUUID()}",
+                        )
+                    }.getOrDefault(flat)
+                } else {
+                    flat
+                }
+                _probeState.value = ProbeState.Ready(url, metadata)
+            } catch (_: EngineCanceledException) {
+                _probeState.value = ProbeState.Idle
+            } catch (error: Throwable) {
+                val output = (error as? EngineExecutionException)?.output ?: error.message.orEmpty()
+                val classified = ErrorClassifier.classify(output, 1)
+                if (classified.kind.name == "COOKIE_INVALID" && cookieProfileId != null) {
+                    container.cookieVault.markStatus(cookieProfileId, "needs-login")
+                }
+                _probeState.value = ProbeState.Failed(
+                    url = url,
+                    message = classified.message,
+                    technicalDetail = classified.technicalDetail,
+                )
+            } finally {
+                if (cookieProfileId != null && cookieFile != null) {
+                    container.cookieVault.readBackAndDelete(cookieProfileId, cookieFile)
+                } else {
+                    cookieFile?.delete()
+                }
+            }
+        }
+    }
+
+    fun cancelProbe() {
+        if (probeProcessId.isNotBlank()) container.engine.cancel(probeProcessId)
+        probeJob?.cancel()
+        _probeState.value = ProbeState.Idle
+    }
+
+    fun clearProbe() {
+        cancelProbe()
+    }
+
+    fun enqueueMetadata(
+        url: String,
+        metadata: MediaMetadata,
+        selectedEntries: List<PlaylistEntry>,
+        options: DownloadOptions,
+        scheduledAtMillis: Long = 0,
+        wifiOnly: Boolean? = null,
+        chargingOnly: Boolean? = null,
+    ) {
+        val specs = if (metadata.isPlaylist) {
+            selectedEntries.map { entry ->
+                DownloadSpec(
+                    url = entry.url,
+                    title = entry.title,
+                    thumbnailUrl = entry.thumbnailUrl,
+                    extractor = metadata.extractor,
+                    mediaId = entry.id,
+                    uploader = entry.uploader,
+                    durationSeconds = entry.durationSeconds,
+                    playlistId = metadata.playlistId,
+                    playlistTitle = metadata.playlistTitle,
+                    playlistIndex = entry.index,
+                    options = options,
+                    destinationUri = settings.value.destinationUri,
+                    incognito = settings.value.incognito,
+                )
+            }
+        } else {
+            listOf(
+                DownloadSpec(
+                    url = metadata.webpageUrl.ifBlank { url },
+                    title = metadata.title,
+                    thumbnailUrl = metadata.thumbnailUrl,
+                    extractor = metadata.extractor,
+                    mediaId = metadata.id,
+                    uploader = metadata.uploader.ifBlank { metadata.channel },
+                    durationSeconds = metadata.durationSeconds,
+                    options = options,
+                    destinationUri = settings.value.destinationUri,
+                    incognito = settings.value.incognito,
+                ),
+            )
+        }
+        enqueueSpecs(specs, scheduledAtMillis, wifiOnly, chargingOnly)
+    }
+
+    fun enqueueUrls(
+        rawInput: String,
+        options: DownloadOptions = settings.value.defaultOptions,
+        scheduledAtMillis: Long = 0,
+    ) {
+        val urls = Urls.extract(rawInput).ifEmpty { listOf(rawInput.trim()) }
+            .filter { Urls.isSupportedInput(it) }
+        if (urls.isEmpty()) {
+            showMessage("No supported links were found.")
+            return
+        }
+        val specs = urls.map { url ->
+            DownloadSpec(
+                url = url,
+                title = Urls.displayHost(url).ifBlank { url },
+                options = options,
+                destinationUri = settings.value.destinationUri,
+                incognito = settings.value.incognito,
+            )
+        }
+        enqueueSpecs(specs, scheduledAtMillis)
+    }
+
+    fun enqueueSpecs(
+        specs: List<DownloadSpec>,
+        scheduledAtMillis: Long = 0,
+        wifiOnly: Boolean? = null,
+        chargingOnly: Boolean? = null,
+    ) {
+        if (specs.isEmpty()) {
+            showMessage("Select at least one item to download.")
+            return
+        }
+        viewModelScope.launch {
+            container.downloadManager.enqueueNow(
+                specs = specs,
+                scheduledAtMillis = scheduledAtMillis,
+                wifiOnly = wifiOnly,
+                chargingOnly = chargingOnly,
+            )
+            if (scheduledAtMillis > System.currentTimeMillis()) {
+                WorkScheduler.scheduleDownload(
+                    context = getApplication(),
+                    scheduledAtMillis = scheduledAtMillis,
+                    wifiOnly = wifiOnly ?: settings.value.wifiOnly,
+                    chargingOnly = chargingOnly ?: settings.value.chargingOnly,
+                )
+                showMessage("Download scheduled.")
+            } else {
+                container.downloadManager.startService()
+                showMessage(if (specs.size == 1) "Added to download queue." else "Added ${specs.size} items to the queue.")
+            }
+            _probeState.value = ProbeState.Idle
+        }
+    }
+
+    fun task(taskId: String) = container.database.downloadTasks().observeById(taskId)
+
+    fun logs(taskId: String) = container.database.taskLogs().observeForTask(taskId)
+
+    fun pause(taskId: String) = container.downloadManager.pause(taskId)
+    fun resume(taskId: String) = container.downloadManager.resume(taskId)
+    fun cancel(taskId: String) = container.downloadManager.cancel(taskId)
+    fun retry(taskId: String) = container.downloadManager.retry(taskId)
+    fun remove(taskId: String, deleteFile: Boolean) = container.downloadManager.remove(taskId, deleteFile)
+    fun reorder(taskId: String, direction: Int) = container.downloadManager.reorder(taskId, direction)
+    fun pauseAll() = container.downloadManager.pauseAll()
+    fun resumeAll() = container.downloadManager.resumeAll()
+    fun cancelAll() = container.downloadManager.cancelAll()
+
+    fun updateSettings(transform: (AppSettings) -> AppSettings) {
+        viewModelScope.launch { container.settingsStore.update(transform) }
+    }
+
+    fun saveCookieProfile(
+        existingId: String?,
+        label: String,
+        siteKey: String,
+        records: List<CookieRecord>,
+        captureMode: String,
+        isDefaultForSite: Boolean,
+        onComplete: (Boolean) -> Unit = {},
+    ) {
+        viewModelScope.launch {
+            runCatching {
+                container.cookieVault.saveProfile(
+                    existingId = existingId,
+                    label = label,
+                    siteKey = siteKey,
+                    records = records,
+                    captureMode = captureMode,
+                    isDefaultForSite = isDefaultForSite,
+                )
+            }.onSuccess {
+                showMessage("Cookie profile saved.")
+                onComplete(true)
+            }.onFailure { error ->
+                showMessage(error.message ?: "Could not save cookie profile.")
+                onComplete(false)
+            }
+        }
+    }
+
+    fun importCookies(
+        label: String,
+        text: String,
+        domainFilter: String,
+        isDefaultForSite: Boolean,
+    ) {
+        viewModelScope.launch {
+            runCatching {
+                val preview = NetscapeCookies.preview(text)
+                val records = if (domainFilter.isBlank()) {
+                    preview.records
+                } else {
+                    preview.records.filter {
+                        it.domain.removePrefix(".").endsWith(domainFilter.removePrefix("."), ignoreCase = true)
+                    }
+                }
+                require(records.isNotEmpty()) { "No cookies matched the selected domain." }
+                val siteKey = Urls.registrableDomain(
+                    "https://${records.first().domain.removePrefix(".")}",
+                )
+                container.cookieVault.saveProfile(
+                    existingId = null,
+                    label = label.ifBlank { siteKey },
+                    siteKey = siteKey,
+                    records = records,
+                    captureMode = "imported",
+                    isDefaultForSite = isDefaultForSite,
+                )
+            }.onSuccess {
+                showMessage("Cookie profile imported.")
+            }.onFailure { error ->
+                showMessage(error.message ?: "Could not import cookies.")
+            }
+        }
+    }
+
+    suspend fun exportCookies(profileId: String): String = container.cookieVault.exportText(profileId)
+
+    fun deleteCookieProfile(profileId: String) {
+        viewModelScope.launch {
+            container.cookieVault.delete(profileId)
+            showMessage("Cookie profile deleted.")
+        }
+    }
+
+    fun setDefaultCookieProfile(profileId: String, isDefault: Boolean) {
+        viewModelScope.launch { container.cookieVault.setDefault(profileId, isDefault) }
+    }
+
+    fun testCookieProfile(profileId: String) {
+        val profile = cookieProfiles.value.firstOrNull { it.id == profileId } ?: return
+        val url = "https://${profile.siteKey}"
+        analyze(url, settings.value.defaultOptions.copy(cookieProfileId = profileId))
+        showMessage("Testing ${profile.label} by analyzing ${profile.siteKey}.")
+    }
+
+    fun saveTemplate(id: String?, name: String, arguments: String, options: DownloadOptions?) {
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            val existing = id?.let { container.database.commandTemplates().getById(it) }
+            container.database.commandTemplates().insert(
+                CommandTemplateEntity(
+                    id = id ?: UUID.randomUUID().toString(),
+                    name = name.trim().ifBlank { "Custom template" },
+                    arguments = arguments.trim(),
+                    optionsJson = options?.let { container.json.encodeToString(it) }.orEmpty(),
+                    createdAtMillis = existing?.createdAtMillis ?: now,
+                    updatedAtMillis = now,
+                ),
+            )
+            showMessage("Template saved.")
+        }
+    }
+
+    fun deleteTemplate(id: String) {
+        viewModelScope.launch { container.database.commandTemplates().deleteById(id) }
+    }
+
+    fun saveObservedSource(
+        id: String?,
+        label: String,
+        url: String,
+        options: DownloadOptions,
+        intervalMinutes: Long,
+        wifiOnly: Boolean,
+        chargingOnly: Boolean,
+        enabled: Boolean,
+    ) {
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            val existing = id?.let { container.database.observedSources().getById(it) }
+            container.database.observedSources().insert(
+                ObservedSourceEntity(
+                    id = id ?: UUID.randomUUID().toString(),
+                    label = label.trim().ifBlank { Urls.displayHost(url).ifBlank { "Observed source" } },
+                    url = url.trim(),
+                    optionsJson = container.json.encodeToString(options),
+                    destinationUri = settings.value.destinationUri,
+                    enabled = enabled,
+                    intervalMinutes = intervalMinutes.coerceAtLeast(15),
+                    wifiOnly = wifiOnly,
+                    chargingOnly = chargingOnly,
+                    lastCheckedAtMillis = existing?.lastCheckedAtMillis ?: 0,
+                    nextCheckAtMillis = existing?.nextCheckAtMillis ?: now,
+                    lastError = existing?.lastError.orEmpty(),
+                    createdAtMillis = existing?.createdAtMillis ?: now,
+                    updatedAtMillis = now,
+                ),
+            )
+            WorkScheduler.schedulePeriodic(getApplication())
+            showMessage("Observed source saved.")
+        }
+    }
+
+    fun deleteObservedSource(id: String) {
+        viewModelScope.launch { container.database.observedSources().deleteById(id) }
+    }
+
+    fun checkObservedSourcesNow() {
+        WorkScheduler.checkObservedSourcesNow(getApplication())
+        showMessage("Checking observed sources.")
+    }
+
+    fun updateEngine() {
+        viewModelScope.launch {
+            runCatching {
+                if (container.downloadManager.activeCount() > 0) {
+                    throw IllegalStateException("Pause or finish active downloads before updating yt-dlp.")
+                }
+                val result = container.engine.update(settings.value.updateChannel)
+                container.settingsStore.update {
+                    it.copy(
+                        engineVersion = container.engine.version(),
+                        engineLastCheckedMillis = System.currentTimeMillis(),
+                        engineLastUpdatedMillis = System.currentTimeMillis(),
+                    )
+                }
+                result
+            }.onSuccess(::showMessage)
+                .onFailure { showMessage(it.message ?: "Engine update failed.") }
+        }
+    }
+
+    fun initializeEngine() {
+        viewModelScope.launch {
+            runCatching { container.engine.initialize() }
+                .onSuccess {
+                    container.settingsStore.update {
+                        it.copy(engineVersion = container.engine.version())
+                    }
+                    showMessage("Download engine is ready (${container.engine.version()}).")
+                }
+                .onFailure { showMessage(it.message ?: "Download engine failed to initialize.") }
+        }
+    }
+
+    fun clearHistory() {
+        viewModelScope.launch {
+            container.database.downloadTasks().clearHistory()
+            showMessage("Download history cleared.")
+        }
+    }
+
+    fun clearLogs() {
+        viewModelScope.launch {
+            container.database.taskLogs().clearAll()
+            showMessage("Logs cleared.")
+        }
+    }
+
+    fun clearTaskLogs(taskId: String) {
+        viewModelScope.launch {
+            container.database.taskLogs().deleteForTask(taskId)
+            showMessage("Task log cleared.")
+        }
+    }
+
+    fun clearTemporaryFiles() {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                val application = getApplication<Application>()
+                application.cacheDir.listFiles()?.forEach { it.deleteRecursively() }
+                application.externalCacheDir?.listFiles()?.forEach { it.deleteRecursively() }
+                val protectedTaskIds = tasks.value
+                    .filter {
+                        it.status in setOf(
+                            "QUEUED",
+                            "RUNNING",
+                            "PROBING",
+                            "SCHEDULED",
+                            "PAUSED",
+                            "INTERRUPTED",
+                            "CANCELING",
+                        )
+                    }
+                    .map { it.id }
+                    .toSet()
+                val downloadsRoot = File(
+                    application.getExternalFilesDir(null) ?: application.filesDir,
+                    "downloads",
+                )
+                downloadsRoot.listFiles()
+                    ?.filter { it.name !in protectedTaskIds }
+                    ?.forEach { it.deleteRecursively() }
+                if (protectedTaskIds.isEmpty()) {
+                    File(application.noBackupFilesDir, "cookie-jobs")
+                        .listFiles()
+                        ?.forEach { it.delete() }
+                }
+            }
+            showMessage("Cache and finished temporary files cleared.")
+        }
+    }
+
+    fun clearCookieProfiles() {
+        viewModelScope.launch {
+            container.cookieVault.clearAll()
+            showMessage("All cookie profiles deleted.")
+        }
+    }
+
+    fun clearDownloadArchive() {
+        viewModelScope.launch {
+            container.database.downloadArchive().clearAll()
+            container.storagePublisher.archiveFile().writeText("")
+            showMessage("Download archive cleared.")
+        }
+    }
+
+    suspend fun exportBackup(): String {
+        val backup = CassandraBackup(
+            exportedAtMillis = System.currentTimeMillis(),
+            settings = settings.value,
+            templates = templates.value.map {
+                BackupTemplate(it.name, it.arguments, it.optionsJson)
+            },
+            observedSources = observedSources.value.map {
+                BackupObservedSource(
+                    label = it.label,
+                    url = it.url,
+                    optionsJson = it.optionsJson,
+                    destinationUri = it.destinationUri,
+                    enabled = it.enabled,
+                    intervalMinutes = it.intervalMinutes,
+                    wifiOnly = it.wifiOnly,
+                    chargingOnly = it.chargingOnly,
+                )
+            },
+        )
+        return container.json.encodeToString(backup)
+    }
+
+    fun importBackup(text: String) {
+        viewModelScope.launch {
+            runCatching {
+                val backup = container.json.decodeFromString<CassandraBackup>(text)
+                require(backup.schemaVersion == 1) { "Unsupported backup version." }
+                container.settingsStore.replace(backup.settings)
+                val now = System.currentTimeMillis()
+                backup.templates.forEach { template ->
+                    container.database.commandTemplates().insert(
+                        CommandTemplateEntity(
+                            id = UUID.randomUUID().toString(),
+                            name = template.name,
+                            arguments = template.arguments,
+                            optionsJson = template.optionsJson,
+                            createdAtMillis = now,
+                            updatedAtMillis = now,
+                        ),
+                    )
+                }
+                backup.observedSources.forEach { source ->
+                    container.database.observedSources().insert(
+                        ObservedSourceEntity(
+                            id = UUID.randomUUID().toString(),
+                            label = source.label,
+                            url = source.url,
+                            optionsJson = source.optionsJson,
+                            destinationUri = source.destinationUri,
+                            enabled = source.enabled,
+                            intervalMinutes = source.intervalMinutes,
+                            wifiOnly = source.wifiOnly,
+                            chargingOnly = source.chargingOnly,
+                            nextCheckAtMillis = now,
+                            createdAtMillis = now,
+                            updatedAtMillis = now,
+                        ),
+                    )
+                }
+            }.onSuccess {
+                showMessage("Backup restored. Cookie profiles were not included.")
+            }.onFailure { error ->
+                showMessage(error.message ?: "Could not restore backup.")
+            }
+        }
+    }
+
+    fun showMessage(message: String) {
+        _message.value = message
+    }
+
+    fun consumeMessage() {
+        _message.value = null
+    }
+}
