@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -523,7 +524,7 @@ fun <T> ChoiceGrid(
                         modifier = Modifier
                             .weight(1f)
                             .heightIn(min = 44.dp)
-                            .semantics { selected = isSelected }
+                            .semantics { this.selected = isSelected }
                             .clickable(role = Role.RadioButton) { onSelect(option) },
                         shape = RoundedCornerShape(14.dp),
                         color = if (isSelected) {
