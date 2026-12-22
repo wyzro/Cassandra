@@ -85,6 +85,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalContext
@@ -440,8 +441,8 @@ fun CookieProfilesScreen(
 
             item {
                 SectionTitle(
-                    title = "Saved profiles",
-                    subtitle = "One profile per download. Never merged.",
+                    title = stringResource(R.string.cookies_saved_profiles),
+                    subtitle = stringResource(R.string.cookies_saved_subtitle),
                 )
             }
 
@@ -449,9 +450,8 @@ fun CookieProfilesScreen(
                 item {
                     EmptyState(
                         icon = Icons.Filled.Cookie,
-                        title = "No cookie profiles",
-                        message = "Most public media does not need cookies. Add a profile " +
-                            "only when a site requires your account.",
+                        title = stringResource(R.string.cookies_empty_title),
+                        message = stringResource(R.string.cookies_empty_body),
                     )
                 }
             } else {

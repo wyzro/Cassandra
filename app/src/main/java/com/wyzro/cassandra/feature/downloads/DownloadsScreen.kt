@@ -79,6 +79,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import com.wyzro.cassandra.R
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -200,12 +202,12 @@ fun DownloadsScreen(
                 value = search,
                 onValueChange = { search = it },
                 modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text("Search downloads") },
+                placeholder = { Text(stringResource(R.string.downloads_search)) },
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                 trailingIcon = {
                     if (search.isNotBlank()) {
                         IconButton(onClick = { search = "" }) {
-                            Icon(Icons.Filled.Close, contentDescription = "Clear search")
+                            Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.downloads_clear_search))
                         }
                     }
                 },
@@ -246,7 +248,7 @@ fun DownloadsScreen(
                 ) {
                     Icon(Icons.Filled.Delete, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
-                    Text("Clear history")
+                    Text(stringResource(R.string.downloads_clear_history))
                 }
             }
         }
@@ -256,11 +258,11 @@ fun DownloadsScreen(
                 EmptyState(
                     icon = Icons.Filled.Download,
                     title = when (selectedTab) {
-                        DownloadTab.QUEUE -> "Queue is empty"
-                        DownloadTab.HISTORY -> "No history yet"
-                        DownloadTab.ALL -> "No downloads yet"
+                        DownloadTab.QUEUE -> stringResource(R.string.downloads_empty_queue_title)
+                        DownloadTab.HISTORY -> stringResource(R.string.downloads_empty_history_title)
+                        DownloadTab.ALL -> stringResource(R.string.downloads_empty_all_title)
                     },
-                    message = "Paste or share a link from Home to start a download.",
+                    message = stringResource(R.string.downloads_empty_body),
                 )
             }
         } else {
@@ -398,19 +400,19 @@ private fun BulkToolbar(
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "Bulk actions",
+                stringResource(R.string.bulk_actions),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f),
             )
             Text(
-                if (selectionMode) "$selectedCount of $visibleCount selected" else "$visibleCount visible",
+                if (selectionMode) stringResource(R.string.bulk_selected_of, selectedCount, visibleCount) else stringResource(R.string.bulk_visible, visibleCount),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         Text(
-            "Selection",
+            stringResource(R.string.bulk_selection),
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -435,7 +437,7 @@ private fun BulkToolbar(
                 Icon(Icons.Filled.Checklist, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    if (selectionMode) "Selecting" else "Select",
+                    if (selectionMode) stringResource(R.string.bulk_selecting) else stringResource(R.string.bulk_select),
                     maxLines = 1,
                     softWrap = false,
                 )
@@ -448,22 +450,21 @@ private fun BulkToolbar(
             ) {
                 Icon(Icons.Filled.SelectAll, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("Select all", maxLines = 1, softWrap = false)
+                Text(stringResource(R.string.select_all), maxLines = 1, softWrap = false)
             }
-            if (selectedCount > 0) {
-                OutlinedButton(
+            OutlinedButton(
                     onClick = onClearSelection,
+                    enabled = selectedCount > 0,
                     contentPadding = PaddingValues(horizontal = 8.dp),
                     modifier = Modifier.weight(1f).height(44.dp),
                 ) {
                     Icon(Icons.Filled.Close, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Clear", maxLines = 1, softWrap = false)
-                }
+                    Text(stringResource(R.string.bulk_clear), maxLines = 1, softWrap = false)
             }
         }
         Text(
-            "Queue",
+            stringResource(R.string.bulk_queue),
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -475,7 +476,7 @@ private fun BulkToolbar(
             ) {
                 Icon(Icons.Filled.Pause, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("Pause", maxLines = 1, softWrap = false)
+                Text(stringResource(R.string.bulk_pause), maxLines = 1, softWrap = false)
             }
             OutlinedButton(
                 onClick = onResumeAll,
@@ -484,7 +485,7 @@ private fun BulkToolbar(
             ) {
                 Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("Resume", maxLines = 1, softWrap = false)
+                Text(stringResource(R.string.bulk_resume), maxLines = 1, softWrap = false)
             }
             OutlinedButton(
                 onClick = onCancelAll,
@@ -493,7 +494,7 @@ private fun BulkToolbar(
             ) {
                 Icon(Icons.Filled.Cancel, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("Cancel", maxLines = 1, softWrap = false)
+                Text(stringResource(R.string.cancel), maxLines = 1, softWrap = false)
             }
         }
     }

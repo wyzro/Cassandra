@@ -18,6 +18,7 @@ import com.wyzro.cassandra.core.settings.AppSettings
 import com.wyzro.cassandra.core.util.Arguments
 import com.wyzro.cassandra.core.util.Formatting
 import com.wyzro.cassandra.core.util.Redaction
+import com.wyzro.cassandra.core.util.SearchSource
 import com.wyzro.cassandra.core.util.Urls
 import com.wyzro.cassandra.feature.CassandraBackup
 import kotlinx.serialization.encodeToString
@@ -47,7 +48,20 @@ class CoreLogicTest {
         assertEquals("youtube.com", Urls.siteKey(urls.first()))
         assertEquals("example.co.uk", Urls.siteKey(urls.last()))
         assertTrue(Urls.isSupportedInput("ytsearch5:cassandra"))
+        assertTrue(Urls.isSupportedInput("scsearch20:lofi"))
+        assertTrue(Urls.isSupportedInput("bilisearch:music"))
+        assertTrue(Urls.isSupportedInput("nicosearch10:vocaloid"))
+        assertFalse(Urls.isSupportedInput("ytsearching:cassandra"))
         assertFalse(Urls.isSupportedInput("file:///tmp/video.mp4"))
+    }
+
+    @Test
+    fun buildsSearchQueriesForSupportedSources() {
+        assertEquals("ytsearch20:lofi beats", SearchSource.YOUTUBE.query("  lofi beats "))
+        assertEquals("scsearch20:lofi", SearchSource.SOUNDCLOUD.query("lofi"))
+        assertEquals("bilisearch:music", SearchSource.BILIBILI.query("music", limit = 0))
+        assertTrue(SearchSource.isSearchInput("nicosearch:vocaloid"))
+        assertFalse(SearchSource.isSearchInput("https://example.com/video"))
     }
 
     @Test

@@ -5,7 +5,8 @@ Cassandra is an Android media downloader powered by yt-dlp. It provides a native
 ## Features
 
 - Video, audio, subtitle, playlist, and channel downloads
-- Bulk link import and bulk queue actions
+- Bulk link import with auto best video, auto best MP3, or manual setup for every link
+- Search on YouTube, SoundCloud, Bilibili, and NicoNico
 - Adaptive phone, foldable, tablet, and landscape layouts
 - Material You dynamic color on Android 12 and newer, with seed palettes on older versions
 - Format and quality selection with advanced download options
@@ -49,6 +50,10 @@ Build a release APK:
 ```
 
 Release signing is configured through an untracked `keystore.properties` file with `storeFile`, `storePassword`, `keyAlias`, and `keyPassword` entries.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Translations live in separate string files; see [TRANSLATING.md](TRANSLATING.md).
 
 ## License
 

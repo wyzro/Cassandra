@@ -31,7 +31,7 @@ object Urls {
     fun isSupportedInput(value: String): Boolean {
         val trimmed = value.trim()
         if (trimmed.isBlank()) return false
-        if (trimmed.startsWith("ytsearch", ignoreCase = true)) return true
+        if (SearchSource.isSearchInput(trimmed)) return true
         val uri = runCatching { URI(normalize(trimmed)) }.getOrNull() ?: return false
         return uri.scheme.equals("http", true) || uri.scheme.equals("https", true)
     }

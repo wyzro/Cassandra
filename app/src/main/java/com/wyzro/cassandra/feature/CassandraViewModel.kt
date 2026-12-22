@@ -18,6 +18,7 @@ import com.wyzro.cassandra.core.model.PlaylistEntry
 import com.wyzro.cassandra.core.security.CookieRecord
 import com.wyzro.cassandra.core.security.NetscapeCookies
 import com.wyzro.cassandra.core.settings.AppSettings
+import com.wyzro.cassandra.core.util.SearchSource
 import com.wyzro.cassandra.core.util.Urls
 import com.wyzro.cassandra.worker.WorkScheduler
 import kotlinx.coroutines.Dispatchers
@@ -33,6 +34,17 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import java.io.File
 import java.util.UUID
+
+sealed interface SearchState {
+    data object Idle : SearchState
+    data class Searching(val source: SearchSource, val query: String) : SearchState
+    data class Results(
+        val source: SearchSource,
+        val query: String,
+        val entries: List<PlaylistEntry>,
+    ) : SearchState
+    data class Failed(val source: SearchSource, val query: String, val message: String) : SearchState
+}
 
 sealed interface ProbeState {
     data object Idle : ProbeState
@@ -96,6 +108,44 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
 
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()
+
+    private val _searchState = MutableStateFlow<SearchState>(SearchState.Idle)
+    val searchState: StateFlow<SearchState> = _searchState.asStateFlow()
+
+    private var searchJob: Job? = null
+    private var searchProcessId: String = ""
+
+    fun search(source: SearchSource, rawQuery: String, options: DownloadOptions = settings.value.defaultOptions) {
+        val query = rawQuery.trim()
+        if (query.isBlank()) return
+        searchJob?.cancel()
+        if (searchProcessId.isNotBlank()) container.engine.cancel(searchProcessId)
+        searchJob = viewModelScope.launch {
+            _searchState.value = SearchState.Searching(source, query)
+            try {
+                searchProcessId = "search-${UUID.randomUUID()}"
+                val metadata = container.engine.probe(
+                    url = source.query(query),
+                    flatPlaylist = true,
+                    options = options,
+                    processId = searchProcessId,
+                )
+                _searchState.value = SearchState.Results(source, query, metadata.playlistEntries)
+            } catch (_: EngineCanceledException) {
+                _searchState.value = SearchState.Idle
+            } catch (error: Throwable) {
+                val output = (error as? EngineExecutionException)?.output ?: error.message.orEmpty()
+                val classified = ErrorClassifier.classify(output, 1)
+                _searchState.value = SearchState.Failed(source, query, classified.message)
+            }
+        }
+    }
+
+    fun cancelSearch() {
+        if (searchProcessId.isNotBlank()) container.engine.cancel(searchProcessId)
+        searchJob?.cancel()
+        _searchState.value = SearchState.Idle
+    }
 
     private var probeJob: Job? = null
     private var probeProcessId: String = ""

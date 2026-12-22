@@ -36,3 +36,14 @@ The UI must not call the yt-dlp Android library directly. Downloads flow through
 ## Commits
 
 Use Conventional Commits in English, for example `feat: add playlist download queue`.
+
+## Design system
+
+- Use a 4dp spacing scale (4, 8, 12, 16, 20, 24) and one alignment line per section.
+- Chips and action rows use equal-width, equal-height grid cells. Do not use wrap-flow rows that leave ragged edges.
+- Keep icon seats consistent (same size, same padding) and metadata aligned in one line where possible.
+- Use one corner radius family: 14dp for choice cells and rows, 16dp for fields, 18dp for grouped surfaces.
+- Prefer flat sections separated by spacing and dividers over nested cards. A surface should not contain another card unless it is a distinct selectable object.
+- Bulk toolbars use symmetric rows with a fixed number of cells; disabled cells stay in place instead of collapsing the row.
+- Loading states use skeletons that match the final row layout. Empty states use the shared EmptyState component.
+- User-facing text belongs in `res/values/strings.xml`. Translations are separate files under `res/values-<locale>/strings.xml`; see TRANSLATING.md.

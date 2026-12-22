@@ -236,10 +236,21 @@ class CassandraScreenshotTest {
             }
         }
         composeTestRule.onNodeWithText("Bulk").performClick()
-        composeTestRule.onNodeWithText("Links").performTextInput(
-            "https://example.com/one\nhttps://example.com/two\nhttps://example.com/three",
-        )
         capture("home-small-bulk")
+    }
+
+    @Test
+    fun homeSearch() {
+        val viewModel = viewModel(dynamicColor = true)
+        composeTestRule.setContent {
+            CassandraTheme(settings = AppSettings(dynamicColor = true)) {
+                Surface(modifier = Modifier.fillMaxSize()) {
+                    HomeScreen(viewModel = viewModel, onOpenDownloads = {}, onOpenTask = {})
+                }
+            }
+        }
+        composeTestRule.onAllNodesWithText("Search")[0].performClick()
+        capture("home-search")
     }
 
     @Test
