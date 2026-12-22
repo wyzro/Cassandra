@@ -36,7 +36,10 @@ jobs:
         if: always()
         with:
           name: roborazzi-screenshots
-          path: app/build/outputs/roborazzi/*.png
+          path: |
+            app/build/outputs/roborazzi/*.png
+            build/outputs/roborazzi/*.png
+            app/build/outputs/roborazzi/**/*.png
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:
