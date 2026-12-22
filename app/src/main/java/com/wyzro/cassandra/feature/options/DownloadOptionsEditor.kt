@@ -806,7 +806,6 @@ private fun AdvancedOptions(
             }
             Spacer(Modifier.height(8.dp))
         }
-        }
     }
 }
 @Composable
