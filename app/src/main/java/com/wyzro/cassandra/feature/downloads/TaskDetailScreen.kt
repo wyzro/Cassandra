@@ -63,7 +63,6 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.wyzro.cassandra.R
@@ -169,7 +168,6 @@ fun TaskDetailScreen(
         ) {
             item {
                 Card(
-                    shape = MaterialTheme.shapes.large,
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Row(verticalAlignment = Alignment.Top) {
@@ -244,7 +242,6 @@ fun TaskDetailScreen(
                         if (currentTask.errorMessage.isNotBlank()) {
                             Spacer(Modifier.height(14.dp))
                             Card(
-                                shape = MaterialTheme.shapes.large,
                             ) {
                                 Row(
                                     modifier = Modifier.padding(16.dp),
@@ -621,11 +618,9 @@ fun TaskDetailScreen(
                 }
             } else {
                 items(logs, key = { it.id }) { log ->
-                    Card(
-                        shape = MaterialTheme.shapes.medium,
-                    ) {
+                    Card(modifier = Modifier.fillMaxWidth()) {
                         SelectionContainer {
-                            Column(modifier = Modifier.padding(14.dp)) {
+                            Column(modifier = Modifier.fillMaxWidth().padding(14.dp)) {
                                 Text(
                                     text = "${Formatting.dateTime(log.createdAtMillis)} · ${log.level}",
                                     style = MaterialTheme.typography.labelMedium,
@@ -635,7 +630,6 @@ fun TaskDetailScreen(
                                 Text(
                                     text = log.message,
                                     style = MaterialTheme.typography.bodySmall,
-                                    fontFamily = FontFamily.Monospace,
                                 )
                             }
                         }

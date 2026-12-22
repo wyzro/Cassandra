@@ -5,6 +5,12 @@ import com.wyzro.cassandra.core.model.ErrorKind
 import com.wyzro.cassandra.core.util.Redaction
 
 object ErrorClassifier {
+    const val MAX_FRESH_RETRIES = 2
+
+    fun shouldFreshRetry(kind: ErrorKind, freshRetries: Int): Boolean =
+        (kind == ErrorKind.FORBIDDEN || kind == ErrorKind.FORMAT_UNAVAILABLE) &&
+            freshRetries < MAX_FRESH_RETRIES
+
     fun classify(output: String, exitCode: Int): ClassifiedError {
         val detail = Redaction.redact(output.trim()).takeLast(6000)
         val lower = output.lowercase()
@@ -70,7 +76,7 @@ object ErrorClassifier {
             )
             "http error 403" in lower || "403 forbidden" in lower -> ClassifiedError(
                 kind = ErrorKind.FORBIDDEN,
-                message = "The media URL was rejected. Re-analyzing and retrying may fix it.",
+                message = "The media URL was rejected even after re-analyzing. The link may need cookies or a different format.",
                 technicalDetail = detail,
                 retryable = true,
                 needsCookies = true,

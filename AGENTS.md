@@ -44,6 +44,7 @@ Use Conventional Commits in English, for example `feat: add playlist download qu
 - Choice sets with many options use full-width exposed dropdown fields, not chip or card grids.
 - Keep icon seats consistent (same size, same padding) and metadata aligned in one line where possible.
 - Use Material 3 patterns only: colorScheme, typography, and shapes tokens plus standard Material 3 components with default styling. No hardcoded colors, custom shapes, glass, blur, or translucency outside the theme definition and brand icon assets.
+- Full Google Material defaults only: default Typography() and Shapes(), default component colors, elevations, and shapes, standard Material 3 components. No custom visual styling, custom cards, icon seats, or indicators. Custom layout spacing and alignment for symmetry is fine.
 - Prefer flat sections separated by spacing and dividers over nested cards. A surface should not contain another card unless it is a distinct selectable object.
 - Bulk toolbars use symmetric rows with a fixed number of cells; disabled cells stay in place instead of collapsing the row.
 - Loading states use skeletons that match the final row layout. Empty states use the shared EmptyState component.

@@ -261,6 +261,18 @@ class CoreLogicTest {
     }
 
     @Test
+    fun freshRetryDecisionForRejectedMediaUrl() {
+        val classified = ErrorClassifier.classify("ERROR: HTTP Error 403: Forbidden", 1)
+        assertEquals(ErrorKind.FORBIDDEN, classified.kind)
+        assertTrue(ErrorClassifier.shouldFreshRetry(classified.kind, 0))
+        assertTrue(ErrorClassifier.shouldFreshRetry(classified.kind, 1))
+        assertFalse(ErrorClassifier.shouldFreshRetry(classified.kind, 2))
+        assertTrue(ErrorClassifier.shouldFreshRetry(ErrorKind.FORMAT_UNAVAILABLE, 0))
+        assertFalse(ErrorClassifier.shouldFreshRetry(ErrorKind.NETWORK, 0))
+        assertFalse(ErrorClassifier.shouldFreshRetry(ErrorKind.AUTH_REQUIRED, 0))
+    }
+
+    @Test
     fun parsesAndGeneratesNetscapeCookies() {
         val records = listOf(
             CookieRecord(

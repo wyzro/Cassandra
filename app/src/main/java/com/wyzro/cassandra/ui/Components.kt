@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForwardIos
@@ -36,7 +35,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
+import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -188,7 +187,7 @@ fun SettingRow(
         headlineContent = { Text(title) },
         supportingContent = if (subtitle.isBlank()) null else ({ Text(subtitle) }),
         leadingContent = {
-            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            Icon(icon, contentDescription = null )
         },
         trailingContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -231,7 +230,7 @@ fun SettingSwitch(
         headlineContent = { Text(title) },
         supportingContent = if (subtitle.isBlank()) null else ({ Text(subtitle) }),
         leadingContent = {
-            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            Icon(icon, contentDescription = null )
         },
         trailingContent = {
             Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
@@ -256,12 +255,7 @@ fun EmptyState(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Surface(
-            color = MaterialTheme.colorScheme.surfaceContainerHighest,
-            contentColor = MaterialTheme.colorScheme.primary,
-        ) {
-            Icon(icon, contentDescription = null, modifier = Modifier.padding(16.dp).size(32.dp))
-        }
+        Icon(icon, contentDescription = null, modifier = Modifier.size(40.dp))
         Spacer(Modifier.height(14.dp))
         Text(title, style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(6.dp))
@@ -290,7 +284,6 @@ fun MediaThumbnail(
             Icon(
                 Icons.Filled.Image,
                 contentDescription = contentDescription,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         } else {
             AsyncImage(
@@ -305,28 +298,11 @@ fun MediaThumbnail(
 
 @Composable
 fun StatusChip(text: String, modifier: Modifier = Modifier) {
-    val normalized = text.uppercase()
-    val colors = when {
-        normalized.contains("FAIL") || normalized.contains("ERROR") ->
-            MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.onErrorContainer
-        normalized.contains("COMPLETE") || normalized.contains("READY") ->
-            MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
-        normalized.contains("RUN") || normalized.contains("DOWNLOAD") || normalized.contains("PROB") ->
-            MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
-        else -> MaterialTheme.colorScheme.surfaceVariant to MaterialTheme.colorScheme.onSurfaceVariant
-    }
-    Surface(
+    SuggestionChip(
+        onClick = {},
+        label = { Text(text, style = MaterialTheme.typography.labelSmall) },
         modifier = modifier,
-        shape = CircleShape,
-        color = colors.first,
-        contentColor = colors.second,
-    ) {
-        Text(
-            text = text,
-            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-            style = MaterialTheme.typography.labelSmall,
-        )
-    }
+    )
 }
 
 @Composable
@@ -438,11 +414,7 @@ fun SkeletonBlock(modifier: Modifier = Modifier, reduceMotion: Boolean = false) 
     } else {
         animatedColor
     }
-    Surface(
-        modifier = modifier,
-        shape = MaterialTheme.shapes.small,
-        color = color,
-    ) { }
+    Box(modifier = modifier.background(color))
 }
 
 @Composable

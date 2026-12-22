@@ -76,7 +76,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -197,11 +196,7 @@ private fun categorySubtitle(category: SettingsCategory): String = stringResourc
 
 @Composable
 private fun StorageStat(label: String, value: String, modifier: Modifier = Modifier) {
-    Surface(
-        modifier = modifier.height(76.dp),
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-    ) {
+    Card(modifier = modifier.height(76.dp)) {
         Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
             Text(
                 value,
@@ -213,33 +208,6 @@ private fun StorageStat(label: String, value: String, modifier: Modifier = Modif
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2,
-            )
-        }
-    }
-}
-
-@Composable
-private fun PaletteSwatch(
-    label: String,
-    containerColor: Color,
-    contentColor: Color,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        modifier = modifier.height(44.dp),
-        shape = MaterialTheme.shapes.medium,
-        color = containerColor,
-        contentColor = contentColor,
-    ) {
-        Box(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-            contentAlignment = Alignment.BottomStart,
-        ) {
-            Text(
-                label,
-                style = MaterialTheme.typography.labelMedium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -440,7 +408,6 @@ fun SettingsScreen(
                 if (showDefaultOptions) {
                     Spacer(Modifier.height(12.dp))
                     Card(
-                        shape = MaterialTheme.shapes.large,
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
                             DownloadOptionsEditor(
@@ -686,29 +653,6 @@ fun SettingsScreen(
                         },
                         enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
                     )
-                    Column(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                    ) {
-                        Text(
-                            if (settings.dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                "Dynamic palette preview"
-                            } else {
-                                "Palette preview"
-                            },
-                            style = MaterialTheme.typography.titleSmall,
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            PaletteSwatch("Primary", MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimary, Modifier.weight(1f))
-                            PaletteSwatch("Secondary", MaterialTheme.colorScheme.secondary, MaterialTheme.colorScheme.onSecondary, Modifier.weight(1f))
-                            PaletteSwatch("Tertiary", MaterialTheme.colorScheme.tertiary, MaterialTheme.colorScheme.onTertiary, Modifier.weight(1f))
-                        }
-                        Spacer(Modifier.height(10.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            PaletteSwatch("Primary container", MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer, Modifier.weight(1f))
-                            PaletteSwatch("Surface", MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.colorScheme.onSurface, Modifier.weight(1f))
-                        }
-                    }
                     if (!settings.dynamicColor || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
                         Column(
                             modifier = Modifier.padding(
@@ -1054,7 +998,6 @@ fun SettingsScreen(
             } else if (selectedCategory == SettingsCategory.AUTOMATION) {
                 items(templates, key = { it.id }) { template ->
                     Card(
-                        shape = MaterialTheme.shapes.extraLarge,
                     ) {
                         Row(
                             modifier = Modifier.padding(16.dp),
@@ -1127,7 +1070,6 @@ fun SettingsScreen(
             } else if (selectedCategory == SettingsCategory.AUTOMATION) {
                 items(observedSources, key = { it.id }) { source ->
                     Card(
-                        shape = MaterialTheme.shapes.extraLarge,
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
                             Row(verticalAlignment = Alignment.Top) {

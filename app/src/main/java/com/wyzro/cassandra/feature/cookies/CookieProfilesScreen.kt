@@ -59,7 +59,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -359,7 +358,6 @@ SectionTitle(title = stringResource(R.string.ui_sign_in))
                                             Icon(
                                                 Icons.Filled.Add,
                                                 contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.primary,
                                                 modifier = Modifier.size(26.dp),
                                             )
                                         }
@@ -602,7 +600,6 @@ private fun CookieProfileCard(
     onDelete: () -> Unit,
 ) {
     Card(
-        shape = MaterialTheme.shapes.large,
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.Top) {
@@ -983,16 +980,13 @@ private fun CookieLoginScreen(
             )
         },
         bottomBar = {
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainer,
-            ) {
+            Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     if (pageMessage.isNotBlank()) {
                         Row(verticalAlignment = Alignment.Top) {
                             Icon(
                                 Icons.Filled.WarningAmber,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.error,
                             )
                             Spacer(Modifier.width(10.dp))
                             Text(
