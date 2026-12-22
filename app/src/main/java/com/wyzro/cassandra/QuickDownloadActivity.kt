@@ -187,9 +187,9 @@ private fun QuickDownloadSheet(
             Toast.makeText(
                 context,
                 if (specs.size == 1) {
-                    "Added to Cassandra queue"
+                    "Added to queue"
                 } else {
-                    "Added ${specs.size} items to Cassandra queue"
+                    "Added ${specs.size} items to queue"
                 },
                 Toast.LENGTH_SHORT,
             ).show()
@@ -272,7 +272,7 @@ private fun QuickDownloadSheet(
                     Spacer(Modifier.width(14.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            "Download with Cassandra",
+                            "Download",
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.SemiBold,
                         )

@@ -15,6 +15,7 @@ import android.webkit.WebViewClient
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.annotation.RequiresApi
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Arrangement
@@ -32,6 +33,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -45,13 +47,17 @@ import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -326,28 +332,31 @@ fun CookieProfilesScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
-                Card(
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                        contentColor = MaterialTheme.colorScheme.onSurface,
-                    ),
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Filled.Lock, contentDescription = null)
-                            Spacer(Modifier.width(12.dp))
-                            Text(
-                                "Sessions stay encrypted",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
-                        Spacer(Modifier.height(8.dp))
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        contentColor = MaterialTheme.colorScheme.primary,
+                    ) {
+                        Icon(
+                            Icons.Filled.Lock,
+                            contentDescription = null,
+                            modifier = Modifier.padding(9.dp).size(20.dp),
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            "Each session is encrypted with Android Keystore and used only " +
-                                "for downloads you start. Values are never shown.",
-                            style = MaterialTheme.typography.bodyMedium,
+                            "Sessions stay encrypted",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            "Stored with Android Keystore. Values are never shown.",
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -359,42 +368,61 @@ fun CookieProfilesScreen(
                     title = "Sign in",
                     subtitle = "Snapshot mode is recommended, especially for YouTube.",
                 )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    loginPresets.forEach { preset ->
-                        FilterChip(
-                            selected = false,
-                            onClick = { loginSetup = preset },
-                            label = { Text(preset.label) },
-                            leadingIcon = {
-                                Icon(
-                                    Icons.Filled.Cookie,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            },
-                        )
+                val columns = if (layout.width < 600.dp) 2 else 3
+                val presets = loginPresets + LoginPreset("Other website", "https://", "")
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    presets.chunked(columns).forEach { rowPresets ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            rowPresets.forEach { preset ->
+                                Surface(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(56.dp)
+                                        .clickable { loginSetup = preset },
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    contentColor = MaterialTheme.colorScheme.onSurface,
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 14.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                            contentColor = MaterialTheme.colorScheme.primary,
+                                        ) {
+                                            if (preset.label == "Other website") {
+                                                Icon(
+                                                    Icons.Filled.Add,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.padding(7.dp).size(18.dp),
+                                                )
+                                            } else {
+                                                Text(
+                                                    preset.label.take(1),
+                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                )
+                                            }
+                                        }
+                                        Spacer(Modifier.width(10.dp))
+                                        Text(
+                                            preset.label,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Medium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                            }
+                            repeat(columns - rowPresets.size) {
+                                Spacer(Modifier.weight(1f))
+                            }
+                        }
                     }
-                    FilterChip(
-                        selected = false,
-                        onClick = {
-                            loginSetup = LoginPreset(
-                                label = "Website",
-                                startUrl = "https://",
-                                siteKey = "",
-                            )
-                        },
-                        label = { Text("Other website") },
-                        leadingIcon = {
-                            Icon(
-                                Icons.Filled.Add,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        },
-                    )
                 }
                 Spacer(Modifier.height(12.dp))
                 OutlinedButton(
@@ -403,18 +431,18 @@ fun CookieProfilesScreen(
                             arrayOf("text/plain", "text/*", "application/octet-stream"),
                         )
                     },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
                 ) {
-                    Icon(Icons.Filled.FileUpload, contentDescription = null)
+                    Icon(Icons.Filled.FileUpload, contentDescription = null, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Import Netscape cookies.txt")
+                    Text("Import cookies.txt")
                 }
             }
 
             item {
                 SectionTitle(
                     title = "Saved profiles",
-                    subtitle = "One profile is selected per download. Profiles are never merged.",
+                    subtitle = "One profile per download. Never merged.",
                 )
             }
 
@@ -693,29 +721,44 @@ private fun CookieProfileCard(
                 )
             }
             Spacer(Modifier.height(12.dp))
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                FilledTonalButton(onClick = onTest) {
-                    Icon(Icons.Filled.CheckCircle, contentDescription = null)
+                FilledTonalButton(
+                    onClick = onTest,
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                    ),
+                ) {
+                    Icon(Icons.Filled.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text("Test")
                 }
-                OutlinedButton(onClick = onSignInAgain) {
-                    Icon(Icons.Filled.Refresh, contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text("Sign in again")
-                }
-                OutlinedButton(onClick = onExport) {
-                    Icon(Icons.Filled.FileDownload, contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text("Export")
-                }
-                OutlinedButton(onClick = onDelete) {
-                    Icon(Icons.Filled.Delete, contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text("Delete")
+                Spacer(Modifier.weight(1f))
+                var menuExpanded by remember { mutableStateOf(false) }
+                Box {
+                    IconButton(onClick = { menuExpanded = true }) {
+                        Icon(Icons.Filled.MoreVert, contentDescription = "Profile actions")
+                    }
+                    DropdownMenu(
+                        expanded = menuExpanded,
+                        onDismissRequest = { menuExpanded = false },
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("Sign in again") },
+                            onClick = { menuExpanded = false; onSignInAgain() },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Export") },
+                            onClick = { menuExpanded = false; onExport() },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Delete") },
+                            onClick = { menuExpanded = false; onDelete() },
+                        )
+                    }
                 }
             }
         }

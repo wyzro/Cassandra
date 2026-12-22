@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -30,6 +31,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.BatteryChargingFull
@@ -83,6 +85,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -120,6 +123,20 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import java.io.File
+
+private enum class SettingsCategory(
+    val label: String,
+    val subtitle: String,
+) {
+    DOWNLOADS("Downloads", "Folder, defaults, queue, network"),
+    APPEARANCE("Appearance", "Theme, dynamic color, cards"),
+    PRIVACY("Privacy", "Incognito, clipboard, notifications, screen"),
+    ACCOUNTS("Accounts", "Cookie profiles and saved sessions"),
+    ENGINE("Engine", "yt-dlp version and updates"),
+    AUTOMATION("Automation", "Templates and observed sources"),
+    DATA("Backup and data", "Backup, history, logs, cache"),
+    ABOUT("About", "Version, storage, notices"),
+}
 
 private enum class ClearAction {
     HISTORY,
@@ -196,6 +213,9 @@ fun SettingsScreen(
     var showAbout by remember { mutableStateOf(false) }
     var showNotices by remember { mutableStateOf(false) }
     var pendingBackupText by remember { mutableStateOf<String?>(null) }
+    var selectedCategoryName by rememberSaveable { mutableStateOf<String?>(null) }
+    val selectedCategory = SettingsCategory.entries.firstOrNull { it.name == selectedCategoryName }
+    BackHandler(enabled = selectedCategory != null) { selectedCategoryName = null }
 
     val destinationLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocumentTree(),
@@ -277,13 +297,17 @@ fun SettingsScreen(
         topBar = {
             TopAppBar(
                 title = {
-                    Column {
-                        Text("Settings", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                        Text(
-                            "Downloads, appearance, privacy, engine",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                    Text(
+                        selectedCategory?.label ?: "Settings",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                },
+                navigationIcon = {
+                    if (selectedCategory != null) {
+                        IconButton(onClick = { selectedCategoryName = null }) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to settings categories")
+                        }
                     }
                 },
             )
@@ -298,7 +322,29 @@ fun SettingsScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item {
+            if (selectedCategory == null) item {
+                SettingsCard {
+                    SettingsCategory.entries.forEach { category ->
+                        SettingRow(
+                            icon = when (category) {
+                                SettingsCategory.DOWNLOADS -> Icons.Filled.Download
+                                SettingsCategory.APPEARANCE -> Icons.Filled.Palette
+                                SettingsCategory.PRIVACY -> Icons.Filled.Lock
+                                SettingsCategory.ACCOUNTS -> Icons.Filled.Cookie
+                                SettingsCategory.ENGINE -> Icons.Filled.Engineering
+                                SettingsCategory.AUTOMATION -> Icons.Filled.Schedule
+                                SettingsCategory.DATA -> Icons.Filled.Archive
+                                SettingsCategory.ABOUT -> Icons.Filled.Info
+                            },
+                            title = category.label,
+                            subtitle = category.subtitle,
+                            onClick = { selectedCategoryName = category.name },
+                        )
+                    }
+                }
+            }
+
+            if (selectedCategory == SettingsCategory.DOWNLOADS) item {
                 SectionTitle("Downloads")
                 SettingsCard {
                     SettingRow(
@@ -386,7 +432,7 @@ fun SettingsScreen(
                 }
             }
 
-            item {
+            if (selectedCategory == SettingsCategory.DOWNLOADS) item {
                 SettingsCard {
                     Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                         DropdownField(
@@ -503,7 +549,7 @@ fun SettingsScreen(
                 }
             }
 
-            item {
+            if (selectedCategory == SettingsCategory.APPEARANCE) item {
                 SectionTitle("Appearance")
                 SettingsCard {
                     Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
@@ -625,7 +671,7 @@ fun SettingsScreen(
                 }
             }
 
-            item {
+            if (selectedCategory == SettingsCategory.PRIVACY) item {
                 SectionTitle("Privacy")
                 SettingsCard {
                     SettingSwitch(
@@ -731,7 +777,7 @@ fun SettingsScreen(
                 }
             }
 
-            item {
+            if (selectedCategory == SettingsCategory.ACCOUNTS) item {
                 SectionTitle("Accounts")
                 SettingsCard {
                     SettingRow(
@@ -748,7 +794,7 @@ fun SettingsScreen(
                 }
             }
 
-            item {
+            if (selectedCategory == SettingsCategory.ENGINE) item {
                 SectionTitle("Download engine")
                 SettingsCard {
                     SettingRow(
@@ -841,7 +887,7 @@ fun SettingsScreen(
                 }
             }
 
-            item {
+            if (selectedCategory == SettingsCategory.AUTOMATION) item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -859,7 +905,7 @@ fun SettingsScreen(
                     }
                 }
             }
-            if (templates.isEmpty()) {
+            if (selectedCategory == SettingsCategory.AUTOMATION && templates.isEmpty()) {
                 item {
                     EmptyState(
                         icon = Icons.Filled.Terminal,
@@ -867,7 +913,7 @@ fun SettingsScreen(
                         message = "Create one for repeated formats, subtitles, or custom arguments.",
                     )
                 }
-            } else {
+            } else if (selectedCategory == SettingsCategory.AUTOMATION) {
                 items(templates, key = { it.id }) { template ->
                     Card(
                         shape = RoundedCornerShape(22.dp),
@@ -908,7 +954,7 @@ fun SettingsScreen(
                 }
             }
 
-            item {
+            if (selectedCategory == SettingsCategory.AUTOMATION) item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -935,7 +981,7 @@ fun SettingsScreen(
                     Text("Check observed sources now")
                 }
             }
-            if (observedSources.isEmpty()) {
+            if (selectedCategory == SettingsCategory.AUTOMATION && observedSources.isEmpty()) {
                 item {
                     EmptyState(
                         icon = Icons.Filled.Schedule,
@@ -944,7 +990,7 @@ fun SettingsScreen(
                             "queue only new uploads.",
                     )
                 }
-            } else {
+            } else if (selectedCategory == SettingsCategory.AUTOMATION) {
                 items(observedSources, key = { it.id }) { source ->
                     Card(
                         shape = RoundedCornerShape(22.dp),
@@ -1021,7 +1067,7 @@ fun SettingsScreen(
                 }
             }
 
-            item {
+            if (selectedCategory == SettingsCategory.DATA) item {
                 SectionTitle("Backup and data")
                 SettingsCard {
                     SettingRow(
@@ -1038,7 +1084,7 @@ fun SettingsScreen(
                     SettingRow(
                         icon = Icons.Filled.FileUpload,
                         title = "Restore backup",
-                        subtitle = "Import a Cassandra JSON backup.",
+                        subtitle = "Import a JSON backup.",
                         onClick = {
                             backupImportLauncher.launch(
                                 arrayOf("application/json", "text/plain", "text/*"),
@@ -1072,13 +1118,13 @@ fun SettingsScreen(
                 }
             }
 
-            item {
+            if (selectedCategory == SettingsCategory.ABOUT) item {
                 SectionTitle("About")
                 SettingsCard {
                     SettingRow(
                         icon = Icons.Filled.Info,
                         title = "Cassandra $appVersion",
-                        subtitle = "Kotlin · Jetpack Compose · Material 3 · yt-dlp",
+                        subtitle = "Powered by yt-dlp · FFmpeg · QuickJS",
                         onClick = { showAbout = true },
                     )
                     SettingRow(

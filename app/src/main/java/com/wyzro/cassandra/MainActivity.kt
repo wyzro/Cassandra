@@ -318,12 +318,6 @@ fun CassandraApp(
                                         modifier = Modifier.padding(10.dp).size(22.dp),
                                     )
                                 }
-                                Spacer(Modifier.height(8.dp))
-                                Text(
-                                    text = "Cassandra",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
                             }
                         },
                     ) {

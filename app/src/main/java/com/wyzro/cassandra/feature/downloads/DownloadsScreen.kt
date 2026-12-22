@@ -395,73 +395,81 @@ private fun BulkToolbar(
     onResumeAll: () -> Unit,
     onCancelAll: () -> Unit,
 ) {
-    Surface(
-        shape = RoundedCornerShape(0.dp),
-        color = MaterialTheme.colorScheme.background,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-    ) {
-        Column {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    Icons.Filled.Checklist,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                )
-                Spacer(Modifier.width(10.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Bulk actions", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        if (selectionMode) {
-                            "$selectedCount of $visibleCount visible items selected. Long-press a card to select it."
-                        } else {
-                            "Select items or control the whole queue."
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "Bulk actions",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                if (selectionMode) "$selectedCount of $visibleCount selected" else "$visibleCount visible",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        BulkActionGroup(label = "Selection") {
+            FilterChip(
+                selected = selectionMode,
+                onClick = onToggleSelection,
+                label = { Text(if (selectionMode) "Selecting" else "Select") },
+                leadingIcon = {
+                    Icon(Icons.Filled.Checklist, contentDescription = null, modifier = Modifier.size(18.dp))
+                },
+            )
+            OutlinedButton(onClick = onSelectAll, enabled = visibleCount > 0) {
+                Icon(Icons.Filled.SelectAll, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Select all")
+            }
+            if (selectedCount > 0) {
+                OutlinedButton(onClick = onClearSelection) {
+                    Icon(Icons.Filled.Close, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Clear")
                 }
             }
-            Spacer(Modifier.height(10.dp))
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                FilterChip(
-                    selected = selectionMode,
-                    onClick = onToggleSelection,
-                    label = { Text(if (selectionMode) "Selecting" else "Select") },
-                    leadingIcon = {
-                        Icon(Icons.Filled.Checklist, contentDescription = null, modifier = Modifier.size(18.dp))
-                    },
-                )
-                OutlinedButton(onClick = onSelectAll, enabled = visibleCount > 0) {
-                    Icon(Icons.Filled.SelectAll, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Select all")
-                }
-                if (selectedCount > 0) {
-                    OutlinedButton(onClick = onClearSelection) {
-                        Icon(Icons.Filled.Close, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Clear")
-                    }
-                }
-                OutlinedButton(onClick = onPauseAll) {
-                    Icon(Icons.Filled.Pause, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Pause all")
-                }
-                OutlinedButton(onClick = onResumeAll) {
-                    Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Resume all")
-                }
-                OutlinedButton(onClick = onCancelAll) {
-                    Icon(Icons.Filled.Cancel, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Cancel all")
-                }
+        }
+        BulkActionGroup(label = "Queue") {
+            OutlinedButton(onClick = onPauseAll) {
+                Icon(Icons.Filled.Pause, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Pause all")
             }
+            OutlinedButton(onClick = onResumeAll) {
+                Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Resume all")
+            }
+            OutlinedButton(onClick = onCancelAll) {
+                Icon(Icons.Filled.Cancel, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Cancel all")
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun BulkActionGroup(
+    label: String,
+    content: @Composable () -> Unit,
+) {
+    Row(verticalAlignment = Alignment.Top) {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.width(76.dp).padding(top = 10.dp),
+        )
+        FlowRow(
+            modifier = Modifier.weight(1f),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            content()
         }
     }
 }

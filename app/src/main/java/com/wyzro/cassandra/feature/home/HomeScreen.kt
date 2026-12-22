@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -81,6 +82,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -130,6 +132,8 @@ fun HomeScreen(
     val scope = rememberCoroutineScope()
 
     var input by remember { mutableStateOf("") }
+    var bulkInput by remember { mutableStateOf("") }
+    var bulkMode by rememberSaveable { mutableStateOf(false) }
     var options by remember(settings.defaultOptions) { mutableStateOf(settings.defaultOptions) }
     var clipboardSuggestion by remember { mutableStateOf("") }
 
@@ -175,8 +179,9 @@ fun HomeScreen(
                 if (links.isEmpty()) {
                     viewModel.showMessage("No supported links were found, or the file is larger than 2 MB.")
                 } else {
-                    input = links.take(1000).joinToString("\n")
-                    viewModel.enqueueUrls(input, options)
+                    bulkInput = links.take(1000).joinToString("\n")
+                    bulkMode = true
+                    viewModel.enqueueUrls(bulkInput, options)
                     onOpenDownloads()
                 }
             }
@@ -187,7 +192,7 @@ fun HomeScreen(
     val recentTasks = tasks.filter { it.status in setOf("COMPLETED", "FAILED", "PAUSED", "INTERRUPTED") }
         .sortedByDescending { it.updatedAtMillis }
         .take(5)
-    val detectedUrls = remember(input) { Urls.extract(input) }
+    val detectedUrls = remember(bulkInput) { Urls.extract(bulkInput) }
 
     AdaptivePage { layout ->
     LazyColumn(
@@ -198,10 +203,6 @@ fun HomeScreen(
         ),
         verticalArrangement = Arrangement.spacedBy(if (layout.isCompact) 12.dp else 16.dp),
     ) {
-        item {
-            HeroCard(layout = layout)
-        }
-
         if (!settings.firstRunComplete) {
             item {
                 Card(
@@ -215,7 +216,7 @@ fun HomeScreen(
                         Text("Finish setup", style = MaterialTheme.typography.titleLarge)
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            "Downloads save to ${settings.destinationLabel}. Cassandra will ask for notification permission when the first download starts.",
+                            "Downloads save to ${settings.destinationLabel}. Notification permission is requested when the first download starts.",
                             style = MaterialTheme.typography.bodyMedium,
                         )
                         Spacer(Modifier.height(16.dp))
@@ -248,22 +249,50 @@ fun HomeScreen(
         }
 
         item {
-            Card(
-                shape = RoundedCornerShape(0.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                ),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-            ) {
-                Column {
-                    Text("Download", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        "Paste a link, playlist, channel, or search query.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(Modifier.height(14.dp))
+            Column {
+                Text(
+                    "Download",
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Spacer(Modifier.height(16.dp))
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                ) {
+                    Row(
+                        modifier = Modifier.padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        listOf(false to "Single", true to "Bulk").forEach { (isBulk, label) ->
+                            val selected = bulkMode == isBulk
+                            Surface(
+                                modifier = Modifier.weight(1f).clickable { bulkMode = isBulk },
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (selected) {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainerLow
+                                },
+                                contentColor = if (selected) {
+                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                            ) {
+                                Text(
+                                    label,
+                                    modifier = Modifier.padding(vertical = 10.dp),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                )
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
+                if (!bulkMode) {
                     OutlinedTextField(
                         value = input,
                         onValueChange = { input = it },
@@ -272,14 +301,23 @@ fun HomeScreen(
                         placeholder = { Text("https://…") },
                         leadingIcon = { Icon(Icons.Filled.Link, contentDescription = null) },
                         trailingIcon = {
-                            if (input.isNotBlank()) {
-                                IconButton(onClick = { input = "" }) {
-                                    Icon(Icons.Filled.Close, contentDescription = "Clear link")
+                            Row {
+                                IconButton(
+                                    onClick = {
+                                        clipboard.getText()?.text?.let { input = it }
+                                    },
+                                ) {
+                                    Icon(Icons.Filled.ContentPaste, contentDescription = "Paste from clipboard")
+                                }
+                                if (input.isNotBlank()) {
+                                    IconButton(onClick = { input = "" }) {
+                                        Icon(Icons.Filled.Close, contentDescription = "Clear link")
+                                    }
                                 }
                             }
                         },
                         minLines = 1,
-                        maxLines = 6,
+                        maxLines = 3,
                         shape = RoundedCornerShape(18.dp),
                         colors = OutlinedTextFieldDefaults.colors(
                             unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -289,110 +327,112 @@ fun HomeScreen(
                         supportingText = {
                             Text(
                                 when {
-                                    detectedUrls.size > 1 -> "${detectedUrls.size} links detected. Bulk download is ready."
-                                    detectedUrls.size == 1 -> "1 link detected."
-                                    input.isBlank() -> "One link, many links, a playlist, or a search query."
-                                    else -> "Search query will be analyzed with yt-dlp."
+                                    Urls.first(input) != null -> "Link detected."
+                                    input.isBlank() -> "Video, audio, playlist, channel, or search."
+                                    else -> "Search query."
                                 },
                             )
                         },
                     )
-
-                    if (clipboardSuggestion.isNotBlank() && clipboardSuggestion != input) {
-                        Spacer(Modifier.height(10.dp))
-                        FilledTonalButton(
-                            onClick = { input = clipboardSuggestion },
-                            colors = ButtonDefaults.filledTonalButtonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest, contentColor = MaterialTheme.colorScheme.onSurface),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Icon(Icons.Filled.ContentPaste, contentDescription = null)
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                "Paste ${Urls.displayHost(clipboardSuggestion)} link",
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
+                    Spacer(Modifier.height(12.dp))
+                    Button(
+                        onClick = {
+                            val value = input.trim()
+                            val query = if (Urls.first(value) == null && !value.startsWith("ytsearch")) {
+                                "ytsearch5:$value"
+                            } else {
+                                value
+                            }
+                            viewModel.analyze(query, options)
+                        },
+                        enabled = input.isNotBlank() && probeState !is ProbeState.Analyzing,
+                        modifier = Modifier.fillMaxWidth().height(50.dp),
+                    ) {
+                        Icon(Icons.Filled.Search, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Analyze")
                     }
-
-                    Spacer(Modifier.height(14.dp))
-                    if (layout.width < 380.dp) {
+                } else {
+                    OutlinedTextField(
+                        value = bulkInput,
+                        onValueChange = { bulkInput = it },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 168.dp),
+                        label = { Text("Links") },
+                        placeholder = { Text("https://…\nhttps://…\nhttps://…") },
+                        trailingIcon = {
+                            Column {
+                                IconButton(
+                                    onClick = {
+                                        clipboard.getText()?.text?.let { bulkInput = it }
+                                    },
+                                ) {
+                                    Icon(Icons.Filled.ContentPaste, contentDescription = "Paste links from clipboard")
+                                }
+                                if (bulkInput.isNotBlank()) {
+                                    IconButton(onClick = { bulkInput = "" }) {
+                                        Icon(Icons.Filled.Close, contentDescription = "Clear links")
+                                    }
+                                }
+                            }
+                        },
+                        minLines = 6,
+                        maxLines = 12,
+                        shape = RoundedCornerShape(18.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            unfocusedBorderColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        ),
+                        supportingText = {
+                            Text(
+                                if (detectedUrls.isEmpty()) {
+                                    "One link per line."
+                                } else {
+                                    "${detectedUrls.size} links detected."
+                                },
+                            )
+                        },
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Button(
                             onClick = {
-                                val value = input.trim()
-                                val query = if (Urls.first(value) == null && !value.startsWith("ytsearch")) {
-                                    "ytsearch5:$value"
-                                } else {
-                                    value
-                                }
-                                viewModel.analyze(query, options)
+                                viewModel.enqueueUrls(bulkInput, options.copy(mode = DownloadMode.VIDEO))
+                                onOpenDownloads()
                             },
-                            enabled = input.isNotBlank() && probeState !is ProbeState.Analyzing,
-                            modifier = Modifier.fillMaxWidth().height(50.dp),
+                            enabled = detectedUrls.isNotEmpty(),
+                            contentPadding = PaddingValues(horizontal = 12.dp),
+                            modifier = Modifier.weight(1f).height(50.dp),
                         ) {
-                            Icon(Icons.Filled.Search, contentDescription = null)
+                            Icon(Icons.Filled.VideoFile, contentDescription = null, modifier = Modifier.size(20.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text(if (detectedUrls.size > 1) "Analyze first link" else "Analyze")
+                            Text("Video", maxLines = 1, softWrap = false)
                         }
-                        Spacer(Modifier.height(10.dp))
                         FilledTonalButton(
-                            onClick = { clipboard.getText()?.text?.let { input = it } },
-                            colors = ButtonDefaults.filledTonalButtonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest, contentColor = MaterialTheme.colorScheme.onSurface),
-                            modifier = Modifier.fillMaxWidth(),
+                            onClick = {
+                                viewModel.enqueueUrls(bulkInput, options.copy(mode = DownloadMode.AUDIO))
+                                onOpenDownloads()
+                            },
+                            enabled = detectedUrls.isNotEmpty(),
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                contentColor = MaterialTheme.colorScheme.onSurface,
+                            ),
+                            contentPadding = PaddingValues(horizontal = 12.dp),
+                            modifier = Modifier.weight(1f).height(50.dp),
                         ) {
-                            Icon(Icons.Filled.ContentPaste, contentDescription = null, modifier = Modifier.size(20.dp))
+                            Icon(Icons.Filled.AudioFile, contentDescription = null, modifier = Modifier.size(20.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text("Paste from clipboard", maxLines = 1, softWrap = false)
+                            Text("Audio", maxLines = 1, softWrap = false)
                         }
-                    } else {
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Button(
-                                onClick = {
-                                    val value = input.trim()
-                                    val query = if (Urls.first(value) == null && !value.startsWith("ytsearch")) {
-                                        "ytsearch5:$value"
-                                    } else {
-                                        value
-                                    }
-                                    viewModel.analyze(query, options)
-                                },
-                                enabled = input.isNotBlank() && probeState !is ProbeState.Analyzing,
-                                modifier = Modifier.weight(1.35f).height(50.dp),
-                            ) {
-                                Icon(Icons.Filled.Search, contentDescription = null)
-                                Spacer(Modifier.width(8.dp))
-                                Text(if (detectedUrls.size > 1) "Analyze first link" else "Analyze", maxLines = 1, softWrap = false)
-                            }
-                            FilledTonalButton(
-                                onClick = { clipboard.getText()?.text?.let { input = it } },
-                                colors = ButtonDefaults.filledTonalButtonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest, contentColor = MaterialTheme.colorScheme.onSurface),
-                                modifier = Modifier.weight(1f).height(50.dp),
-                            ) {
-                                Icon(Icons.Filled.ContentPaste, contentDescription = null)
-                                Spacer(Modifier.width(8.dp))
-                                Text("Paste", maxLines = 1, softWrap = false)
-                            }
+                        OutlinedButton(
+                            onClick = { batchImportLauncher.launch(arrayOf("text/plain", "text/*")) },
+                            contentPadding = PaddingValues(horizontal = 14.dp),
+                            modifier = Modifier.height(50.dp),
+                        ) {
+                            Icon(Icons.Filled.FileUpload, contentDescription = "Import links file", modifier = Modifier.size(20.dp))
                         }
                     }
-                    Spacer(Modifier.height(16.dp))
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
-                    Spacer(Modifier.height(14.dp))
-                    BulkDownloadActions(
-                        detectedCount = detectedUrls.size,
-                        enabled = input.isNotBlank(),
-                        compact = layout.width < 430.dp,
-                        onVideo = {
-                            viewModel.enqueueUrls(input, options.copy(mode = DownloadMode.VIDEO))
-                            onOpenDownloads()
-                        },
-                        onAudio = {
-                            viewModel.enqueueUrls(input, options.copy(mode = DownloadMode.AUDIO))
-                            onOpenDownloads()
-                        },
-                        onImport = {
-                            batchImportLauncher.launch(arrayOf("text/plain", "text/*"))
-                        },
-                    )
                 }
             }
         }
@@ -551,27 +591,6 @@ fun HomeScreen(
             }
         }
 
-        item {
-            Spacer(Modifier.height(12.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    Icons.Filled.Bolt,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    "Powered by yt-dlp · FFmpeg · QuickJS",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
     }
 
     }
@@ -604,155 +623,6 @@ fun HomeScreen(
                     onOpenDownloads()
                 },
             )
-        }
-    }
-}
-
-@Composable
-private fun BulkDownloadActions(
-    detectedCount: Int,
-    enabled: Boolean,
-    compact: Boolean,
-    onVideo: () -> Unit,
-    onAudio: () -> Unit,
-    onImport: () -> Unit,
-) {
-    Column {
-            if (detectedCount <= 1) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        Icons.Filled.PlaylistAdd,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Bulk import", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                        Text(
-                            "Import a text file with one link per line.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    OutlinedButton(onClick = onImport) {
-                        Icon(Icons.Filled.FileUpload, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Import", maxLines = 1, softWrap = false)
-                    }
-                }
-            } else {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    Icons.Filled.PlaylistAdd,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                )
-                Spacer(Modifier.width(10.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        if (detectedCount > 1) "Bulk download · $detectedCount links" else "Quick and bulk download",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Text(
-                        "Queue every detected link, or import a text file.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            Spacer(Modifier.height(10.dp))
-            if (compact) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    FilledTonalButton(onClick = onVideo, enabled = enabled, modifier = Modifier.weight(1f), colors = ButtonDefaults.filledTonalButtonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest, contentColor = MaterialTheme.colorScheme.onSurface)) {
-                        Icon(Icons.Filled.VideoFile, contentDescription = null, modifier = Modifier.size(20.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("All video", maxLines = 1, softWrap = false)
-                    }
-                    FilledTonalButton(onClick = onAudio, enabled = enabled, modifier = Modifier.weight(1f), colors = ButtonDefaults.filledTonalButtonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest, contentColor = MaterialTheme.colorScheme.onSurface)) {
-                        Icon(Icons.Filled.AudioFile, contentDescription = null, modifier = Modifier.size(20.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("All audio", maxLines = 1, softWrap = false)
-                    }
-                }
-                Spacer(Modifier.height(10.dp))
-                OutlinedButton(onClick = onImport, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Filled.FileUpload, contentDescription = null, modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Import links file")
-                }
-            } else {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    FilledTonalButton(onClick = onVideo, enabled = enabled, modifier = Modifier.weight(1f), colors = ButtonDefaults.filledTonalButtonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest, contentColor = MaterialTheme.colorScheme.onSurface)) {
-                        Icon(Icons.Filled.VideoFile, contentDescription = null, modifier = Modifier.size(20.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("All video", maxLines = 1, softWrap = false)
-                    }
-                    FilledTonalButton(onClick = onAudio, enabled = enabled, modifier = Modifier.weight(1f), colors = ButtonDefaults.filledTonalButtonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest, contentColor = MaterialTheme.colorScheme.onSurface)) {
-                        Icon(Icons.Filled.AudioFile, contentDescription = null, modifier = Modifier.size(20.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("All audio", maxLines = 1, softWrap = false)
-                    }
-                    OutlinedButton(onClick = onImport, modifier = Modifier.weight(1f)) {
-                        Icon(Icons.Filled.FileUpload, contentDescription = null, modifier = Modifier.size(20.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Import file", maxLines = 1, softWrap = false)
-                    }
-                }
-            }
-            }
-    }
-}
-
-@Composable
-private fun HeroCard(layout: AdaptiveLayout) {
-    val colors = MaterialTheme.colorScheme
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 2.dp, vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = colors.primary,
-            contentColor = colors.onPrimary,
-        ) {
-            Icon(
-                Icons.Filled.Download,
-                contentDescription = null,
-                modifier = Modifier.padding(12.dp).size(24.dp),
-            )
-        }
-        Spacer(Modifier.width(14.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                "Cassandra",
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                softWrap = false,
-            )
-            Text(
-                "Download video, audio, playlists, and subtitles.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.onSurfaceVariant,
-                maxLines = 2,
-            )
-        }
-        if (!layout.isCompact || layout.width >= 430.dp) {
-            Surface(
-                shape = RoundedCornerShape(50),
-                color = colors.secondaryContainer,
-                contentColor = colors.onSecondaryContainer,
-            ) {
-                Text(
-                    "yt-dlp",
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
         }
     }
 }

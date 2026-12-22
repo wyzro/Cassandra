@@ -203,10 +203,11 @@ class CassandraScreenshotTest {
                 }
             }
         }
-        composeTestRule.onNodeWithText("Link or search").performTextInput(
+        composeTestRule.onNodeWithText("Bulk").performClick()
+        composeTestRule.onNodeWithText("Links").performTextInput(
             "https://example.com/one\nhttps://example.com/two\nhttps://example.com/three",
         )
-        composeTestRule.onNodeWithText("3 links detected. Bulk download is ready.").assertExists()
+        composeTestRule.onNodeWithText("3 links detected.").assertExists()
     }
 
     @Test
@@ -234,7 +235,8 @@ class CassandraScreenshotTest {
                 }
             }
         }
-        composeTestRule.onNodeWithText("Link or search").performTextInput(
+        composeTestRule.onNodeWithText("Bulk").performClick()
+        composeTestRule.onNodeWithText("Links").performTextInput(
             "https://example.com/one\nhttps://example.com/two\nhttps://example.com/three",
         )
         capture("home-small-bulk")
@@ -343,6 +345,7 @@ class CassandraScreenshotTest {
                 }
             }
         }
+        composeTestRule.onNodeWithText("Appearance").performClick()
         composeTestRule.onAllNodes(hasScrollAction())[0]
             .performScrollToNode(hasText("Dynamic palette preview"))
         capture("settings-dynamic-color")
