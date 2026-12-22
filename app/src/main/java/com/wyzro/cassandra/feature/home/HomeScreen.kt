@@ -311,7 +311,7 @@ fun HomeScreen(
                             viewModel.analyze(query, options)
                         },
                         enabled = input.isNotBlank() && probeState !is ProbeState.Analyzing,
-                        modifier = Modifier.fillMaxWidth().height(50.dp),
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
                         Icon(Icons.Filled.Search, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
@@ -476,7 +476,7 @@ fun HomeScreen(
                                 onOpenDownloads()
                             },
                             enabled = detectedUrls.isNotEmpty(),
-                            modifier = Modifier.weight(1f).height(52.dp),
+                            modifier = Modifier.weight(1f),
                         ) {
                             Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(20.dp))
                             Spacer(Modifier.width(8.dp))
@@ -492,7 +492,7 @@ fun HomeScreen(
                         OutlinedButton(
                             onClick = { batchImportLauncher.launch(arrayOf("text/plain", "text/*")) },
                             contentPadding = PaddingValues(horizontal = 14.dp),
-                            modifier = Modifier.height(52.dp),
+                            modifier = Modifier,
                         ) {
                             Icon(
                                 Icons.Filled.FileUpload,
@@ -535,7 +535,7 @@ fun HomeScreen(
                     Button(
                         onClick = { viewModel.search(searchSource, searchQuery, options) },
                         enabled = searchQuery.isNotBlank() && searchState !is SearchState.Searching,
-                        modifier = Modifier.fillMaxWidth().height(50.dp),
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
                         Icon(Icons.Filled.Search, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
@@ -954,11 +954,11 @@ private fun PreviewContent(
                         selectedIds.clear()
                         selectedIds.addAll(metadata.playlistEntries.map { it.id.ifBlank { it.url } })
                     },
-                    modifier = Modifier.weight(1f).height(44.dp),
+                    modifier = Modifier.weight(1f),
                 ) { Text(stringResource(R.string.select_all), maxLines = 1) }
                 FilledTonalButton(
                     onClick = { selectedIds.clear() },
-                    modifier = Modifier.weight(1f).height(44.dp),
+                    modifier = Modifier.weight(1f),
                 ) { Text(stringResource(R.string.select_none), maxLines = 1) }
                 FilledTonalButton(
                     onClick = {
@@ -966,7 +966,7 @@ private fun PreviewContent(
                         selectedIds.clear()
                         selectedIds.addAll(reversed.map { it.id.ifBlank { it.url } })
                     },
-                    modifier = Modifier.weight(1f).height(44.dp),
+                    modifier = Modifier.weight(1f),
                 ) { Text(stringResource(R.string.reverse), maxLines = 1) }
             }
             Column(
@@ -1115,7 +1115,7 @@ private fun PreviewContent(
                 onDownload(selectedEntries, options, scheduledAt, wifiOnly, chargingOnly)
             },
             enabled = !metadata.isPlaylist || selectedEntries.isNotEmpty(),
-            modifier = Modifier.fillMaxWidth().height(56.dp),
+            modifier = Modifier.fillMaxWidth(),
         ) {
             Icon(Icons.Filled.Download, contentDescription = null)
             Spacer(Modifier.width(8.dp))

@@ -320,7 +320,7 @@ fun DownloadsScreen(
     if (showRemoveSelected) {
         AlertDialog(
             onDismissRequest = { showRemoveSelected = false },
-            title = { Text("Remove ${selectedIds.size} downloads?") },
+            title = { Text(stringResource(R.string.audit_remove_downloads, selectedIds.size)) },
             text = { Text(stringResource(R.string.ui_items_will_be_removed_from_cassandra_downloaded)) },
             confirmButton = {
                 TextButton(
@@ -392,7 +392,7 @@ private fun BulkToolbar(
             FilledTonalButton(
                 onClick = onToggleSelection,
                 contentPadding = PaddingValues(horizontal = 8.dp),
-                modifier = Modifier.weight(1f).height(44.dp),
+                modifier = Modifier.weight(1f),
             ) {
                 Icon(Icons.Filled.Checklist, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
@@ -406,7 +406,7 @@ private fun BulkToolbar(
                 onClick = onSelectAll,
                 enabled = visibleCount > 0,
                 contentPadding = PaddingValues(horizontal = 8.dp),
-                modifier = Modifier.weight(1f).height(44.dp),
+                modifier = Modifier.weight(1f),
             ) {
                 Icon(Icons.Filled.SelectAll, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
@@ -416,7 +416,7 @@ private fun BulkToolbar(
                     onClick = onClearSelection,
                     enabled = selectedCount > 0,
                     contentPadding = PaddingValues(horizontal = 8.dp),
-                    modifier = Modifier.weight(1f).height(44.dp),
+                    modifier = Modifier.weight(1f),
                 ) {
                     Icon(Icons.Filled.Close, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
@@ -432,7 +432,7 @@ private fun BulkToolbar(
             FilledTonalButton(
                 onClick = onPauseAll,
                 contentPadding = PaddingValues(horizontal = 8.dp),
-                modifier = Modifier.weight(1f).height(44.dp),
+                modifier = Modifier.weight(1f),
             ) {
                 Icon(Icons.Filled.Pause, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
@@ -441,7 +441,7 @@ private fun BulkToolbar(
             FilledTonalButton(
                 onClick = onResumeAll,
                 contentPadding = PaddingValues(horizontal = 8.dp),
-                modifier = Modifier.weight(1f).height(44.dp),
+                modifier = Modifier.weight(1f),
             ) {
                 Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
@@ -450,7 +450,7 @@ private fun BulkToolbar(
             FilledTonalButton(
                 onClick = onCancelAll,
                 contentPadding = PaddingValues(horizontal = 8.dp),
-                modifier = Modifier.weight(1f).height(44.dp),
+                modifier = Modifier.weight(1f),
             ) {
                 Icon(Icons.Filled.Cancel, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))

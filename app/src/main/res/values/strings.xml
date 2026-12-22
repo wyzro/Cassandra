@@ -478,4 +478,13 @@
     <string name="update_allow_install">Allow installs</string>
     <string name="update_allow_install_sub">Allow Cassandra to install updates.</string>
     <string name="created_by">Created by wyzro</string>
+    <string name="audit_remove_downloads">Remove %1$d downloads?</string>
+    <string name="audit_delete_profile">Delete %1$s?</string>
+    <string name="audit_delete_profile_text">The session for %1$s will be removed.</string>
+    <string name="audit_cookies_encrypted">%1$d cookies will be saved for %2$s.</string>
+    <string name="audit_domains">Domains: %1$s</string>
+    <string name="audit_earliest_expiry">Earliest expiry: %1$s</string>
+    <string name="audit_expiry_unknown">Expiry is unknown or session-based.</string>
+    <string name="audit_clear_browser_sub">Cookies, cache, history, and site storage.</string>
+    <string name="audit_downloads_sub">%1$d active · %2$d queued · %3$d paused · %4$d completed</string>
 </resources>

@@ -425,8 +425,7 @@ SectionTitle(title = stringResource(R.string.cookies_saved_profiles))
                     SettingRow(
                         icon = Icons.Filled.Delete,
                         title = stringResource(R.string.ui_clear_login_browser_data),
-                        subtitle = "Removes WebView cookies, cache, history, and site storage. " +
-                            "Saved encrypted profiles are not deleted.",
+                        subtitle = stringResource(R.string.audit_clear_browser_sub),
                         onClick = {
                             clearWebViewData(context)
                             viewModel.showMessage(resources.getString(R.string.ui_login_browser_data_cleared))
@@ -541,9 +540,9 @@ SectionTitle(title = stringResource(R.string.cookies_saved_profiles))
     pendingDelete?.let { profile ->
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
-            title = { Text("Delete ${profile.label}?") },
+            title = { Text(stringResource(R.string.audit_delete_profile, profile.label)) },
             text = {
-                Text("The encrypted session for ${profile.siteKey} will be removed.")
+                Text(stringResource(R.string.audit_delete_profile_text, profile.siteKey))
             },
             confirmButton = {
                 TextButton(
@@ -1074,17 +1073,17 @@ private fun CookieLoginScreen(
             title = { Text(stringResource(R.string.ui_save_cookie_profile)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("${records.size} cookies will be encrypted for ${request.label}.")
+                    Text(stringResource(R.string.audit_cookies_encrypted, records.size, request.label))
                     Text(
-                        "Domains: ${domains.joinToString(", ")}",
+                        stringResource(R.string.audit_domains, domains.joinToString(", ")),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Text(
                         if (earliestExpiry > 0) {
-                            "Earliest expiry: ${Formatting.date(earliestExpiry)}"
+                            stringResource(R.string.audit_earliest_expiry, Formatting.date(earliestExpiry))
                         } else {
-                            "Expiry is unknown or session-based."
+                            stringResource(R.string.audit_expiry_unknown)
                         },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,

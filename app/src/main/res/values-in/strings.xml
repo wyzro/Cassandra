@@ -478,4 +478,13 @@
     <string name="update_allow_install">Izinkan pemasangan</string>
     <string name="update_allow_install_sub">Izinkan Cassandra memasang pembaruan.</string>
     <string name="created_by">Dibuat oleh wyzro</string>
+    <string name="audit_remove_downloads">Hapus %1$d unduhan?</string>
+    <string name="audit_delete_profile">Hapus %1$s?</string>
+    <string name="audit_delete_profile_text">Sesi untuk %1$s akan dihapus.</string>
+    <string name="audit_cookies_encrypted">%1$d cookie akan disimpan untuk %2$s.</string>
+    <string name="audit_domains">Domain: %1$s</string>
+    <string name="audit_earliest_expiry">Kedaluwarsa terawal: %1$s</string>
+    <string name="audit_expiry_unknown">Kedaluwarsa tidak diketahui atau berbasis sesi.</string>
+    <string name="audit_clear_browser_sub">Cookie, cache, riwayat, dan penyimpanan situs.</string>
+    <string name="audit_downloads_sub">%1$d aktif · %2$d antre · %3$d jeda · %4$d selesai</string>
 </resources>
