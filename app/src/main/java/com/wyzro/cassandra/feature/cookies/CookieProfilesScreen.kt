@@ -1,5 +1,6 @@
 package com.wyzro.cassandra.feature.cookies
 
+import android.os.Build
 import android.graphics.Bitmap
 import android.net.http.SslError
 import android.webkit.CookieManager
@@ -12,8 +13,10 @@ import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.annotation.RequiresApi
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -92,6 +95,7 @@ import com.wyzro.cassandra.core.util.Formatting
 import com.wyzro.cassandra.core.util.Urls
 import com.wyzro.cassandra.feature.CassandraViewModel
 import com.wyzro.cassandra.ui.EmptyState
+import com.wyzro.cassandra.ui.AdaptivePage
 import com.wyzro.cassandra.ui.OptionTextField
 import com.wyzro.cassandra.ui.SectionTitle
 import com.wyzro.cassandra.ui.SettingRow
@@ -100,11 +104,9 @@ import com.wyzro.cassandra.ui.StatusChip
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.time.LocalDateTime
-import java.time.ZoneOffset
-import java.time.ZonedDateTime
-import java.time.format.DateTimeFormatter
+import java.text.SimpleDateFormat
 import java.util.Locale
+import java.util.TimeZone
 
 private data class LoginPreset(
     val label: String,
@@ -121,6 +123,79 @@ private data class LoginRequest(
     val isDefaultForSite: Boolean,
 )
 
+private open class LoginWebViewClient(
+    private val onUrlChanged: (String) -> Unit,
+    protected val onProgressChanged: (Int) -> Unit,
+    protected val onMessage: (String) -> Unit,
+) : WebViewClient() {
+    override fun shouldOverrideUrlLoading(
+        view: WebView?,
+        webRequest: WebResourceRequest?,
+    ): Boolean {
+        val url = webRequest?.url?.toString().orEmpty()
+        return if (
+            url.startsWith("https://", ignoreCase = true) ||
+            url.startsWith("http://", ignoreCase = true)
+        ) {
+            false
+        } else {
+            onMessage("Cassandra blocked an external app link during login.")
+            true
+        }
+    }
+
+    override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+        if (!url.isNullOrBlank()) onUrlChanged(url)
+        onMessage("")
+    }
+
+    override fun onPageFinished(view: WebView?, url: String?) {
+        if (!url.isNullOrBlank()) onUrlChanged(url)
+        onProgressChanged(100)
+        CookieManager.getInstance().flush()
+    }
+
+    override fun onReceivedSslError(
+        view: WebView?,
+        handler: SslErrorHandler?,
+        error: SslError?,
+    ) {
+        handler?.cancel()
+        onMessage(
+            "The login page certificate could not be verified. " +
+                "Cassandra stopped loading it.",
+        )
+    }
+}
+
+@RequiresApi(Build.VERSION_CODES.O)
+private class LoginWebViewClientApi26(
+    onUrlChanged: (String) -> Unit,
+    onProgressChanged: (Int) -> Unit,
+    onMessage: (String) -> Unit,
+) : LoginWebViewClient(onUrlChanged, onProgressChanged, onMessage) {
+    override fun onRenderProcessGone(
+        view: WebView?,
+        detail: RenderProcessGoneDetail?,
+    ): Boolean {
+        onMessage("The login browser stopped. Reload the page and try again.")
+        onProgressChanged(0)
+        return true
+    }
+}
+
+private fun loginWebViewClient(
+    onUrlChanged: (String) -> Unit = {},
+    onProgressChanged: (Int) -> Unit = {},
+    onMessage: (String) -> Unit = {},
+): WebViewClient {
+    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        LoginWebViewClientApi26(onUrlChanged, onProgressChanged, onMessage)
+    } else {
+        LoginWebViewClient(onUrlChanged, onProgressChanged, onMessage)
+    }
+}
+
 private val loginPresets = listOf(
     LoginPreset("YouTube", "https://www.youtube.com/", "youtube.com"),
     LoginPreset("Instagram", "https://www.instagram.com/accounts/login/", "instagram.com"),
@@ -132,7 +207,7 @@ private val loginPresets = listOf(
     LoginPreset("Vimeo", "https://vimeo.com/log_in", "vimeo.com"),
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun CookieProfilesScreen(
     viewModel: CassandraViewModel,
@@ -238,11 +313,13 @@ fun CookieProfilesScreen(
             )
         },
     ) { padding ->
+        AdaptivePage(modifier = Modifier.padding(padding)) { layout ->
         LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
-            contentPadding = PaddingValues(20.dp),
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                horizontal = layout.pagePadding,
+                vertical = if (layout.isLandscape && layout.isCompact) 12.dp else 18.dp,
+            ),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             item {
@@ -286,9 +363,9 @@ fun CookieProfilesScreen(
                     title = "Sign in",
                     subtitle = "Snapshot mode is recommended, especially for YouTube.",
                 )
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     loginPresets.forEach { preset ->
                         FilterChip(
@@ -395,6 +472,7 @@ fun CookieProfilesScreen(
                     }
                 }
             }
+        }
         }
     }
 
@@ -541,6 +619,7 @@ fun CookieProfilesScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CookieProfileCard(
     profile: CookieProfileEntity,
@@ -618,9 +697,9 @@ private fun CookieProfileCard(
                 )
             }
             Spacer(Modifier.height(14.dp))
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
+            FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 FilledTonalButton(onClick = onTest) {
                     Icon(Icons.Filled.CheckCircle, contentDescription = null)
@@ -862,58 +941,18 @@ private fun CookieLoginScreen(
             settings.allowFileAccess = false
             settings.allowContentAccess = false
             settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-            settings.safeBrowsingEnabled = true
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                settings.safeBrowsingEnabled = true
+            }
             settings.loadsImagesAutomatically = true
             settings.mediaPlaybackRequiresUserGesture = true
             CookieManager.getInstance().setAcceptCookie(true)
             CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
-            webViewClient = object : WebViewClient() {
-                override fun shouldOverrideUrlLoading(
-                    view: WebView?,
-                    webRequest: WebResourceRequest?,
-                ): Boolean {
-                    val url = webRequest?.url?.toString().orEmpty()
-                    return if (
-                        url.startsWith("https://", ignoreCase = true) ||
-                        url.startsWith("http://", ignoreCase = true)
-                    ) {
-                        false
-                    } else {
-                        pageMessage = "Cassandra blocked an external app link during login."
-                        true
-                    }
-                }
-
-                override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
-                    if (!url.isNullOrBlank()) currentUrl = url
-                    pageMessage = ""
-                }
-
-                override fun onPageFinished(view: WebView?, url: String?) {
-                    if (!url.isNullOrBlank()) currentUrl = url
-                    progress = 100
-                    CookieManager.getInstance().flush()
-                }
-
-                override fun onRenderProcessGone(
-                    view: WebView?,
-                    detail: RenderProcessGoneDetail?,
-                ): Boolean {
-                    pageMessage = "The login browser stopped. Reload the page and try again."
-                    progress = 0
-                    return true
-                }
-
-                override fun onReceivedSslError(
-                    view: WebView?,
-                    handler: SslErrorHandler?,
-                    error: SslError?,
-                ) {
-                    handler?.cancel()
-                    pageMessage = "The login page certificate could not be verified. " +
-                        "Cassandra stopped loading it."
-                }
-            }
+            webViewClient = loginWebViewClient(
+                onUrlChanged = { currentUrl = it },
+                onProgressChanged = { progress = it },
+                onMessage = { pageMessage = it },
+            )
             webChromeClient = object : WebChromeClient() {
                 override fun onProgressChanged(view: WebView?, newProgress: Int) {
                     progress = newProgress
@@ -930,12 +969,7 @@ private fun CookieLoginScreen(
         onDispose {
             webView.stopLoading()
             webView.webChromeClient = null
-            webView.webViewClient = object : WebViewClient() {
-                override fun onRenderProcessGone(
-                    view: WebView?,
-                    detail: RenderProcessGoneDetail?,
-                ): Boolean = true
-            }
+            webView.webViewClient = loginWebViewClient()
             webView.destroy()
         }
     }
@@ -1228,24 +1262,19 @@ private fun parseSetCookie(setCookie: String, requestUrl: String): CookieRecord?
 
 private fun parseCookieExpiry(value: String): Long {
     if (value.isBlank()) return 0
-    val zonedFormatters = listOf(
-        DateTimeFormatter.RFC_1123_DATE_TIME,
-        DateTimeFormatter.ofPattern("EEE, dd-MMM-yyyy HH:mm:ss zzz", Locale.US),
-        DateTimeFormatter.ofPattern("EEE, dd MMM yyyy HH:mm:ss zzz", Locale.US),
+    val patterns = listOf(
+        "EEE, dd MMM yyyy HH:mm:ss zzz",
+        "EEE, dd-MMM-yyyy HH:mm:ss zzz",
+        "EEE, dd MMM yyyy HH:mm:ss 'GMT'",
+        "EEE, dd-MMM-yyyy HH:mm:ss 'GMT'",
     )
-    zonedFormatters.forEach { formatter ->
+    patterns.forEach { pattern ->
         runCatching {
-            return ZonedDateTime.parse(value, formatter).toEpochSecond()
-        }
-    }
-    val localFormatters = listOf(
-        DateTimeFormatter.ofPattern("EEE, dd-MMM-yyyy HH:mm:ss 'GMT'", Locale.US),
-        DateTimeFormatter.ofPattern("EEE, dd MMM yyyy HH:mm:ss 'GMT'", Locale.US),
-    )
-    localFormatters.forEach { formatter ->
-        runCatching {
-            return LocalDateTime.parse(value, formatter)
-                .toEpochSecond(ZoneOffset.UTC)
+            val parser = SimpleDateFormat(pattern, Locale.US).apply {
+                isLenient = false
+                timeZone = TimeZone.getTimeZone("GMT")
+            }
+            return parser.parse(value)?.time?.div(1000) ?: 0
         }
     }
     return 0

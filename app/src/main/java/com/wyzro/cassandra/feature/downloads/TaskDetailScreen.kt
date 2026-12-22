@@ -74,6 +74,7 @@ import com.wyzro.cassandra.core.util.Formatting
 import com.wyzro.cassandra.feature.CassandraViewModel
 import com.wyzro.cassandra.ui.EmptyState
 import com.wyzro.cassandra.ui.MediaThumbnail
+import com.wyzro.cassandra.ui.AdaptivePage
 import com.wyzro.cassandra.ui.SectionTitle
 import com.wyzro.cassandra.ui.SettingRow
 import com.wyzro.cassandra.ui.SettingsCard
@@ -156,11 +157,13 @@ fun TaskDetailScreen(
             cookieProfiles.firstOrNull { it.id == profileId }?.label
         }
 
+        AdaptivePage(modifier = Modifier.padding(padding)) { layout ->
         LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
-            contentPadding = PaddingValues(20.dp),
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                horizontal = layout.pagePadding,
+                vertical = if (layout.isLandscape && layout.isCompact) 12.dp else 18.dp,
+            ),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             item {
@@ -175,7 +178,10 @@ fun TaskDetailScreen(
                             MediaThumbnail(
                                 url = currentTask.thumbnailUrl,
                                 contentDescription = null,
-                                modifier = Modifier.size(width = 112.dp, height = 72.dp),
+                                modifier = Modifier.size(
+                                    width = if (layout.width < 380.dp) 84.dp else 112.dp,
+                                    height = if (layout.width < 380.dp) 56.dp else 72.dp,
+                                ),
                             )
                             Spacer(Modifier.width(16.dp))
                             Column(modifier = Modifier.weight(1f)) {
@@ -626,6 +632,7 @@ fun TaskDetailScreen(
                     }
                 }
             }
+        }
         }
 
         if (showRemoveDialog) {

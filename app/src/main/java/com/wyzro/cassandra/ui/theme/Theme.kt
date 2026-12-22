@@ -247,11 +247,26 @@ fun CassandraTheme(
         primaryContainer = palette.darkPrimaryContainer,
         onPrimaryContainer = palette.darkOnPrimaryContainer,
     )
+    val dynamicColors = if (
+        settings.dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    ) {
+        if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+    } else {
+        null
+    }
     val colorScheme = when {
+        settings.themeMode == ThemeMode.AMOLED && dynamicColors != null -> dynamicColors.copy(
+            background = Color.Black,
+            surface = Color.Black,
+            surfaceDim = Color.Black,
+            surfaceContainerLowest = Color.Black,
+            surfaceContainerLow = Color(0xFF0B0A0E),
+            surfaceContainer = Color(0xFF141218),
+            surfaceContainerHigh = Color(0xFF1D1B20),
+            surfaceContainerHighest = Color(0xFF28262C),
+        )
         settings.themeMode == ThemeMode.AMOLED -> seededAmoledColors
-        settings.dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        }
+        dynamicColors != null -> dynamicColors
         darkTheme -> seededDarkColors
         else -> seededLightColors
     }

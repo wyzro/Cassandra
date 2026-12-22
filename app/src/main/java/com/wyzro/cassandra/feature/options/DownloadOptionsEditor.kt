@@ -1,6 +1,7 @@
 package com.wyzro.cassandra.feature.options
 
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -8,7 +9,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
@@ -17,9 +17,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -45,6 +42,7 @@ import com.wyzro.cassandra.ui.DropdownField
 import com.wyzro.cassandra.ui.OptionTextField
 import com.wyzro.cassandra.ui.SectionTitle
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DownloadOptionsEditor(
     options: DownloadOptions,
@@ -59,25 +57,25 @@ fun DownloadOptionsEditor(
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         if (showModeAndPreset) {
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                DownloadMode.entries.forEachIndexed { index, mode ->
-                    SegmentedButton(
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                DownloadMode.entries.forEach { mode ->
+                    FilterChip(
                         selected = options.mode == mode,
                         onClick = { onOptionsChange(options.copy(mode = mode)) },
-                        shape = SegmentedButtonDefaults.itemShape(
-                            index = index,
-                            count = DownloadMode.entries.size,
-                        ),
-                        label = { Text(mode.name.lowercase().replaceFirstChar { it.uppercase() }) },
+                        label = {
+                            Text(mode.name.lowercase().replaceFirstChar { it.uppercase() })
+                        },
                     )
                 }
             }
-
             if (options.mode == DownloadMode.VIDEO) {
                 Text("Quality", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     QualityPreset.entries
                         .filter { it != QualityPreset.CUSTOM_FORMAT }
@@ -172,9 +170,9 @@ fun DownloadOptionsEditor(
 
         if (metadata != null && metadata.subtitles.isNotEmpty()) {
             SectionTitle("Subtitles")
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
+            FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 metadata.subtitles.take(30).forEach { track ->
                     val selected = options.subtitleLanguages
@@ -236,9 +234,9 @@ fun DownloadOptionsEditor(
 
         if (templates.isNotEmpty()) {
             SectionTitle("Templates")
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
+            FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 templates.forEach { template ->
                     FilterChip(
@@ -519,14 +517,13 @@ private fun AdvancedOptions(
             placeholder = "socks5://host:1080",
             supportingText = "Proxy credentials are redacted from logs.",
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SwitchOption(
                 title = "Force IPv4",
                 checked = options.forceIpv4,
                 onCheckedChange = {
                     onOptionsChange(options.copy(forceIpv4 = it, forceIpv6 = if (it) false else options.forceIpv6))
                 },
-                modifier = Modifier.weight(1f),
             )
             SwitchOption(
                 title = "Force IPv6",
@@ -534,7 +531,6 @@ private fun AdvancedOptions(
                 onCheckedChange = {
                     onOptionsChange(options.copy(forceIpv6 = it, forceIpv4 = if (it) false else options.forceIpv4))
                 },
-                modifier = Modifier.weight(1f),
             )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {

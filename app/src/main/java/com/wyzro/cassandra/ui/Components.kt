@@ -3,15 +3,19 @@ package com.wyzro.cassandra.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -44,9 +48,77 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+
+enum class WindowLayout {
+    COMPACT,
+    MEDIUM,
+    EXPANDED,
+}
+
+data class AdaptiveLayout(
+    val width: Dp,
+    val height: Dp,
+    val window: WindowLayout,
+    val pagePadding: Dp,
+    val contentMaxWidth: Dp,
+    val isLandscape: Boolean,
+) {
+    val isCompact: Boolean get() = window == WindowLayout.COMPACT
+    val isExpanded: Boolean get() = window == WindowLayout.EXPANDED
+}
+
+@Composable
+fun AdaptivePage(
+    modifier: Modifier = Modifier,
+    content: @Composable (AdaptiveLayout) -> Unit,
+) {
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val layout = when {
+            maxWidth < 600.dp -> AdaptiveLayout(
+                width = maxWidth,
+                height = maxHeight,
+                window = WindowLayout.COMPACT,
+                pagePadding = if (maxWidth < 360.dp) 14.dp else 18.dp,
+                contentMaxWidth = 640.dp,
+                isLandscape = maxWidth > maxHeight,
+            )
+            maxWidth < 840.dp -> AdaptiveLayout(
+                width = maxWidth,
+                height = maxHeight,
+                window = WindowLayout.MEDIUM,
+                pagePadding = 24.dp,
+                contentMaxWidth = 820.dp,
+                isLandscape = maxWidth > maxHeight,
+            )
+            else -> AdaptiveLayout(
+                width = maxWidth,
+                height = maxHeight,
+                window = WindowLayout.EXPANDED,
+                pagePadding = 32.dp,
+                contentMaxWidth = 1180.dp,
+                isLandscape = maxWidth > maxHeight,
+            )
+        }
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .widthIn(max = layout.contentMaxWidth)
+                    .fillMaxWidth(),
+            ) {
+                content(layout)
+            }
+        }
+    }
+}
 
 @Composable
 fun SectionTitle(
@@ -54,7 +126,7 @@ fun SectionTitle(
     modifier: Modifier = Modifier,
     subtitle: String = "",
 ) {
-    Column(modifier = modifier.padding(top = 20.dp, bottom = 8.dp)) {
+    Column(modifier = modifier.padding(top = 14.dp, bottom = 8.dp)) {
         Text(
             text = title,
             style = MaterialTheme.typography.titleMedium,
@@ -131,13 +203,20 @@ fun SettingRow(
             }
         }
         if (value.isNotBlank()) {
-            Text(
-                value,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            ) {
+                Text(
+                    value,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             Spacer(Modifier.width(6.dp))
         }
         if (onClick != null) {
@@ -158,11 +237,12 @@ fun SettingSwitch(
     subtitle: String = "",
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
+    enabled: Boolean = true,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(role = Role.Switch) { onCheckedChange(!checked) }
+            .clickable(role = Role.Switch, enabled = enabled) { onCheckedChange(!checked) }
             .padding(horizontal = 18.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -188,7 +268,7 @@ fun SettingSwitch(
                 )
             }
         }
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
     }
 }
 
@@ -220,6 +300,7 @@ fun EmptyState(
             message,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
         )
     }
 }
@@ -255,11 +336,21 @@ fun MediaThumbnail(
 
 @Composable
 fun StatusChip(text: String, modifier: Modifier = Modifier) {
+    val normalized = text.uppercase()
+    val colors = when {
+        normalized.contains("FAIL") || normalized.contains("ERROR") ->
+            MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.onErrorContainer
+        normalized.contains("COMPLETE") || normalized.contains("READY") ->
+            MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
+        normalized.contains("RUN") || normalized.contains("DOWNLOAD") || normalized.contains("PROB") ->
+            MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
+        else -> MaterialTheme.colorScheme.surfaceVariant to MaterialTheme.colorScheme.onSurfaceVariant
+    }
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(50),
-        color = MaterialTheme.colorScheme.secondaryContainer,
-        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        color = colors.first,
+        contentColor = colors.second,
     ) {
         Text(
             text = text,

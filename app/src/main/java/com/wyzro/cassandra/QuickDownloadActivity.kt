@@ -224,8 +224,8 @@ private fun QuickDownloadSheet(
     ) {
         Surface(
             modifier = Modifier
-                .fillMaxWidth()
                 .widthIn(max = 680.dp)
+                .fillMaxWidth()
                 .heightIn(max = 760.dp)
                 .navigationBarsPadding()
                 .imePadding()

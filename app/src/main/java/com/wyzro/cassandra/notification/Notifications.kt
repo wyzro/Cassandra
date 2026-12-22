@@ -81,13 +81,14 @@ class NotificationHelper(private val context: Context) {
             }.joinToString(" · ")
         } ?: "Preparing downloads"
         val builder = NotificationCompat.Builder(appContext, CHANNEL_ACTIVE)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
             .setContentText(text)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setSilent(true)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
             .setContentIntent(openAppIntent())
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
         if (primary != null) {
@@ -113,10 +114,11 @@ class NotificationHelper(private val context: Context) {
     fun showCompleted(task: DownloadTaskEntity) {
         if (!canPost()) return
         val builder = NotificationCompat.Builder(appContext, CHANNEL_COMPLETE)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("Download complete")
             .setContentText(if (task.incognito) "Media saved" else task.title.ifBlank { task.outputName })
             .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setContentIntent(openAppIntent(task.id))
         if (task.outputUri.isNotBlank()) {
             builder.addAction(0, "Open", openFileIntent(task))
@@ -128,11 +130,12 @@ class NotificationHelper(private val context: Context) {
     fun showFailed(task: DownloadTaskEntity) {
         if (!canPost()) return
         val notification = NotificationCompat.Builder(appContext, CHANNEL_FAILURE)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("Download failed")
             .setContentText(task.errorMessage.ifBlank { task.title })
             .setStyle(NotificationCompat.BigTextStyle().bigText(task.errorMessage.ifBlank { task.title }))
             .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setContentIntent(openAppIntent(task.id))
             .addAction(0, "Retry", actionIntent(NotificationActions.ACTION_RESUME, task.id))
             .build()

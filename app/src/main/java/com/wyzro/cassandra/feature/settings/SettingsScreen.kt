@@ -2,12 +2,14 @@ package com.wyzro.cassandra.feature.settings
 
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +22,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -69,6 +72,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -103,6 +107,7 @@ import com.wyzro.cassandra.core.util.Urls
 import com.wyzro.cassandra.feature.CassandraViewModel
 import com.wyzro.cassandra.feature.options.DownloadOptionsEditor
 import com.wyzro.cassandra.ui.DropdownField
+import com.wyzro.cassandra.ui.AdaptivePage
 import com.wyzro.cassandra.ui.EmptyState
 import com.wyzro.cassandra.ui.OptionTextField
 import com.wyzro.cassandra.ui.SectionTitle
@@ -137,7 +142,35 @@ private val seedColors = listOf(
     SeedColorChoice("Amber", 0xFF8A5A00, Color(0xFF8A5A00)),
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PaletteSwatch(
+    label: String,
+    containerColor: Color,
+    contentColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier.height(58.dp),
+        shape = RoundedCornerShape(18.dp),
+        color = containerColor,
+        contentColor = contentColor,
+    ) {
+        Box(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            contentAlignment = Alignment.BottomStart,
+        ) {
+            Text(
+                label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     viewModel: CassandraViewModel,
@@ -233,7 +266,7 @@ fun SettingsScreen(
     val appVersion = remember(context) {
         runCatching {
             context.packageManager.getPackageInfo(context.packageName, 0).versionName
-        }.getOrNull().orEmpty().ifBlank { "1.0.0" }
+        }.getOrNull().orEmpty().ifBlank { "1.1.0" }
     }
     val availableBytes = remember(context) {
         val directory = context.getExternalFilesDir(null) ?: context.filesDir
@@ -256,11 +289,13 @@ fun SettingsScreen(
             )
         },
     ) { padding ->
+        AdaptivePage(modifier = Modifier.padding(padding)) { layout ->
         LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
-            contentPadding = PaddingValues(20.dp),
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                horizontal = layout.pagePadding,
+                vertical = if (layout.isLandscape && layout.isCompact) 12.dp else 18.dp,
+            ),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             item {
@@ -489,13 +524,38 @@ fun SettingsScreen(
                     SettingSwitch(
                         icon = Icons.Filled.Palette,
                         title = "Dynamic color",
-                        subtitle = "Use Material You colors from the device wallpaper.",
-                        checked = settings.dynamicColor,
+                        subtitle = "Material You wallpaper colors on Android 12+. Older Android uses the seed palette below.",
+                        checked = settings.dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
                         onCheckedChange = { checked ->
                             viewModel.updateSettings { it.copy(dynamicColor = checked) }
                         },
+                        enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
                     )
-                    if (!settings.dynamicColor || settings.themeMode == ThemeMode.AMOLED) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
+                    ) {
+                        Text(
+                            if (settings.dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                "Dynamic palette preview"
+                            } else {
+                                "Palette preview"
+                            },
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            PaletteSwatch("Primary", MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimary, Modifier.weight(1f))
+                            PaletteSwatch("Secondary", MaterialTheme.colorScheme.secondary, MaterialTheme.colorScheme.onSecondary, Modifier.weight(1f))
+                            PaletteSwatch("Tertiary", MaterialTheme.colorScheme.tertiary, MaterialTheme.colorScheme.onTertiary, Modifier.weight(1f))
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            PaletteSwatch("Primary container", MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer, Modifier.weight(1f))
+                            PaletteSwatch("Surface", MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.colorScheme.onSurface, Modifier.weight(1f))
+                        }
+                    }
+                    if (!settings.dynamicColor || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
                         Column(
                             modifier = Modifier.padding(
                                 horizontal = 18.dp,
@@ -508,7 +568,10 @@ fun SettingsScreen(
                                 fontWeight = FontWeight.Medium,
                             )
                             Spacer(Modifier.height(12.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
                                 seedColors.forEach { choice ->
                                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                         Box(
@@ -601,8 +664,15 @@ fun SettingsScreen(
                         title = "System notification settings",
                         subtitle = "Manage Cassandra notification channels and permission.",
                         onClick = {
-                            val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                                .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                            val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                    .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                            } else {
+                                Intent(
+                                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                    Uri.parse("package:${context.packageName}"),
+                                )
+                            }
                             runCatching { context.startActivity(intent) }
                         },
                     )
@@ -1025,6 +1095,7 @@ fun SettingsScreen(
                 }
             }
         }
+        }
     }
 
     if (creatingTemplate || templateEditor != null) {
@@ -1390,16 +1461,23 @@ private fun FullScreenEditorDialog(
                 )
             },
         ) { padding ->
-            Column(
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(padding)
+                    .padding(padding),
+                contentAlignment = Alignment.TopCenter,
+            ) {
+            Column(
+                modifier = Modifier
+                    .widthIn(max = 880.dp)
+                    .fillMaxSize()
                     .verticalScroll(rememberScrollState())
                     .padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 content()
                 Spacer(Modifier.height(24.dp))
+            }
             }
         }
     }

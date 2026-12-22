@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Cookie
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
@@ -28,8 +29,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -67,19 +70,19 @@ import com.wyzro.cassandra.ui.theme.CassandraTheme
 import kotlinx.serialization.Serializable
 
 @Serializable
-private data object HomeRoute : NavKey
+data object HomeRoute : NavKey
 
 @Serializable
-private data object DownloadsRoute : NavKey
+data object DownloadsRoute : NavKey
 
 @Serializable
-private data object SettingsRoute : NavKey
+data object SettingsRoute : NavKey
 
 @Serializable
-private data object CookieProfilesRoute : NavKey
+data object CookieProfilesRoute : NavKey
 
 @Serializable
-private data class TaskDetailRoute(val taskId: String) : NavKey
+data class TaskDetailRoute(val taskId: String) : NavKey
 
 private enum class TopLevelDestination(
     val route: NavKey,
@@ -88,6 +91,7 @@ private enum class TopLevelDestination(
 ) {
     HOME(HomeRoute, "Home", Icons.Filled.Home),
     DOWNLOADS(DownloadsRoute, "Downloads", Icons.Filled.Download),
+    COOKIES(CookieProfilesRoute, "Cookies", Icons.Filled.Cookie),
     SETTINGS(SettingsRoute, "Settings", Icons.Filled.Settings),
 }
 
@@ -130,7 +134,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun CassandraApp(
+fun CassandraApp(
     viewModel: CassandraViewModel,
     requestedTaskId: String?,
     requestedSharedText: String?,
@@ -156,7 +160,8 @@ private fun CassandraApp(
     val currentRoute = backStack.lastOrNull() ?: HomeRoute
     val selectedDestination = when (currentRoute) {
         DownloadsRoute, is TaskDetailRoute -> TopLevelDestination.DOWNLOADS
-        SettingsRoute, CookieProfilesRoute -> TopLevelDestination.SETTINGS
+        CookieProfilesRoute -> TopLevelDestination.COOKIES
+        SettingsRoute -> TopLevelDestination.SETTINGS
         else -> TopLevelDestination.HOME
     }
 
@@ -214,12 +219,16 @@ private fun CassandraApp(
         }
         val current = backStack.lastOrNull()
         if (current == destination.route) return
-        if (current is TaskDetailRoute || current == CookieProfilesRoute) {
+        if (current is TaskDetailRoute) {
             backStack.removeLastOrNull()
         }
         val updatedCurrent = backStack.lastOrNull()
         if (updatedCurrent == destination.route) return
-        if (updatedCurrent == DownloadsRoute || updatedCurrent == SettingsRoute) {
+        if (
+            updatedCurrent == DownloadsRoute ||
+            updatedCurrent == CookieProfilesRoute ||
+            updatedCurrent == SettingsRoute
+        ) {
             backStack[backStack.lastIndex] = destination.route
         } else {
             backStack.add(destination.route)
@@ -235,12 +244,16 @@ private fun CassandraApp(
     }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val useRail = maxWidth >= 720.dp
+        val useRail = maxWidth >= 600.dp && maxHeight >= 480.dp
         Scaffold(
             snackbarHost = { SnackbarHost(snackbarHostState) },
             bottomBar = {
                 if (!useRail) {
-                    NavigationBar {
+                    NavigationBar(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        tonalElevation = 3.dp,
+                    ) {
                         TopLevelDestination.entries.forEach { destination ->
                             NavigationBarItem(
                                 selected = selectedDestination == destination,
@@ -251,7 +264,21 @@ private fun CassandraApp(
                                         activeCount = activeCount,
                                     )
                                 },
-                                label = { Text(destination.label) },
+                                label = {
+                                    Text(
+                                        destination.label,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                    )
+                                },
+                                alwaysShowLabel = true,
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                                    indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
+                                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                ),
                             )
                         }
                     }
@@ -265,6 +292,8 @@ private fun CassandraApp(
             ) {
                 if (useRail) {
                     NavigationRail(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
                         header = {
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -295,6 +324,14 @@ private fun CassandraApp(
                                     )
                                 },
                                 label = { Text(destination.label) },
+                                alwaysShowLabel = true,
+                                colors = NavigationRailItemDefaults.colors(
+                                    selectedIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                                    indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
+                                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                ),
                             )
                         }
                     }

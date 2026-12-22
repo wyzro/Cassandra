@@ -2,7 +2,13 @@ package com.wyzro.cassandra.feature.downloads
 
 import android.content.Intent
 import android.net.Uri
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -14,9 +20,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cancel
@@ -28,7 +36,11 @@ import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Checklist
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
@@ -37,6 +49,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -44,6 +57,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Text
@@ -54,6 +68,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,6 +80,8 @@ import androidx.compose.ui.unit.dp
 import com.wyzro.cassandra.core.data.DownloadTaskEntity
 import com.wyzro.cassandra.core.util.Formatting
 import com.wyzro.cassandra.feature.CassandraViewModel
+import com.wyzro.cassandra.ui.AdaptiveLayout
+import com.wyzro.cassandra.ui.AdaptivePage
 import com.wyzro.cassandra.ui.EmptyState
 import com.wyzro.cassandra.ui.MediaThumbnail
 import com.wyzro.cassandra.ui.StatusChip
@@ -74,6 +92,7 @@ private enum class DownloadTab {
     ALL,
 }
 
+@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 fun DownloadsScreen(
     viewModel: CassandraViewModel,
@@ -81,11 +100,18 @@ fun DownloadsScreen(
 ) {
     val tasks by viewModel.tasks.collectAsState()
     val settings by viewModel.settings.collectAsState()
-    var selectedTab by remember { mutableStateOf(DownloadTab.QUEUE) }
-    var search by remember { mutableStateOf("") }
-    var selectionMode by remember { mutableStateOf(false) }
-    val selectedIds = remember { mutableStateListOf<String>() }
+    var selectedTab by rememberSaveable { mutableStateOf(DownloadTab.QUEUE) }
+    var search by rememberSaveable { mutableStateOf("") }
+    var selectionMode by rememberSaveable { mutableStateOf(false) }
+    val selectedIds = rememberSaveable(
+        saver = listSaver(
+            save = { it.toList() },
+            restore = { mutableStateListOf<String>().apply { addAll(it) } },
+        ),
+    ) { mutableStateListOf<String>() }
     var showClearHistory by remember { mutableStateOf(false) }
+    var showRemoveSelected by remember { mutableStateOf(false) }
+    var showCancelAll by remember { mutableStateOf(false) }
 
     val visibleTasks = tasks
         .filter { task ->
@@ -115,114 +141,96 @@ fun DownloadsScreen(
                 .thenByDescending { it.updatedAtMillis },
         )
 
-    LazyColumn(
+    AdaptivePage { layout ->
+    Box(modifier = Modifier.fillMaxSize()) {
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(minSize = if (layout.isExpanded) 360.dp else 320.dp),
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(20.dp),
+        contentPadding = PaddingValues(
+            start = layout.pagePadding,
+            end = layout.pagePadding,
+            top = if (layout.isLandscape && layout.isCompact) 12.dp else 18.dp,
+            bottom = if (selectionMode) 112.dp else 24.dp,
+        ),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        item {
+        item(span = { GridItemSpan(maxLineSpan) }) {
             Column {
-                Text("Downloads", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
                 Text(
-                    "${tasks.count { it.status == "RUNNING" }} active · ${tasks.count { it.status == "QUEUED" }} queued · ${tasks.count { it.status == "COMPLETED" }} completed",
+                    "Downloads",
+                    style = if (layout.isCompact) {
+                        MaterialTheme.typography.headlineMedium
+                    } else {
+                        MaterialTheme.typography.headlineLarge
+                    },
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    "${tasks.count { it.status == "RUNNING" }} active · ${tasks.count { it.status == "QUEUED" }} queued · ${tasks.count { it.status == "PAUSED" }} paused · ${tasks.count { it.status == "COMPLETED" }} completed",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
-        item {
+        item(span = { GridItemSpan(maxLineSpan) }) {
             PrimaryTabRow(selectedTabIndex = selectedTab.ordinal) {
                 DownloadTab.entries.forEach { tab ->
                     Tab(
                         selected = selectedTab == tab,
                         onClick = { selectedTab = tab },
-                        text = { Text(tab.name.lowercase().replaceFirstChar { it.uppercase() }) },
+                        text = {
+                            Text(
+                                tab.name.lowercase().replaceFirstChar { it.uppercase() },
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        },
                     )
                 }
             }
         }
-        item {
+        item(span = { GridItemSpan(maxLineSpan) }) {
             OutlinedTextField(
                 value = search,
                 onValueChange = { search = it },
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text("Search downloads") },
+                placeholder = { Text("Title, site, or link") },
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (search.isNotBlank()) {
+                        IconButton(onClick = { search = "" }) {
+                            Icon(Icons.Filled.Close, contentDescription = "Clear search")
+                        }
+                    }
+                },
                 singleLine = true,
                 shape = RoundedCornerShape(18.dp),
             )
         }
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                FilterChip(
-                    selected = selectionMode,
-                    onClick = {
-                        selectionMode = !selectionMode
-                        if (!selectionMode) selectedIds.clear()
-                    },
-                    label = {
-                        Text(
-                            if (selectionMode) "${selectedIds.size} selected" else "Select",
-                            maxLines = 1,
-                            softWrap = false,
-                        )
-                    },
-                )
-                OutlinedButton(
-                    onClick = viewModel::pauseAll,
-                    modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(horizontal = 8.dp),
-                ) {
-                    Text("Pause", maxLines = 1, softWrap = false)
-                }
-                OutlinedButton(
-                    onClick = viewModel::resumeAll,
-                    modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(horizontal = 8.dp),
-                ) {
-                    Text("Resume", maxLines = 1, softWrap = false)
-                }
-                OutlinedButton(
-                    onClick = viewModel::cancelAll,
-                    modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(horizontal = 8.dp),
-                ) {
-                    Text("Cancel", maxLines = 1, softWrap = false)
-                }
-            }
-        }
-        if (selectionMode && selectedIds.isNotEmpty()) {
-            item {
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    OutlinedButton(
-                        onClick = {
-                            selectedIds.forEach(viewModel::pause)
-                            selectedIds.clear()
-                        },
-                    ) { Text("Pause selected") }
-                    OutlinedButton(
-                        onClick = {
-                            selectedIds.forEach(viewModel::resume)
-                            selectedIds.clear()
-                        },
-                    ) { Text("Resume selected") }
-                    OutlinedButton(
-                        onClick = {
-                            selectedIds.forEach { viewModel.remove(it, deleteFile = false) }
-                            selectedIds.clear()
-                        },
-                    ) { Text("Remove selected") }
-                }
-            }
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            BulkToolbar(
+                selectionMode = selectionMode,
+                selectedCount = selectedIds.size,
+                visibleCount = visibleTasks.size,
+                onToggleSelection = {
+                    selectionMode = !selectionMode
+                    if (!selectionMode) selectedIds.clear()
+                },
+                onSelectAll = {
+                    selectionMode = true
+                    selectedIds.clear()
+                    selectedIds.addAll(visibleTasks.map { it.id })
+                },
+                onClearSelection = { selectedIds.clear() },
+                onPauseAll = viewModel::pauseAll,
+                onResumeAll = viewModel::resumeAll,
+                onCancelAll = { showCancelAll = true },
+            )
         }
         if (selectedTab == DownloadTab.HISTORY && visibleTasks.isNotEmpty()) {
-            item {
+            item(span = { GridItemSpan(maxLineSpan) }) {
                 OutlinedButton(
                     onClick = { showClearHistory = true },
                     modifier = Modifier.fillMaxWidth(),
@@ -235,7 +243,7 @@ fun DownloadsScreen(
         }
 
         if (visibleTasks.isEmpty()) {
-            item {
+            item(span = { GridItemSpan(maxLineSpan) }) {
                 EmptyState(
                     icon = Icons.Filled.Download,
                     title = when (selectedTab) {
@@ -256,12 +264,94 @@ fun DownloadsScreen(
                         if (selected) selectedIds.add(task.id) else selectedIds.remove(task.id)
                     },
                     onOpen = { onOpenTask(task.id) },
+                    onLongPress = {
+                        selectionMode = true
+                        if (!selectedIds.contains(task.id)) selectedIds.add(task.id)
+                    },
+                    layout = layout,
                     compact = settings.compactCards,
                     showThumbnail = settings.showThumbnails,
                     viewModel = viewModel,
                 )
             }
         }
+    }
+
+    if (selectionMode) {
+        BulkSelectionBar(
+            selectedCount = selectedIds.size,
+            visibleCount = visibleTasks.size,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(horizontal = layout.pagePadding, vertical = 14.dp),
+            onSelectAll = {
+                selectedIds.clear()
+                selectedIds.addAll(visibleTasks.map { it.id })
+            },
+            onPause = {
+                selectedIds.toList().forEach(viewModel::pause)
+                selectedIds.clear()
+            },
+            onResume = {
+                selectedIds.toList().forEach(viewModel::resume)
+                selectedIds.clear()
+            },
+            onRetry = {
+                selectedIds.toList().forEach(viewModel::retry)
+                selectedIds.clear()
+            },
+            onCancel = {
+                selectedIds.toList().forEach(viewModel::cancel)
+                selectedIds.clear()
+            },
+            onRemove = { showRemoveSelected = true },
+            onClose = {
+                selectionMode = false
+                selectedIds.clear()
+            },
+        )
+    }
+    }
+    }
+
+    if (showCancelAll) {
+        AlertDialog(
+            onDismissRequest = { showCancelAll = false },
+            title = { Text("Cancel all active downloads?") },
+            text = { Text("This affects the whole queue, not only visible items. Partial files are kept for resume where possible.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.cancelAll()
+                        showCancelAll = false
+                    },
+                ) { Text("Cancel all") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCancelAll = false }) { Text("Keep downloads") }
+            },
+        )
+    }
+
+    if (showRemoveSelected) {
+        AlertDialog(
+            onDismissRequest = { showRemoveSelected = false },
+            title = { Text("Remove ${selectedIds.size} downloads?") },
+            text = { Text("Items will be removed from Cassandra. Downloaded files will stay on the device.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        selectedIds.toList().forEach { viewModel.remove(it, deleteFile = false) }
+                        selectedIds.clear()
+                        selectionMode = false
+                        showRemoveSelected = false
+                    },
+                ) { Text("Remove") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRemoveSelected = false }) { Text("Cancel") }
+            },
+        )
     }
 
     if (showClearHistory) {
@@ -284,6 +374,171 @@ fun DownloadsScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun BulkToolbar(
+    selectionMode: Boolean,
+    selectedCount: Int,
+    visibleCount: Int,
+    onToggleSelection: () -> Unit,
+    onSelectAll: () -> Unit,
+    onClearSelection: () -> Unit,
+    onPauseAll: () -> Unit,
+    onResumeAll: () -> Unit,
+    onCancelAll: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    Icons.Filled.Checklist,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+                Spacer(Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Bulk actions", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        if (selectionMode) {
+                            "$selectedCount of $visibleCount visible items selected. Long-press a card to select it."
+                        } else {
+                            "Select many items, or control the whole queue."
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                FilterChip(
+                    selected = selectionMode,
+                    onClick = onToggleSelection,
+                    label = { Text(if (selectionMode) "Selecting" else "Select") },
+                    leadingIcon = {
+                        Icon(Icons.Filled.Checklist, contentDescription = null, modifier = Modifier.size(18.dp))
+                    },
+                )
+                OutlinedButton(onClick = onSelectAll, enabled = visibleCount > 0) {
+                    Icon(Icons.Filled.SelectAll, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Select all")
+                }
+                if (selectedCount > 0) {
+                    OutlinedButton(onClick = onClearSelection) {
+                        Icon(Icons.Filled.Close, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Clear")
+                    }
+                }
+                FilledTonalButton(onClick = onPauseAll) {
+                    Icon(Icons.Filled.Pause, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Pause all")
+                }
+                FilledTonalButton(onClick = onResumeAll) {
+                    Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Resume all")
+                }
+                OutlinedButton(onClick = onCancelAll) {
+                    Icon(Icons.Filled.Cancel, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Cancel all")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BulkSelectionBar(
+    selectedCount: Int,
+    visibleCount: Int,
+    modifier: Modifier = Modifier,
+    onSelectAll: () -> Unit,
+    onPause: () -> Unit,
+    onResume: () -> Unit,
+    onRetry: () -> Unit,
+    onCancel: () -> Unit,
+    onRemove: () -> Unit,
+    onClose: () -> Unit,
+) {
+    var menuExpanded by remember { mutableStateOf(false) }
+    Surface(
+        modifier = modifier.widthIn(max = 760.dp).fillMaxWidth(),
+        shape = RoundedCornerShape(28.dp),
+        color = MaterialTheme.colorScheme.inverseSurface,
+        contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+        tonalElevation = 6.dp,
+        shadowElevation = 10.dp,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    "$selectedCount selected",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+                Text(
+                    "$visibleCount visible",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = 0.75f),
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
+            IconButton(onClick = onSelectAll, enabled = visibleCount > 0) {
+                Icon(Icons.Filled.DoneAll, contentDescription = "Select all visible")
+            }
+            IconButton(onClick = onPause, enabled = selectedCount > 0) {
+                Icon(Icons.Filled.Pause, contentDescription = "Pause selected")
+            }
+            IconButton(onClick = onResume, enabled = selectedCount > 0) {
+                Icon(Icons.Filled.PlayArrow, contentDescription = "Resume selected")
+            }
+            Box {
+                IconButton(onClick = { menuExpanded = true }) {
+                    Icon(Icons.Filled.MoreVert, contentDescription = "More bulk actions")
+                }
+                DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                    DropdownMenuItem(
+                        text = { Text("Retry selected") },
+                        enabled = selectedCount > 0,
+                        onClick = { menuExpanded = false; onRetry() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Cancel selected") },
+                        enabled = selectedCount > 0,
+                        onClick = { menuExpanded = false; onCancel() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Remove selected") },
+                        enabled = selectedCount > 0,
+                        onClick = { menuExpanded = false; onRemove() },
+                    )
+                }
+            }
+            IconButton(onClick = onClose) {
+                Icon(Icons.Filled.Close, contentDescription = "Exit selection mode")
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun TaskCard(
     task: DownloadTaskEntity,
@@ -291,6 +546,8 @@ private fun TaskCard(
     selected: Boolean,
     onSelectionChange: (Boolean) -> Unit,
     onOpen: () -> Unit,
+    onLongPress: () -> Unit,
+    layout: AdaptiveLayout,
     compact: Boolean,
     showThumbnail: Boolean,
     viewModel: CassandraViewModel,
@@ -299,15 +556,28 @@ private fun TaskCard(
     var menuExpanded by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
 
-    Card(
-        onClick = {
-            if (selectionMode) onSelectionChange(!selected) else onOpen()
-        },
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .combinedClickable(
+                onClick = {
+                    if (selectionMode) onSelectionChange(!selected) else onOpen()
+                },
+                onLongClick = onLongPress,
+            ),
         shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        color = if (selected) {
+            MaterialTheme.colorScheme.surfaceContainerHighest
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        },
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        border = if (selected) {
+            BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+        } else {
+            null
+        },
+        tonalElevation = if (selected) 2.dp else 0.dp,
     ) {
         Column(modifier = Modifier.padding(if (compact) 12.dp else 16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -319,8 +589,16 @@ private fun TaskCard(
                         url = task.thumbnailUrl,
                         contentDescription = null,
                         modifier = Modifier.size(
-                            width = if (compact) 68.dp else 96.dp,
-                            height = if (compact) 42.dp else 58.dp,
+                            width = when {
+                                layout.width < 360.dp -> 62.dp
+                                compact -> 68.dp
+                                else -> 96.dp
+                            },
+                            height = when {
+                                layout.width < 360.dp -> 40.dp
+                                compact -> 42.dp
+                                else -> 58.dp
+                            },
                         ),
                     )
                     Spacer(Modifier.width(14.dp))

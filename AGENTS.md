@@ -21,6 +21,8 @@ The UI must not call the yt-dlp Android library directly. Downloads flow through
 ## Development
 
 - Use JDK 21.
+- Keep API 24 compatibility unless a dependency raises the minimum. Guard newer platform APIs at runtime.
+- Keep layouts adaptive across compact, medium, expanded, landscape, and large-font configurations.
 - Build with `./gradlew assembleDebug`.
 - Run unit tests with `./gradlew testDebugUnitTest`.
 - Run lint with `./gradlew lintDebug`.

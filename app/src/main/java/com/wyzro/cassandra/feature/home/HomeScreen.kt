@@ -6,6 +6,9 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -19,6 +22,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -37,6 +41,7 @@ import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Terminal
@@ -59,6 +64,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -79,8 +85,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -96,6 +100,8 @@ import com.wyzro.cassandra.core.util.Urls
 import com.wyzro.cassandra.feature.CassandraViewModel
 import com.wyzro.cassandra.feature.ProbeState
 import com.wyzro.cassandra.feature.options.DownloadOptionsEditor
+import com.wyzro.cassandra.ui.AdaptiveLayout
+import com.wyzro.cassandra.ui.AdaptivePage
 import com.wyzro.cassandra.ui.MediaThumbnail
 import com.wyzro.cassandra.ui.SectionTitle
 import com.wyzro.cassandra.ui.StatusChip
@@ -105,7 +111,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import java.util.Calendar
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun HomeScreen(
     viewModel: CassandraViewModel,
@@ -160,11 +166,17 @@ fun HomeScreen(
         if (uri != null) {
             scope.launch {
                 val text = withContext(Dispatchers.IO) {
-                    context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }.orEmpty()
+                    context.contentResolver.openInputStream(uri)?.use { stream ->
+                        val bytes = stream.readBytes()
+                        if (bytes.size > 2_000_000) "" else bytes.decodeToString()
+                    }.orEmpty()
                 }
-                if (text.isNotBlank()) {
-                    input = text
-                    viewModel.enqueueUrls(text, options)
+                val links = Urls.extract(text)
+                if (links.isEmpty()) {
+                    viewModel.showMessage("No supported links were found, or the file is larger than 2 MB.")
+                } else {
+                    input = links.take(1000).joinToString("\n")
+                    viewModel.enqueueUrls(input, options)
                     onOpenDownloads()
                 }
             }
@@ -175,14 +187,19 @@ fun HomeScreen(
     val recentTasks = tasks.filter { it.status in setOf("COMPLETED", "FAILED", "PAUSED", "INTERRUPTED") }
         .sortedByDescending { it.updatedAtMillis }
         .take(5)
+    val detectedUrls = remember(input) { Urls.extract(input) }
 
+    AdaptivePage { layout ->
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        contentPadding = PaddingValues(
+            horizontal = layout.pagePadding,
+            vertical = if (layout.isLandscape && layout.isCompact) 12.dp else 18.dp,
+        ),
+        verticalArrangement = Arrangement.spacedBy(if (layout.isCompact) 14.dp else 18.dp),
     ) {
         item {
-            HeroCard()
+            HeroCard(layout = layout)
         }
 
         if (!settings.firstRunComplete) {
@@ -194,7 +211,7 @@ fun HomeScreen(
                         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                     ),
                 ) {
-                    Column(modifier = Modifier.padding(20.dp)) {
+                    Column(modifier = Modifier.padding(if (layout.isCompact) 16.dp else 22.dp)) {
                         Text("Finish setup", style = MaterialTheme.typography.titleLarge)
                         Spacer(Modifier.height(6.dp))
                         Text(
@@ -238,7 +255,7 @@ fun HomeScreen(
                 ),
                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
             ) {
-                Column(modifier = Modifier.padding(20.dp)) {
+                Column(modifier = Modifier.padding(if (layout.isCompact) 16.dp else 22.dp)) {
                     Text("Download media", style = MaterialTheme.typography.titleLarge)
                     Spacer(Modifier.height(6.dp))
                     Text(
@@ -262,8 +279,18 @@ fun HomeScreen(
                             }
                         },
                         minLines = 2,
-                        maxLines = 5,
+                        maxLines = 6,
                         shape = RoundedCornerShape(20.dp),
+                        supportingText = {
+                            Text(
+                                when {
+                                    detectedUrls.size > 1 -> "${detectedUrls.size} links detected. Bulk download is ready."
+                                    detectedUrls.size == 1 -> "1 link detected."
+                                    input.isBlank() -> "One link, many links, a playlist, or a search query."
+                                    else -> "Search query will be analyzed with yt-dlp."
+                                },
+                            )
+                        },
                     )
 
                     if (clipboardSuggestion.isNotBlank() && clipboardSuggestion != input) {
@@ -283,7 +310,7 @@ fun HomeScreen(
                     }
 
                     Spacer(Modifier.height(14.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (layout.width < 380.dp) {
                         Button(
                             onClick = {
                                 val value = input.trim()
@@ -295,72 +322,77 @@ fun HomeScreen(
                                 viewModel.analyze(query, options)
                             },
                             enabled = input.isNotBlank() && probeState !is ProbeState.Analyzing,
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.fillMaxWidth().height(52.dp),
                         ) {
                             Icon(Icons.Filled.Search, contentDescription = null)
                             Spacer(Modifier.width(8.dp))
-                            Text("Analyze")
+                            Text(if (detectedUrls.size > 1) "Analyze first link" else "Analyze")
                         }
-                        FilledTonalButton(
-                            onClick = {
-                                clipboard.getText()?.text?.let { input = it }
-                            },
-                        ) {
-                            Icon(Icons.Filled.ContentPaste, contentDescription = null)
-                            Spacer(Modifier.width(8.dp))
-                            Text("Paste")
+                        Spacer(Modifier.height(10.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            FilledTonalButton(
+                                onClick = { clipboard.getText()?.text?.let { input = it } },
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Icon(Icons.Filled.ContentPaste, contentDescription = null, modifier = Modifier.size(20.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Paste", maxLines = 1, softWrap = false)
+                            }
+                            OutlinedButton(
+                                onClick = { batchImportLauncher.launch(arrayOf("text/plain", "text/*")) },
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Icon(Icons.Filled.FileUpload, contentDescription = null, modifier = Modifier.size(20.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Import", maxLines = 1, softWrap = false)
+                            }
                         }
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        OutlinedButton(
-                            onClick = {
-                                viewModel.enqueueUrls(input, options.copy(mode = DownloadMode.VIDEO))
-                                onOpenDownloads()
-                            },
-                            enabled = input.isNotBlank(),
-                            modifier = Modifier.weight(1f),
-                            contentPadding = PaddingValues(horizontal = 10.dp),
-                        ) {
-                            Icon(
-                                Icons.Filled.VideoFile,
-                                contentDescription = null,
-                                modifier = Modifier.size(20.dp),
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text("Video", maxLines = 1, softWrap = false)
-                        }
-                        OutlinedButton(
-                            onClick = {
-                                viewModel.enqueueUrls(input, options.copy(mode = DownloadMode.AUDIO))
-                                onOpenDownloads()
-                            },
-                            enabled = input.isNotBlank(),
-                            modifier = Modifier.weight(1f),
-                            contentPadding = PaddingValues(horizontal = 10.dp),
-                        ) {
-                            Icon(
-                                Icons.Filled.AudioFile,
-                                contentDescription = null,
-                                modifier = Modifier.size(20.dp),
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text("Audio", maxLines = 1, softWrap = false)
-                        }
-                        OutlinedButton(
-                            onClick = { batchImportLauncher.launch(arrayOf("text/plain", "text/*")) },
-                            modifier = Modifier.weight(1f),
-                            contentPadding = PaddingValues(horizontal = 10.dp),
-                        ) {
-                            Icon(
-                                Icons.Filled.FileUpload,
-                                contentDescription = null,
-                                modifier = Modifier.size(20.dp),
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text("Batch", maxLines = 1, softWrap = false)
+                    } else {
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Button(
+                                onClick = {
+                                    val value = input.trim()
+                                    val query = if (Urls.first(value) == null && !value.startsWith("ytsearch")) {
+                                        "ytsearch5:$value"
+                                    } else {
+                                        value
+                                    }
+                                    viewModel.analyze(query, options)
+                                },
+                                enabled = input.isNotBlank() && probeState !is ProbeState.Analyzing,
+                                modifier = Modifier.weight(1.35f).height(52.dp),
+                            ) {
+                                Icon(Icons.Filled.Search, contentDescription = null)
+                                Spacer(Modifier.width(8.dp))
+                                Text(if (detectedUrls.size > 1) "Analyze first link" else "Analyze", maxLines = 1, softWrap = false)
+                            }
+                            FilledTonalButton(
+                                onClick = { clipboard.getText()?.text?.let { input = it } },
+                                modifier = Modifier.weight(1f).height(52.dp),
+                            ) {
+                                Icon(Icons.Filled.ContentPaste, contentDescription = null)
+                                Spacer(Modifier.width(8.dp))
+                                Text("Paste", maxLines = 1, softWrap = false)
+                            }
                         }
                     }
+                    Spacer(Modifier.height(12.dp))
+                    BulkDownloadActions(
+                        detectedCount = detectedUrls.size,
+                        enabled = input.isNotBlank(),
+                        compact = layout.width < 430.dp,
+                        onVideo = {
+                            viewModel.enqueueUrls(input, options.copy(mode = DownloadMode.VIDEO))
+                            onOpenDownloads()
+                        },
+                        onAudio = {
+                            viewModel.enqueueUrls(input, options.copy(mode = DownloadMode.AUDIO))
+                            onOpenDownloads()
+                        },
+                        onImport = {
+                            batchImportLauncher.launch(arrayOf("text/plain", "text/*"))
+                        },
+                    )
                 }
             }
         }
@@ -369,7 +401,7 @@ fun HomeScreen(
             is ProbeState.Analyzing -> item {
                 Card(shape = RoundedCornerShape(24.dp)) {
                     Row(
-                        modifier = Modifier.padding(20.dp),
+                        modifier = Modifier.padding(if (layout.isCompact) 16.dp else 20.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         CircularProgressIndicator()
@@ -396,7 +428,7 @@ fun HomeScreen(
                         contentColor = MaterialTheme.colorScheme.onErrorContainer,
                     ),
                 ) {
-                    Column(modifier = Modifier.padding(20.dp)) {
+                    Column(modifier = Modifier.padding(if (layout.isCompact) 16.dp else 22.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Filled.ErrorOutline, contentDescription = null)
                             Spacer(Modifier.width(10.dp))
@@ -540,6 +572,8 @@ fun HomeScreen(
         }
     }
 
+    }
+
     val readyState = probeState as? ProbeState.Ready
     if (readyState != null) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -573,11 +607,94 @@ fun HomeScreen(
 }
 
 @Composable
-private fun HeroCard() {
+private fun BulkDownloadActions(
+    detectedCount: Int,
+    enabled: Boolean,
+    compact: Boolean,
+    onVideo: () -> Unit,
+    onAudio: () -> Unit,
+    onImport: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    Icons.Filled.PlaylistAdd,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+                Spacer(Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        if (detectedCount > 1) "Bulk download · $detectedCount links" else "Quick and bulk download",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        "Add every detected link to the queue, or import a text file with one link per line.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            if (compact) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FilledTonalButton(onClick = onVideo, enabled = enabled, modifier = Modifier.weight(1f)) {
+                        Icon(Icons.Filled.VideoFile, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("All video", maxLines = 1, softWrap = false)
+                    }
+                    FilledTonalButton(onClick = onAudio, enabled = enabled, modifier = Modifier.weight(1f)) {
+                        Icon(Icons.Filled.AudioFile, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("All audio", maxLines = 1, softWrap = false)
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                OutlinedButton(onClick = onImport, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Filled.FileUpload, contentDescription = null, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Import links file")
+                }
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FilledTonalButton(onClick = onVideo, enabled = enabled, modifier = Modifier.weight(1f)) {
+                        Icon(Icons.Filled.VideoFile, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("All video", maxLines = 1, softWrap = false)
+                    }
+                    FilledTonalButton(onClick = onAudio, enabled = enabled, modifier = Modifier.weight(1f)) {
+                        Icon(Icons.Filled.AudioFile, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("All audio", maxLines = 1, softWrap = false)
+                    }
+                    OutlinedButton(onClick = onImport, modifier = Modifier.weight(1f)) {
+                        Icon(Icons.Filled.FileUpload, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Import file", maxLines = 1, softWrap = false)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun HeroCard(layout: AdaptiveLayout) {
     val colors = MaterialTheme.colorScheme
+    val compact = layout.isCompact
     Card(
-        shape = RoundedCornerShape(32.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+        shape = RoundedCornerShape(if (compact) 28.dp else 34.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = colors.primaryContainer,
+            contentColor = colors.onPrimaryContainer,
+        ),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
         Box(
@@ -585,56 +702,63 @@ private fun HeroCard() {
                 .fillMaxWidth()
                 .background(
                     Brush.linearGradient(
-                        if (colors.background.luminance() < 0.5f) {
-                            listOf(
-                                colors.primaryContainer,
-                                colors.secondaryContainer,
-                                colors.tertiaryContainer,
-                            )
-                        } else {
-                            listOf(colors.primary, colors.secondary, colors.tertiary)
-                        },
+                        listOf(
+                            colors.primaryContainer,
+                            colors.secondaryContainer,
+                            colors.tertiaryContainer,
+                        ),
                     ),
                 )
-                .padding(24.dp),
+                .padding(if (compact) 20.dp else 28.dp),
         ) {
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         modifier = Modifier
-                            .size(58.dp)
+                            .size(if (compact) 52.dp else 64.dp)
                             .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.18f)),
+                            .background(colors.primary),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             Icons.Filled.PlayArrow,
                             contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(34.dp),
+                            tint = colors.onPrimary,
+                            modifier = Modifier.size(if (compact) 30.dp else 36.dp),
                         )
                     }
                     Spacer(Modifier.width(16.dp))
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             "Cassandra",
-                            style = MaterialTheme.typography.headlineLarge,
-                            color = Color.White,
+                            style = if (compact) {
+                                MaterialTheme.typography.headlineMedium
+                            } else {
+                                MaterialTheme.typography.headlineLarge
+                            },
+                            color = colors.onPrimaryContainer,
                             fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false,
                         )
                         Text(
                             "Media, saved your way.",
                             style = MaterialTheme.typography.bodyLarge,
-                            color = Color.White.copy(alpha = 0.88f),
+                            color = colors.onPrimaryContainer.copy(alpha = 0.82f),
                         )
                     }
                 }
                 Spacer(Modifier.height(18.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     HeroChip("Video")
                     HeroChip("Audio")
+                    HeroChip("Bulk")
                     HeroChip("Playlists")
                     HeroChip("Cookies")
+                    HeroChip("Material You")
                 }
             }
         }
@@ -646,10 +770,10 @@ private fun HeroChip(text: String) {
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(50))
-            .background(Color.White.copy(alpha = 0.16f))
+            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.55f))
             .padding(horizontal = 12.dp, vertical = 7.dp),
     ) {
-        Text(text, color = Color.White, style = MaterialTheme.typography.labelLarge)
+        Text(text, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.labelLarge)
     }
 }
 
@@ -687,12 +811,13 @@ private fun PreviewContent(
     val visibleEntries = metadata.playlistEntries.filter {
         playlistSearch.isBlank() || it.title.contains(playlistSearch, ignoreCase = true)
     }
-    val selectedEntries = metadata.playlistEntries.filter {
-        selectedIds.contains(it.id.ifBlank { it.url })
-    }
+    val selectedIdSet = selectedIds.toSet()
+    val entriesByKey = metadata.playlistEntries.associateBy { it.id.ifBlank { it.url } }
+    val selectedEntries = selectedIds.mapNotNull { entriesByKey[it] }
 
     Column(
         modifier = Modifier
+            .widthIn(max = 880.dp)
             .fillMaxWidth()
             .heightIn(max = 900.dp)
             .verticalScroll(rememberScrollState())
@@ -715,7 +840,8 @@ private fun PreviewContent(
             contentDescription = metadata.title,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(210.dp),
+                .aspectRatio(16f / 9f)
+                .heightIn(max = 360.dp),
         )
         Column {
             Text(metadata.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
@@ -758,7 +884,10 @@ private fun PreviewContent(
                 singleLine = true,
                 shape = RoundedCornerShape(16.dp),
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 OutlinedButton(
                     onClick = {
                         selectedIds.clear()
@@ -782,7 +911,7 @@ private fun PreviewContent(
                     val key = entry.id.ifBlank { entry.url }
                     Card(
                         onClick = {
-                            if (selectedIds.contains(key)) selectedIds.remove(key) else selectedIds.add(key)
+                            if (selectedIdSet.contains(key)) selectedIds.remove(key) else if (!selectedIds.contains(key)) selectedIds.add(key)
                         },
                         shape = RoundedCornerShape(18.dp),
                         colors = CardDefaults.cardColors(
@@ -794,9 +923,9 @@ private fun PreviewContent(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Checkbox(
-                                checked = selectedIds.contains(key),
+                                checked = selectedIdSet.contains(key),
                                 onCheckedChange = { checked ->
-                                    if (checked) selectedIds.add(key) else selectedIds.remove(key)
+                                    if (checked) { if (!selectedIds.contains(key)) selectedIds.add(key) } else selectedIds.remove(key)
                                 },
                             )
                             MediaThumbnail(
@@ -845,7 +974,10 @@ private fun PreviewContent(
         )
 
         SectionTitle("Schedule")
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             FilledTonalButton(onClick = { scheduledAt = 0 }) {
                 Icon(Icons.Filled.Bolt, contentDescription = null)
                 Spacer(Modifier.width(6.dp))

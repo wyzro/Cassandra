@@ -5,7 +5,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.onRoot
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -40,12 +46,12 @@ class CassandraScreenshotTest {
     private val application: CassandraApplication
         get() = ApplicationProvider.getApplicationContext()
 
-    private fun viewModel(): CassandraViewModel {
+    private fun viewModel(dynamicColor: Boolean = false): CassandraViewModel {
         runBlocking {
             application.container.settingsStore.update {
                 it.copy(
                     firstRunComplete = true,
-                    dynamicColor = false,
+                    dynamicColor = dynamicColor,
                     themeMode = ThemeMode.LIGHT,
                 )
             }
@@ -185,6 +191,163 @@ class CassandraScreenshotTest {
         capture("cookie-profiles")
     }
 
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.LEGACY)
+    @Config(sdk = [24], qualifiers = "w320dp-h640dp-xhdpi")
+    fun homeSmallApi24() {
+        val viewModel = viewModel()
+        composeTestRule.setContent {
+            CassandraTheme(settings = AppSettings(dynamicColor = true)) {
+                Surface(modifier = Modifier.fillMaxSize()) {
+                    HomeScreen(viewModel = viewModel, onOpenDownloads = {}, onOpenTask = {})
+                }
+            }
+        }
+        composeTestRule.onNodeWithText("Link or search").performTextInput(
+            "https://example.com/one\nhttps://example.com/two\nhttps://example.com/three",
+        )
+        composeTestRule.onNodeWithText("3 links detected. Bulk download is ready.").assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h360dp-xhdpi")
+    fun homeLandscape() {
+        val viewModel = viewModel(dynamicColor = true)
+        composeTestRule.setContent {
+            CassandraTheme(settings = AppSettings(dynamicColor = true)) {
+                Surface(modifier = Modifier.fillMaxSize()) {
+                    HomeScreen(viewModel = viewModel, onOpenDownloads = {}, onOpenTask = {})
+                }
+            }
+        }
+        capture("home-landscape-dynamic")
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h640dp-xhdpi")
+    fun homeSmallBulk() {
+        val viewModel = viewModel(dynamicColor = true)
+        composeTestRule.setContent {
+            CassandraTheme(settings = AppSettings(dynamicColor = true)) {
+                Surface(modifier = Modifier.fillMaxSize()) {
+                    HomeScreen(viewModel = viewModel, onOpenDownloads = {}, onOpenTask = {})
+                }
+            }
+        }
+        composeTestRule.onNodeWithText("Link or search").performTextInput(
+            "https://example.com/one\nhttps://example.com/two\nhttps://example.com/three",
+        )
+        capture("home-small-bulk")
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h360dp-xhdpi")
+    fun appShellLandscapeBottomBar() {
+        val viewModel = viewModel(dynamicColor = true)
+        composeTestRule.setContent {
+            CassandraTheme(settings = AppSettings(dynamicColor = true)) {
+                Surface(modifier = Modifier.fillMaxSize()) {
+                    CassandraApp(
+                        viewModel = viewModel,
+                        requestedTaskId = null,
+                        requestedSharedText = null,
+                        onRequestedTaskHandled = {},
+                        onRequestedSharedTextHandled = {},
+                        onExit = {},
+                    )
+                }
+            }
+        }
+        capture("app-shell-landscape-bottom-bar")
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-xxhdpi")
+    fun appShellBottomBar() {
+        val viewModel = viewModel(dynamicColor = true)
+        composeTestRule.setContent {
+            CassandraTheme(settings = AppSettings(dynamicColor = true)) {
+                Surface(modifier = Modifier.fillMaxSize()) {
+                    CassandraApp(
+                        viewModel = viewModel,
+                        requestedTaskId = null,
+                        requestedSharedText = null,
+                        onRequestedTaskHandled = {},
+                        onRequestedSharedTextHandled = {},
+                        onExit = {},
+                    )
+                }
+            }
+        }
+        composeTestRule.waitUntil(timeoutMillis = 5_000) {
+            composeTestRule.onAllNodesWithText("Downloads").fetchSemanticsNodes().isNotEmpty()
+        }
+        capture("app-shell-bottom-bar")
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-xhdpi")
+    fun appShellExpandedRail() {
+        seedTasks()
+        val viewModel = viewModel(dynamicColor = true)
+        composeTestRule.setContent {
+            CassandraTheme(settings = AppSettings(dynamicColor = true)) {
+                Surface(modifier = Modifier.fillMaxSize()) {
+                    CassandraApp(
+                        viewModel = viewModel,
+                        requestedTaskId = null,
+                        requestedSharedText = null,
+                        onRequestedTaskHandled = {},
+                        onRequestedSharedTextHandled = {},
+                        onExit = {},
+                    )
+                }
+            }
+        }
+        composeTestRule.onNodeWithText("Downloads").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 5_000) {
+            composeTestRule.onAllNodesWithText("Bulk actions").fetchSemanticsNodes().isNotEmpty()
+        }
+        capture("downloads-expanded-rail")
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h1200dp-xhdpi")
+    fun downloadsTabletBulkSelection() {
+        seedTasks()
+        val viewModel = viewModel(dynamicColor = true)
+        composeTestRule.setContent {
+            CassandraTheme(settings = AppSettings(dynamicColor = true)) {
+                Surface(modifier = Modifier.fillMaxSize()) {
+                    DownloadsScreen(viewModel = viewModel, onOpenTask = {})
+                }
+            }
+        }
+        composeTestRule.waitUntil(timeoutMillis = 5_000) {
+            composeTestRule.onAllNodesWithText("Bulk media item 1").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeTestRule.onNodeWithText("Select all").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 5_000) {
+            composeTestRule.onAllNodesWithText("7 selected").fetchSemanticsNodes().isNotEmpty()
+        }
+        capture("downloads-tablet-bulk")
+    }
+
+    @Test
+    fun settingsDynamicColor() {
+        val viewModel = viewModel(dynamicColor = true)
+        composeTestRule.setContent {
+            CassandraTheme(settings = AppSettings(dynamicColor = true)) {
+                Surface(modifier = Modifier.fillMaxSize()) {
+                    SettingsScreen(viewModel = viewModel, onOpenCookieProfiles = {})
+                }
+            }
+        }
+        composeTestRule.onAllNodes(hasScrollAction())[0]
+            .performScrollToNode(hasText("Dynamic palette preview"))
+        capture("settings-dynamic-color")
+    }
+
     private fun seedTasks() {
         val container = application.container
         val now = System.currentTimeMillis()
@@ -246,6 +409,25 @@ class CassandraScreenshotTest {
                         completedAtMillis = now - 3_000_000,
                     ),
                 ),
+            )
+            container.database.downloadTasks().insertAll(
+                (1..6).map { index ->
+                    DownloadTaskEntity(
+                        id = "screenshot-queue-$index",
+                        url = "https://example.com/media/$index",
+                        title = "Bulk media item $index",
+                        extractor = "example",
+                        mediaId = "bulk-$index",
+                        specJson = specJson,
+                        specHash = "bulk-$index",
+                        status = if (index % 3 == 0) "PAUSED" else "QUEUED",
+                        phase = if (index % 3 == 0) "PAUSED" else "QUEUED",
+                        progressPercent = index * 9f,
+                        sortOrder = 3000L + index,
+                        createdAtMillis = now - index * 10_000,
+                        updatedAtMillis = now - index * 1_000,
+                    )
+                },
             )
             container.database.taskLogs().insert(
                 TaskLogEntity(

@@ -5,12 +5,19 @@ Cassandra is an Android media downloader powered by yt-dlp. It provides a native
 ## Features
 
 - Video, audio, subtitle, playlist, and channel downloads
+- Bulk link import and bulk queue actions
+- Adaptive phone, foldable, tablet, and landscape layouts
+- Material You dynamic color on Android 12 and newer, with seed palettes on older versions
 - Format and quality selection with advanced download options
 - Persistent queue with pause, resume, retry, scheduling, and notifications
 - Cookie profiles with encrypted storage and WebView sign-in
 - Metadata, thumbnail, chapter, SponsorBlock, clip, and custom command support
 - MediaStore and Storage Access Framework destinations
 - yt-dlp stable and nightly update channels
+
+## Android support
+
+Cassandra supports Android 7.0 (API 24) and newer on arm64-v8a, armeabi-v7a, x86, and x86_64. API 24 is the minimum supported by the bundled yt-dlp Android runtime. Newer platform features are enabled when available, including dynamic color, notification permission, scoped MediaStore publishing, and typed foreground services.
 
 ## Technology
 
