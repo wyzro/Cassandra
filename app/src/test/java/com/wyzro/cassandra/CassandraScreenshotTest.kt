@@ -359,7 +359,7 @@ class CassandraScreenshotTest {
         }
         composeTestRule.onNodeWithText("Appearance").performClick()
         composeTestRule.onAllNodes(hasScrollAction())[0]
-            .performScrollToNode(hasText("Dynamic palette preview"))
+            .performScrollToNode(hasText("Dynamic color"))
         capture("settings-dynamic-color")
     }
 
