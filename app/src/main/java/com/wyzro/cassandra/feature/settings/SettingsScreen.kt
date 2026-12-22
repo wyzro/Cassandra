@@ -122,7 +122,7 @@ import com.wyzro.cassandra.ui.OptionTextField
 import com.wyzro.cassandra.ui.SectionTitle
 import com.wyzro.cassandra.ui.SettingRow
 import com.wyzro.cassandra.ui.SettingSwitch
-import com.wyzro.cassandra.ui.SettingsCard
+import com.wyzro.cassandra.ui.SettingsGroup
 import com.wyzro.cassandra.ui.StatusChip
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -351,8 +351,8 @@ fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (selectedCategory == null) item {
-                SettingsCard {
-                    SettingsCategory.entries.forEach { category ->
+                SettingsGroup {
+                    SettingsCategory.entries.forEachIndexed { index, category ->
                         SettingRow(
                             icon = when (category) {
                                 SettingsCategory.DOWNLOADS -> Icons.Filled.Download
@@ -368,13 +368,16 @@ fun SettingsScreen(
                             subtitle = categorySubtitle(category),
                             onClick = { selectedCategoryName = category.name },
                         )
+                        if (index < SettingsCategory.entries.lastIndex) {
+                            HorizontalDivider(modifier = Modifier.padding(start = 56.dp))
+                        }
                     }
                 }
             }
 
             if (selectedCategory == SettingsCategory.DOWNLOADS) item {
                 SectionTitle(stringResource(R.string.nav_downloads))
-                SettingsCard {
+                SettingsGroup {
                     SettingRow(
                         icon = Icons.Filled.FolderOpen,
                         title = stringResource(R.string.ui_download_folder),
@@ -457,7 +460,7 @@ fun SettingsScreen(
             }
 
             if (selectedCategory == SettingsCategory.DOWNLOADS) item {
-                SettingsCard {
+                SettingsGroup {
                     Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                         DropdownField(
                             label = stringResource(R.string.ui_quick_download_quality),
@@ -573,7 +576,7 @@ fun SettingsScreen(
             }
 
             if (selectedCategory == SettingsCategory.DOWNLOADS) item {
-                SettingsCard {
+                SettingsGroup {
                     SettingSwitch(
                         icon = Icons.Filled.Wifi,
                         title = stringResource(R.string.settings_auto_wifi_heavy),
@@ -609,7 +612,7 @@ fun SettingsScreen(
 
             if (selectedCategory == SettingsCategory.APPEARANCE) item {
                 SectionTitle(stringResource(R.string.ui_appearance))
-                SettingsCard {
+                SettingsGroup {
                     Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                         var language by remember { mutableStateOf(AppLanguage.current(context)) }
                         val languageLabels = mapOf(
@@ -722,7 +725,7 @@ fun SettingsScreen(
             }
 
             if (selectedCategory == SettingsCategory.APPEARANCE) item {
-                SettingsCard {
+                SettingsGroup {
                     SettingSwitch(
                         icon = Icons.Filled.Subtitles,
                         title = stringResource(R.string.a11y_caption_first),
@@ -755,7 +758,7 @@ fun SettingsScreen(
 
             if (selectedCategory == SettingsCategory.PRIVACY) item {
                 SectionTitle(stringResource(R.string.ui_privacy))
-                SettingsCard {
+                SettingsGroup {
                     SettingSwitch(
                         icon = Icons.Filled.VisibilityOff,
                         title = stringResource(R.string.ui_incognito_downloads),
@@ -861,7 +864,7 @@ fun SettingsScreen(
 
             if (selectedCategory == SettingsCategory.ACCOUNTS) item {
                 SectionTitle(stringResource(R.string.ui_accounts))
-                SettingsCard {
+                SettingsGroup {
                     SettingRow(
                         icon = Icons.Filled.Cookie,
                         title = stringResource(R.string.ui_cookie_profiles),
@@ -878,7 +881,7 @@ fun SettingsScreen(
 
             if (selectedCategory == SettingsCategory.ENGINE) item {
                 SectionTitle(stringResource(R.string.ui_download_engine))
-                SettingsCard {
+                SettingsGroup {
                     SettingRow(
                         icon = Icons.Filled.Engineering,
                         title = stringResource(R.string.ui_yt_dlp),
@@ -1269,7 +1272,7 @@ fun SettingsScreen(
 
             if (selectedCategory == SettingsCategory.DATA) item {
                 SectionTitle(stringResource(R.string.ui_backup_and_data))
-                SettingsCard {
+                SettingsGroup {
                     SettingRow(
                         icon = Icons.Filled.FileDownload,
                         title = stringResource(R.string.ui_export_backup),
@@ -1320,7 +1323,7 @@ fun SettingsScreen(
 
             if (selectedCategory == SettingsCategory.ABOUT) item {
                 SectionTitle(stringResource(R.string.ui_about))
-                SettingsCard {
+                SettingsGroup {
                     SettingRow(
                         icon = Icons.Filled.Info,
                         title = "Cassandra $appVersion",
