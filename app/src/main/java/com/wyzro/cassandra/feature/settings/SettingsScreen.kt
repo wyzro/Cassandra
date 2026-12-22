@@ -150,8 +150,8 @@ private fun PaletteSwatch(
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        modifier = modifier.height(58.dp),
-        shape = RoundedCornerShape(18.dp),
+        modifier = modifier.height(44.dp),
+        shape = RoundedCornerShape(14.dp),
         color = containerColor,
         contentColor = contentColor,
     ) {
@@ -278,9 +278,9 @@ fun SettingsScreen(
             TopAppBar(
                 title = {
                     Column {
-                        Text("Settings", fontWeight = FontWeight.Bold)
+                        Text("Settings", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                         Text(
-                            "Downloads, appearance, privacy, and engine",
+                            "Downloads, appearance, privacy, engine",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -294,9 +294,9 @@ fun SettingsScreen(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
                 horizontal = layout.pagePadding,
-                vertical = if (layout.isLandscape && layout.isCompact) 12.dp else 18.dp,
+                vertical = if (layout.isLandscape && layout.isCompact) 12.dp else 16.dp,
             ),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
                 SectionTitle("Downloads")
@@ -334,12 +334,12 @@ fun SettingsScreen(
                 if (showDefaultOptions) {
                     Spacer(Modifier.height(12.dp))
                     Card(
-                        shape = RoundedCornerShape(24.dp),
+                        shape = RoundedCornerShape(20.dp),
                         colors = CardDefaults.cardColors(
                             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                         ),
                     ) {
-                        Column(modifier = Modifier.padding(18.dp)) {
+                        Column(modifier = Modifier.padding(16.dp)) {
                             DownloadOptionsEditor(
                                 options = defaultOptions,
                                 onOptionsChange = { defaultOptions = it },
@@ -388,7 +388,7 @@ fun SettingsScreen(
 
             item {
                 SettingsCard {
-                    Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp)) {
+                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                         DropdownField(
                             label = "Quick download quality",
                             value = runCatching {
@@ -420,7 +420,7 @@ fun SettingsScreen(
                             }
                         },
                     )
-                    Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp)) {
+                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                         Text(
                             "Concurrent downloads: ${settings.maxConcurrentDownloads}",
                             style = MaterialTheme.typography.bodyLarge,
@@ -506,7 +506,7 @@ fun SettingsScreen(
             item {
                 SectionTitle("Appearance")
                 SettingsCard {
-                    Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp)) {
+                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                         DropdownField(
                             label = "Theme",
                             value = settings.themeMode,
@@ -532,7 +532,7 @@ fun SettingsScreen(
                         enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
                     )
                     Column(
-                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                     ) {
                         Text(
                             if (settings.dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -590,7 +590,7 @@ fun SettingsScreen(
                                                 Text(
                                                     "✓",
                                                     color = Color.White,
-                                                    fontWeight = FontWeight.Bold,
+                                                    fontWeight = FontWeight.SemiBold,
                                                 )
                                             }
                                         }
@@ -715,7 +715,7 @@ fun SettingsScreen(
                             )
                         }
                     }
-                    Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp)) {
+                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                         DropdownField(
                             label = "Log retention",
                             value = settings.logRetentionDays,
@@ -776,7 +776,7 @@ fun SettingsScreen(
                             }
                         }.joinToString(" · "),
                     )
-                    Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp)) {
+                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                         DropdownField(
                             label = "Update channel",
                             value = settings.updateChannel,
@@ -822,7 +822,7 @@ fun SettingsScreen(
                         },
                     )
                     Row(
-                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         OutlinedButton(
@@ -883,7 +883,7 @@ fun SettingsScreen(
                                 Text(
                                     template.name,
                                     style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.SemiBold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -958,7 +958,7 @@ fun SettingsScreen(
                                     Text(
                                         source.label,
                                         style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold,
+                                        fontWeight = FontWeight.SemiBold,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
@@ -1441,7 +1441,7 @@ private fun FullScreenEditorDialog(
         Scaffold(
             topBar = {
                 TopAppBar(
-                    title = { Text(title, fontWeight = FontWeight.Bold) },
+                    title = { Text(title, fontWeight = FontWeight.SemiBold) },
                     navigationIcon = {
                         IconButton(onClick = onDismiss) {
                             Icon(
@@ -1472,8 +1472,8 @@ private fun FullScreenEditorDialog(
                     .widthIn(max = 880.dp)
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 content()
                 Spacer(Modifier.height(24.dp))

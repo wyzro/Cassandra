@@ -21,6 +21,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cookie
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.outlined.Cookie
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Badge
@@ -36,6 +40,8 @@ import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -88,11 +94,12 @@ private enum class TopLevelDestination(
     val route: NavKey,
     val label: String,
     val icon: ImageVector,
+    val selectedIcon: ImageVector,
 ) {
-    HOME(HomeRoute, "Home", Icons.Filled.Home),
-    DOWNLOADS(DownloadsRoute, "Downloads", Icons.Filled.Download),
-    COOKIES(CookieProfilesRoute, "Cookies", Icons.Filled.Cookie),
-    SETTINGS(SettingsRoute, "Settings", Icons.Filled.Settings),
+    HOME(HomeRoute, "Home", Icons.Outlined.Home, Icons.Filled.Home),
+    DOWNLOADS(DownloadsRoute, "Downloads", Icons.Outlined.Download, Icons.Filled.Download),
+    COOKIES(CookieProfilesRoute, "Cookies", Icons.Outlined.Cookie, Icons.Filled.Cookie),
+    SETTINGS(SettingsRoute, "Settings", Icons.Outlined.Settings, Icons.Filled.Settings),
 }
 
 class MainActivity : ComponentActivity() {
@@ -250,9 +257,9 @@ fun CassandraApp(
             bottomBar = {
                 if (!useRail) {
                     NavigationBar(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        containerColor = MaterialTheme.colorScheme.background,
                         contentColor = MaterialTheme.colorScheme.onSurface,
-                        tonalElevation = 3.dp,
+                        tonalElevation = 0.dp,
                     ) {
                         TopLevelDestination.entries.forEach { destination ->
                             NavigationBarItem(
@@ -262,6 +269,7 @@ fun CassandraApp(
                                     DestinationIcon(
                                         destination = destination,
                                         activeCount = activeCount,
+                                        selected = selectedDestination == destination,
                                     )
                                 },
                                 label = {
@@ -273,9 +281,9 @@ fun CassandraApp(
                                 },
                                 alwaysShowLabel = true,
                                 colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
                                     selectedTextColor = MaterialTheme.colorScheme.onSurface,
-                                    indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
+                                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
                                     unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                     unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                 ),
@@ -292,22 +300,29 @@ fun CassandraApp(
             ) {
                 if (useRail) {
                     NavigationRail(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        containerColor = MaterialTheme.colorScheme.background,
                         contentColor = MaterialTheme.colorScheme.onSurface,
                         header = {
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 modifier = Modifier.padding(vertical = 16.dp),
                             ) {
-                                Text(
-                                    text = "C",
-                                    style = MaterialTheme.typography.headlineMedium,
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
                                     color = MaterialTheme.colorScheme.primary,
-                                    fontWeight = FontWeight.Bold,
-                                )
+                                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                                ) {
+                                    Icon(
+                                        Icons.Filled.Download,
+                                        contentDescription = null,
+                                        modifier = Modifier.padding(10.dp).size(22.dp),
+                                    )
+                                }
+                                Spacer(Modifier.height(8.dp))
                                 Text(
                                     text = "Cassandra",
                                     style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
                                 )
                             }
                         },
@@ -321,14 +336,15 @@ fun CassandraApp(
                                     DestinationIcon(
                                         destination = destination,
                                         activeCount = activeCount,
+                                        selected = selectedDestination == destination,
                                     )
                                 },
                                 label = { Text(destination.label) },
                                 alwaysShowLabel = true,
                                 colors = NavigationRailItemDefaults.colors(
-                                    selectedIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
                                     selectedTextColor = MaterialTheme.colorScheme.onSurface,
-                                    indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
+                                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
                                     unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                     unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                 ),
@@ -375,6 +391,7 @@ fun CassandraApp(
                             CookieProfilesScreen(
                                 viewModel = viewModel,
                                 onBack = ::goBack,
+                                showBack = backStack.getOrNull(backStack.lastIndex - 1) != HomeRoute,
                                 onOpenHome = {
                                     selectDestination(TopLevelDestination.HOME)
                                 },
@@ -401,7 +418,9 @@ fun CassandraApp(
 private fun DestinationIcon(
     destination: TopLevelDestination,
     activeCount: Int,
+    selected: Boolean,
 ) {
+    val icon = if (selected) destination.selectedIcon else destination.icon
     if (destination == TopLevelDestination.DOWNLOADS && activeCount > 0) {
         BadgedBox(
             badge = {
@@ -410,9 +429,9 @@ private fun DestinationIcon(
                 }
             },
         ) {
-            Icon(destination.icon, contentDescription = destination.label)
+            Icon(icon, contentDescription = destination.label)
         }
     } else {
-        Icon(destination.icon, contentDescription = destination.label)
+        Icon(icon, contentDescription = destination.label)
     }
 }

@@ -212,6 +212,7 @@ private val loginPresets = listOf(
 fun CookieProfilesScreen(
     viewModel: CassandraViewModel,
     onBack: () -> Unit,
+    showBack: Boolean = true,
     onOpenHome: () -> Unit,
 ) {
     val profiles by viewModel.cookieProfiles.collectAsState()
@@ -301,13 +302,15 @@ fun CookieProfilesScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Cookie profiles") },
+                title = { Text("Cookies", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back",
-                        )
+                    if (showBack) {
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "Back",
+                            )
+                        }
                     }
                 },
             )
@@ -318,41 +321,34 @@ fun CookieProfilesScreen(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
                 horizontal = layout.pagePadding,
-                vertical = if (layout.isLandscape && layout.isCompact) 12.dp else 18.dp,
+                vertical = if (layout.isLandscape && layout.isCompact) 12.dp else 16.dp,
             ),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
                 Card(
-                    shape = RoundedCornerShape(28.dp),
+                    shape = RoundedCornerShape(20.dp),
                     colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
                     ),
                 ) {
-                    Column(modifier = Modifier.padding(20.dp)) {
+                    Column(modifier = Modifier.padding(16.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Filled.Lock, contentDescription = null)
                             Spacer(Modifier.width(12.dp))
                             Text(
                                 "Sessions stay encrypted",
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
                             )
                         }
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            "Cassandra stores each profile separately with Android Keystore. " +
-                                "A plaintext cookies.txt exists only in private storage while " +
-                                "a download is running. Cookie values are never shown here.",
+                            "Each session is encrypted with Android Keystore and used only " +
+                                "for downloads you start. Values are never shown.",
                             style = MaterialTheme.typography.bodyMedium,
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            "Use cookies only for content your own account can access. " +
-                                "Automated use can trigger account challenges.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
@@ -630,18 +626,18 @@ private fun CookieProfileCard(
     onDelete: () -> Unit,
 ) {
     Card(
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         ),
     ) {
-        Column(modifier = Modifier.padding(18.dp)) {
+        Column(modifier = Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.Top) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         profile.label,
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -696,7 +692,7 @@ private fun CookieProfileCard(
                     onCheckedChange = onDefaultChange,
                 )
             }
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(12.dp))
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -758,7 +754,7 @@ private fun LoginSetupDialog(
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 OptionTextField(
                     label = "Profile name",
@@ -858,7 +854,7 @@ private fun ImportCookiesDialog(
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(
                     "${preview.records.size} cookies found. Cookie values will not be shown.",

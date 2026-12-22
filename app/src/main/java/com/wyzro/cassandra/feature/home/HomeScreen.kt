@@ -5,7 +5,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.aspectRatio
@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -63,7 +62,9 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -84,7 +85,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -194,9 +194,9 @@ fun HomeScreen(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             horizontal = layout.pagePadding,
-            vertical = if (layout.isLandscape && layout.isCompact) 12.dp else 18.dp,
+            vertical = if (layout.isLandscape && layout.isCompact) 12.dp else 16.dp,
         ),
-        verticalArrangement = Arrangement.spacedBy(if (layout.isCompact) 14.dp else 18.dp),
+        verticalArrangement = Arrangement.spacedBy(if (layout.isCompact) 12.dp else 16.dp),
     ) {
         item {
             HeroCard(layout = layout)
@@ -205,13 +205,13 @@ fun HomeScreen(
         if (!settings.firstRunComplete) {
             item {
                 Card(
-                    shape = RoundedCornerShape(28.dp),
+                    shape = RoundedCornerShape(20.dp),
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.secondaryContainer,
                         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                     ),
                 ) {
-                    Column(modifier = Modifier.padding(if (layout.isCompact) 16.dp else 22.dp)) {
+                    Column(modifier = Modifier.padding(if (layout.isCompact) 16.dp else 20.dp)) {
                         Text("Finish setup", style = MaterialTheme.typography.titleLarge)
                         Spacer(Modifier.height(6.dp))
                         Text(
@@ -249,21 +249,21 @@ fun HomeScreen(
 
         item {
             Card(
-                shape = RoundedCornerShape(28.dp),
+                shape = RoundedCornerShape(0.dp),
                 colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    containerColor = MaterialTheme.colorScheme.background,
                 ),
                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
             ) {
-                Column(modifier = Modifier.padding(if (layout.isCompact) 16.dp else 22.dp)) {
-                    Text("Download media", style = MaterialTheme.typography.titleLarge)
+                Column {
+                    Text("Download", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        "Paste a video, audio, playlist, channel, or search query.",
+                        "Paste a link, playlist, channel, or search query.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Spacer(Modifier.height(16.dp))
+                    Spacer(Modifier.height(14.dp))
                     OutlinedTextField(
                         value = input,
                         onValueChange = { input = it },
@@ -278,9 +278,14 @@ fun HomeScreen(
                                 }
                             }
                         },
-                        minLines = 2,
+                        minLines = 1,
                         maxLines = 6,
-                        shape = RoundedCornerShape(20.dp),
+                        shape = RoundedCornerShape(18.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            unfocusedBorderColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        ),
                         supportingText = {
                             Text(
                                 when {
@@ -297,6 +302,7 @@ fun HomeScreen(
                         Spacer(Modifier.height(10.dp))
                         FilledTonalButton(
                             onClick = { input = clipboardSuggestion },
+                            colors = ButtonDefaults.filledTonalButtonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest, contentColor = MaterialTheme.colorScheme.onSurface),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Icon(Icons.Filled.ContentPaste, contentDescription = null)
@@ -322,30 +328,21 @@ fun HomeScreen(
                                 viewModel.analyze(query, options)
                             },
                             enabled = input.isNotBlank() && probeState !is ProbeState.Analyzing,
-                            modifier = Modifier.fillMaxWidth().height(52.dp),
+                            modifier = Modifier.fillMaxWidth().height(50.dp),
                         ) {
                             Icon(Icons.Filled.Search, contentDescription = null)
                             Spacer(Modifier.width(8.dp))
                             Text(if (detectedUrls.size > 1) "Analyze first link" else "Analyze")
                         }
                         Spacer(Modifier.height(10.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            FilledTonalButton(
-                                onClick = { clipboard.getText()?.text?.let { input = it } },
-                                modifier = Modifier.weight(1f),
-                            ) {
-                                Icon(Icons.Filled.ContentPaste, contentDescription = null, modifier = Modifier.size(20.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Paste", maxLines = 1, softWrap = false)
-                            }
-                            OutlinedButton(
-                                onClick = { batchImportLauncher.launch(arrayOf("text/plain", "text/*")) },
-                                modifier = Modifier.weight(1f),
-                            ) {
-                                Icon(Icons.Filled.FileUpload, contentDescription = null, modifier = Modifier.size(20.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Import", maxLines = 1, softWrap = false)
-                            }
+                        FilledTonalButton(
+                            onClick = { clipboard.getText()?.text?.let { input = it } },
+                            colors = ButtonDefaults.filledTonalButtonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest, contentColor = MaterialTheme.colorScheme.onSurface),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Icon(Icons.Filled.ContentPaste, contentDescription = null, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Paste from clipboard", maxLines = 1, softWrap = false)
                         }
                     } else {
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -360,7 +357,7 @@ fun HomeScreen(
                                     viewModel.analyze(query, options)
                                 },
                                 enabled = input.isNotBlank() && probeState !is ProbeState.Analyzing,
-                                modifier = Modifier.weight(1.35f).height(52.dp),
+                                modifier = Modifier.weight(1.35f).height(50.dp),
                             ) {
                                 Icon(Icons.Filled.Search, contentDescription = null)
                                 Spacer(Modifier.width(8.dp))
@@ -368,7 +365,8 @@ fun HomeScreen(
                             }
                             FilledTonalButton(
                                 onClick = { clipboard.getText()?.text?.let { input = it } },
-                                modifier = Modifier.weight(1f).height(52.dp),
+                                colors = ButtonDefaults.filledTonalButtonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest, contentColor = MaterialTheme.colorScheme.onSurface),
+                                modifier = Modifier.weight(1f).height(50.dp),
                             ) {
                                 Icon(Icons.Filled.ContentPaste, contentDescription = null)
                                 Spacer(Modifier.width(8.dp))
@@ -376,7 +374,9 @@ fun HomeScreen(
                             }
                         }
                     }
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(16.dp))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+                    Spacer(Modifier.height(14.dp))
                     BulkDownloadActions(
                         detectedCount = detectedUrls.size,
                         enabled = input.isNotBlank(),
@@ -399,7 +399,7 @@ fun HomeScreen(
 
         when (val state = probeState) {
             is ProbeState.Analyzing -> item {
-                Card(shape = RoundedCornerShape(24.dp)) {
+                Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))) {
                     Row(
                         modifier = Modifier.padding(if (layout.isCompact) 16.dp else 20.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -422,7 +422,7 @@ fun HomeScreen(
             }
             is ProbeState.Failed -> item {
                 Card(
-                    shape = RoundedCornerShape(24.dp),
+                    shape = RoundedCornerShape(20.dp),
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.errorContainer,
                         contentColor = MaterialTheme.colorScheme.onErrorContainer,
@@ -458,12 +458,13 @@ fun HomeScreen(
             items(activeTasks.take(3), key = { it.id }) { task ->
                 Card(
                     onClick = { onOpenTask(task.id) },
-                    shape = RoundedCornerShape(24.dp),
+                    shape = RoundedCornerShape(20.dp),
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                     ),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
                 ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
+                    Column(modifier = Modifier.padding(14.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             if (settings.showThumbnails) {
                                 MediaThumbnail(
@@ -511,13 +512,14 @@ fun HomeScreen(
             items(recentTasks, key = { it.id }) { task ->
                 Card(
                     onClick = { onOpenTask(task.id) },
-                    shape = RoundedCornerShape(24.dp),
+                    shape = RoundedCornerShape(20.dp),
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                     ),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
                 ) {
                     Row(
-                        modifier = Modifier.padding(16.dp),
+                        modifier = Modifier.padding(14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         if (settings.showThumbnails) {
@@ -615,12 +617,30 @@ private fun BulkDownloadActions(
     onAudio: () -> Unit,
     onImport: () -> Unit,
 ) {
-    Surface(
-        shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-    ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+    Column {
+            if (detectedCount <= 1) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.Filled.PlaylistAdd,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Bulk import", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "Import a text file with one link per line.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    OutlinedButton(onClick = onImport) {
+                        Icon(Icons.Filled.FileUpload, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Import", maxLines = 1, softWrap = false)
+                    }
+                }
+            } else {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
                     Icons.Filled.PlaylistAdd,
@@ -635,21 +655,21 @@ private fun BulkDownloadActions(
                         fontWeight = FontWeight.SemiBold,
                     )
                     Text(
-                        "Add every detected link to the queue, or import a text file with one link per line.",
+                        "Queue every detected link, or import a text file.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(10.dp))
             if (compact) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    FilledTonalButton(onClick = onVideo, enabled = enabled, modifier = Modifier.weight(1f)) {
+                    FilledTonalButton(onClick = onVideo, enabled = enabled, modifier = Modifier.weight(1f), colors = ButtonDefaults.filledTonalButtonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest, contentColor = MaterialTheme.colorScheme.onSurface)) {
                         Icon(Icons.Filled.VideoFile, contentDescription = null, modifier = Modifier.size(20.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("All video", maxLines = 1, softWrap = false)
                     }
-                    FilledTonalButton(onClick = onAudio, enabled = enabled, modifier = Modifier.weight(1f)) {
+                    FilledTonalButton(onClick = onAudio, enabled = enabled, modifier = Modifier.weight(1f), colors = ButtonDefaults.filledTonalButtonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest, contentColor = MaterialTheme.colorScheme.onSurface)) {
                         Icon(Icons.Filled.AudioFile, contentDescription = null, modifier = Modifier.size(20.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("All audio", maxLines = 1, softWrap = false)
@@ -663,12 +683,12 @@ private fun BulkDownloadActions(
                 }
             } else {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    FilledTonalButton(onClick = onVideo, enabled = enabled, modifier = Modifier.weight(1f)) {
+                    FilledTonalButton(onClick = onVideo, enabled = enabled, modifier = Modifier.weight(1f), colors = ButtonDefaults.filledTonalButtonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest, contentColor = MaterialTheme.colorScheme.onSurface)) {
                         Icon(Icons.Filled.VideoFile, contentDescription = null, modifier = Modifier.size(20.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("All video", maxLines = 1, softWrap = false)
                     }
-                    FilledTonalButton(onClick = onAudio, enabled = enabled, modifier = Modifier.weight(1f)) {
+                    FilledTonalButton(onClick = onAudio, enabled = enabled, modifier = Modifier.weight(1f), colors = ButtonDefaults.filledTonalButtonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest, contentColor = MaterialTheme.colorScheme.onSurface)) {
                         Icon(Icons.Filled.AudioFile, contentDescription = null, modifier = Modifier.size(20.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("All audio", maxLines = 1, softWrap = false)
@@ -680,100 +700,60 @@ private fun BulkDownloadActions(
                     }
                 }
             }
-        }
+            }
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun HeroCard(layout: AdaptiveLayout) {
     val colors = MaterialTheme.colorScheme
-    val compact = layout.isCompact
-    Card(
-        shape = RoundedCornerShape(if (compact) 28.dp else 34.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = colors.primaryContainer,
-            contentColor = colors.onPrimaryContainer,
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 2.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(
-                    Brush.linearGradient(
-                        listOf(
-                            colors.primaryContainer,
-                            colors.secondaryContainer,
-                            colors.tertiaryContainer,
-                        ),
-                    ),
-                )
-                .padding(if (compact) 20.dp else 28.dp),
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = colors.primary,
+            contentColor = colors.onPrimary,
         ) {
-            Column {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(if (compact) 52.dp else 64.dp)
-                            .clip(CircleShape)
-                            .background(colors.primary),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            Icons.Filled.PlayArrow,
-                            contentDescription = null,
-                            tint = colors.onPrimary,
-                            modifier = Modifier.size(if (compact) 30.dp else 36.dp),
-                        )
-                    }
-                    Spacer(Modifier.width(16.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            "Cassandra",
-                            style = if (compact) {
-                                MaterialTheme.typography.headlineMedium
-                            } else {
-                                MaterialTheme.typography.headlineLarge
-                            },
-                            color = colors.onPrimaryContainer,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            softWrap = false,
-                        )
-                        Text(
-                            "Media, saved your way.",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = colors.onPrimaryContainer.copy(alpha = 0.82f),
-                        )
-                    }
-                }
-                Spacer(Modifier.height(18.dp))
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    HeroChip("Video")
-                    HeroChip("Audio")
-                    HeroChip("Bulk")
-                    HeroChip("Playlists")
-                    HeroChip("Cookies")
-                    HeroChip("Material You")
-                }
+            Icon(
+                Icons.Filled.Download,
+                contentDescription = null,
+                modifier = Modifier.padding(12.dp).size(24.dp),
+            )
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                "Cassandra",
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                softWrap = false,
+            )
+            Text(
+                "Download video, audio, playlists, and subtitles.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.onSurfaceVariant,
+                maxLines = 2,
+            )
+        }
+        if (!layout.isCompact || layout.width >= 430.dp) {
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = colors.secondaryContainer,
+                contentColor = colors.onSecondaryContainer,
+            ) {
+                Text(
+                    "yt-dlp",
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                )
             }
         }
-    }
-}
-
-@Composable
-private fun HeroChip(text: String) {
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(50))
-            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.55f))
-            .padding(horizontal = 12.dp, vertical = 7.dp),
-    ) {
-        Text(text, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.labelLarge)
     }
 }
 
@@ -821,8 +801,8 @@ private fun PreviewContent(
             .fillMaxWidth()
             .heightIn(max = 900.dp)
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+            .padding(horizontal = 20.dp, vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -913,7 +893,7 @@ private fun PreviewContent(
                         onClick = {
                             if (selectedIdSet.contains(key)) selectedIds.remove(key) else if (!selectedIds.contains(key)) selectedIds.add(key)
                         },
-                        shape = RoundedCornerShape(18.dp),
+                        shape = RoundedCornerShape(16.dp),
                         colors = CardDefaults.cardColors(
                             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                         ),

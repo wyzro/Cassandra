@@ -121,7 +121,7 @@ fun TaskDetailScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Download details") },
+                title = { Text("Download details", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(
@@ -162,18 +162,18 @@ fun TaskDetailScreen(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
                 horizontal = layout.pagePadding,
-                vertical = if (layout.isLandscape && layout.isCompact) 12.dp else 18.dp,
+                vertical = if (layout.isLandscape && layout.isCompact) 12.dp else 16.dp,
             ),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
                 Card(
-                    shape = RoundedCornerShape(28.dp),
+                    shape = RoundedCornerShape(20.dp),
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                     ),
                 ) {
-                    Column(modifier = Modifier.padding(18.dp)) {
+                    Column(modifier = Modifier.padding(16.dp)) {
                         Row(verticalAlignment = Alignment.Top) {
                             MediaThumbnail(
                                 url = currentTask.thumbnailUrl,
@@ -188,7 +188,7 @@ fun TaskDetailScreen(
                                 Text(
                                     text = currentTask.title.ifBlank { "Untitled media" },
                                     style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.SemiBold,
                                     maxLines = 3,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -202,7 +202,7 @@ fun TaskDetailScreen(
                             }
                         }
 
-                        Spacer(Modifier.height(18.dp))
+                        Spacer(Modifier.height(14.dp))
                         if (currentTask.status == "RUNNING" || currentTask.status == "QUEUED") {
                             if (currentTask.progressPercent > 0f) {
                                 LinearProgressIndicator(

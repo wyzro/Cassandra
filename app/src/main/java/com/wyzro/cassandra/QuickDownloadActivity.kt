@@ -230,7 +230,7 @@ private fun QuickDownloadSheet(
                 .navigationBarsPadding()
                 .imePadding()
                 .clickable(enabled = false) { },
-            shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
             color = MaterialTheme.colorScheme.surface,
             tonalElevation = 6.dp,
             shadowElevation = 12.dp,
@@ -238,8 +238,8 @@ private fun QuickDownloadSheet(
             Column(
                 modifier = Modifier
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 22.dp, vertical = 18.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                    .padding(horizontal = 20.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 Box(
                     modifier = Modifier.fillMaxWidth(),
@@ -259,14 +259,14 @@ private fun QuickDownloadSheet(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Surface(
-                        shape = RoundedCornerShape(18.dp),
+                        shape = RoundedCornerShape(14.dp),
                         color = MaterialTheme.colorScheme.primaryContainer,
                         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                     ) {
                         Icon(
                             Icons.Filled.Download,
                             contentDescription = null,
-                            modifier = Modifier.padding(12.dp),
+                            modifier = Modifier.padding(10.dp),
                         )
                     }
                     Spacer(Modifier.width(14.dp))
@@ -274,7 +274,7 @@ private fun QuickDownloadSheet(
                         Text(
                             "Download with Cassandra",
                             style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.SemiBold,
                         )
                         Text(
                             if (urls.size == 1) {
@@ -292,11 +292,11 @@ private fun QuickDownloadSheet(
                 }
 
                 Surface(
-                    shape = RoundedCornerShape(20.dp),
+                    shape = RoundedCornerShape(16.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                 ) {
                     Row(
-                        modifier = Modifier.padding(16.dp),
+                        modifier = Modifier.padding(14.dp),
                         verticalAlignment = Alignment.Top,
                     ) {
                         Icon(

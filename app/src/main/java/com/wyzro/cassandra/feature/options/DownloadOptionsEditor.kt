@@ -55,7 +55,7 @@ fun DownloadOptionsEditor(
 ) {
     var advancedExpanded by remember { mutableStateOf(false) }
 
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (showModeAndPreset) {
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -271,7 +271,7 @@ private fun AdvancedOptions(
     options: DownloadOptions,
     onOptionsChange: (DownloadOptions) -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SectionTitle("Format and processing")
         OptionTextField(
             label = "Format selector",

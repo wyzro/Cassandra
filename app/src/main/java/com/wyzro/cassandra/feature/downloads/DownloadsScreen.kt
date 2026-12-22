@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -50,13 +51,16 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.PrimaryTabRow
@@ -84,6 +88,7 @@ import com.wyzro.cassandra.ui.AdaptiveLayout
 import com.wyzro.cassandra.ui.AdaptivePage
 import com.wyzro.cassandra.ui.EmptyState
 import com.wyzro.cassandra.ui.MediaThumbnail
+import com.wyzro.cassandra.ui.PageHeader
 import com.wyzro.cassandra.ui.StatusChip
 
 private enum class DownloadTab {
@@ -144,49 +149,48 @@ fun DownloadsScreen(
     AdaptivePage { layout ->
     Box(modifier = Modifier.fillMaxSize()) {
     LazyVerticalGrid(
-        columns = GridCells.Adaptive(minSize = if (layout.isExpanded) 360.dp else 320.dp),
+        columns = GridCells.Adaptive(minSize = if (layout.isExpanded) 340.dp else 320.dp),
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             start = layout.pagePadding,
             end = layout.pagePadding,
-            top = if (layout.isLandscape && layout.isCompact) 12.dp else 18.dp,
+            top = if (layout.isLandscape && layout.isCompact) 12.dp else 16.dp,
             bottom = if (selectionMode) 112.dp else 24.dp,
         ),
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item(span = { GridItemSpan(maxLineSpan) }) {
-            Column {
-                Text(
-                    "Downloads",
-                    style = if (layout.isCompact) {
-                        MaterialTheme.typography.headlineMedium
-                    } else {
-                        MaterialTheme.typography.headlineLarge
-                    },
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    "${tasks.count { it.status == "RUNNING" }} active · ${tasks.count { it.status == "QUEUED" }} queued · ${tasks.count { it.status == "PAUSED" }} paused · ${tasks.count { it.status == "COMPLETED" }} completed",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            PageHeader(
+                title = "Downloads",
+                subtitle = "${tasks.count { it.status == "RUNNING" }} active · ${tasks.count { it.status == "QUEUED" }} queued · ${tasks.count { it.status == "PAUSED" }} paused · ${tasks.count { it.status == "COMPLETED" }} completed",
+            )
         }
         item(span = { GridItemSpan(maxLineSpan) }) {
-            PrimaryTabRow(selectedTabIndex = selectedTab.ordinal) {
-                DownloadTab.entries.forEach { tab ->
-                    Tab(
-                        selected = selectedTab == tab,
-                        onClick = { selectedTab = tab },
-                        text = {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+            ) {
+                Row(modifier = Modifier.padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    DownloadTab.entries.forEach { tab ->
+                        val selected = selectedTab == tab
+                        Surface(
+                            modifier = Modifier.weight(1f).clickable { selectedTab = tab },
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+                            contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                        ) {
                             Text(
                                 tab.name.lowercase().replaceFirstChar { it.uppercase() },
+                                modifier = Modifier.padding(vertical = 10.dp),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                                 maxLines = 1,
                                 softWrap = false,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                             )
-                        },
-                    )
+                        }
+                    }
                 }
             }
         }
@@ -195,8 +199,7 @@ fun DownloadsScreen(
                 value = search,
                 onValueChange = { search = it },
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text("Search downloads") },
-                placeholder = { Text("Title, site, or link") },
+                placeholder = { Text("Search downloads") },
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                 trailingIcon = {
                     if (search.isNotBlank()) {
@@ -206,10 +209,15 @@ fun DownloadsScreen(
                     }
                 },
                 singleLine = true,
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(16.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    unfocusedBorderColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                ),
             )
         }
-        item(span = { GridItemSpan(maxLineSpan) }) {
+        if (!selectionMode) item(span = { GridItemSpan(maxLineSpan) }) {
             BulkToolbar(
                 selectionMode = selectionMode,
                 selectedCount = selectedIds.size,
@@ -388,11 +396,11 @@ private fun BulkToolbar(
     onCancelAll: () -> Unit,
 ) {
     Surface(
-        shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(0.dp),
+        color = MaterialTheme.colorScheme.background,
         contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+        Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
                     Icons.Filled.Checklist,
@@ -406,14 +414,14 @@ private fun BulkToolbar(
                         if (selectionMode) {
                             "$selectedCount of $visibleCount visible items selected. Long-press a card to select it."
                         } else {
-                            "Select many items, or control the whole queue."
+                            "Select items or control the whole queue."
                         },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(10.dp))
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -438,12 +446,12 @@ private fun BulkToolbar(
                         Text("Clear")
                     }
                 }
-                FilledTonalButton(onClick = onPauseAll) {
+                OutlinedButton(onClick = onPauseAll) {
                     Icon(Icons.Filled.Pause, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text("Pause all")
                 }
-                FilledTonalButton(onClick = onResumeAll) {
+                OutlinedButton(onClick = onResumeAll) {
                     Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text("Resume all")
@@ -474,7 +482,7 @@ private fun BulkSelectionBar(
     var menuExpanded by remember { mutableStateOf(false) }
     Surface(
         modifier = modifier.widthIn(max = 760.dp).fillMaxWidth(),
-        shape = RoundedCornerShape(28.dp),
+        shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.inverseSurface,
         contentColor = MaterialTheme.colorScheme.inverseOnSurface,
         tonalElevation = 6.dp,
@@ -565,7 +573,7 @@ private fun TaskCard(
                 },
                 onLongClick = onLongPress,
             ),
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(18.dp),
         color = if (selected) {
             MaterialTheme.colorScheme.surfaceContainerHighest
         } else {
@@ -573,13 +581,13 @@ private fun TaskCard(
         },
         contentColor = MaterialTheme.colorScheme.onSurface,
         border = if (selected) {
-            BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+            BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
         } else {
             null
         },
         tonalElevation = if (selected) 2.dp else 0.dp,
     ) {
-        Column(modifier = Modifier.padding(if (compact) 12.dp else 16.dp)) {
+        Column(modifier = Modifier.padding(if (compact) 12.dp else 14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (selectionMode) {
                     Checkbox(checked = selected, onCheckedChange = onSelectionChange)
@@ -590,18 +598,18 @@ private fun TaskCard(
                         contentDescription = null,
                         modifier = Modifier.size(
                             width = when {
-                                layout.width < 360.dp -> 62.dp
-                                compact -> 68.dp
-                                else -> 96.dp
+                                layout.width < 360.dp -> 72.dp
+                                compact -> 76.dp
+                                else -> 88.dp
                             },
                             height = when {
-                                layout.width < 360.dp -> 40.dp
-                                compact -> 42.dp
-                                else -> 58.dp
+                                layout.width < 360.dp -> 44.dp
+                                compact -> 46.dp
+                                else -> 52.dp
                             },
                         ),
                     )
-                    Spacer(Modifier.width(14.dp))
+                    Spacer(Modifier.width(12.dp))
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
@@ -614,8 +622,8 @@ private fun TaskCard(
                     Spacer(Modifier.height(4.dp))
                     Text(
                         buildList {
-                            add(task.status.lowercase().replaceFirstChar { it.uppercase() })
                             if (task.extractor.isNotBlank()) add(task.extractor)
+                            else add(task.status.lowercase().replaceFirstChar { it.uppercase() })
                             if (task.outputSizeBytes > 0) add(Formatting.bytes(task.outputSizeBytes))
                             if (task.scheduledAtMillis > System.currentTimeMillis()) {
                                 add(Formatting.dateTime(task.scheduledAtMillis))
@@ -637,7 +645,7 @@ private fun TaskCard(
             }
 
             if (task.status in setOf("RUNNING", "QUEUED", "PROBING", "PAUSED", "INTERRUPTED")) {
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(12.dp))
                 LinearProgressIndicator(
                     progress = { task.progressPercent.coerceIn(0f, 100f) / 100f },
                     modifier = Modifier.fillMaxWidth(),
@@ -646,7 +654,6 @@ private fun TaskCard(
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Text(
                         buildList {
-                            add(task.phase.replace('_', ' ').lowercase().replaceFirstChar { it.uppercase() })
                             add(Formatting.percent(task.progressPercent))
                             if (task.downloadedBytes > 0) {
                                 add(
@@ -657,20 +664,13 @@ private fun TaskCard(
                                     },
                                 )
                             }
-                        }.joinToString(" · "),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        buildList {
                             Formatting.speed(task.speedBytesPerSecond).takeIf { it.isNotBlank() }?.let(::add)
                             Formatting.eta(task.etaSeconds).takeIf { it.isNotBlank() }?.let(::add)
                         }.joinToString(" · "),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
@@ -684,19 +684,22 @@ private fun TaskCard(
                 )
             }
 
-            Spacer(Modifier.height(12.dp))
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(10.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                StatusChip(task.status.replace('_', ' '))
+                Text(
+                    task.status.replace('_', ' ').lowercase().replaceFirstChar { it.uppercase() },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontWeight = FontWeight.SemiBold,
+                )
                 Spacer(Modifier.weight(1f))
                 when (task.status) {
                     "RUNNING", "QUEUED", "PROBING" -> {
-                        IconButton(onClick = { viewModel.pause(task.id) }) {
+                        FilledTonalIconButton(onClick = { viewModel.pause(task.id) }, colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.onPrimaryContainer)) {
                             Icon(Icons.Filled.Pause, contentDescription = "Pause download")
                         }
                         IconButton(onClick = { viewModel.cancel(task.id) }) {
@@ -704,7 +707,7 @@ private fun TaskCard(
                         }
                     }
                     "PAUSED", "INTERRUPTED", "SCHEDULED" -> {
-                        IconButton(onClick = { viewModel.resume(task.id) }) {
+                        FilledTonalIconButton(onClick = { viewModel.resume(task.id) }, colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.onPrimaryContainer)) {
                             Icon(Icons.Filled.PlayArrow, contentDescription = "Resume download")
                         }
                         IconButton(onClick = { viewModel.cancel(task.id) }) {
@@ -712,7 +715,7 @@ private fun TaskCard(
                         }
                     }
                     "FAILED", "CANCELED" -> {
-                        IconButton(onClick = { viewModel.retry(task.id) }) {
+                        FilledTonalIconButton(onClick = { viewModel.retry(task.id) }, colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.onPrimaryContainer)) {
                             Icon(Icons.Filled.Refresh, contentDescription = "Retry download")
                         }
                     }
@@ -723,7 +726,7 @@ private fun TaskCard(
                             tint = MaterialTheme.colorScheme.secondary,
                         )
                         Spacer(Modifier.width(8.dp))
-                        IconButton(
+                        FilledTonalIconButton(
                             onClick = {
                                 if (task.outputUri.isNotBlank()) {
                                     val intent = Intent(Intent.ACTION_VIEW).apply {
@@ -739,7 +742,7 @@ private fun TaskCard(
                         ) {
                             Icon(Icons.Filled.OpenInNew, contentDescription = "Open downloaded file")
                         }
-                        IconButton(
+                        FilledTonalIconButton(
                             onClick = {
                                 if (task.outputUri.isNotBlank()) {
                                     val intent = Intent(Intent.ACTION_SEND).apply {
