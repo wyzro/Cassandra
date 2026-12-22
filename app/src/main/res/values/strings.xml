@@ -118,7 +118,7 @@
     <string name="bulk_queue">Queue</string>
     <string name="bulk_select">Select</string>
     <string name="bulk_selecting">Selecting</string>
-    <string name="bulk_clear">Clear</string>
+    <string name="bulk_clear_selection">Clear</string>
     <string name="bulk_pause">Pause</string>
     <string name="bulk_resume">Resume</string>
     <string name="cookies_saved_profiles">Saved profiles</string>

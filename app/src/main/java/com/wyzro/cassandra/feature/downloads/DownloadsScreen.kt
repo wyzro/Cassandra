@@ -460,7 +460,7 @@ private fun BulkToolbar(
                 ) {
                     Icon(Icons.Filled.Close, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.bulk_clear), maxLines = 1, softWrap = false)
+                    Text(stringResource(R.string.bulk_clear_selection), maxLines = 1, softWrap = false)
             }
         }
         Text(

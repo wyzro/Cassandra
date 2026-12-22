@@ -118,7 +118,7 @@
     <string name="bulk_queue">Antrean</string>
     <string name="bulk_select">Pilih</string>
     <string name="bulk_selecting">Memilih</string>
-    <string name="bulk_clear">Bersihkan</string>
+    <string name="bulk_clear_selection">Bersihkan</string>
     <string name="bulk_pause">Jeda</string>
     <string name="bulk_resume">Lanjut</string>
     <string name="cookies_saved_profiles">Profil tersimpan</string>
