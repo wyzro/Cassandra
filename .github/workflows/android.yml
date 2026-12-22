@@ -33,6 +33,12 @@ jobs:
           sha256sum *.apk | tee SHA256SUMS.txt
           ls -lh
       - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: roborazzi-screenshots
+          path: app/build/outputs/roborazzi/*.png
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
         with:
           name: cassandra-debug-apks
           path: |
