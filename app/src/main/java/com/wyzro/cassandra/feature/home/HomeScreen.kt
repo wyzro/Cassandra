@@ -624,7 +624,7 @@ fun HomeScreen(
                         selected = searchSource,
                         label = { it.label },
                         onSelect = { searchSourceName = it.name },
-                        columns = 4,
+                        columns = 2,
                     )
                     Spacer(Modifier.height(14.dp))
                     OutlinedTextField(
