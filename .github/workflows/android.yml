@@ -26,7 +26,7 @@ jobs:
           "$SDKM" "platforms;android-37.1" "build-tools;36.0.0"
       - uses: gradle/actions/setup-gradle@v4
       - name: Unit tests, lint, and debug APKs
-        run: ./gradlew testDebugUnitTest lintDebug assembleDebug --stacktrace
+        run: ./gradlew testDebugUnitTest recordRoborazziDebug lintDebug assembleDebug --stacktrace
       - name: Checksums
         run: |
           cd app/build/outputs/apk/debug
