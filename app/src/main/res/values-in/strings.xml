@@ -468,4 +468,13 @@
     <string name="cat_automation_sub">Template dan sumber terpantau</string>
     <string name="cat_data_sub">Penyimpanan, pembersihan, cadangan, riwayat</string>
     <string name="cat_about_sub">Versi, penyimpanan, pemberitahuan</string>
+    <string name="update_check">Periksa pembaruan</string>
+    <string name="update_checking">Memeriksa…</string>
+    <string name="update_latest">Versi terbaru sudah terpasang.</string>
+    <string name="update_available">Pembaruan tersedia: %1$s</string>
+    <string name="update_download_install">Unduh dan pasang</string>
+    <string name="update_downloading">Mengunduh pembaruan…</string>
+    <string name="update_failed">Pembaruan gagal. Coba lagi.</string>
+    <string name="update_allow_install">Izinkan pemasangan</string>
+    <string name="update_allow_install_sub">Izinkan Cassandra memasang pembaruan.</string>
 </resources>

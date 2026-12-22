@@ -57,6 +57,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material.icons.filled.Visibility
@@ -111,6 +112,8 @@ import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.model.QualityPreset
 import com.wyzro.cassandra.core.model.ThemeMode
 import com.wyzro.cassandra.core.model.UpdateChannel
+import com.wyzro.cassandra.core.update.AppUpdater
+import com.wyzro.cassandra.core.update.UpdateInfo
 import com.wyzro.cassandra.core.util.AppLanguage
 import com.wyzro.cassandra.core.util.Formatting
 import com.wyzro.cassandra.core.util.LibraryInsights
@@ -1406,6 +1409,94 @@ fun SettingsScreen(
                         subtitle = stringResource(R.string.ui_powered_by_yt_dlp_ffmpeg_quickjs),
                         onClick = { showAbout = true },
                     )
+                    var updateInfo by remember { mutableStateOf<UpdateInfo?>(null) }
+                    var updateStatus by remember { mutableStateOf<String?>(null) }
+                    var updateProgress by remember { mutableStateOf<Float?>(null) }
+                    val latestMessage = stringResource(R.string.update_latest)
+                    val failedMessage = stringResource(R.string.update_failed)
+                    SettingRow(
+                        icon = Icons.Filled.SystemUpdate,
+                        title = stringResource(R.string.update_check),
+                        subtitle = updateStatus ?: "Cassandra $appVersion",
+                        onClick = {
+                            updateStatus = null
+                            scope.launch {
+                                runCatching {
+                                    withContext(Dispatchers.IO) {
+                                        AppUpdater.checkForUpdate(appVersion)
+                                    }
+                                }.onSuccess { info ->
+                                    updateInfo = info
+                                    if (info == null) updateStatus = latestMessage
+                                }.onFailure {
+                                    updateStatus = failedMessage
+                                }
+                            }
+                        },
+                    )
+                    updateInfo?.let { info ->
+                        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                            Text(
+                                stringResource(R.string.update_available, info.version),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            if (info.notes.isNotBlank()) {
+                                Spacer(Modifier.height(8.dp))
+                                Text(
+                                    info.notes,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 8,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Spacer(Modifier.height(12.dp))
+                            updateProgress?.let { progress ->
+                                LinearProgressIndicator(
+                                    progress = { progress },
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                Spacer(Modifier.height(12.dp))
+                            }
+                            if (!AppUpdater.canInstall(context)) {
+                                OutlinedButton(
+                                    onClick = {
+                                        context.startActivity(
+                                            AppUpdater.installPermissionIntent(context),
+                                        )
+                                    },
+                                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                                ) {
+                                    Text(stringResource(R.string.update_allow_install))
+                                }
+                                Spacer(Modifier.height(8.dp))
+                            }
+                            Button(
+                                onClick = {
+                                    scope.launch {
+                                        runCatching {
+                                            val apk = withContext(Dispatchers.IO) {
+                                                AppUpdater.downloadApk(context, info) { progress ->
+                                                    updateProgress = progress
+                                                }
+                                            }
+                                            context.startActivity(
+                                                AppUpdater.installIntent(context, apk),
+                                            )
+                                        }.onFailure {
+                                            updateStatus = failedMessage
+                                        }
+                                        updateProgress = null
+                                    }
+                                },
+                                enabled = updateProgress == null,
+                                modifier = Modifier.fillMaxWidth().height(48.dp),
+                            ) {
+                                Text(stringResource(R.string.update_download_install))
+                            }
+                        }
+                    }
                     SettingRow(
                         icon = Icons.Filled.Storage,
                         title = stringResource(R.string.ui_available_storage),
