@@ -65,6 +65,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -98,6 +99,7 @@ fun TaskDetailScreen(
     val logs by viewModel.logs(taskId).collectAsState(initial = emptyList())
     val cookieProfiles by viewModel.cookieProfiles.collectAsState()
     val context = LocalContext.current
+    val resources = LocalResources.current
     val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
     var showRemoveDialog by remember { mutableStateOf(false) }
@@ -115,7 +117,7 @@ fun TaskDetailScreen(
                         it.write(text)
                     }
                 }
-                viewModel.showMessage(context.getString(R.string.ui_task_log_exported))
+                viewModel.showMessage(resources.getString(R.string.ui_task_log_exported))
             }
         }
     }
@@ -358,7 +360,7 @@ fun TaskDetailScreen(
                                         runCatching { context.startActivity(intent) }
                                             .onFailure {
                                                 viewModel.showMessage(
-                                                    context.getString(R.string.ui_no_app_can_open_this_file),
+                                                    resources.getString(R.string.ui_no_app_can_open_this_file),
                                                 )
                                             }
                                     },
@@ -457,7 +459,7 @@ fun TaskDetailScreen(
                         subtitle = currentTask.url,
                         onClick = {
                             clipboard.setText(AnnotatedString(currentTask.url))
-                            viewModel.showMessage(context.getString(R.string.ui_link_copied))
+                            viewModel.showMessage(resources.getString(R.string.ui_link_copied))
                         },
                     )
                     if (currentTask.extractor.isNotBlank()) {
@@ -598,7 +600,7 @@ fun TaskDetailScreen(
                                     "[${log.level}] ${log.message}"
                             }
                             clipboard.setText(AnnotatedString(text))
-                            viewModel.showMessage(context.getString(R.string.ui_task_log_copied))
+                            viewModel.showMessage(resources.getString(R.string.ui_task_log_copied))
                         },
                         enabled = logs.isNotEmpty(),
                     ) {

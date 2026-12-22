@@ -89,6 +89,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -227,6 +228,7 @@ fun CookieProfilesScreen(
 ) {
     val profiles by viewModel.cookieProfiles.collectAsState()
     val context = LocalContext.current
+    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     var loginSetup by remember { mutableStateOf<LoginPreset?>(null) }
     var existingLoginSetup by remember { mutableStateOf<CookieProfileEntity?>(null) }
@@ -279,7 +281,7 @@ fun CookieProfilesScreen(
                             ?: error("Could not open the export file.")
                     }
                 }.onSuccess {
-                    viewModel.showMessage(context.getString(R.string.ui_cookie_profile_exported_keep_the_file_private))
+                    viewModel.showMessage(resources.getString(R.string.ui_cookie_profile_exported_keep_the_file_private))
                 }.onFailure { error ->
                     viewModel.showMessage(error.message ?: "Cookie export failed.")
                 }
@@ -336,42 +338,7 @@ fun CookieProfilesScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                        contentColor = MaterialTheme.colorScheme.primary,
-                    ) {
-                        Icon(
-                            Icons.Filled.Lock,
-                            contentDescription = null,
-                            modifier = Modifier.padding(9.dp).size(20.dp),
-                        )
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            stringResource(R.string.ui_sessions_stay_encrypted),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Text(
-                            stringResource(R.string.ui_stored_with_android_keystore_values_are_never_sh),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-
-            item {
-                SectionTitle(
-                    title = stringResource(R.string.ui_sign_in),
-                    subtitle = stringResource(R.string.ui_snapshot_mode_is_recommended_especially_for_yout),
-                )
+SectionTitle(title = stringResource(R.string.ui_sign_in))
                 val presets = loginPresets + LoginPreset("Other", "https://", "")
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     presets.chunked(3).forEach { rowPresets ->
@@ -440,10 +407,7 @@ fun CookieProfilesScreen(
             }
 
             item {
-                SectionTitle(
-                    title = stringResource(R.string.cookies_saved_profiles),
-                    subtitle = stringResource(R.string.cookies_saved_subtitle),
-                )
+SectionTitle(title = stringResource(R.string.cookies_saved_profiles))
             }
 
             if (profiles.isEmpty()) {
@@ -482,7 +446,7 @@ fun CookieProfilesScreen(
                             "Saved encrypted profiles are not deleted.",
                         onClick = {
                             clearWebViewData(context)
-                            viewModel.showMessage(context.getString(R.string.ui_login_browser_data_cleared))
+                            viewModel.showMessage(resources.getString(R.string.ui_login_browser_data_cleared))
                         },
                     )
                     if (profiles.isNotEmpty()) {
@@ -962,6 +926,7 @@ private fun CookieLoginScreen(
     onSave: (records: List<CookieRecord>, onComplete: (Boolean) -> Unit) -> Unit,
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     var currentUrl by remember(request) { mutableStateOf(request.startUrl) }
     var progress by remember(request) { mutableIntStateOf(0) }
     var pageMessage by remember(request) { mutableStateOf("") }

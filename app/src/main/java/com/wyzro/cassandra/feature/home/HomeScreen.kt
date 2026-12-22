@@ -89,6 +89,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -140,6 +141,7 @@ fun HomeScreen(
     val templates by viewModel.templates.collectAsState()
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
+    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
 
     var input by remember { mutableStateOf("") }
@@ -191,7 +193,7 @@ fun HomeScreen(
                 }
                 val links = Urls.extract(text)
                 if (links.isEmpty()) {
-                    viewModel.showMessage(context.getString(R.string.ui_no_supported_links_were_found_or_the_file_is_lar))
+                    viewModel.showMessage(resources.getString(R.string.ui_no_supported_links_were_found_or_the_file_is_lar))
                 } else {
                     bulkInput = links.take(1000).joinToString("\n")
                     homeTab = "bulk"

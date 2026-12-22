@@ -96,6 +96,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -260,6 +261,7 @@ fun SettingsScreen(
     val observedSources by viewModel.observedSources.collectAsState()
     val engineState by viewModel.engineState.collectAsState()
     val context = LocalContext.current
+    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
 
     var defaultOptions by remember(settings.defaultOptions) {
@@ -298,7 +300,7 @@ fun SettingsScreen(
                     firstRunComplete = true,
                 )
             }
-            viewModel.showMessage(context.getString(R.string.ui_download_folder_updated))
+            viewModel.showMessage(resources.getString(R.string.ui_download_folder_updated))
         }
     }
 
@@ -317,7 +319,7 @@ fun SettingsScreen(
                             ?: error("Could not open the backup file.")
                     }
                 }.onSuccess {
-                    viewModel.showMessage(context.getString(R.string.ui_backup_exported_without_cookie_profiles))
+                    viewModel.showMessage(resources.getString(R.string.ui_backup_exported_without_cookie_profiles))
                 }.onFailure { error ->
                     viewModel.showMessage(error.message ?: "Backup export failed.")
                 }
@@ -337,7 +339,7 @@ fun SettingsScreen(
                         .orEmpty()
                 }
                 if (text.isBlank()) {
-                    viewModel.showMessage(context.getString(R.string.ui_the_selected_backup_file_is_empty))
+                    viewModel.showMessage(resources.getString(R.string.ui_the_selected_backup_file_is_empty))
                 } else {
                     viewModel.importBackup(text)
                 }
@@ -482,7 +484,7 @@ fun SettingsScreen(
                                                 firstRunComplete = true,
                                             )
                                         }
-                                        viewModel.showMessage(context.getString(R.string.ui_default_options_saved))
+                                        viewModel.showMessage(resources.getString(R.string.ui_default_options_saved))
                                     },
                                     modifier = Modifier.weight(1f),
                                 ) {
