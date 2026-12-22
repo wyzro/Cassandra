@@ -1,6 +1,5 @@
 package com.wyzro.cassandra.ui
 
-import androidx.compose.animation.animateColor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -388,30 +387,14 @@ fun <T> DropdownField(
     }
 }
 
+@Suppress("UNUSED_PARAMETER")
 @Composable
 fun SkeletonBlock(modifier: Modifier = Modifier, reduceMotion: Boolean = false) {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val systemScale = android.provider.Settings.Global.getFloat(
-        context.contentResolver,
-        android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,
-        1f,
+    Box(
+        modifier = modifier
+            .clip(MaterialTheme.shapes.small)
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
     )
-    val transition = androidx.compose.animation.core.rememberInfiniteTransition(label = "skeleton")
-    val animatedColor by transition.animateColor(
-        initialValue = MaterialTheme.colorScheme.surfaceContainerHigh,
-        targetValue = MaterialTheme.colorScheme.surfaceContainerHighest,
-        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
-            animation = androidx.compose.animation.core.tween(900),
-            repeatMode = androidx.compose.animation.core.RepeatMode.Reverse,
-        ),
-        label = "skeletonColor",
-    )
-    val color = if (reduceMotion || systemScale == 0f) {
-        MaterialTheme.colorScheme.surfaceContainerHighest
-    } else {
-        animatedColor
-    }
-    Box(modifier = modifier.background(color))
 }
 
 @Composable

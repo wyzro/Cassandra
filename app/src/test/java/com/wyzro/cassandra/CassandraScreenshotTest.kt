@@ -204,11 +204,10 @@ class CassandraScreenshotTest {
                 }
             }
         }
-        composeTestRule.onNodeWithText("Bulk").performClick()
-        composeTestRule.onNodeWithContentDescription("Links").performTextInput(
+        composeTestRule.onNodeWithText("Link or search").performTextInput(
             "https://example.com/one\nhttps://example.com/two\nhttps://example.com/three",
         )
-        composeTestRule.onNodeWithText("3 links detected.").assertExists()
+        composeTestRule.onNodeWithText("Download all 3").assertExists()
     }
 
     @Test
@@ -236,7 +235,7 @@ class CassandraScreenshotTest {
                 }
             }
         }
-        composeTestRule.onNodeWithText("Bulk").performClick()
+        composeTestRule.onNodeWithText("Link or search").performTextInput("https://example.com/one\nhttps://example.com/two")
         capture("home-small-bulk")
     }
 
@@ -250,7 +249,7 @@ class CassandraScreenshotTest {
                 }
             }
         }
-        composeTestRule.onAllNodesWithText("Search")[0].performClick()
+        composeTestRule.onNodeWithText("Link or search").performTextInput("cassandra")
         capture("home-search")
     }
 
@@ -320,7 +319,7 @@ class CassandraScreenshotTest {
         }
         composeTestRule.onNodeWithText("Downloads").performClick()
         composeTestRule.waitUntil(timeoutMillis = 5_000) {
-            composeTestRule.onAllNodesWithText("Bulk actions").fetchSemanticsNodes().isNotEmpty()
+            composeTestRule.onAllNodesWithText("Bulk media item 1").fetchSemanticsNodes().isNotEmpty()
         }
         capture("downloads-expanded-rail")
     }
@@ -340,9 +339,10 @@ class CassandraScreenshotTest {
         composeTestRule.waitUntil(timeoutMillis = 5_000) {
             composeTestRule.onAllNodesWithText("Bulk media item 1").fetchSemanticsNodes().isNotEmpty()
         }
-        composeTestRule.onNodeWithText("Select all").performClick()
+        composeTestRule.onNodeWithContentDescription("Select downloads").performClick()
+        composeTestRule.onNodeWithText("Bulk media item 1").performClick()
         composeTestRule.waitUntil(timeoutMillis = 5_000) {
-            composeTestRule.onAllNodesWithText("7 selected").fetchSemanticsNodes().isNotEmpty()
+            composeTestRule.onAllNodesWithText("1 selected").fetchSemanticsNodes().isNotEmpty()
         }
         capture("downloads-tablet-bulk")
     }

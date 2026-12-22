@@ -1,5 +1,11 @@
 package com.wyzro.cassandra.feature.options
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Arrangement
@@ -68,9 +74,225 @@ fun DownloadOptionsEditor(
     templates: List<CommandTemplateEntity> = emptyList(),
     onApplyTemplate: (CommandTemplateEntity) -> Unit = {},
     showModeAndPreset: Boolean = true,
+    summaryFirst: Boolean = false,
+    reduceMotion: Boolean = false,
+    advancedContent: (@Composable () -> Unit)? = null,
 ) {
+    var changeExpanded by remember(metadata?.id) { mutableStateOf(false) }
     var advancedExpanded by remember { mutableStateOf(false) }
+    val expandSpec = tween<androidx.compose.ui.unit.IntSize>(if (reduceMotion) 0 else 220)
+    val fadeSpec = tween<Float>(if (reduceMotion) 0 else 220)
 
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (summaryFirst) {
+            SummaryRow(
+                options = options,
+                metadata = metadata,
+                expanded = changeExpanded,
+                onToggle = { changeExpanded = !changeExpanded },
+            )
+            AnimatedVisibility(
+                visible = changeExpanded,
+                enter = expandVertically(expandSpec) + fadeIn(fadeSpec),
+                exit = shrinkVertically(expandSpec) + fadeOut(fadeSpec),
+            ) {
+                CommonOptions(
+                    options = options,
+                    onOptionsChange = onOptionsChange,
+                    metadata = metadata,
+                    showModeAndPreset = showModeAndPreset,
+                    showEstimate = false,
+                )
+            }
+        } else {
+            CommonOptions(
+                options = options,
+                onOptionsChange = onOptionsChange,
+                metadata = metadata,
+                showModeAndPreset = showModeAndPreset,
+                showEstimate = true,
+            )
+            AccountAndTemplates(
+                options = options,
+                onOptionsChange = onOptionsChange,
+                cookieProfiles = cookieProfiles,
+                templates = templates,
+                onApplyTemplate = onApplyTemplate,
+            )
+        }
+
+        Row(modifier = Modifier.fillMaxWidth()) {
+            TextButton(onClick = { advancedExpanded = !advancedExpanded }) {
+                Text(
+                    if (advancedExpanded) {
+                        stringResource(R.string.preview_hide_advanced)
+                    } else {
+                        stringResource(R.string.preview_advanced)
+                    },
+                )
+                Spacer(Modifier.padding(horizontal = 4.dp))
+                Icon(
+                    if (advancedExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                    contentDescription = null,
+                )
+            }
+        }
+
+        AnimatedVisibility(
+            visible = advancedExpanded,
+            enter = expandVertically(expandSpec) + fadeIn(fadeSpec),
+            exit = shrinkVertically(expandSpec) + fadeOut(fadeSpec),
+        ) {
+            AdvancedOptions(
+                options = options,
+                onOptionsChange = onOptionsChange,
+                whenContent = advancedContent,
+                accountContent = if (summaryFirst) {
+                    {
+                        AccountAndTemplates(
+                            options = options,
+                            onOptionsChange = onOptionsChange,
+                            cookieProfiles = cookieProfiles,
+                            templates = templates,
+                            onApplyTemplate = onApplyTemplate,
+                        )
+                    }
+                } else {
+                    null
+                },
+                exactFormatContent = if (
+                    metadata != null && metadata.formats.isNotEmpty() &&
+                    options.mode != DownloadMode.SUBTITLES
+                ) {
+                    {
+                        ExactFormatDropdown(
+                            formats = metadata.formats.filter { format ->
+                                when (options.mode) {
+                                    DownloadMode.AUDIO -> format.isAudio && !format.isVideo
+                                    else -> format.isVideo || format.isAudio
+                                }
+                            },
+                            formatSelector = options.formatSelector,
+                            onFormatSelectorChange = { selector ->
+                                onOptionsChange(
+                                    if (selector.isBlank()) {
+                                        options.copy(
+                                            preset = if (options.preset == QualityPreset.CUSTOM_FORMAT) {
+                                                QualityPreset.BEST
+                                            } else {
+                                                options.preset
+                                            },
+                                            formatSelector = "",
+                                        )
+                                    } else {
+                                        options.copy(
+                                            preset = QualityPreset.CUSTOM_FORMAT,
+                                            formatSelector = selector,
+                                        )
+                                    },
+                                )
+                            },
+                        )
+                    }
+                } else {
+                    null
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun SummaryRow(
+    options: DownloadOptions,
+    metadata: MediaMetadata?,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+) {
+    val sizeBytes = when {
+        metadata == null -> 0L
+        options.formatSelector.isNotBlank() -> metadata.formats
+            .firstOrNull { formatSelectorFor(it) == options.formatSelector }
+            ?.estimatedSizeBytes ?: 0L
+        options.mode == DownloadMode.VIDEO ->
+            LibraryInsights.estimatePresetBytes(metadata.formats, options.preset)
+        else -> 0L
+    }
+    val summary = buildList {
+        add(modeLabel(options.mode))
+        when (options.mode) {
+            DownloadMode.VIDEO -> add(
+                presetLabel(
+                    if (options.formatSelector.isBlank()) {
+                        options.preset
+                    } else {
+                        QualityPreset.CUSTOM_FORMAT
+                    },
+                ),
+            )
+            DownloadMode.AUDIO -> add(options.audioFormat.uppercase())
+            DownloadMode.SUBTITLES -> {
+                val languages = selectedSubtitleLanguages(options)
+                if (languages.isNotEmpty()) add(languages.joinToString(", "))
+            }
+            DownloadMode.CUSTOM -> Unit
+        }
+        if (sizeBytes > 0) add(Formatting.bytes(sizeBytes))
+    }.joinToString(" \u00b7 ")
+
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                summary,
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = onToggle) {
+                Text(
+                    if (expanded) {
+                        stringResource(R.string.preview_hide)
+                    } else {
+                        stringResource(R.string.preview_change)
+                    },
+                )
+                Icon(
+                    if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                    contentDescription = null,
+                )
+            }
+        }
+        if (metadata != null && metadata.subtitles.isNotEmpty() &&
+            options.mode != DownloadMode.SUBTITLES
+        ) {
+            val languages = selectedSubtitleLanguages(options)
+            if (languages.isNotEmpty() &&
+                (options.writeSubtitles || options.writeAutoSubtitles || options.embedSubtitles)
+            ) {
+                Text(
+                    stringResource(
+                        R.string.preview_subtitles_summary,
+                        languages.joinToString(", "),
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CommonOptions(
+    options: DownloadOptions,
+    onOptionsChange: (DownloadOptions) -> Unit,
+    metadata: MediaMetadata?,
+    showModeAndPreset: Boolean,
+    showEstimate: Boolean,
+) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (showModeAndPreset) {
             val modeLabels = DownloadMode.entries.associateWith { modeLabel(it) }
@@ -101,7 +323,7 @@ fun DownloadOptionsEditor(
                 )
             }
 
-            if (options.mode == DownloadMode.VIDEO && metadata != null) {
+            if (showEstimate && options.mode == DownloadMode.VIDEO && metadata != null) {
                 val estimate = LibraryInsights.estimatePresetBytes(metadata.formats, options.preset)
                 if (estimate > 0) {
                     Text(
@@ -135,37 +357,6 @@ fun DownloadOptionsEditor(
             }
         }
 
-        if (metadata != null && metadata.formats.isNotEmpty() && options.mode != DownloadMode.SUBTITLES) {
-            ExactFormatDropdown(
-                formats = metadata.formats.filter { format ->
-                    when (options.mode) {
-                        DownloadMode.AUDIO -> format.isAudio && !format.isVideo
-                        else -> format.isVideo || format.isAudio
-                    }
-                },
-                formatSelector = options.formatSelector,
-                onFormatSelectorChange = { selector ->
-                    onOptionsChange(
-                        if (selector.isBlank()) {
-                            options.copy(
-                                preset = if (options.preset == QualityPreset.CUSTOM_FORMAT) {
-                                    QualityPreset.BEST
-                                } else {
-                                    options.preset
-                                },
-                                formatSelector = "",
-                            )
-                        } else {
-                            options.copy(
-                                preset = QualityPreset.CUSTOM_FORMAT,
-                                formatSelector = selector,
-                            )
-                        },
-                    )
-                },
-            )
-        }
-
         if (metadata != null && metadata.subtitles.isNotEmpty()) {
             SubtitleLanguagePicker(
                 tracks = metadata.subtitles,
@@ -173,7 +364,20 @@ fun DownloadOptionsEditor(
                 onOptionsChange = onOptionsChange,
             )
         }
+    }
+}
 
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AccountAndTemplates(
+    options: DownloadOptions,
+    onOptionsChange: (DownloadOptions) -> Unit,
+    cookieProfiles: List<CookieProfileEntity>,
+    templates: List<CommandTemplateEntity>,
+    onApplyTemplate: (CommandTemplateEntity) -> Unit,
+) {
+    if (cookieProfiles.isEmpty() && templates.isEmpty()) return
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (cookieProfiles.isNotEmpty()) {
             val selectedProfile = cookieProfiles.firstOrNull { it.id == options.cookieProfileId }
             DropdownField(
@@ -209,22 +413,6 @@ fun DownloadOptionsEditor(
                     )
                 }
             }
-        }
-
-        OutlinedButton(
-            onClick = { advancedExpanded = !advancedExpanded },
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text(if (advancedExpanded) "Hide advanced options" else "Advanced options")
-            Spacer(Modifier.padding(horizontal = 4.dp))
-            Icon(
-                if (advancedExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                contentDescription = null,
-            )
-        }
-
-        if (advancedExpanded) {
-            AdvancedOptions(options, onOptionsChange)
         }
     }
 }
@@ -535,14 +723,30 @@ private fun AdvancedGroup(
 private fun AdvancedOptions(
     options: DownloadOptions,
     onOptionsChange: (DownloadOptions) -> Unit,
+    whenContent: (@Composable () -> Unit)? = null,
+    accountContent: (@Composable () -> Unit)? = null,
+    exactFormatContent: (@Composable () -> Unit)? = null,
 ) {
     var openGroup by remember { mutableStateOf<String?>(null) }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (whenContent != null) {
+            AdvancedGroup(
+                title = stringResource(R.string.preview_when),
+                expanded = openGroup == "preview_when",
+                onToggle = { openGroup = if (openGroup == "preview_when") null else "preview_when" },
+            ) {
+                whenContent()
+            }
+        }
+        if (accountContent != null) {
+            accountContent()
+        }
         AdvancedGroup(
             title = stringResource(R.string.ui_format_and_processing),
             expanded = openGroup == "ui_format_and_processing",
             onToggle = { openGroup = if (openGroup == "ui_format_and_processing") null else "ui_format_and_processing" },
         ) {
+            exactFormatContent?.invoke()
             OptionTextField(
                 label = stringResource(R.string.ui_format_selector),
                 value = options.formatSelector,

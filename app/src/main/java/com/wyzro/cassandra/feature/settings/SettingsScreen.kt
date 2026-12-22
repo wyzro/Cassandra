@@ -42,6 +42,8 @@ import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Engineering
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileUpload
@@ -55,6 +57,7 @@ import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.SystemUpdate
@@ -73,6 +76,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
@@ -130,19 +134,20 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import androidx.compose.runtime.setValue
 
-private enum class SettingsCategory(
-    val label: String,
-    val subtitle: String,
-) {
-    DOWNLOADS("Downloads", "Folder, defaults, queue, network"),
-    APPEARANCE("Appearance", "Theme, dynamic color, cards"),
-    PRIVACY("Privacy", "Incognito, clipboard, notifications, screen"),
-    ACCOUNTS("Accounts", "Cookie profiles and saved sessions"),
-    ENGINE("Engine", "yt-dlp version and updates"),
-    AUTOMATION("Automation", "Templates and observed sources"),
-    DATA("Backup and data", "Storage, cleanup, backup, history"),
-    ABOUT("About", "Version, storage, notices"),
+private enum class SettingsCategory {
+    DOWNLOADS,
+    APPEARANCE,
+    PRIVACY,
+    ABOUT,
 }
+
+private data class SettingsSearchEntry(
+    val category: SettingsCategory,
+    val titleRes: Int,
+    val keywords: String,
+    val advanced: Boolean = false,
+    val opensCookieProfiles: Boolean = false,
+)
 
 private enum class ClearAction {
     HISTORY,
@@ -172,10 +177,6 @@ private fun categoryLabel(category: SettingsCategory): String = stringResource(
         SettingsCategory.DOWNLOADS -> R.string.cat_downloads
         SettingsCategory.APPEARANCE -> R.string.ui_appearance
         SettingsCategory.PRIVACY -> R.string.ui_privacy
-        SettingsCategory.ACCOUNTS -> R.string.ui_accounts
-        SettingsCategory.ENGINE -> R.string.cat_engine
-        SettingsCategory.AUTOMATION -> R.string.cat_automation
-        SettingsCategory.DATA -> R.string.ui_backup_and_data
         SettingsCategory.ABOUT -> R.string.ui_about
     },
 )
@@ -183,15 +184,169 @@ private fun categoryLabel(category: SettingsCategory): String = stringResource(
 @Composable
 private fun categorySubtitle(category: SettingsCategory): String = stringResource(
     when (category) {
-        SettingsCategory.DOWNLOADS -> R.string.cat_downloads_sub
-        SettingsCategory.APPEARANCE -> R.string.cat_appearance_sub
-        SettingsCategory.PRIVACY -> R.string.cat_privacy_sub
-        SettingsCategory.ACCOUNTS -> R.string.cat_accounts_sub
-        SettingsCategory.ENGINE -> R.string.cat_engine_sub
-        SettingsCategory.AUTOMATION -> R.string.cat_automation_sub
-        SettingsCategory.DATA -> R.string.cat_data_sub
-        SettingsCategory.ABOUT -> R.string.cat_about_sub
+        SettingsCategory.DOWNLOADS -> R.string.settings_downloads_sub
+        SettingsCategory.APPEARANCE -> R.string.settings_appearance_sub
+        SettingsCategory.PRIVACY -> R.string.settings_privacy_sub
+        SettingsCategory.ABOUT -> R.string.settings_about_sub
     },
+)
+
+private val settingsSearchEntries = listOf(
+    SettingsSearchEntry(
+        SettingsCategory.DOWNLOADS,
+        R.string.ui_download_folder,
+        "folder destination directory tujuan folder penyimpanan",
+    ),
+    SettingsSearchEntry(
+        SettingsCategory.DOWNLOADS,
+        R.string.ui_default_download_options,
+        "defaults quality mode subtitles metadata bawaan kualitas mode",
+    ),
+    SettingsSearchEntry(
+        SettingsCategory.DOWNLOADS,
+        R.string.ui_quick_download_quality,
+        "quick quality share kualitas cepat bagikan",
+    ),
+    SettingsSearchEntry(
+        SettingsCategory.DOWNLOADS,
+        R.string.ui_ask_before_quick_download,
+        "quick share ask tanya cepat bagikan",
+    ),
+    SettingsSearchEntry(
+        SettingsCategory.DOWNLOADS,
+        R.string.settings_concurrent_downloads_title,
+        "concurrent parallel queue bersamaan paralel antrean",
+    ),
+    SettingsSearchEntry(SettingsCategory.DOWNLOADS, R.string.ui_wi_fi_only_by_default, "wifi wi-fi network jaringan"),
+    SettingsSearchEntry(
+        SettingsCategory.DOWNLOADS,
+        R.string.ui_charging_only_by_default,
+        "charging battery pengisian daya baterai",
+    ),
+    SettingsSearchEntry(
+        SettingsCategory.DOWNLOADS,
+        R.string.ui_allow_metered_networks,
+        "metered mobile data seluler kuota",
+    ),
+    SettingsSearchEntry(SettingsCategory.DOWNLOADS, R.string.ui_automatic_retry, "retry failure coba lagi gagal"),
+    SettingsSearchEntry(
+        SettingsCategory.DOWNLOADS,
+        R.string.ui_maximum_automatic_retries,
+        "retry maximum maksimum coba lagi",
+    ),
+    SettingsSearchEntry(SettingsCategory.DOWNLOADS, R.string.settings_auto_wifi_heavy, "heavy large wifi besar wi-fi"),
+    SettingsSearchEntry(
+        SettingsCategory.DOWNLOADS,
+        R.string.settings_storage_budget,
+        "storage budget limit penyimpanan anggaran batas",
+    ),
+    SettingsSearchEntry(
+        SettingsCategory.DOWNLOADS,
+        R.string.settings_retention,
+        "retention delete old retensi hapus lama",
+    ),
+    SettingsSearchEntry(
+        SettingsCategory.DOWNLOADS,
+        R.string.ui_download_engine,
+        "engine yt-dlp version mesin versi", advanced = true,
+    ),
+    SettingsSearchEntry(
+        SettingsCategory.DOWNLOADS,
+        R.string.ui_update_channel,
+        "engine nightly stable channel saluran mesin", advanced = true,
+    ),
+    SettingsSearchEntry(
+        SettingsCategory.DOWNLOADS,
+        R.string.ui_check_for_engine_updates,
+        "engine update mesin pembaruan", advanced = true,
+    ),
+    SettingsSearchEntry(
+        SettingsCategory.DOWNLOADS,
+        R.string.ui_update_engine_automatically,
+        "engine update automatic mesin pembaruan otomatis", advanced = true,
+    ),
+    SettingsSearchEntry(
+        SettingsCategory.DOWNLOADS,
+        R.string.ui_command_templates,
+        "template command arguments perintah argumen", advanced = true,
+    ),
+    SettingsSearchEntry(
+        SettingsCategory.DOWNLOADS,
+        R.string.ui_observed_sources,
+        "observed watch playlist channel terpantau pantau", advanced = true,
+    ),
+    SettingsSearchEntry(SettingsCategory.APPEARANCE, R.string.language, "language locale bahasa"),
+    SettingsSearchEntry(SettingsCategory.APPEARANCE, R.string.ui_theme, "theme dark light tema gelap terang"),
+    SettingsSearchEntry(
+        SettingsCategory.APPEARANCE,
+        R.string.ui_dynamic_color,
+        "dynamic color wallpaper warna dinamis",
+    ),
+    SettingsSearchEntry(SettingsCategory.APPEARANCE, R.string.ui_seed_color, "seed color warna"),
+    SettingsSearchEntry(SettingsCategory.APPEARANCE, R.string.ui_compact_download_cards, "compact cards ringkas kartu"),
+    SettingsSearchEntry(SettingsCategory.APPEARANCE, R.string.ui_show_thumbnails, "thumbnail artwork gambar mini"),
+    SettingsSearchEntry(
+        SettingsCategory.APPEARANCE,
+        R.string.a11y_caption_first,
+        "accessibility caption subtitle aksesibilitas takarir",
+    ),
+    SettingsSearchEntry(
+        SettingsCategory.APPEARANCE,
+        R.string.a11y_high_contrast,
+        "accessibility contrast aksesibilitas kontras",
+    ),
+    SettingsSearchEntry(
+        SettingsCategory.APPEARANCE,
+        R.string.a11y_reduce_motion,
+        "accessibility motion animation aksesibilitas gerak animasi",
+    ),
+    SettingsSearchEntry(
+        SettingsCategory.PRIVACY,
+        R.string.ui_cookie_profiles,
+        "account accounts cookie login session akun masuk sesi", opensCookieProfiles = true,
+    ),
+    SettingsSearchEntry(
+        SettingsCategory.PRIVACY,
+        R.string.ui_incognito_downloads,
+        "incognito private penyamaran pribadi",
+    ),
+    SettingsSearchEntry(
+        SettingsCategory.PRIVACY,
+        R.string.ui_clipboard_link_suggestions,
+        "clipboard link papan klip tautan",
+    ),
+    SettingsSearchEntry(SettingsCategory.PRIVACY, R.string.ui_download_notifications, "notification notifikasi"),
+    SettingsSearchEntry(
+        SettingsCategory.PRIVACY,
+        R.string.ui_system_notification_settings,
+        "notification system notifikasi sistem",
+    ),
+    SettingsSearchEntry(
+        SettingsCategory.PRIVACY,
+        R.string.ui_secure_screen,
+        "secure screen screenshot layar aman tangkapan",
+    ),
+    SettingsSearchEntry(SettingsCategory.PRIVACY, R.string.ui_keep_download_history, "history riwayat"),
+    SettingsSearchEntry(SettingsCategory.PRIVACY, R.string.ui_history_limit, "history limit riwayat batas"),
+    SettingsSearchEntry(SettingsCategory.PRIVACY, R.string.ui_log_retention, "log retention catatan retensi"),
+    SettingsSearchEntry(SettingsCategory.ABOUT, R.string.update_check, "update version pembaruan versi"),
+    SettingsSearchEntry(SettingsCategory.ABOUT, R.string.storage_title, "storage space penyimpanan ruang"),
+    SettingsSearchEntry(SettingsCategory.ABOUT, R.string.duplicates_title, "duplicate duplikat"),
+    SettingsSearchEntry(SettingsCategory.ABOUT, R.string.ui_export_backup, "backup export cadangan ekspor"),
+    SettingsSearchEntry(
+        SettingsCategory.ABOUT,
+        R.string.ui_restore_backup,
+        "backup restore import cadangan pulihkan impor",
+    ),
+    SettingsSearchEntry(SettingsCategory.ABOUT, R.string.ui_clear_download_history, "clear history hapus riwayat"),
+    SettingsSearchEntry(SettingsCategory.ABOUT, R.string.ui_clear_all_task_logs, "clear logs hapus catatan"),
+    SettingsSearchEntry(SettingsCategory.ABOUT, R.string.ui_clear_download_archive, "clear archive hapus arsip"),
+    SettingsSearchEntry(
+        SettingsCategory.ABOUT,
+        R.string.ui_clear_cache_and_finished_temporary_files,
+        "clear cache temporary hapus sementara",
+    ),
+    SettingsSearchEntry(SettingsCategory.ABOUT, R.string.ui_third_party_notices, "notices license lisensi"),
 )
 
 @Composable
@@ -243,7 +398,11 @@ fun SettingsScreen(
     var showNotices by remember { mutableStateOf(false) }
     var pendingBackupText by remember { mutableStateOf<String?>(null) }
     var selectedCategoryName by rememberSaveable { mutableStateOf<String?>(null) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var advancedExpanded by rememberSaveable { mutableStateOf(false) }
     val selectedCategory = SettingsCategory.entries.firstOrNull { it.name == selectedCategoryName }
+    val showDownloadsAdvanced =
+        selectedCategory == SettingsCategory.DOWNLOADS && advancedExpanded
     BackHandler(enabled = selectedCategory != null) { selectedCategoryName = null }
 
     val destinationLauncher = rememberLauncherForActivityResult(
@@ -322,6 +481,17 @@ fun SettingsScreen(
         directory.usableSpace
     }
 
+    val searchEntries = settingsSearchEntries.map { it to stringResource(it.titleRes) }
+    val normalizedQuery = searchQuery.trim().lowercase()
+    val matchingEntries = if (normalizedQuery.isBlank()) {
+        emptyList()
+    } else {
+        searchEntries.filter { (entry, title) ->
+            title.lowercase().contains(normalizedQuery) ||
+                entry.keywords.contains(normalizedQuery)
+        }
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -351,6 +521,31 @@ fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (selectedCategory == null) item {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text(stringResource(R.string.settings_search_placeholder)) },
+                    leadingIcon = {
+                        Icon(Icons.Filled.Search, contentDescription = null)
+                    },
+                    trailingIcon = {
+                        if (searchQuery.isNotBlank()) {
+                            IconButton(onClick = { searchQuery = "" }) {
+                                Icon(
+                                    Icons.Filled.Close,
+                                    contentDescription = stringResource(
+                                        R.string.settings_search_clear,
+                                    ),
+                                )
+                            }
+                        }
+                    },
+                    singleLine = true,
+                )
+            }
+
+            if (selectedCategory == null && normalizedQuery.isBlank()) item {
                 SettingsGroup {
                     SettingsCategory.entries.forEachIndexed { index, category ->
                         SettingRow(
@@ -358,18 +553,60 @@ fun SettingsScreen(
                                 SettingsCategory.DOWNLOADS -> Icons.Filled.Download
                                 SettingsCategory.APPEARANCE -> Icons.Filled.Palette
                                 SettingsCategory.PRIVACY -> Icons.Filled.Lock
-                                SettingsCategory.ACCOUNTS -> Icons.Filled.Cookie
-                                SettingsCategory.ENGINE -> Icons.Filled.Engineering
-                                SettingsCategory.AUTOMATION -> Icons.Filled.Schedule
-                                SettingsCategory.DATA -> Icons.Filled.Archive
                                 SettingsCategory.ABOUT -> Icons.Filled.Info
                             },
                             title = categoryLabel(category),
                             subtitle = categorySubtitle(category),
-                            onClick = { selectedCategoryName = category.name },
+                            onClick = {
+                                advancedExpanded = false
+                                selectedCategoryName = category.name
+                            },
                         )
                         if (index < SettingsCategory.entries.lastIndex) {
                             HorizontalDivider(modifier = Modifier.padding(start = 56.dp))
+                        }
+                    }
+                }
+            }
+
+            if (selectedCategory == null && normalizedQuery.isNotBlank()) item {
+                if (matchingEntries.isEmpty()) {
+                    Text(
+                        stringResource(R.string.settings_no_results, searchQuery.trim()),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 12.dp),
+                    )
+                } else {
+                    SettingsGroup {
+                        matchingEntries.forEachIndexed { index, (entry, title) ->
+                            SettingRow(
+                                icon = when (entry.category) {
+                                    SettingsCategory.DOWNLOADS -> Icons.Filled.Download
+                                    SettingsCategory.APPEARANCE -> Icons.Filled.Palette
+                                    SettingsCategory.PRIVACY -> Icons.Filled.Lock
+                                    SettingsCategory.ABOUT -> Icons.Filled.Info
+                                },
+                                title = title,
+                                subtitle = if (entry.advanced) {
+                                    categoryLabel(entry.category) + " · " +
+                                        stringResource(R.string.settings_advanced)
+                                } else {
+                                    categoryLabel(entry.category)
+                                },
+                                onClick = {
+                                    searchQuery = ""
+                                    if (entry.opensCookieProfiles) {
+                                        onOpenCookieProfiles()
+                                    } else {
+                                        if (entry.advanced) advancedExpanded = true
+                                        selectedCategoryName = entry.category.name
+                                    }
+                                },
+                            )
+                            if (index < matchingEntries.lastIndex) {
+                                HorizontalDivider(modifier = Modifier.padding(start = 56.dp))
+                            }
                         }
                     }
                 }
@@ -388,7 +625,6 @@ fun SettingsScreen(
                         SettingRow(
                             icon = Icons.Filled.Refresh,
                             title = stringResource(R.string.ui_use_download_cassandra),
-                            subtitle = stringResource(R.string.ui_reset_to_the_default_mediastore_folder),
                             onClick = {
                                 viewModel.updateSettings {
                                     it.copy(
@@ -403,8 +639,11 @@ fun SettingsScreen(
                     SettingRow(
                         icon = Icons.Filled.Download,
                         title = stringResource(R.string.ui_default_download_options),
-                        subtitle = stringResource(R.string.ui_mode_quality_subtitles_metadata_network_and_cust),
-                        value = if (showDefaultOptions) "Hide" else "Edit",
+                        value = if (showDefaultOptions) {
+                                stringResource(R.string.settings_hide)
+                            } else {
+                                stringResource(R.string.ui_edit)
+                            },
                         onClick = { showDefaultOptions = !showDefaultOptions },
                     )
                 }
@@ -495,7 +734,10 @@ fun SettingsScreen(
                     )
                     Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                         Text(
-                            "Concurrent downloads: ${settings.maxConcurrentDownloads}",
+                            stringResource(
+                                R.string.settings_concurrent_downloads,
+                                settings.maxConcurrentDownloads,
+                            ),
                             style = MaterialTheme.typography.bodyLarge,
                         )
                         Text(
@@ -519,7 +761,6 @@ fun SettingsScreen(
                     SettingSwitch(
                         icon = Icons.Filled.Wifi,
                         title = stringResource(R.string.ui_wi_fi_only_by_default),
-                        subtitle = stringResource(R.string.ui_new_downloads_wait_for_an_unmetered_wi_fi_connec),
                         checked = settings.wifiOnly,
                         onCheckedChange = { checked ->
                             viewModel.updateSettings { it.copy(wifiOnly = checked) }
@@ -528,7 +769,6 @@ fun SettingsScreen(
                     SettingSwitch(
                         icon = Icons.Filled.BatteryChargingFull,
                         title = stringResource(R.string.ui_charging_only_by_default),
-                        subtitle = stringResource(R.string.ui_new_downloads_wait_until_the_device_is_charging),
                         checked = settings.chargingOnly,
                         onCheckedChange = { checked ->
                             viewModel.updateSettings { it.copy(chargingOnly = checked) }
@@ -537,7 +777,6 @@ fun SettingsScreen(
                     SettingSwitch(
                         icon = Icons.Filled.Link,
                         title = stringResource(R.string.ui_allow_metered_networks),
-                        subtitle = stringResource(R.string.ui_allow_mobile_data_and_metered_wi_fi_unless_wi_fi),
                         checked = settings.meteredAllowed,
                         onCheckedChange = { checked ->
                             viewModel.updateSettings { it.copy(meteredAllowed = checked) }
@@ -546,7 +785,6 @@ fun SettingsScreen(
                     SettingSwitch(
                         icon = Icons.Filled.Refresh,
                         title = stringResource(R.string.ui_automatic_retry),
-                        subtitle = stringResource(R.string.ui_retry_temporary_network_and_server_failures_with),
                         checked = settings.autoRetry,
                         onCheckedChange = { checked ->
                             viewModel.updateSettings { it.copy(autoRetry = checked) }
@@ -706,7 +944,6 @@ fun SettingsScreen(
                     SettingSwitch(
                         icon = Icons.Filled.DarkMode,
                         title = stringResource(R.string.ui_compact_download_cards),
-                        subtitle = stringResource(R.string.ui_show_more_queue_items_on_screen),
                         checked = settings.compactCards,
                         onCheckedChange = { checked ->
                             viewModel.updateSettings { it.copy(compactCards = checked) }
@@ -715,7 +952,6 @@ fun SettingsScreen(
                     SettingSwitch(
                         icon = Icons.Filled.Visibility,
                         title = stringResource(R.string.ui_show_thumbnails),
-                        subtitle = stringResource(R.string.ui_load_media_artwork_in_home_and_downloads),
                         checked = settings.showThumbnails,
                         onCheckedChange = { checked ->
                             viewModel.updateSettings { it.copy(showThumbnails = checked) }
@@ -725,6 +961,7 @@ fun SettingsScreen(
             }
 
             if (selectedCategory == SettingsCategory.APPEARANCE) item {
+                SectionTitle(stringResource(R.string.settings_accessibility))
                 SettingsGroup {
                     SettingSwitch(
                         icon = Icons.Filled.Subtitles,
@@ -738,7 +975,6 @@ fun SettingsScreen(
                     SettingSwitch(
                         icon = Icons.Filled.Visibility,
                         title = stringResource(R.string.a11y_high_contrast),
-                        subtitle = stringResource(R.string.a11y_high_contrast_sub),
                         checked = settings.highContrast,
                         onCheckedChange = { checked ->
                             viewModel.updateSettings { it.copy(highContrast = checked) }
@@ -747,7 +983,6 @@ fun SettingsScreen(
                     SettingSwitch(
                         icon = Icons.Filled.Refresh,
                         title = stringResource(R.string.a11y_reduce_motion),
-                        subtitle = stringResource(R.string.a11y_reduce_motion_sub),
                         checked = settings.reduceMotion,
                         onCheckedChange = { checked ->
                             viewModel.updateSettings { it.copy(reduceMotion = checked) }
@@ -782,7 +1017,6 @@ fun SettingsScreen(
                     SettingSwitch(
                         icon = Icons.Filled.Notifications,
                         title = stringResource(R.string.ui_download_notifications),
-                        subtitle = stringResource(R.string.ui_progress_completion_failure_pause_and_cancel_act),
                         checked = settings.notificationsEnabled,
                         onCheckedChange = { checked ->
                             viewModel.updateSettings {
@@ -793,7 +1027,6 @@ fun SettingsScreen(
                     SettingRow(
                         icon = Icons.Filled.Notifications,
                         title = stringResource(R.string.ui_system_notification_settings),
-                        subtitle = stringResource(R.string.ui_manage_cassandra_notification_channels_and_permi),
                         onClick = {
                             val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                                 Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
@@ -862,24 +1095,41 @@ fun SettingsScreen(
                 }
             }
 
-            if (selectedCategory == SettingsCategory.ACCOUNTS) item {
+            if (selectedCategory == SettingsCategory.PRIVACY) item {
                 SectionTitle(stringResource(R.string.ui_accounts))
                 SettingsGroup {
                     SettingRow(
                         icon = Icons.Filled.Cookie,
                         title = stringResource(R.string.ui_cookie_profiles),
                         subtitle = if (cookieProfiles.isEmpty()) {
-                            "No saved sessions"
+                            stringResource(R.string.settings_cookie_profiles_none)
                         } else {
-                            "${cookieProfiles.size} encrypted profile" +
-                                if (cookieProfiles.size == 1) "" else "s"
+                            stringResource(
+                                R.string.settings_cookie_profiles_count,
+                                cookieProfiles.size,
+                            )
                         },
                         onClick = onOpenCookieProfiles,
                     )
                 }
             }
 
-            if (selectedCategory == SettingsCategory.ENGINE) item {
+            if (selectedCategory == SettingsCategory.DOWNLOADS) item {
+                OutlinedButton(
+                    onClick = { advancedExpanded = !advancedExpanded },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(stringResource(R.string.settings_advanced))
+                    Spacer(Modifier.width(8.dp))
+                    Icon(
+                        if (advancedExpanded) Icons.Filled.ExpandLess
+                        else Icons.Filled.ExpandMore,
+                        contentDescription = null,
+                    )
+                }
+            }
+
+            if (showDownloadsAdvanced) item {
                 SectionTitle(stringResource(R.string.ui_download_engine))
                 SettingsGroup {
                     SettingRow(
@@ -972,16 +1222,13 @@ fun SettingsScreen(
                 }
             }
 
-            if (selectedCategory == SettingsCategory.AUTOMATION) item {
+            if (showDownloadsAdvanced) item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        SectionTitle(
-                            title = stringResource(R.string.ui_command_templates),
-                            subtitle = stringResource(R.string.ui_reusable_typed_options_and_validated_yt_dlp_argu),
-                        )
+                        SectionTitle(stringResource(R.string.ui_command_templates))
                     }
                     FilledTonalButton(onClick = { creatingTemplate = true }) {
                         Icon(Icons.Filled.Add, contentDescription = null)
@@ -990,7 +1237,7 @@ fun SettingsScreen(
                     }
                 }
             }
-            if (selectedCategory == SettingsCategory.AUTOMATION && templates.isEmpty()) {
+            if (showDownloadsAdvanced && templates.isEmpty()) {
                 item {
                     EmptyState(
                         icon = Icons.Filled.Terminal,
@@ -998,7 +1245,7 @@ fun SettingsScreen(
                         message = "Create one for repeated formats, subtitles, or custom arguments.",
                     )
                 }
-            } else if (selectedCategory == SettingsCategory.AUTOMATION) {
+            } else if (showDownloadsAdvanced) {
                 items(templates, key = { it.id }) { template ->
                     Card(
                     ) {
@@ -1034,16 +1281,13 @@ fun SettingsScreen(
                 }
             }
 
-            if (selectedCategory == SettingsCategory.AUTOMATION) item {
+            if (showDownloadsAdvanced) item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        SectionTitle(
-                            title = stringResource(R.string.ui_observed_sources),
-                            subtitle = stringResource(R.string.ui_watch_playlists_or_channels_for_new_items),
-                        )
+                        SectionTitle(stringResource(R.string.ui_observed_sources))
                     }
                     FilledTonalButton(onClick = { creatingObserved = true }) {
                         Icon(Icons.Filled.Add, contentDescription = null)
@@ -1061,7 +1305,7 @@ fun SettingsScreen(
                     Text(stringResource(R.string.ui_check_observed_sources_now))
                 }
             }
-            if (selectedCategory == SettingsCategory.AUTOMATION && observedSources.isEmpty()) {
+            if (showDownloadsAdvanced && observedSources.isEmpty()) {
                 item {
                     EmptyState(
                         icon = Icons.Filled.Schedule,
@@ -1070,7 +1314,7 @@ fun SettingsScreen(
                             "queue only new uploads.",
                     )
                 }
-            } else if (selectedCategory == SettingsCategory.AUTOMATION) {
+            } else if (showDownloadsAdvanced) {
                 items(observedSources, key = { it.id }) { source ->
                     Card(
                     ) {
@@ -1142,7 +1386,120 @@ fun SettingsScreen(
                 }
             }
 
-            if (selectedCategory == SettingsCategory.DATA) item {
+            if (selectedCategory == SettingsCategory.ABOUT) item {
+                SectionTitle(stringResource(R.string.ui_about))
+                SettingsGroup {
+                    SettingRow(
+                        icon = Icons.Filled.Info,
+                        title = "Cassandra $appVersion",
+                        subtitle = stringResource(R.string.ui_powered_by_yt_dlp_ffmpeg_quickjs),
+                        onClick = { showAbout = true },
+                    )
+                    var updateInfo by remember { mutableStateOf<UpdateInfo?>(null) }
+                    var updateStatus by remember { mutableStateOf<String?>(null) }
+                    var updateProgress by remember { mutableStateOf<Float?>(null) }
+                    val latestMessage = stringResource(R.string.update_latest)
+                    val failedMessage = stringResource(R.string.update_failed)
+                    SettingRow(
+                        icon = Icons.Filled.SystemUpdate,
+                        title = stringResource(R.string.update_check),
+                        subtitle = updateStatus ?: "Cassandra $appVersion",
+                        onClick = {
+                            updateStatus = null
+                            scope.launch {
+                                runCatching {
+                                    withContext(Dispatchers.IO) {
+                                        AppUpdater.checkForUpdate(appVersion)
+                                    }
+                                }.onSuccess { info ->
+                                    updateInfo = info
+                                    if (info == null) updateStatus = latestMessage
+                                }.onFailure {
+                                    updateStatus = failedMessage
+                                }
+                            }
+                        },
+                    )
+                    updateInfo?.let { info ->
+                        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                            Text(
+                                stringResource(R.string.update_available, info.version),
+                                style = MaterialTheme.typography.titleSmall,
+                            )
+                            if (info.notes.isNotBlank()) {
+                                Spacer(Modifier.height(8.dp))
+                                Text(
+                                    info.notes,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 8,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Spacer(Modifier.height(12.dp))
+                            updateProgress?.let { progress ->
+                                LinearProgressIndicator(
+                                    progress = { progress },
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                Spacer(Modifier.height(12.dp))
+                            }
+                            if (!AppUpdater.canInstall(context)) {
+                                OutlinedButton(
+                                    onClick = {
+                                        context.startActivity(
+                                            AppUpdater.installPermissionIntent(context),
+                                        )
+                                    },
+                                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                                ) {
+                                    Text(stringResource(R.string.update_allow_install))
+                                }
+                                Spacer(Modifier.height(8.dp))
+                            }
+                            Button(
+                                onClick = {
+                                    scope.launch {
+                                        runCatching {
+                                            val apk = withContext(Dispatchers.IO) {
+                                                AppUpdater.downloadApk(context, info) { progress ->
+                                                    updateProgress = progress
+                                                }
+                                            }
+                                            context.startActivity(
+                                                AppUpdater.installIntent(context, apk),
+                                            )
+                                        }.onFailure {
+                                            updateStatus = failedMessage
+                                        }
+                                        updateProgress = null
+                                    }
+                                },
+                                enabled = updateProgress == null,
+                                modifier = Modifier.fillMaxWidth().height(48.dp),
+                            ) {
+                                Text(stringResource(R.string.update_download_install))
+                            }
+                        }
+                    }
+                    SettingRow(
+                        icon = Icons.Filled.Person,
+                        title = stringResource(R.string.created_by),
+                    )
+                    SettingRow(
+                        icon = Icons.Filled.Storage,
+                        title = stringResource(R.string.ui_available_storage),
+                        subtitle = Formatting.bytes(availableBytes),
+                    )
+                    SettingRow(
+                        icon = Icons.Filled.Settings,
+                        title = stringResource(R.string.ui_third_party_notices),
+                        onClick = { showNotices = true },
+                    )
+                }
+            }
+
+            if (selectedCategory == SettingsCategory.ABOUT) item {
                 val duplicateGroups = LibraryInsights.duplicateGroups(tasks)
                 val downloaded = LibraryInsights.downloadedBytes(tasks)
                 val queueEstimate = LibraryInsights.queuedEstimateBytes(tasks)
@@ -1270,7 +1627,7 @@ fun SettingsScreen(
                 }
             }
 
-            if (selectedCategory == SettingsCategory.DATA) item {
+            if (selectedCategory == SettingsCategory.ABOUT) item {
                 SectionTitle(stringResource(R.string.ui_backup_and_data))
                 SettingsGroup {
                     SettingRow(
@@ -1287,7 +1644,6 @@ fun SettingsScreen(
                     SettingRow(
                         icon = Icons.Filled.FileUpload,
                         title = stringResource(R.string.ui_restore_backup),
-                        subtitle = stringResource(R.string.ui_import_a_json_backup),
                         onClick = {
                             backupImportLauncher.launch(
                                 arrayOf("application/json", "text/plain", "text/*"),
@@ -1303,7 +1659,6 @@ fun SettingsScreen(
                     SettingRow(
                         icon = Icons.Filled.Terminal,
                         title = stringResource(R.string.ui_clear_all_task_logs),
-                        subtitle = stringResource(R.string.ui_remove_stored_engine_output),
                         onClick = { clearAction = ClearAction.LOGS },
                     )
                     SettingRow(
@@ -1321,119 +1676,6 @@ fun SettingsScreen(
                 }
             }
 
-            if (selectedCategory == SettingsCategory.ABOUT) item {
-                SectionTitle(stringResource(R.string.ui_about))
-                SettingsGroup {
-                    SettingRow(
-                        icon = Icons.Filled.Info,
-                        title = "Cassandra $appVersion",
-                        subtitle = stringResource(R.string.ui_powered_by_yt_dlp_ffmpeg_quickjs),
-                        onClick = { showAbout = true },
-                    )
-                    var updateInfo by remember { mutableStateOf<UpdateInfo?>(null) }
-                    var updateStatus by remember { mutableStateOf<String?>(null) }
-                    var updateProgress by remember { mutableStateOf<Float?>(null) }
-                    val latestMessage = stringResource(R.string.update_latest)
-                    val failedMessage = stringResource(R.string.update_failed)
-                    SettingRow(
-                        icon = Icons.Filled.SystemUpdate,
-                        title = stringResource(R.string.update_check),
-                        subtitle = updateStatus ?: "Cassandra $appVersion",
-                        onClick = {
-                            updateStatus = null
-                            scope.launch {
-                                runCatching {
-                                    withContext(Dispatchers.IO) {
-                                        AppUpdater.checkForUpdate(appVersion)
-                                    }
-                                }.onSuccess { info ->
-                                    updateInfo = info
-                                    if (info == null) updateStatus = latestMessage
-                                }.onFailure {
-                                    updateStatus = failedMessage
-                                }
-                            }
-                        },
-                    )
-                    updateInfo?.let { info ->
-                        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                            Text(
-                                stringResource(R.string.update_available, info.version),
-                                style = MaterialTheme.typography.titleSmall,
-                            )
-                            if (info.notes.isNotBlank()) {
-                                Spacer(Modifier.height(8.dp))
-                                Text(
-                                    info.notes,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 8,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            Spacer(Modifier.height(12.dp))
-                            updateProgress?.let { progress ->
-                                LinearProgressIndicator(
-                                    progress = { progress },
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                                Spacer(Modifier.height(12.dp))
-                            }
-                            if (!AppUpdater.canInstall(context)) {
-                                OutlinedButton(
-                                    onClick = {
-                                        context.startActivity(
-                                            AppUpdater.installPermissionIntent(context),
-                                        )
-                                    },
-                                    modifier = Modifier.fillMaxWidth().height(48.dp),
-                                ) {
-                                    Text(stringResource(R.string.update_allow_install))
-                                }
-                                Spacer(Modifier.height(8.dp))
-                            }
-                            Button(
-                                onClick = {
-                                    scope.launch {
-                                        runCatching {
-                                            val apk = withContext(Dispatchers.IO) {
-                                                AppUpdater.downloadApk(context, info) { progress ->
-                                                    updateProgress = progress
-                                                }
-                                            }
-                                            context.startActivity(
-                                                AppUpdater.installIntent(context, apk),
-                                            )
-                                        }.onFailure {
-                                            updateStatus = failedMessage
-                                        }
-                                        updateProgress = null
-                                    }
-                                },
-                                enabled = updateProgress == null,
-                                modifier = Modifier.fillMaxWidth().height(48.dp),
-                            ) {
-                                Text(stringResource(R.string.update_download_install))
-                            }
-                        }
-                    }
-                    SettingRow(
-                        icon = Icons.Filled.Person,
-                        title = stringResource(R.string.created_by),
-                    )
-                    SettingRow(
-                        icon = Icons.Filled.Storage,
-                        title = stringResource(R.string.ui_available_storage),
-                        subtitle = Formatting.bytes(availableBytes),
-                    )
-                    SettingRow(
-                        icon = Icons.Filled.Settings,
-                        title = stringResource(R.string.ui_third_party_notices),
-                        subtitle = stringResource(R.string.ui_yt_dlp_ffmpeg_aria2_python_quickjs_and_androidx),
-                        onClick = { showNotices = true },
-                    )
-                }
-            }
         }
         }
     }
@@ -1755,19 +1997,16 @@ private fun ObservedSourceEditorDialog(
         )
         EditorSwitch(
             title = stringResource(R.string.ui_enabled),
-            subtitle = stringResource(R.string.ui_check_this_source_in_the_background),
             checked = enabled,
             onCheckedChange = { enabled = it },
         )
         EditorSwitch(
             title = stringResource(R.string.wifi_only),
-            subtitle = stringResource(R.string.ui_queue_new_items_only_for_wi_fi_downloads),
             checked = wifiOnly,
             onCheckedChange = { wifiOnly = it },
         )
         EditorSwitch(
             title = stringResource(R.string.charging_only),
-            subtitle = stringResource(R.string.ui_queue_new_items_only_for_charging_downloads),
             checked = chargingOnly,
             onCheckedChange = { chargingOnly = it },
         )
@@ -1851,7 +2090,7 @@ private fun FullScreenEditorDialog(
 @Composable
 private fun EditorSwitch(
     title: String,
-    subtitle: String,
+    subtitle: String = "",
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
 ) {
@@ -1861,11 +2100,13 @@ private fun EditorSwitch(
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(title)
-            Text(
-                subtitle,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            if (subtitle.isNotBlank()) {
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
         Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
