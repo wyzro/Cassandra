@@ -51,6 +51,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -131,6 +132,7 @@ private fun QuickDownloadSheet(
     onOpenApp: () -> Unit,
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     val settings by viewModel.settings.collectAsState()
     val cookieProfiles by viewModel.cookieProfiles.collectAsState()
@@ -197,9 +199,9 @@ private fun QuickDownloadSheet(
             Toast.makeText(
                 context,
                 if (specs.size == 1) {
-                    context.getString(R.string.home_queued)
+                    resources.getString(R.string.home_queued)
                 } else {
-                    context.getString(R.string.home_queued_count, specs.size)
+                    resources.getString(R.string.home_queued_count, specs.size)
                 },
                 Toast.LENGTH_SHORT,
             ).show()
