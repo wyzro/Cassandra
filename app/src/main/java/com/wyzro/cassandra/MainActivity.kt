@@ -1,6 +1,9 @@
 package com.wyzro.cassandra
 
+import com.wyzro.cassandra.core.util.AppLanguage
+
 import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
@@ -104,6 +107,10 @@ private enum class TopLevelDestination(
 }
 
 class MainActivity : ComponentActivity() {
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(AppLanguage.wrap(newBase))
+    }
+
     private var requestedTaskId by mutableStateOf<String?>(null)
     private var requestedSharedText by mutableStateOf<String?>(null)
 

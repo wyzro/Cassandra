@@ -1,6 +1,10 @@
 package com.wyzro.cassandra
+import androidx.compose.ui.res.stringResource
+
+import com.wyzro.cassandra.R
 
 import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
@@ -61,6 +65,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.wyzro.cassandra.core.model.DownloadOptions
+import com.wyzro.cassandra.core.util.AppLanguage
 import com.wyzro.cassandra.core.model.DownloadSpec
 import com.wyzro.cassandra.core.model.QualityPreset
 import com.wyzro.cassandra.core.util.Urls
@@ -70,6 +75,10 @@ import com.wyzro.cassandra.ui.theme.CassandraTheme
 import kotlinx.coroutines.launch
 
 class QuickDownloadActivity : ComponentActivity() {
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(AppLanguage.wrap(newBase))
+    }
+
     private var sharedText by mutableStateOf("")
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -272,7 +281,7 @@ private fun QuickDownloadSheet(
                     Spacer(Modifier.width(14.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            "Download",
+                            stringResource(R.string.download_action),
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.SemiBold,
                         )
@@ -287,7 +296,7 @@ private fun QuickDownloadSheet(
                         )
                     }
                     IconButton(onClick = onDismiss) {
-                        Icon(Icons.Filled.Close, contentDescription = "Close")
+                        Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.ui_close))
                     }
                 }
 
@@ -343,7 +352,7 @@ private fun QuickDownloadSheet(
                     ) {
                         Icon(Icons.Filled.OpenInNew, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
-                        Text("Review in app")
+                        Text(stringResource(R.string.ui_review_in_app))
                     }
                     Button(
                         onClick = ::submit,
@@ -360,7 +369,7 @@ private fun QuickDownloadSheet(
                             Icon(Icons.Filled.Download, contentDescription = null)
                         }
                         Spacer(Modifier.width(8.dp))
-                        Text("Download")
+                        Text(stringResource(R.string.download_action))
                     }
                 }
                 Spacer(Modifier.height(4.dp))

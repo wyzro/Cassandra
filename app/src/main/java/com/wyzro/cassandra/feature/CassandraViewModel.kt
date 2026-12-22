@@ -1,4 +1,5 @@
 package com.wyzro.cassandra.feature
+import com.wyzro.cassandra.R
 
 import android.app.Application
 import android.net.ConnectivityManager
@@ -300,7 +301,7 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
         val urls = Urls.extract(rawInput).ifEmpty { listOf(rawInput.trim()) }
             .filter { Urls.isSupportedInput(it) }
         if (urls.isEmpty()) {
-            showMessage("No supported links were found.")
+            showMessage(getApplication<Application>().getString(R.string.ui_no_supported_links_were_found))
             return
         }
         val effectiveOptions = applyAccessibilityDefaults(options)
@@ -327,7 +328,7 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
         chargingOnly: Boolean? = null,
     ) {
         if (specs.isEmpty()) {
-            showMessage("Select at least one item to download.")
+            showMessage(getApplication<Application>().getString(R.string.ui_select_at_least_one_item_to_download))
             return
         }
         viewModelScope.launch {
@@ -344,7 +345,7 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
                     wifiOnly = wifiOnly ?: settings.value.wifiOnly,
                     chargingOnly = chargingOnly ?: settings.value.chargingOnly,
                 )
-                showMessage("Download scheduled.")
+                showMessage(getApplication<Application>().getString(R.string.ui_download_scheduled))
             } else {
                 container.downloadManager.startService()
                 showMessage(if (specs.size == 1) "Added to download queue." else "Added ${specs.size} items to the queue.")
@@ -463,7 +464,7 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
                     isDefaultForSite = isDefaultForSite,
                 )
             }.onSuccess {
-                showMessage("Cookie profile saved.")
+                showMessage(getApplication<Application>().getString(R.string.ui_cookie_profile_saved))
                 onComplete(true)
             }.onFailure { error ->
                 showMessage(error.message ?: "Could not save cookie profile.")
@@ -501,7 +502,7 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
                     isDefaultForSite = isDefaultForSite,
                 )
             }.onSuccess {
-                showMessage("Cookie profile imported.")
+                showMessage(getApplication<Application>().getString(R.string.ui_cookie_profile_imported))
             }.onFailure { error ->
                 showMessage(error.message ?: "Could not import cookies.")
             }
@@ -513,7 +514,7 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
     fun deleteCookieProfile(profileId: String) {
         viewModelScope.launch {
             container.cookieVault.delete(profileId)
-            showMessage("Cookie profile deleted.")
+            showMessage(getApplication<Application>().getString(R.string.ui_cookie_profile_deleted))
         }
     }
 
@@ -542,7 +543,7 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
                     updatedAtMillis = now,
                 ),
             )
-            showMessage("Template saved.")
+            showMessage(getApplication<Application>().getString(R.string.ui_template_saved))
         }
     }
 
@@ -582,7 +583,7 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
                 ),
             )
             WorkScheduler.schedulePeriodic(getApplication())
-            showMessage("Observed source saved.")
+            showMessage(getApplication<Application>().getString(R.string.ui_observed_source_saved))
         }
     }
 
@@ -592,7 +593,7 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun checkObservedSourcesNow() {
         WorkScheduler.checkObservedSourcesNow(getApplication())
-        showMessage("Checking observed sources.")
+        showMessage(getApplication<Application>().getString(R.string.ui_checking_observed_sources))
     }
 
     fun updateEngine() {
@@ -631,21 +632,21 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
     fun clearHistory() {
         viewModelScope.launch {
             container.database.downloadTasks().clearHistory()
-            showMessage("Download history cleared.")
+            showMessage(getApplication<Application>().getString(R.string.ui_download_history_cleared))
         }
     }
 
     fun clearLogs() {
         viewModelScope.launch {
             container.database.taskLogs().clearAll()
-            showMessage("Logs cleared.")
+            showMessage(getApplication<Application>().getString(R.string.ui_logs_cleared))
         }
     }
 
     fun clearTaskLogs(taskId: String) {
         viewModelScope.launch {
             container.database.taskLogs().deleteForTask(taskId)
-            showMessage("Task log cleared.")
+            showMessage(getApplication<Application>().getString(R.string.ui_task_log_cleared))
         }
     }
 
@@ -682,14 +683,14 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
                         ?.forEach { it.delete() }
                 }
             }
-            showMessage("Cache and finished temporary files cleared.")
+            showMessage(getApplication<Application>().getString(R.string.ui_cache_and_finished_temporary_files_cleared))
         }
     }
 
     fun clearCookieProfiles() {
         viewModelScope.launch {
             container.cookieVault.clearAll()
-            showMessage("All cookie profiles deleted.")
+            showMessage(getApplication<Application>().getString(R.string.ui_all_cookie_profiles_deleted))
         }
     }
 
@@ -697,7 +698,7 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch {
             container.database.downloadArchive().clearAll()
             container.storagePublisher.archiveFile().writeText("")
-            showMessage("Download archive cleared.")
+            showMessage(getApplication<Application>().getString(R.string.ui_download_archive_cleared))
         }
     }
 
@@ -762,7 +763,7 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
                     )
                 }
             }.onSuccess {
-                showMessage("Backup restored. Cookie profiles were not included.")
+                showMessage(getApplication<Application>().getString(R.string.ui_backup_restored_cookie_profiles_were_not_include))
             }.onFailure { error ->
                 showMessage(error.message ?: "Could not restore backup.")
             }

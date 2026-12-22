@@ -41,6 +41,7 @@ Use Conventional Commits in English, for example `feat: add playlist download qu
 
 - Use a 4dp spacing scale (4, 8, 12, 16, 20, 24) and one alignment line per section.
 - Chips and action rows use equal-width, equal-height grid cells. Do not use wrap-flow rows that leave ragged edges.
+- Choice sets with many options use full-width exposed dropdown fields, not chip or card grids.
 - Keep icon seats consistent (same size, same padding) and metadata aligned in one line where possible.
 - Use one corner radius family: 14dp for choice cells and rows, 16dp for fields, 18dp for grouped surfaces.
 - Prefer flat sections separated by spacing and dividers over nested cards. A surface should not contain another card unless it is a distinct selectable object.
