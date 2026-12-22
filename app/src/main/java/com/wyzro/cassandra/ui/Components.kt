@@ -49,6 +49,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -462,9 +464,15 @@ fun <T> DropdownField(
 }
 
 @Composable
-fun SkeletonBlock(modifier: Modifier = Modifier) {
+fun SkeletonBlock(modifier: Modifier = Modifier, reduceMotion: Boolean = false) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val systemScale = android.provider.Settings.Global.getFloat(
+        context.contentResolver,
+        android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,
+        1f,
+    )
     val transition = androidx.compose.animation.core.rememberInfiniteTransition(label = "skeleton")
-    val alpha by transition.animateFloat(
+    val animatedAlpha by transition.animateFloat(
         initialValue = 0.35f,
         targetValue = 0.75f,
         animationSpec = androidx.compose.animation.core.infiniteRepeatable(
@@ -473,6 +481,7 @@ fun SkeletonBlock(modifier: Modifier = Modifier) {
         ),
         label = "skeletonAlpha",
     )
+    val alpha = if (reduceMotion || systemScale == 0f) 0.55f else animatedAlpha
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(10.dp))
@@ -481,15 +490,15 @@ fun SkeletonBlock(modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun SkeletonList(rows: Int = 4, modifier: Modifier = Modifier) {
+fun SkeletonList(rows: Int = 4, modifier: Modifier = Modifier, reduceMotion: Boolean = false) {
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(18.dp)) {
         repeat(rows) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                SkeletonBlock(Modifier.size(width = 92.dp, height = 56.dp))
+                SkeletonBlock(Modifier.size(width = 92.dp, height = 56.dp), reduceMotion)
                 Spacer(Modifier.width(14.dp))
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SkeletonBlock(Modifier.fillMaxWidth(0.85f).height(16.dp))
-                    SkeletonBlock(Modifier.fillMaxWidth(0.5f).height(13.dp))
+                    SkeletonBlock(Modifier.fillMaxWidth(0.85f).height(16.dp), reduceMotion)
+                    SkeletonBlock(Modifier.fillMaxWidth(0.5f).height(13.dp), reduceMotion)
                 }
             }
         }
@@ -513,7 +522,8 @@ fun <T> ChoiceGrid(
                     Surface(
                         modifier = Modifier
                             .weight(1f)
-                            .height(44.dp)
+                            .heightIn(min = 44.dp)
+                            .semantics { selected = isSelected }
                             .clickable(role = Role.RadioButton) { onSelect(option) },
                         shape = RoundedCornerShape(14.dp),
                         color = if (isSelected) {
@@ -540,9 +550,10 @@ fun <T> ChoiceGrid(
                                 label(option),
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                                maxLines = 1,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(horizontal = 6.dp),
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp),
                             )
                         }
                     }

@@ -256,7 +256,51 @@ fun CassandraTheme(
     } else {
         null
     }
+    val highContrastColors = if (darkTheme) {
+        darkColorScheme(
+            primary = Color(0xFFFFD600),
+            onPrimary = Color.Black,
+            primaryContainer = Color(0xFF4D4300),
+            onPrimaryContainer = Color(0xFFFFF59D),
+            secondary = Color.White,
+            onSecondary = Color.Black,
+            secondaryContainer = Color(0xFF333333),
+            onSecondaryContainer = Color.White,
+            background = Color.Black,
+            onBackground = Color.White,
+            surface = Color.Black,
+            onSurface = Color.White,
+            surfaceVariant = Color(0xFF1A1A1A),
+            onSurfaceVariant = Color(0xFFF5F5F5),
+            outline = Color.White,
+            outlineVariant = Color(0xFFBDBDBD),
+            error = Color(0xFFFF8A80),
+            onError = Color.Black,
+        )
+    } else {
+        lightColorScheme(
+            primary = Color(0xFF0000CC),
+            onPrimary = Color.White,
+            primaryContainer = Color(0xFFD6D6FF),
+            onPrimaryContainer = Color.Black,
+            secondary = Color.Black,
+            onSecondary = Color.White,
+            secondaryContainer = Color(0xFFE0E0E0),
+            onSecondaryContainer = Color.Black,
+            background = Color.White,
+            onBackground = Color.Black,
+            surface = Color.White,
+            onSurface = Color.Black,
+            surfaceVariant = Color(0xFFF0F0F0),
+            onSurfaceVariant = Color(0xFF1A1A1A),
+            outline = Color.Black,
+            outlineVariant = Color(0xFF424242),
+            error = Color(0xFFB00020),
+            onError = Color.White,
+        )
+    }
     val colorScheme = when {
+        settings.highContrast -> highContrastColors
         settings.themeMode == ThemeMode.AMOLED && dynamicColors != null -> dynamicColors.copy(
             background = Color.Black,
             surface = Color.Black,

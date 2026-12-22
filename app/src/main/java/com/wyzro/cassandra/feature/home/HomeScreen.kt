@@ -90,6 +90,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -395,10 +397,14 @@ fun HomeScreen(
                         }
                     }
                     Spacer(Modifier.height(8.dp))
+                    val bulkLinksDescription = stringResource(R.string.bulk_links)
                     OutlinedTextField(
                         value = bulkInput,
                         onValueChange = { bulkInput = it },
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 168.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 168.dp)
+                            .semantics { contentDescription = bulkLinksDescription },
                         placeholder = { Text("https://…\nhttps://…\nhttps://…") },
                         minLines = 6,
                         maxLines = 12,
@@ -682,7 +688,7 @@ fun HomeScreen(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Spacer(Modifier.height(16.dp))
-                    SkeletonList(rows = 3)
+                    SkeletonList(rows = 3, reduceMotion = settings.reduceMotion)
                 }
             }
             is ProbeState.Failed -> item {
@@ -730,7 +736,7 @@ fun HomeScreen(
                             }
                         }
                         Spacer(Modifier.height(16.dp))
-                        SkeletonList(rows = 5)
+                        SkeletonList(rows = 5, reduceMotion = settings.reduceMotion)
                     }
                 }
                 is SearchState.Failed -> item {
@@ -1143,6 +1149,19 @@ private fun PreviewContent(
                     }
                 }
             }
+        }
+
+        val previewContext = LocalContext.current
+        val metered = remember {
+            previewContext.getSystemService(android.net.ConnectivityManager::class.java)
+                ?.isActiveNetworkMetered == true
+        }
+        if (metered) {
+            Text(
+                stringResource(R.string.metered_warning),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
         }
 
         DownloadOptionsEditor(

@@ -61,6 +61,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
@@ -69,6 +70,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.wyzro.cassandra.R
 import com.wyzro.cassandra.core.model.DownloadSpec
 import com.wyzro.cassandra.core.util.Formatting
 import com.wyzro.cassandra.feature.CassandraViewModel
@@ -409,6 +411,39 @@ fun TaskDetailScreen(
                         Spacer(Modifier.width(8.dp))
                         Text("Manage cookie profiles")
                     }
+                }
+            }
+
+            item {
+                SectionTitle(stringResource(R.string.provenance_title))
+                Text(
+                    stringResource(R.string.provenance_body),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = {
+                        scope.launch {
+                            val json = viewModel.provenanceJson(currentTask.id)
+                            val intent = Intent(Intent.ACTION_SEND).apply {
+                                type = "application/json"
+                                putExtra(Intent.EXTRA_SUBJECT, currentTask.title + ".info.json")
+                                putExtra(Intent.EXTRA_TEXT, json)
+                            }
+                            context.startActivity(
+                                Intent.createChooser(
+                                    intent,
+                                    context.getString(R.string.provenance_export),
+                                ),
+                            )
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                ) {
+                    Icon(Icons.Filled.Share, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.provenance_export))
                 }
             }
 

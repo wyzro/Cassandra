@@ -47,6 +47,7 @@ import com.wyzro.cassandra.core.model.MediaMetadata
 import com.wyzro.cassandra.core.model.QualityPreset
 import com.wyzro.cassandra.core.model.SponsorBlockMode
 import com.wyzro.cassandra.core.util.Formatting
+import com.wyzro.cassandra.core.util.LibraryInsights
 import com.wyzro.cassandra.ui.DropdownField
 import com.wyzro.cassandra.ui.OptionTextField
 import com.wyzro.cassandra.ui.SectionTitle
@@ -88,6 +89,17 @@ fun DownloadOptionsEditor(
                     },
                     columns = 3,
                 )
+            }
+
+            if (options.mode == DownloadMode.VIDEO && metadata != null) {
+                val estimate = LibraryInsights.estimatePresetBytes(metadata.formats, options.preset)
+                if (estimate > 0) {
+                    Text(
+                        stringResource(R.string.estimate_preset, Formatting.bytes(estimate)),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
 
             if (options.mode == DownloadMode.AUDIO) {
