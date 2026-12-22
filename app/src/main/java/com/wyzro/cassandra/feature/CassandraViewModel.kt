@@ -60,9 +60,14 @@ data class QueuedEvent(
 
 sealed interface ProbeState {
     data object Idle : ProbeState
-    data class Analyzing(val url: String) : ProbeState
+    data class Analyzing(val url: String, val previewEntry: PlaylistEntry? = null) : ProbeState
     data class Ready(val url: String, val metadata: MediaMetadata) : ProbeState
-    data class Failed(val url: String, val message: String, val technicalDetail: String = "") : ProbeState
+    data class Failed(
+        val url: String,
+        val message: String,
+        val technicalDetail: String = "",
+        val previewEntry: PlaylistEntry? = null,
+    ) : ProbeState
 }
 
 @Serializable
@@ -134,6 +139,7 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
         val query = rawQuery.trim()
         if (query.isBlank()) return
         updateSettings { it.copy(lastSearchSource = source.name) }
+        cancelProbe()
         searchJob?.cancel()
         if (searchProcessId.isNotBlank()) container.engine.cancel(searchProcessId)
         searchJob = viewModelScope.launch {
@@ -172,16 +178,20 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
     private var probeJob: Job? = null
     private var probeProcessId: String = ""
 
-    fun analyze(rawInput: String, options: DownloadOptions = settings.value.defaultOptions) {
+    fun analyze(
+        rawInput: String,
+        options: DownloadOptions = settings.value.defaultOptions,
+        previewEntry: PlaylistEntry? = null,
+    ) {
         val url = Urls.first(rawInput) ?: rawInput.trim()
         if (!Urls.isSupportedInput(url)) {
-            _probeState.value = ProbeState.Failed(url, "Enter a valid media link or search query.")
+            _probeState.value = ProbeState.Failed(url, "Enter a valid media link or search query.", previewEntry = previewEntry)
             return
         }
         probeJob?.cancel()
         if (probeProcessId.isNotBlank()) container.engine.cancel(probeProcessId)
         probeJob = viewModelScope.launch {
-            _probeState.value = ProbeState.Analyzing(url)
+            _probeState.value = ProbeState.Analyzing(url, previewEntry)
             var cookieFile: File? = null
             var cookieProfileId: String? = null
             try {
@@ -234,6 +244,7 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
                     url = url,
                     message = classified.message,
                     technicalDetail = classified.technicalDetail,
+                    previewEntry = previewEntry,
                 )
             } finally {
                 if (cookieProfileId != null && cookieFile != null) {
