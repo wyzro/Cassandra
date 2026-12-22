@@ -15,9 +15,7 @@ import android.webkit.WebViewClient
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.annotation.RequiresApi
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,8 +31,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -43,22 +39,16 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Cookie
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileUpload
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -78,19 +68,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -117,6 +104,8 @@ import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.TimeZone
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 private data class LoginPreset(
     val label: String,
@@ -314,7 +303,7 @@ fun CookieProfilesScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.nav_cookies), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold) },
+                title = { Text(stringResource(R.string.nav_cookies), style = MaterialTheme.typography.titleLarge) },
                 navigationIcon = {
                     if (showBack) {
                         IconButton(onClick = onBack) {
@@ -344,14 +333,11 @@ SectionTitle(title = stringResource(R.string.ui_sign_in))
                     presets.chunked(3).forEach { rowPresets ->
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             rowPresets.forEach { preset ->
-                                Surface(
+                                Card(
+                                    onClick = { loginSetup = preset },
                                     modifier = Modifier
                                         .weight(1f)
-                                        .height(84.dp)
-                                        .clickable { loginSetup = preset },
-                                    shape = RoundedCornerShape(16.dp),
-                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                    contentColor = MaterialTheme.colorScheme.onSurface,
+                                        .height(84.dp),
                                 ) {
                                     Column(
                                         modifier = Modifier.padding(10.dp),
@@ -381,7 +367,6 @@ SectionTitle(title = stringResource(R.string.ui_sign_in))
                                         Text(
                                             preset.label,
                                             style = MaterialTheme.typography.labelLarge,
-                                            fontWeight = FontWeight.Medium,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
@@ -617,10 +602,7 @@ private fun CookieProfileCard(
     onDelete: () -> Unit,
 ) {
     Card(
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        ),
+        shape = MaterialTheme.shapes.large,
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.Top) {
@@ -628,7 +610,6 @@ private fun CookieProfileCard(
                     Text(
                         profile.label,
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -670,7 +651,6 @@ private fun CookieProfileCard(
                     Text(
                         "Default for ${profile.siteKey}",
                         style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.Medium,
                     )
                     Text(
                         stringResource(R.string.ui_used_automatically_when_no_profile_is_chosen),
@@ -690,10 +670,6 @@ private fun CookieProfileCard(
             ) {
                 FilledTonalButton(
                     onClick = onTest,
-                    colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                        contentColor = MaterialTheme.colorScheme.onSurface,
-                    ),
                 ) {
                     Icon(Icons.Filled.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
@@ -776,7 +752,6 @@ private fun LoginSetupDialog(
                 Text(
                     stringResource(R.string.ui_capture_mode),
                     style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
                 )
                 SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                     listOf("snapshot" to "Snapshot", "persistent" to "Persistent")
@@ -807,7 +782,6 @@ private fun LoginSetupDialog(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             "Default for ${siteKey.ifBlank { "this site" }}",
-                            fontWeight = FontWeight.Medium,
                         )
                         Text(
                             stringResource(R.string.ui_use_automatically_for_matching_downloads),
@@ -891,7 +865,7 @@ private fun ImportCookiesDialog(
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(stringResource(R.string.ui_default_for_site), fontWeight = FontWeight.Medium)
+                        Text(stringResource(R.string.ui_default_for_site))
                         Text(
                             stringResource(R.string.ui_use_automatically_for_matching_downloads),
                             style = MaterialTheme.typography.bodyMedium,
@@ -1011,7 +985,6 @@ private fun CookieLoginScreen(
         bottomBar = {
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainer,
-                tonalElevation = 4.dp,
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     if (pageMessage.isNotBlank()) {
@@ -1126,7 +1099,6 @@ private fun CookieLoginScreen(
                         Text(
                             stringResource(R.string.ui_after_saving_cassandra_will_clear_this_login_bro),
                             style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold,
                         )
                     }
                 }
