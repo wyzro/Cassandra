@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -53,7 +54,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -191,7 +191,6 @@ fun DownloadsScreen(
                     }
                 },
                 singleLine = true,
-                shape = MaterialTheme.shapes.medium,
             )
         }
         if (!selectionMode) item(span = { GridItemSpan(maxLineSpan) }) {
@@ -475,12 +474,7 @@ private fun BulkSelectionBar(
     onClose: () -> Unit,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
-    Surface(
-        modifier = modifier.widthIn(max = 760.dp).fillMaxWidth(),
-        shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.inverseSurface,
-        contentColor = MaterialTheme.colorScheme.inverseOnSurface,
-    ) {
+    Card(modifier = modifier.widthIn(max = 760.dp).fillMaxWidth()) {
         Row(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -495,7 +489,7 @@ private fun BulkSelectionBar(
                 Text(
                     "$visibleCount visible",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.inverseOnSurface,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     softWrap = false,
                 )
@@ -556,7 +550,7 @@ private fun TaskCard(
     var menuExpanded by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
 
-    Surface(
+    Card(
         modifier = Modifier
             .fillMaxWidth()
             .combinedClickable(
@@ -565,17 +559,6 @@ private fun TaskCard(
                 },
                 onLongClick = onLongPress,
             ),
-        shape = MaterialTheme.shapes.large,
-        color = if (selected) {
-            MaterialTheme.colorScheme.primaryContainer
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerLow
-        },
-        contentColor = if (selected) {
-            MaterialTheme.colorScheme.onPrimaryContainer
-        } else {
-            MaterialTheme.colorScheme.onSurface
-        },
     ) {
         Column(modifier = Modifier.padding(if (compact) 12.dp else 14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

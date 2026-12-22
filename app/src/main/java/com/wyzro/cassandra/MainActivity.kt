@@ -299,17 +299,11 @@ fun CassandraApp(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 modifier = Modifier.padding(vertical = 16.dp),
                             ) {
-                                Surface(
-                                    shape = MaterialTheme.shapes.medium,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                                ) {
-                                    Icon(
-                                        Icons.Filled.Download,
-                                        contentDescription = null,
-                                        modifier = Modifier.padding(10.dp).size(22.dp),
-                                    )
-                                }
+                                Icon(
+                                    Icons.Filled.Download,
+                                    contentDescription = null,
+                                    modifier = Modifier.padding(10.dp).size(22.dp),
+                                )
                             }
                         },
                     ) {

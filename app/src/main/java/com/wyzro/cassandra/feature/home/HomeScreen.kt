@@ -35,6 +35,7 @@ import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Checkbox
@@ -52,7 +53,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -203,12 +203,7 @@ fun HomeScreen(
     ) {
         if (!settings.firstRunComplete) {
             item {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.large,
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                ) {
+                Card(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(if (layout.isCompact) 16.dp else 20.dp)) {
                         Text(stringResource(R.string.home_finish_setup), style = MaterialTheme.typography.titleLarge)
                         Spacer(Modifier.height(6.dp))
@@ -294,7 +289,6 @@ fun HomeScreen(
                         },
                         minLines = 1,
                         maxLines = 3,
-                        shape = MaterialTheme.shapes.medium,
                         supportingText = {
                             Text(
                                 when {
@@ -364,7 +358,6 @@ fun HomeScreen(
                         placeholder = { Text("https://…\nhttps://…\nhttps://…") },
                         minLines = 6,
                         maxLines = 12,
-                        shape = MaterialTheme.shapes.medium,
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(
@@ -537,7 +530,6 @@ fun HomeScreen(
                             }
                         },
                         singleLine = true,
-                        shape = MaterialTheme.shapes.medium,
                     )
                     Spacer(Modifier.height(12.dp))
                     Button(
@@ -578,12 +570,7 @@ fun HomeScreen(
                 }
             }
             is ProbeState.Failed -> item {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.large,
-                    color = MaterialTheme.colorScheme.errorContainer,
-                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                ) {
+                Card(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(if (layout.isCompact) 16.dp else 22.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Filled.ErrorOutline, contentDescription = null)
@@ -823,7 +810,6 @@ fun HomeScreen(
         ModalBottomSheet(
             onDismissRequest = viewModel::clearProbe,
             sheetState = sheetState,
-            shape = MaterialTheme.shapes.extraLarge,
         ) {
             PreviewContent(
                 url = readyState.url,
@@ -961,7 +947,6 @@ private fun PreviewContent(
                 label = { Text(stringResource(R.string.preview_search_playlist)) },
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                 singleLine = true,
-                shape = MaterialTheme.shapes.medium,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilledTonalButton(

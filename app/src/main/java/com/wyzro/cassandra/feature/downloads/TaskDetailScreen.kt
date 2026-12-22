@@ -169,7 +169,6 @@ fun TaskDetailScreen(
         ) {
             item {
                 Card(
-                    shape = MaterialTheme.shapes.large,
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Row(verticalAlignment = Alignment.Top) {
@@ -244,7 +243,6 @@ fun TaskDetailScreen(
                         if (currentTask.errorMessage.isNotBlank()) {
                             Spacer(Modifier.height(14.dp))
                             Card(
-                                shape = MaterialTheme.shapes.large,
                             ) {
                                 Row(
                                     modifier = Modifier.padding(16.dp),
@@ -622,7 +620,6 @@ fun TaskDetailScreen(
             } else {
                 items(logs, key = { it.id }) { log ->
                     Card(
-                        shape = MaterialTheme.shapes.large,
                     ) {
                         SelectionContainer {
                             Column(modifier = Modifier.padding(14.dp)) {

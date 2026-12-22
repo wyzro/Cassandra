@@ -35,7 +35,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
+import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -168,7 +168,7 @@ fun SectionTitle(
 
 @Composable
 fun SettingsCard(content: @Composable () -> Unit) {
-    Card(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large) {
+    Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(vertical = 4.dp)) {
             content()
         }
@@ -255,16 +255,7 @@ fun EmptyState(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Surface(
-            shape = MaterialTheme.shapes.large,
-            color = MaterialTheme.colorScheme.surfaceContainerHighest,
-            contentColor = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(64.dp),
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(icon, contentDescription = null, modifier = Modifier.size(32.dp))
-            }
-        }
+        Icon(icon, contentDescription = null, modifier = Modifier.size(40.dp))
         Spacer(Modifier.height(14.dp))
         Text(title, style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(6.dp))
@@ -308,28 +299,11 @@ fun MediaThumbnail(
 
 @Composable
 fun StatusChip(text: String, modifier: Modifier = Modifier) {
-    val normalized = text.uppercase()
-    val colors = when {
-        normalized.contains("FAIL") || normalized.contains("ERROR") ->
-            MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.onErrorContainer
-        normalized.contains("COMPLETE") || normalized.contains("READY") ->
-            MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
-        normalized.contains("RUN") || normalized.contains("DOWNLOAD") || normalized.contains("PROB") ->
-            MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
-        else -> MaterialTheme.colorScheme.surfaceVariant to MaterialTheme.colorScheme.onSurfaceVariant
-    }
-    Surface(
+    SuggestionChip(
+        onClick = {},
+        label = { Text(text, style = MaterialTheme.typography.labelSmall) },
         modifier = modifier,
-        shape = MaterialTheme.shapes.small,
-        color = colors.first,
-        contentColor = colors.second,
-    ) {
-        Text(
-            text = text,
-            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-            style = MaterialTheme.typography.labelSmall,
-        )
-    }
+    )
 }
 
 @Composable
@@ -353,7 +327,6 @@ fun OptionTextField(
         minLines = if (singleLine) 1 else 3,
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
         modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
     )
 }
 
@@ -385,7 +358,6 @@ fun <T> DropdownField(
             modifier = Modifier
                 .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
                 .fillMaxWidth(),
-            shape = MaterialTheme.shapes.medium,
         )
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             options.forEach { option ->
@@ -443,11 +415,7 @@ fun SkeletonBlock(modifier: Modifier = Modifier, reduceMotion: Boolean = false) 
     } else {
         animatedColor
     }
-    Surface(
-        modifier = modifier,
-        shape = MaterialTheme.shapes.small,
-        color = color,
-    ) { }
+    Box(modifier = modifier.background(color))
 }
 
 @Composable
