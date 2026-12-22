@@ -694,7 +694,6 @@ private fun TaskCard(
                         Icon(
                             Icons.Filled.CheckCircle,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.secondary,
                         )
                         Spacer(Modifier.width(8.dp))
                         FilledTonalIconButton(

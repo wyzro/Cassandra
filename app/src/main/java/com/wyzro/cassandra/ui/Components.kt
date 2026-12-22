@@ -187,7 +187,7 @@ fun SettingRow(
         headlineContent = { Text(title) },
         supportingContent = if (subtitle.isBlank()) null else ({ Text(subtitle) }),
         leadingContent = {
-            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            Icon(icon, contentDescription = null )
         },
         trailingContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -230,7 +230,7 @@ fun SettingSwitch(
         headlineContent = { Text(title) },
         supportingContent = if (subtitle.isBlank()) null else ({ Text(subtitle) }),
         leadingContent = {
-            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            Icon(icon, contentDescription = null )
         },
         trailingContent = {
             Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
@@ -284,7 +284,6 @@ fun MediaThumbnail(
             Icon(
                 Icons.Filled.Image,
                 contentDescription = contentDescription,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         } else {
             AsyncImage(

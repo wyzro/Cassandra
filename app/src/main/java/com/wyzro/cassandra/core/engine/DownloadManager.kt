@@ -333,47 +333,112 @@ class DownloadManager(
                 cookieFile = cookieVault.materialize(cookieProfileId, taskId)
             }
             val outputTemplate = storagePublisher.outputTemplate(taskId, spec.options.filenameTemplate)
-            val result = engine.download(
-                spec = spec,
-                processId = processId,
-                context = CommandContext(
-                    outputTemplate = outputTemplate,
-                    cookieFile = cookieFile,
-                    archiveFile = if (spec.options.downloadArchive) storagePublisher.archiveFile() else null,
-                ),
-                onProgress = { progress ->
-                    val now = System.currentTimeMillis()
-                    if (now - lastProgressWrite >= 500) {
-                        lastProgressWrite = now
-                        scope.launch {
-                            updateTask(taskId) { task ->
-                                if (task.status != TaskStatus.RUNNING.name) {
-                                    task
-                                } else {
-                                    task.copy(
-                                        phase = progress.phase.name,
-                                        progressPercent = progress.percent,
-                                        downloadedBytes = progress.downloadedBytes,
-                                        totalBytes = progress.totalBytes,
-                                        speedBytesPerSecond = progress.speedBytesPerSecond,
-                                        etaSeconds = progress.etaSeconds,
-                                    )
+            var currentSpec = spec
+            var freshRetries = 0
+            val result = run {
+                while (true) {
+                    try {
+                        return@run engine.download(
+                            spec = currentSpec,
+                            processId = if (freshRetries == 0) processId else "$processId-fresh$freshRetries",
+                            context = CommandContext(
+                                outputTemplate = outputTemplate,
+                                cookieFile = cookieFile,
+                                archiveFile = if (currentSpec.options.downloadArchive) storagePublisher.archiveFile() else null,
+                            ),
+                            onProgress = { progress ->
+                                val now = System.currentTimeMillis()
+                                if (now - lastProgressWrite >= 500) {
+                                    lastProgressWrite = now
+                                    scope.launch {
+                                        updateTask(taskId) { task ->
+                                            if (task.status != TaskStatus.RUNNING.name) {
+                                                task
+                                            } else {
+                                                task.copy(
+                                                    phase = progress.phase.name,
+                                                    progressPercent = progress.percent,
+                                                    downloadedBytes = progress.downloadedBytes,
+                                                    totalBytes = progress.totalBytes,
+                                                    speedBytesPerSecond = progress.speedBytesPerSecond,
+                                                    etaSeconds = progress.etaSeconds,
+                                                )
+                                            }
+                                        }
+                                        if (now - lastNotificationWrite >= 1000 && settings.notificationsEnabled) {
+                                            lastNotificationWrite = now
+                                            notifications.showActive(database.downloadTasks().observeAll().first())
+                                        }
+                                    }
                                 }
+                            },
+                            onLog = { line ->
+                                if (!line.startsWith(CommandBuilder.PROGRESS_PREFIX)) {
+                                    scope.launch { log(taskId, "engine", line, spec.incognito) }
+                                }
+                            },
+                        )
+                    } catch (error: EngineCanceledException) {
+                        throw error
+                    } catch (error: Throwable) {
+                        val output = (error as? EngineExecutionException)?.output ?: error.message.orEmpty()
+                        val classified = ErrorClassifier.classify(output, 1)
+                        if (!ErrorClassifier.shouldFreshRetry(classified.kind, freshRetries) ||
+                            desiredTerminalStatus[taskId] != null
+                        ) {
+                            throw error
+                        }
+                        freshRetries += 1
+                        log(
+                            taskId,
+                            "warning",
+                            "Media URL rejected. Re-analyzing for fresh formats (attempt $freshRetries of ${ErrorClassifier.MAX_FRESH_RETRIES}).",
+                            spec.incognito,
+                        )
+                        val fresh = engine.probe(
+                            url = currentSpec.url,
+                            flatPlaylist = false,
+                            options = currentSpec.options,
+                            cookieFile = cookieFile,
+                            processId = "$processId-probe$freshRetries",
+                        )
+                        val selector = currentSpec.options.formatSelector
+                        val selectorStillValid = selector.isBlank() ||
+                            fresh.formats.any { it.formatId == selector } ||
+                            selector.split('+').all { part ->
+                                fresh.formats.any { it.formatId == part.trim() }
                             }
-                            if (now - lastNotificationWrite >= 1000 && settings.notificationsEnabled) {
-                                lastNotificationWrite = now
-                                notifications.showActive(database.downloadTasks().observeAll().first())
-                            }
+                        currentSpec = currentSpec.copy(
+                            url = fresh.webpageUrl.ifBlank { currentSpec.url },
+                            title = fresh.title.ifBlank { currentSpec.title },
+                            thumbnailUrl = fresh.thumbnailUrl.ifBlank { currentSpec.thumbnailUrl },
+                            extractor = fresh.extractor.ifBlank { currentSpec.extractor },
+                            mediaId = fresh.id.ifBlank { currentSpec.mediaId },
+                            uploader = fresh.uploader.ifBlank { currentSpec.uploader },
+                            durationSeconds = if (fresh.durationSeconds > 0) {
+                                fresh.durationSeconds
+                            } else {
+                                currentSpec.durationSeconds
+                            },
+                            options = if (selectorStillValid) {
+                                currentSpec.options
+                            } else {
+                                currentSpec.options.copy(formatSelector = "")
+                            },
+                        )
+                        val refreshed = currentSpec
+                        updateTask(taskId) {
+                            it.copy(
+                                specJson = json.encodeToString(refreshed),
+                                title = refreshed.title.ifBlank { it.title },
+                                thumbnailUrl = refreshed.thumbnailUrl.ifBlank { it.thumbnailUrl },
+                            )
                         }
                     }
-                },
-                onLog = { line ->
-                    if (!line.startsWith(CommandBuilder.PROGRESS_PREFIX)) {
-                        scope.launch { log(taskId, "engine", line, spec.incognito) }
-                    }
-                },
-            )
-
+                }
+                @Suppress("UNREACHABLE_CODE")
+                throw IllegalStateException("Download loop ended without a result.")
+            }
             updateTask(taskId) {
                 it.copy(
                     phase = DownloadPhase.PUBLISHING.name,
@@ -382,7 +447,7 @@ class DownloadManager(
                     etaSeconds = 0,
                 )
             }
-            val published = storagePublisher.publish(taskId, result.outputPaths, spec.destinationUri)
+            val published = storagePublisher.publish(taskId, result.outputPaths, currentSpec.destinationUri)
             val primary = published.first()
             val now = System.currentTimeMillis()
             updateTask(taskId) {
@@ -402,12 +467,12 @@ class DownloadManager(
                     completedAtMillis = now,
                 )
             }
-            if (spec.extractor.isNotBlank() && spec.mediaId.isNotBlank()) {
+            if (currentSpec.extractor.isNotBlank() && currentSpec.mediaId.isNotBlank()) {
                 database.downloadArchive().insert(
                     DownloadArchiveEntity(
-                        extractor = spec.extractor,
-                        mediaId = spec.mediaId,
-                        title = spec.title,
+                        extractor = currentSpec.extractor,
+                        mediaId = currentSpec.mediaId,
+                        title = currentSpec.title,
                         downloadedAtMillis = now,
                     ),
                 )

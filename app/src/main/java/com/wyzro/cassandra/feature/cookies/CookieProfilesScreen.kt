@@ -358,7 +358,6 @@ SectionTitle(title = stringResource(R.string.ui_sign_in))
                                             Icon(
                                                 Icons.Filled.Add,
                                                 contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.primary,
                                                 modifier = Modifier.size(26.dp),
                                             )
                                         }
@@ -988,7 +987,6 @@ private fun CookieLoginScreen(
                             Icon(
                                 Icons.Filled.WarningAmber,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.error,
                             )
                             Spacer(Modifier.width(10.dp))
                             Text(

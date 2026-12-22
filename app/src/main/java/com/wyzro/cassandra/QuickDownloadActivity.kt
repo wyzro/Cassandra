@@ -267,7 +267,6 @@ private fun QuickDownloadSheet(
                         Icon(
                             Icons.Filled.Link,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
                         )
                         Spacer(Modifier.width(12.dp))
                         Text(
