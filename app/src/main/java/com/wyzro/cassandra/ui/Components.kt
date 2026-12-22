@@ -1,6 +1,6 @@
 package com.wyzro.cassandra.ui
 
-import androidx.compose.animation.core.animateColor
+import androidx.compose.animation.animateColor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement

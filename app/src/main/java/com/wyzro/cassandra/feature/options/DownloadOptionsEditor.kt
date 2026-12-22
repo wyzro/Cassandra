@@ -359,7 +359,7 @@ private fun AdvancedGroup(
                 content()
             }
         }
-        HorizontalDivider())
+        HorizontalDivider()
     }
 }
 

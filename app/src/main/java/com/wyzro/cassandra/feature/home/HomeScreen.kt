@@ -751,7 +751,7 @@ fun HomeScreen(
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
-                HorizontalDivider())
+                HorizontalDivider()
             }
             item {
                 OutlinedButton(onClick = onOpenDownloads, modifier = Modifier.fillMaxWidth()) {
@@ -805,7 +805,7 @@ fun HomeScreen(
                             )
                         }
                     }
-                    HorizontalDivider())
+                    HorizontalDivider()
                 }
             }
         }
