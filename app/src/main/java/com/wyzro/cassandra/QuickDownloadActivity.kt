@@ -221,6 +221,7 @@ private fun QuickDownloadSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        shape = MaterialTheme.shapes.extraLarge,
     ) {
             Column(
                 modifier = Modifier

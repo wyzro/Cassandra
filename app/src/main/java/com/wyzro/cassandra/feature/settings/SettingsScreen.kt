@@ -199,7 +199,7 @@ private fun categorySubtitle(category: SettingsCategory): String = stringResourc
 private fun StorageStat(label: String, value: String, modifier: Modifier = Modifier) {
     Surface(
         modifier = modifier.height(76.dp),
-        shape = MaterialTheme.shapes.medium,
+        shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
@@ -1054,7 +1054,7 @@ fun SettingsScreen(
             } else if (selectedCategory == SettingsCategory.AUTOMATION) {
                 items(templates, key = { it.id }) { template ->
                     Card(
-                        shape = MaterialTheme.shapes.extraLarge,
+                        shape = MaterialTheme.shapes.large,
                     ) {
                         Row(
                             modifier = Modifier.padding(16.dp),
@@ -1127,7 +1127,7 @@ fun SettingsScreen(
             } else if (selectedCategory == SettingsCategory.AUTOMATION) {
                 items(observedSources, key = { it.id }) { source ->
                     Card(
-                        shape = MaterialTheme.shapes.extraLarge,
+                        shape = MaterialTheme.shapes.large,
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
                             Row(verticalAlignment = Alignment.Top) {

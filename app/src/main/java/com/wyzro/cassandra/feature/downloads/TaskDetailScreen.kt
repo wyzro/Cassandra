@@ -622,7 +622,7 @@ fun TaskDetailScreen(
             } else {
                 items(logs, key = { it.id }) { log ->
                     Card(
-                        shape = MaterialTheme.shapes.medium,
+                        shape = MaterialTheme.shapes.large,
                     ) {
                         SelectionContainer {
                             Column(modifier = Modifier.padding(14.dp)) {

@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForwardIos
@@ -169,7 +168,7 @@ fun SectionTitle(
 
 @Composable
 fun SettingsCard(content: @Composable () -> Unit) {
-    Card(modifier = Modifier.fillMaxWidth()) {
+    Card(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large) {
         Column(modifier = Modifier.padding(vertical = 4.dp)) {
             content()
         }
@@ -257,10 +256,14 @@ fun EmptyState(
         verticalArrangement = Arrangement.Center,
     ) {
         Surface(
+            shape = MaterialTheme.shapes.large,
             color = MaterialTheme.colorScheme.surfaceContainerHighest,
             contentColor = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(64.dp),
         ) {
-            Icon(icon, contentDescription = null, modifier = Modifier.padding(16.dp).size(32.dp))
+            Box(contentAlignment = Alignment.Center) {
+                Icon(icon, contentDescription = null, modifier = Modifier.size(32.dp))
+            }
         }
         Spacer(Modifier.height(14.dp))
         Text(title, style = MaterialTheme.typography.titleMedium)
@@ -317,7 +320,7 @@ fun StatusChip(text: String, modifier: Modifier = Modifier) {
     }
     Surface(
         modifier = modifier,
-        shape = CircleShape,
+        shape = MaterialTheme.shapes.small,
         color = colors.first,
         contentColor = colors.second,
     ) {
@@ -350,6 +353,7 @@ fun OptionTextField(
         minLines = if (singleLine) 1 else 3,
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
         modifier = modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.medium,
     )
 }
 
@@ -381,6 +385,7 @@ fun <T> DropdownField(
             modifier = Modifier
                 .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
                 .fillMaxWidth(),
+            shape = MaterialTheme.shapes.medium,
         )
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             options.forEach { option ->

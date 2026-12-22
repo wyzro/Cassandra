@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -203,6 +204,7 @@ fun HomeScreen(
         if (!settings.firstRunComplete) {
             item {
                 Surface(
+                    modifier = Modifier.fillMaxWidth(),
                     shape = MaterialTheme.shapes.large,
                     color = MaterialTheme.colorScheme.secondaryContainer,
                     contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -292,7 +294,7 @@ fun HomeScreen(
                         },
                         minLines = 1,
                         maxLines = 3,
-                        shape = MaterialTheme.shapes.large,
+                        shape = MaterialTheme.shapes.medium,
                         supportingText = {
                             Text(
                                 when {
@@ -362,7 +364,7 @@ fun HomeScreen(
                         placeholder = { Text("https://…\nhttps://…\nhttps://…") },
                         minLines = 6,
                         maxLines = 12,
-                        shape = MaterialTheme.shapes.large,
+                        shape = MaterialTheme.shapes.medium,
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(
@@ -535,7 +537,7 @@ fun HomeScreen(
                             }
                         },
                         singleLine = true,
-                        shape = MaterialTheme.shapes.large,
+                        shape = MaterialTheme.shapes.medium,
                     )
                     Spacer(Modifier.height(12.dp))
                     Button(
@@ -577,6 +579,7 @@ fun HomeScreen(
             }
             is ProbeState.Failed -> item {
                 Surface(
+                    modifier = Modifier.fillMaxWidth(),
                     shape = MaterialTheme.shapes.large,
                     color = MaterialTheme.colorScheme.errorContainer,
                     contentColor = MaterialTheme.colorScheme.onErrorContainer,
@@ -820,6 +823,7 @@ fun HomeScreen(
         ModalBottomSheet(
             onDismissRequest = viewModel::clearProbe,
             sheetState = sheetState,
+            shape = MaterialTheme.shapes.extraLarge,
         ) {
             PreviewContent(
                 url = readyState.url,
@@ -960,18 +964,18 @@ private fun PreviewContent(
                 shape = MaterialTheme.shapes.medium,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(
+                FilledTonalButton(
                     onClick = {
                         selectedIds.clear()
                         selectedIds.addAll(metadata.playlistEntries.map { it.id.ifBlank { it.url } })
                     },
                     modifier = Modifier.weight(1f).height(44.dp),
                 ) { Text(stringResource(R.string.select_all), maxLines = 1) }
-                OutlinedButton(
+                FilledTonalButton(
                     onClick = { selectedIds.clear() },
                     modifier = Modifier.weight(1f).height(44.dp),
                 ) { Text(stringResource(R.string.select_none), maxLines = 1) }
-                OutlinedButton(
+                FilledTonalButton(
                     onClick = {
                         val reversed = selectedEntries.reversed()
                         selectedIds.clear()

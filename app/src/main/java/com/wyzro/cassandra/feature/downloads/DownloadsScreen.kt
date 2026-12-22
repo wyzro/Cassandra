@@ -3,7 +3,6 @@ package com.wyzro.cassandra.feature.downloads
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -43,6 +42,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -390,7 +390,7 @@ private fun BulkToolbar(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(
+            FilledTonalButton(
                 onClick = onToggleSelection,
                 contentPadding = PaddingValues(horizontal = 8.dp),
                 modifier = Modifier.weight(1f).height(44.dp),
@@ -403,7 +403,7 @@ private fun BulkToolbar(
                     softWrap = false,
                 )
             }
-            OutlinedButton(
+            FilledTonalButton(
                 onClick = onSelectAll,
                 enabled = visibleCount > 0,
                 contentPadding = PaddingValues(horizontal = 8.dp),
@@ -413,7 +413,7 @@ private fun BulkToolbar(
                 Spacer(Modifier.width(6.dp))
                 Text(stringResource(R.string.select_all), maxLines = 1, softWrap = false)
             }
-            OutlinedButton(
+            FilledTonalButton(
                     onClick = onClearSelection,
                     enabled = selectedCount > 0,
                     contentPadding = PaddingValues(horizontal = 8.dp),
@@ -430,7 +430,7 @@ private fun BulkToolbar(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(
+            FilledTonalButton(
                 onClick = onPauseAll,
                 contentPadding = PaddingValues(horizontal = 8.dp),
                 modifier = Modifier.weight(1f).height(44.dp),
@@ -439,7 +439,7 @@ private fun BulkToolbar(
                 Spacer(Modifier.width(6.dp))
                 Text(stringResource(R.string.bulk_pause), maxLines = 1, softWrap = false)
             }
-            OutlinedButton(
+            FilledTonalButton(
                 onClick = onResumeAll,
                 contentPadding = PaddingValues(horizontal = 8.dp),
                 modifier = Modifier.weight(1f).height(44.dp),
@@ -448,7 +448,7 @@ private fun BulkToolbar(
                 Spacer(Modifier.width(6.dp))
                 Text(stringResource(R.string.bulk_resume), maxLines = 1, softWrap = false)
             }
-            OutlinedButton(
+            FilledTonalButton(
                 onClick = onCancelAll,
                 contentPadding = PaddingValues(horizontal = 8.dp),
                 modifier = Modifier.weight(1f).height(44.dp),
@@ -567,15 +567,14 @@ private fun TaskCard(
             ),
         shape = MaterialTheme.shapes.large,
         color = if (selected) {
-            MaterialTheme.colorScheme.surfaceContainerHighest
+            MaterialTheme.colorScheme.primaryContainer
         } else {
             MaterialTheme.colorScheme.surfaceContainerLow
         },
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        border = if (selected) {
-            BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+        contentColor = if (selected) {
+            MaterialTheme.colorScheme.onPrimaryContainer
         } else {
-            null
+            MaterialTheme.colorScheme.onSurface
         },
     ) {
         Column(modifier = Modifier.padding(if (compact) 12.dp else 14.dp)) {

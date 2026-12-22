@@ -338,6 +338,7 @@ SectionTitle(title = stringResource(R.string.ui_sign_in))
                                     modifier = Modifier
                                         .weight(1f)
                                         .height(84.dp),
+                                    shape = MaterialTheme.shapes.large,
                                 ) {
                                     Column(
                                         modifier = Modifier.padding(10.dp),
@@ -984,6 +985,8 @@ private fun CookieLoginScreen(
         },
         bottomBar = {
             Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.large,
                 color = MaterialTheme.colorScheme.surfaceContainer,
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {

@@ -44,6 +44,7 @@ Use Conventional Commits in English, for example `feat: add playlist download qu
 - Choice sets with many options use full-width exposed dropdown fields, not chip or card grids.
 - Keep icon seats consistent (same size, same padding) and metadata aligned in one line where possible.
 - Use Material 3 patterns only: colorScheme, typography, and shapes tokens plus standard Material 3 components with default styling. No hardcoded colors, custom shapes, glass, blur, or translucency outside the theme definition and brand icon assets.
+- One global radius scale from the theme shapes tokens: extraSmall 8dp, small 12dp, medium 16dp, large 20dp, extraLarge 28dp. Fields and dropdowns use medium, cards and tonal surfaces use large, dialogs and bottom sheets use extraLarge, thumbnails and skeletons use small. No square corners and no ad-hoc outlines; outlined styling only where the Material pattern requires it (outlined text fields and buttons).
 - Prefer flat sections separated by spacing and dividers over nested cards. A surface should not contain another card unless it is a distinct selectable object.
 - Bulk toolbars use symmetric rows with a fixed number of cells; disabled cells stay in place instead of collapsing the row.
 - Loading states use skeletons that match the final row layout. Empty states use the shared EmptyState component.
