@@ -1,0 +1,88 @@
+package com.wyzro.cassandra
+
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.wyzro.cassandra.core.model.DownloadMode
+import com.wyzro.cassandra.core.model.DownloadOptions
+import com.wyzro.cassandra.core.model.DownloadSpec
+import com.wyzro.cassandra.core.model.QualityPreset
+import com.wyzro.cassandra.core.model.TaskStatus
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class EngineSmokeTest {
+    private val app: CassandraApplication
+        get() = ApplicationProvider.getApplicationContext()
+
+    @Test
+    fun probesYouTubeAndTikTok() = runBlocking {
+        val engine = app.container.engine
+        engine.initialize()
+
+        val youtube = engine.probe(
+            url = "https://www.youtube.com/watch?v=aqz-KE-bpKQ",
+            flatPlaylist = false,
+            options = DownloadOptions(),
+        )
+        assertTrue(youtube.title.isNotBlank())
+        val heights = youtube.formats.map { it.height }.toSet()
+        assertTrue("480p format missing: $heights", heights.any { it in 400..480 })
+        assertTrue("720p format missing: $heights", heights.any { it in 600..720 })
+        assertTrue("1080p format missing: $heights", heights.any { it in 900..1080 })
+
+        val tiktok = engine.probe(
+            url = "https://www.tiktok.com/@tiktok/video/7106594312292453675",
+            flatPlaylist = false,
+            options = DownloadOptions(),
+        )
+        assertTrue(tiktok.title.isNotBlank())
+        assertTrue(tiktok.formats.isNotEmpty())
+    }
+
+    @Test
+    fun bulkDownloadCompletes() = runBlocking {
+        val container = app.container
+        val specs = listOf(
+            DownloadSpec(
+                url = "https://www.youtube.com/watch?v=jNQXAC9IVRw",
+                title = "Me at the zoo",
+                extractor = "youtube",
+                mediaId = "jNQXAC9IVRw",
+                options = DownloadOptions(mode = DownloadMode.VIDEO, preset = QualityPreset.P480),
+            ),
+            DownloadSpec(
+                url = "https://www.tiktok.com/@tiktok/video/7106594312292453675",
+                title = "TikTok smoke",
+                extractor = "TikTok",
+                mediaId = "7106594312292453675",
+                options = DownloadOptions(mode = DownloadMode.VIDEO, preset = QualityPreset.P720),
+            ),
+        )
+        val ids = container.downloadManager.enqueueNow(specs)
+        assertEquals(2, ids.size)
+        container.downloadManager.processQueue()
+
+        withTimeout(600_000) {
+            while (true) {
+                val tasks = ids.mapNotNull { container.database.downloadTasks().getById(it) }
+                if (tasks.all { it.status == TaskStatus.COMPLETED.name }) break
+                val failed = tasks.firstOrNull { it.status == TaskStatus.FAILED.name }
+                if (failed != null) {
+                    throw AssertionError("Task ${failed.title} failed: ${failed.errorMessage}")
+                }
+                delay(2_000)
+            }
+        }
+
+        val tasks = ids.mapNotNull { container.database.downloadTasks().getById(it) }
+        tasks.forEach { task ->
+            assertTrue("Missing output for ${task.title}", task.outputUri.isNotBlank())
+        }
+    }
+}

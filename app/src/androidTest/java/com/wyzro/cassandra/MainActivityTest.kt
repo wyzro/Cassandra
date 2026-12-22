@@ -12,7 +12,7 @@ class MainActivityTest {
 
     @Test
     fun homeIsDisplayed() {
-        composeTestRule.onNodeWithText("Download media").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Download").assertIsDisplayed()
         composeTestRule.onNodeWithText("Downloads").assertIsDisplayed()
         composeTestRule.onNodeWithText("Settings").assertIsDisplayed()
     }
