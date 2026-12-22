@@ -100,6 +100,13 @@
     <string name="format_id">ID %1$s</string>
     <string name="subtitles">Subtitles</string>
     <string name="subtitle_auto">%1$s auto</string>
+    <string name="exact_format_optional">Exact format (optional)</string>
+    <string name="use_quality_preset">Use quality preset</string>
+    <string name="choose_subtitle_languages">Choose languages (%1$d selected)</string>
+    <string name="search_languages">Search languages</string>
+    <string name="no_languages_found">No languages found.</string>
+    <string name="remove_language">Remove %1$s</string>
+    <string name="done">Done</string>
     <string name="cookie_profile">Cookie profile</string>
     <string name="views_count">%1$s views</string>
     <string name="live">Live</string>

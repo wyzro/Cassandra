@@ -100,6 +100,13 @@
     <string name="format_id">ID %1$s</string>
     <string name="subtitles">Subtitle</string>
     <string name="subtitle_auto">%1$s otomatis</string>
+    <string name="exact_format_optional">Format tertentu (opsional)</string>
+    <string name="use_quality_preset">Gunakan preset kualitas</string>
+    <string name="choose_subtitle_languages">Pilih bahasa (%1$d dipilih)</string>
+    <string name="search_languages">Cari bahasa</string>
+    <string name="no_languages_found">Bahasa tidak ditemukan.</string>
+    <string name="remove_language">Hapus %1$s</string>
+    <string name="done">Selesai</string>
     <string name="cookie_profile">Profil cookie</string>
     <string name="views_count">%1$s ditonton</string>
     <string name="live">Live</string>

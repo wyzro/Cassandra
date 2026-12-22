@@ -27,6 +27,7 @@ import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.model.MediaFormat
 import com.wyzro.cassandra.core.model.MediaMetadata
 import com.wyzro.cassandra.core.model.PlaylistEntry
+import com.wyzro.cassandra.core.model.SubtitleTrack
 import com.wyzro.cassandra.core.model.ThemeMode
 import com.wyzro.cassandra.core.settings.AppSettings
 import com.wyzro.cassandra.core.util.SearchSource
@@ -194,6 +195,11 @@ class ShowcaseScreenshotTest {
                     audioCodec = "mp4a.40.2",
                     fileSizeBytes = 12_000_000,
                 ),
+            ),
+            subtitles = listOf(
+                SubtitleTrack(language = "en", name = "English", automatic = true),
+                SubtitleTrack(language = "id", name = "Indonesian", automatic = true),
+                SubtitleTrack(language = "es", name = "Spanish", automatic = true),
             ),
         )
         composeTestRule.setContent {
