@@ -524,8 +524,10 @@ fun HomeScreen(
                             }
                         },
                         enabled = trimmedInput.isNotBlank() &&
-                            probeState !is ProbeState.Analyzing &&
-                            searchState !is SearchState.Searching,
+                            searchState !is SearchState.Searching &&
+                            (isBulk || isSingleLink).let { linkAction ->
+                                !linkAction || probeState !is ProbeState.Analyzing
+                            },
                         modifier = Modifier.weight(1f),
                     ) {
                         Icon(
@@ -572,7 +574,7 @@ fun HomeScreen(
         }
 
         when (val state = probeState) {
-            is ProbeState.Analyzing -> item {
+            is ProbeState.Analyzing -> if (state.previewEntry == null) item {
                 Column {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
@@ -595,7 +597,7 @@ fun HomeScreen(
                     SkeletonList(rows = 3, reduceMotion = settings.reduceMotion)
                 }
             }
-            is ProbeState.Failed -> item {
+            is ProbeState.Failed -> if (state.previewEntry == null) item {
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(if (layout.isCompact) 16.dp else 22.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -667,7 +669,7 @@ fun HomeScreen(
                                                 "https://www.youtube.com/watch?v=${entry.id}"
                                             else -> entry.url
                                         }
-                                        if (target.isNotBlank()) viewModel.analyze(target, options)
+                                        if (target.isNotBlank()) viewModel.analyze(target, options, previewEntry = entry)
                                     }
                                     .padding(vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -820,12 +822,109 @@ fun HomeScreen(
     }
 
     val readyState = probeState as? ProbeState.Ready
-    if (readyState != null) {
+    val analyzingEntry = (probeState as? ProbeState.Analyzing)?.previewEntry
+    val failedEntryState = (probeState as? ProbeState.Failed)?.takeIf { it.previewEntry != null }
+    if (readyState != null || analyzingEntry != null || failedEntryState != null) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ModalBottomSheet(
             onDismissRequest = viewModel::clearProbe,
             sheetState = sheetState,
         ) {
+          if (readyState == null) {
+            val entry = analyzingEntry ?: failedEntryState!!.previewEntry!!
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        stringResource(R.string.preview_media),
+                        style = MaterialTheme.typography.titleLarge,
+                        modifier = Modifier.weight(1f),
+                    )
+                    IconButton(onClick = viewModel::clearProbe) {
+                        Icon(
+                            Icons.Filled.Close,
+                            contentDescription = stringResource(R.string.preview_close),
+                        )
+                    }
+                }
+                Row(verticalAlignment = Alignment.Top) {
+                    if (entry.thumbnailUrl.isNotBlank()) {
+                        MediaThumbnail(
+                            url = entry.thumbnailUrl,
+                            contentDescription = entry.title,
+                            modifier = Modifier.size(width = 112.dp, height = 64.dp),
+                        )
+                        Spacer(Modifier.width(14.dp))
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            entry.title,
+                            style = MaterialTheme.typography.titleLarge,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        val entryMeta = buildList {
+                            if (entry.uploader.isNotBlank()) add(entry.uploader)
+                            if (entry.durationSeconds > 0) {
+                                add(Formatting.duration(entry.durationSeconds))
+                            }
+                        }.joinToString(" \u00b7 ")
+                        if (entryMeta.isNotBlank()) {
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                entryMeta,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+                if (failedEntryState != null) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.ErrorOutline, contentDescription = null)
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            stringResource(R.string.analyze_failed_title),
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                    }
+                    Text(
+                        failedEntryState.message,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Button(
+                            onClick = {
+                                viewModel.analyze(
+                                    failedEntryState.url,
+                                    options,
+                                    previewEntry = entry,
+                                )
+                            },
+                        ) {
+                            Text(stringResource(R.string.retry))
+                        }
+                        OutlinedButton(onClick = viewModel::clearProbe) {
+                            Text(stringResource(R.string.dismiss))
+                        }
+                    }
+                } else {
+                    Text(
+                        stringResource(R.string.analyzing_link),
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    SkeletonList(rows = 3, reduceMotion = settings.reduceMotion)
+                    TextButton(onClick = viewModel::cancelProbe) {
+                        Text(stringResource(R.string.cancel))
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+            }
+          } else {
             PreviewContent(
                 url = readyState.url,
                 metadata = readyState.metadata,
@@ -848,6 +947,7 @@ fun HomeScreen(
                     onOpenDownloads()
                 },
             )
+          }
         }
     }
 }
