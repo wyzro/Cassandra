@@ -15,6 +15,22 @@ Cassandra is an Android media downloader powered by yt-dlp. It provides a native
 - Metadata, thumbnail, chapter, SponsorBlock, clip, and custom command support
 - MediaStore and Storage Access Framework destinations
 - yt-dlp stable and nightly update channels
+- Accessibility options: caption-first downloads, high contrast, reduced motion
+- Duplicate manager, storage budget, retention cleanup, and provenance export with SHA-256 checksum
+
+## Showcase
+
+| Home | Bulk | Search |
+| --- | --- | --- |
+| ![Home](docs/screenshots/home-single.png) | ![Bulk](docs/screenshots/home-bulk.png) | ![Search](docs/screenshots/search-results.png) |
+
+| Options | Downloads | Cookies |
+| --- | --- | --- |
+| ![Options](docs/screenshots/preview-options.png) | ![Downloads](docs/screenshots/downloads.png) | ![Cookies](docs/screenshots/cookies.png) |
+
+| Settings |  |  |
+| --- | --- | --- |
+| ![Settings](docs/screenshots/settings.png) |  |  |
 
 ## Android support
 

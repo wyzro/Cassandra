@@ -135,8 +135,8 @@
     <string name="storage_queue_estimate">Perkiraan antrean</string>
     <string name="storage_budget">Anggaran</string>
     <string name="storage_budget_value">%1$s dari %2$s</string>
-    <string name="storage_reclaim">Bisa dibebaskan dari duplikat</string>
-    <string name="storage_cleanup_failed">Bersihkan gagal dan batal</string>
+    <string name="storage_reclaim">Bisa dibebaskan</string>
+    <string name="storage_cleanup_failed">Bersihkan gagal</string>
     <string name="storage_apply_retention">Terapkan retensi</string>
     <string name="duplicates_title">Duplikat</string>
     <string name="duplicates_body">%1$d grup, %2$s bisa dibebaskan. Simpan salinan terbesar.</string>

@@ -241,17 +241,17 @@ fun DownloadsScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     StorageStat(
                         label = stringResource(R.string.storage_downloaded),
-                        value = Formatting.bytes(downloaded),
+                        value = if (downloaded == 0L) "0 B" else Formatting.bytes(downloaded),
                         modifier = Modifier.weight(1f),
                     )
                     StorageStat(
                         label = stringResource(R.string.storage_queue_estimate),
-                        value = Formatting.bytes(queueEstimate),
+                        value = if (queueEstimate == 0L) "0 B" else Formatting.bytes(queueEstimate),
                         modifier = Modifier.weight(1f),
                     )
                     StorageStat(
                         label = stringResource(R.string.storage_reclaim),
-                        value = Formatting.bytes(reclaimable),
+                        value = if (reclaimable == 0L) "0 B" else Formatting.bytes(reclaimable),
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -553,7 +553,7 @@ fun DownloadsScreen(
 @Composable
 private fun StorageStat(label: String, value: String, modifier: Modifier = Modifier) {
     Surface(
-        modifier = modifier,
+        modifier = modifier.height(76.dp),
         shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
