@@ -1,14 +1,12 @@
 # Cassandra
 
-Cassandra is an Android media downloader powered by yt-dlp. It provides a native Material 3 interface for analyzing links, selecting formats, managing download queues, and organizing completed files.
+Cassandra is an Android media downloader powered by yt-dlp. Paste a link to analyze it, choose the format and quality, and download video, audio, or subtitles. It supports bulk links, search, playlists, a persistent queue, cookie profiles for sites that need sign-in, and organized output files.
 
 ## Features
 
 - Video, audio, subtitle, playlist, and channel downloads
 - Bulk link import with auto best video, auto best MP3, or manual setup for every link
 - Search on YouTube, SoundCloud, Bilibili, and NicoNico
-- Adaptive phone, foldable, tablet, and landscape layouts
-- Material You dynamic color on Android 12 and newer, with seed palettes on older versions
 - Format and quality selection with advanced download options
 - Persistent queue with pause, resume, retry, scheduling, and notifications
 - Cookie profiles with encrypted storage and WebView sign-in
