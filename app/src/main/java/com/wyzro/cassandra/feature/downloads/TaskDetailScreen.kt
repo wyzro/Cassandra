@@ -74,7 +74,7 @@ import com.wyzro.cassandra.ui.MediaThumbnail
 import com.wyzro.cassandra.ui.AdaptivePage
 import com.wyzro.cassandra.ui.SectionTitle
 import com.wyzro.cassandra.ui.SettingRow
-import com.wyzro.cassandra.ui.SettingsCard
+import com.wyzro.cassandra.ui.SettingsGroup
 import com.wyzro.cassandra.ui.StatusChip
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -437,7 +437,7 @@ fun TaskDetailScreen(
 
             item {
                 SectionTitle(stringResource(R.string.search_source))
-                SettingsCard {
+                SettingsGroup {
                     SettingRow(
                         icon = Icons.Filled.Link,
                         title = stringResource(R.string.ui_original_link),
@@ -487,7 +487,7 @@ fun TaskDetailScreen(
 
             item {
                 SectionTitle(stringResource(R.string.download_action))
-                SettingsCard {
+                SettingsGroup {
                     SettingRow(
                         icon = Icons.Filled.FileDownload,
                         title = stringResource(R.string.ui_mode_and_quality),

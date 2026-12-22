@@ -95,7 +95,7 @@ import com.wyzro.cassandra.ui.AdaptivePage
 import com.wyzro.cassandra.ui.OptionTextField
 import com.wyzro.cassandra.ui.SectionTitle
 import com.wyzro.cassandra.ui.SettingRow
-import com.wyzro.cassandra.ui.SettingsCard
+import com.wyzro.cassandra.ui.SettingsGroup
 import com.wyzro.cassandra.ui.StatusChip
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -421,7 +421,7 @@ SectionTitle(title = stringResource(R.string.cookies_saved_profiles))
 
             item {
                 SectionTitle(stringResource(R.string.ui_browser_data))
-                SettingsCard {
+                SettingsGroup {
                     SettingRow(
                         icon = Icons.Filled.Delete,
                         title = stringResource(R.string.ui_clear_login_browser_data),
