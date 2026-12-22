@@ -358,7 +358,7 @@ fun TaskDetailScreen(
                                         runCatching { context.startActivity(intent) }
                                             .onFailure {
                                                 viewModel.showMessage(
-                                                    stringResource(R.string.ui_no_app_can_open_this_file),
+                                                    context.getString(R.string.ui_no_app_can_open_this_file),
                                                 )
                                             }
                                     },
