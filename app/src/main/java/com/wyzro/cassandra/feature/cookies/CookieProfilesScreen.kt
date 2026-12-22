@@ -86,6 +86,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -93,6 +94,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.webkit.CookieManagerCompat
 import androidx.webkit.WebViewFeature
+import com.wyzro.cassandra.R
 import com.wyzro.cassandra.core.data.CookieProfileEntity
 import com.wyzro.cassandra.core.security.CookieImportPreview
 import com.wyzro.cassandra.core.security.CookieRecord
@@ -118,6 +120,8 @@ private data class LoginPreset(
     val label: String,
     val startUrl: String,
     val siteKey: String,
+    val iconRes: Int = 0,
+    val brandColor: Long = 0,
 )
 
 private data class LoginRequest(
@@ -203,16 +207,15 @@ private fun loginWebViewClient(
 }
 
 private val loginPresets = listOf(
-    LoginPreset("YouTube", "https://www.youtube.com/", "youtube.com"),
-    LoginPreset("Instagram", "https://www.instagram.com/accounts/login/", "instagram.com"),
-    LoginPreset("X", "https://x.com/i/flow/login", "x.com"),
-    LoginPreset("TikTok", "https://www.tiktok.com/login", "tiktok.com"),
-    LoginPreset("Facebook", "https://www.facebook.com/login", "facebook.com"),
-    LoginPreset("Reddit", "https://www.reddit.com/login", "reddit.com"),
-    LoginPreset("Twitch", "https://www.twitch.tv/login", "twitch.tv"),
-    LoginPreset("Vimeo", "https://vimeo.com/log_in", "vimeo.com"),
+    LoginPreset("YouTube", "https://www.youtube.com/", "youtube.com", R.drawable.ic_brand_youtube, 0xFFFF0000),
+    LoginPreset("Instagram", "https://www.instagram.com/accounts/login/", "instagram.com", R.drawable.ic_brand_instagram, 0xFFE1306C),
+    LoginPreset("X", "https://x.com/i/flow/login", "x.com", R.drawable.ic_brand_x, 0),
+    LoginPreset("TikTok", "https://www.tiktok.com/login", "tiktok.com", R.drawable.ic_brand_tiktok, 0),
+    LoginPreset("Facebook", "https://www.facebook.com/login", "facebook.com", R.drawable.ic_brand_facebook, 0xFF0866FF),
+    LoginPreset("Reddit", "https://www.reddit.com/login", "reddit.com", R.drawable.ic_brand_reddit, 0xFFFF4500),
+    LoginPreset("Twitch", "https://www.twitch.tv/login", "twitch.tv", R.drawable.ic_brand_twitch, 0xFF9146FF),
+    LoginPreset("Vimeo", "https://vimeo.com/log_in", "vimeo.com", R.drawable.ic_brand_vimeo, 0xFF1AB7EA),
 )
-
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun CookieProfilesScreen(
@@ -368,46 +371,45 @@ fun CookieProfilesScreen(
                     title = "Sign in",
                     subtitle = "Snapshot mode is recommended, especially for YouTube.",
                 )
-                val columns = if (layout.width < 600.dp) 2 else 3
-                val presets = loginPresets + LoginPreset("Other website", "https://", "")
+                val presets = loginPresets + LoginPreset("Other", "https://", "")
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    presets.chunked(columns).forEach { rowPresets ->
+                    presets.chunked(3).forEach { rowPresets ->
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             rowPresets.forEach { preset ->
                                 Surface(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .height(56.dp)
+                                        .height(84.dp)
                                         .clickable { loginSetup = preset },
                                     shape = RoundedCornerShape(16.dp),
                                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                                     contentColor = MaterialTheme.colorScheme.onSurface,
                                 ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 14.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
+                                    Column(
+                                        modifier = Modifier.padding(10.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.Center,
                                     ) {
-                                        Surface(
-                                            shape = CircleShape,
-                                            color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                            contentColor = MaterialTheme.colorScheme.primary,
-                                        ) {
-                                            if (preset.label == "Other website") {
-                                                Icon(
-                                                    Icons.Filled.Add,
-                                                    contentDescription = null,
-                                                    modifier = Modifier.padding(7.dp).size(18.dp),
-                                                )
-                                            } else {
-                                                Text(
-                                                    preset.label.take(1),
-                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                                    style = MaterialTheme.typography.labelLarge,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                )
-                                            }
+                                        if (preset.iconRes != 0) {
+                                            Icon(
+                                                painter = painterResource(preset.iconRes),
+                                                contentDescription = null,
+                                                tint = if (preset.brandColor != 0L) {
+                                                    androidx.compose.ui.graphics.Color(preset.brandColor)
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurface
+                                                },
+                                                modifier = Modifier.size(26.dp),
+                                            )
+                                        } else {
+                                            Icon(
+                                                Icons.Filled.Add,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(26.dp),
+                                            )
                                         }
-                                        Spacer(Modifier.width(10.dp))
+                                        Spacer(Modifier.height(8.dp))
                                         Text(
                                             preset.label,
                                             style = MaterialTheme.typography.labelLarge,
@@ -417,9 +419,6 @@ fun CookieProfilesScreen(
                                         )
                                     }
                                 }
-                            }
-                            repeat(columns - rowPresets.size) {
-                                Spacer(Modifier.weight(1f))
                             }
                         }
                     }

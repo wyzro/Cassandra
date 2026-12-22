@@ -44,6 +44,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
@@ -382,7 +383,6 @@ fun DownloadsScreen(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BulkToolbar(
     selectionMode: Boolean,
@@ -409,67 +409,92 @@ private fun BulkToolbar(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        BulkActionGroup(label = "Selection") {
-            FilterChip(
-                selected = selectionMode,
+        Text(
+            "Selection",
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(
                 onClick = onToggleSelection,
-                label = { Text(if (selectionMode) "Selecting" else "Select") },
-                leadingIcon = {
-                    Icon(Icons.Filled.Checklist, contentDescription = null, modifier = Modifier.size(18.dp))
-                },
-            )
-            OutlinedButton(onClick = onSelectAll, enabled = visibleCount > 0) {
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = if (selectionMode) {
+                        MaterialTheme.colorScheme.primaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.background
+                    },
+                    contentColor = if (selectionMode) {
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    },
+                ),
+                contentPadding = PaddingValues(horizontal = 8.dp),
+                modifier = Modifier.weight(1f).height(44.dp),
+            ) {
+                Icon(Icons.Filled.Checklist, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    if (selectionMode) "Selecting" else "Select",
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
+            OutlinedButton(
+                onClick = onSelectAll,
+                enabled = visibleCount > 0,
+                contentPadding = PaddingValues(horizontal = 8.dp),
+                modifier = Modifier.weight(1f).height(44.dp),
+            ) {
                 Icon(Icons.Filled.SelectAll, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("Select all")
+                Text("Select all", maxLines = 1, softWrap = false)
             }
             if (selectedCount > 0) {
-                OutlinedButton(onClick = onClearSelection) {
+                OutlinedButton(
+                    onClick = onClearSelection,
+                    contentPadding = PaddingValues(horizontal = 8.dp),
+                    modifier = Modifier.weight(1f).height(44.dp),
+                ) {
                     Icon(Icons.Filled.Close, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Clear")
+                    Text("Clear", maxLines = 1, softWrap = false)
                 }
             }
         }
-        BulkActionGroup(label = "Queue") {
-            OutlinedButton(onClick = onPauseAll) {
-                Icon(Icons.Filled.Pause, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Pause all")
-            }
-            OutlinedButton(onClick = onResumeAll) {
-                Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Resume all")
-            }
-            OutlinedButton(onClick = onCancelAll) {
-                Icon(Icons.Filled.Cancel, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Cancel all")
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun BulkActionGroup(
-    label: String,
-    content: @Composable () -> Unit,
-) {
-    Row(verticalAlignment = Alignment.Top) {
         Text(
-            label,
+            "Queue",
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.width(76.dp).padding(top = 10.dp),
         )
-        FlowRow(
-            modifier = Modifier.weight(1f),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            content()
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(
+                onClick = onPauseAll,
+                contentPadding = PaddingValues(horizontal = 8.dp),
+                modifier = Modifier.weight(1f).height(44.dp),
+            ) {
+                Icon(Icons.Filled.Pause, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Pause", maxLines = 1, softWrap = false)
+            }
+            OutlinedButton(
+                onClick = onResumeAll,
+                contentPadding = PaddingValues(horizontal = 8.dp),
+                modifier = Modifier.weight(1f).height(44.dp),
+            ) {
+                Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Resume", maxLines = 1, softWrap = false)
+            }
+            OutlinedButton(
+                onClick = onCancelAll,
+                contentPadding = PaddingValues(horizontal = 8.dp),
+                modifier = Modifier.weight(1f).height(44.dp),
+            ) {
+                Icon(Icons.Filled.Cancel, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Cancel", maxLines = 1, softWrap = false)
+            }
         }
     }
 }
