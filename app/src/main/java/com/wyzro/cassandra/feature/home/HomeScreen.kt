@@ -962,14 +962,16 @@ private fun PreviewContent(
             }
         }
 
-        MediaThumbnail(
-            url = metadata.thumbnailUrl,
-            contentDescription = metadata.title,
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(16f / 9f)
-                .heightIn(max = 360.dp),
-        )
+        if (metadata.thumbnailUrl.isNotBlank()) {
+            MediaThumbnail(
+                url = metadata.thumbnailUrl,
+                contentDescription = metadata.title,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(16f / 9f)
+                    .heightIn(max = 360.dp),
+            )
+        }
         Column {
             Text(metadata.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(6.dp))
