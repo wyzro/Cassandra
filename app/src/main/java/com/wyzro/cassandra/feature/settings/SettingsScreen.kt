@@ -53,6 +53,7 @@ import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Settings
@@ -1497,6 +1498,10 @@ fun SettingsScreen(
                             }
                         }
                     }
+                    SettingRow(
+                        icon = Icons.Filled.Person,
+                        title = stringResource(R.string.created_by),
+                    )
                     SettingRow(
                         icon = Icons.Filled.Storage,
                         title = stringResource(R.string.ui_available_storage),

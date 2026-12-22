@@ -477,4 +477,5 @@
     <string name="update_failed">Pembaruan gagal. Coba lagi.</string>
     <string name="update_allow_install">Izinkan pemasangan</string>
     <string name="update_allow_install_sub">Izinkan Cassandra memasang pembaruan.</string>
+    <string name="created_by">Dibuat oleh wyzro</string>
 </resources>
