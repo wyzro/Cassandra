@@ -1,6 +1,8 @@
 package com.wyzro.cassandra.feature
 
 import android.app.Application
+import android.net.ConnectivityManager
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.wyzro.cassandra.CassandraApplication
@@ -18,6 +20,8 @@ import com.wyzro.cassandra.core.model.PlaylistEntry
 import com.wyzro.cassandra.core.security.CookieRecord
 import com.wyzro.cassandra.core.security.NetscapeCookies
 import com.wyzro.cassandra.core.settings.AppSettings
+import com.wyzro.cassandra.core.util.LibraryInsights
+import com.wyzro.cassandra.core.util.SearchSource
 import com.wyzro.cassandra.core.util.Urls
 import com.wyzro.cassandra.worker.WorkScheduler
 import kotlinx.coroutines.Dispatchers
@@ -33,6 +37,17 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import java.io.File
 import java.util.UUID
+
+sealed interface SearchState {
+    data object Idle : SearchState
+    data class Searching(val source: SearchSource, val query: String) : SearchState
+    data class Results(
+        val source: SearchSource,
+        val query: String,
+        val entries: List<PlaylistEntry>,
+    ) : SearchState
+    data class Failed(val source: SearchSource, val query: String, val message: String) : SearchState
+}
 
 sealed interface ProbeState {
     data object Idle : ProbeState
@@ -96,6 +111,44 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
 
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()
+
+    private val _searchState = MutableStateFlow<SearchState>(SearchState.Idle)
+    val searchState: StateFlow<SearchState> = _searchState.asStateFlow()
+
+    private var searchJob: Job? = null
+    private var searchProcessId: String = ""
+
+    fun search(source: SearchSource, rawQuery: String, options: DownloadOptions = settings.value.defaultOptions) {
+        val query = rawQuery.trim()
+        if (query.isBlank()) return
+        searchJob?.cancel()
+        if (searchProcessId.isNotBlank()) container.engine.cancel(searchProcessId)
+        searchJob = viewModelScope.launch {
+            _searchState.value = SearchState.Searching(source, query)
+            try {
+                searchProcessId = "search-${UUID.randomUUID()}"
+                val metadata = container.engine.probe(
+                    url = source.query(query),
+                    flatPlaylist = true,
+                    options = options,
+                    processId = searchProcessId,
+                )
+                _searchState.value = SearchState.Results(source, query, metadata.playlistEntries)
+            } catch (_: EngineCanceledException) {
+                _searchState.value = SearchState.Idle
+            } catch (error: Throwable) {
+                val output = (error as? EngineExecutionException)?.output ?: error.message.orEmpty()
+                val classified = ErrorClassifier.classify(output, 1)
+                _searchState.value = SearchState.Failed(source, query, classified.message)
+            }
+        }
+    }
+
+    fun cancelSearch() {
+        if (searchProcessId.isNotBlank()) container.engine.cancel(searchProcessId)
+        searchJob?.cancel()
+        _searchState.value = SearchState.Idle
+    }
 
     private var probeJob: Job? = null
     private var probeProcessId: String = ""
@@ -192,6 +245,16 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
         wifiOnly: Boolean? = null,
         chargingOnly: Boolean? = null,
     ) {
+        val effectiveOptions = applyAccessibilityDefaults(options)
+        val effectiveWifiOnly = wifiOnly ?: if (
+            settings.value.autoWifiForHeavy &&
+            LibraryInsights.estimatePresetBytes(metadata.formats, effectiveOptions.preset) >
+            settings.value.heavyThresholdMb * 1024L * 1024L
+        ) {
+            true
+        } else {
+            null
+        }
         val specs = if (metadata.isPlaylist) {
             selectedEntries.map { entry ->
                 DownloadSpec(
@@ -205,7 +268,7 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
                     playlistId = metadata.playlistId,
                     playlistTitle = metadata.playlistTitle,
                     playlistIndex = entry.index,
-                    options = options,
+                    options = effectiveOptions,
                     destinationUri = settings.value.destinationUri,
                     incognito = settings.value.incognito,
                 )
@@ -220,13 +283,13 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
                     mediaId = metadata.id,
                     uploader = metadata.uploader.ifBlank { metadata.channel },
                     durationSeconds = metadata.durationSeconds,
-                    options = options,
+                    options = effectiveOptions,
                     destinationUri = settings.value.destinationUri,
                     incognito = settings.value.incognito,
                 ),
             )
         }
-        enqueueSpecs(specs, scheduledAtMillis, wifiOnly, chargingOnly)
+        enqueueSpecs(specs, scheduledAtMillis, effectiveWifiOnly, chargingOnly)
     }
 
     fun enqueueUrls(
@@ -240,16 +303,21 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
             showMessage("No supported links were found.")
             return
         }
+        val effectiveOptions = applyAccessibilityDefaults(options)
         val specs = urls.map { url ->
             DownloadSpec(
                 url = url,
                 title = Urls.displayHost(url).ifBlank { url },
-                options = options,
+                options = effectiveOptions,
                 destinationUri = settings.value.destinationUri,
                 incognito = settings.value.incognito,
             )
         }
-        enqueueSpecs(specs, scheduledAtMillis)
+        enqueueSpecs(
+            specs,
+            scheduledAtMillis,
+            wifiOnly = if (settings.value.autoWifiForHeavy && isMeteredNetwork()) true else null,
+        )
     }
 
     fun enqueueSpecs(
@@ -282,6 +350,78 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
                 showMessage(if (specs.size == 1) "Added to download queue." else "Added ${specs.size} items to the queue.")
             }
             _probeState.value = ProbeState.Idle
+        }
+    }
+
+    fun isMeteredNetwork(): Boolean {
+        val connectivity = getApplication<Application>()
+            .getSystemService(ConnectivityManager::class.java)
+        return connectivity?.isActiveNetworkMetered == true
+    }
+
+    private fun applyAccessibilityDefaults(options: DownloadOptions): DownloadOptions {
+        return if (settings.value.captionFirst) {
+            options.copy(
+                writeSubtitles = true,
+                writeAutoSubtitles = true,
+                embedSubtitles = true,
+            )
+        } else {
+            options
+        }
+    }
+
+    suspend fun provenanceJson(taskId: String): String {
+        val task = container.database.downloadTasks().getById(taskId)
+            ?: return "{\"error\": \"task not found\"}"
+        val spec = runCatching {
+            container.json.decodeFromString<DownloadSpec>(task.specJson)
+        }.getOrNull()
+        val checksum = withContext(Dispatchers.IO) {
+            if (task.outputUri.isBlank()) {
+                ""
+            } else {
+                runCatching {
+                    val digest = java.security.MessageDigest.getInstance("SHA-256")
+                    getApplication<Application>().contentResolver
+                        .openInputStream(Uri.parse(task.outputUri))
+                        ?.use { stream ->
+                            val buffer = ByteArray(64 * 1024)
+                            while (true) {
+                                val read = stream.read(buffer)
+                                if (read <= 0) break
+                                digest.update(buffer, 0, read)
+                            }
+                        }
+                    digest.digest().joinToString("") { byte ->
+                        "%02x".format(byte.toInt() and 0xff)
+                    }
+                }.getOrDefault("")
+            }
+        }
+        fun esc(value: String): String = value
+            .replace("\\", "\\\\")
+            .replace("\"", "\\\"")
+            .replace("\n", " ")
+        return buildString {
+            appendLine("{")
+            appendLine("  \"schema\": \"cassandra-provenance/1\",")
+            appendLine("  \"title\": \"${esc(task.title)}\",")
+            appendLine("  \"sourceUrl\": \"${esc(task.url)}\",")
+            appendLine("  \"extractor\": \"${esc(task.extractor)}\",")
+            appendLine("  \"mediaId\": \"${esc(task.mediaId)}\",")
+            appendLine("  \"uploader\": \"${esc(spec?.uploader.orEmpty())}\",")
+            appendLine("  \"durationSeconds\": ${spec?.durationSeconds ?: 0},")
+            appendLine("  \"thumbnailUrl\": \"${esc(task.thumbnailUrl)}\",")
+            appendLine("  \"mode\": \"${spec?.options?.mode?.name.orEmpty()}\",")
+            appendLine("  \"preset\": \"${spec?.options?.preset?.name.orEmpty()}\",")
+            appendLine("  \"captions\": ${spec?.options?.writeSubtitles == true || spec?.options?.embedSubtitles == true},")
+            appendLine("  \"outputName\": \"${esc(task.outputName)}\",")
+            appendLine("  \"outputMimeType\": \"${esc(task.outputMimeType)}\",")
+            appendLine("  \"outputSizeBytes\": ${task.outputSizeBytes},")
+            appendLine("  \"sha256\": \"$checksum\",")
+            appendLine("  \"completedAtMillis\": ${task.completedAtMillis}")
+            append("}")
         }
     }
 

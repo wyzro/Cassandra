@@ -15,9 +15,13 @@ import com.wyzro.cassandra.core.model.QualityPreset
 import com.wyzro.cassandra.core.security.CookieRecord
 import com.wyzro.cassandra.core.security.NetscapeCookies
 import com.wyzro.cassandra.core.settings.AppSettings
+import com.wyzro.cassandra.core.data.DownloadTaskEntity
+import com.wyzro.cassandra.core.model.MediaFormat
 import com.wyzro.cassandra.core.util.Arguments
+import com.wyzro.cassandra.core.util.LibraryInsights
 import com.wyzro.cassandra.core.util.Formatting
 import com.wyzro.cassandra.core.util.Redaction
+import com.wyzro.cassandra.core.util.SearchSource
 import com.wyzro.cassandra.core.util.Urls
 import com.wyzro.cassandra.feature.CassandraBackup
 import kotlinx.serialization.encodeToString
@@ -47,7 +51,70 @@ class CoreLogicTest {
         assertEquals("youtube.com", Urls.siteKey(urls.first()))
         assertEquals("example.co.uk", Urls.siteKey(urls.last()))
         assertTrue(Urls.isSupportedInput("ytsearch5:cassandra"))
+        assertTrue(Urls.isSupportedInput("scsearch20:lofi"))
+        assertTrue(Urls.isSupportedInput("bilisearch:music"))
+        assertTrue(Urls.isSupportedInput("nicosearch10:vocaloid"))
+        assertFalse(Urls.isSupportedInput("ytsearching:cassandra"))
         assertFalse(Urls.isSupportedInput("file:///tmp/video.mp4"))
+    }
+
+    @Test
+    fun buildsSearchQueriesForSupportedSources() {
+        assertEquals("ytsearch20:lofi beats", SearchSource.YOUTUBE.query("  lofi beats "))
+        assertEquals("scsearch20:lofi", SearchSource.SOUNDCLOUD.query("lofi"))
+        assertEquals("bilisearch:music", SearchSource.BILIBILI.query("music", limit = 0))
+        assertTrue(SearchSource.isSearchInput("nicosearch:vocaloid"))
+        assertFalse(SearchSource.isSearchInput("https://example.com/video"))
+    }
+
+    @Test
+    fun detectsDuplicatesRetentionAndPresetEstimates() {
+        fun task(id: String, size: Long, completed: Long) = DownloadTaskEntity(
+            id = id,
+            url = "https://www.youtube.com/watch?v=abc",
+            title = "Video",
+            extractor = "youtube",
+            mediaId = "abc",
+            specJson = "{}",
+            specHash = id,
+            status = "COMPLETED",
+            phase = "COMPLETED",
+            outputSizeBytes = size,
+            createdAtMillis = completed,
+            updatedAtMillis = completed,
+            completedAtMillis = completed,
+        )
+        val now = 100L * 24 * 60 * 60 * 1000
+        val tasks = listOf(task("a", 100, now - 40L * 24 * 60 * 60 * 1000), task("b", 300, now))
+        val groups = LibraryInsights.duplicateGroups(tasks)
+        assertEquals(1, groups.size)
+        assertEquals("b", groups.first().keep.id)
+        assertEquals(100L, groups.first().reclaimableBytes)
+        assertEquals(1, LibraryInsights.retentionCandidates(tasks, 30, now).size)
+        val formats = listOf(
+            MediaFormat(
+                formatId = "136",
+                height = 720,
+                videoCodec = "avc1",
+                fileSizeBytes = 70_000_000,
+            ),
+            MediaFormat(
+                formatId = "137",
+                height = 1080,
+                videoCodec = "avc1",
+                fileSizeBytes = 130_000_000,
+            ),
+            MediaFormat(
+                formatId = "140",
+                audioCodec = "mp4a",
+                audioBitrateKbps = 128.0,
+                fileSizeBytes = 10_000_000,
+            ),
+        )
+        assertEquals(
+            80_000_000L,
+            LibraryInsights.estimatePresetBytes(formats, QualityPreset.P720),
+        )
     }
 
     @Test

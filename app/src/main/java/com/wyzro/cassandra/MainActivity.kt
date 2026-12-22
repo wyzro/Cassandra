@@ -55,6 +55,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -92,14 +93,14 @@ data class TaskDetailRoute(val taskId: String) : NavKey
 
 private enum class TopLevelDestination(
     val route: NavKey,
-    val label: String,
+    val labelRes: Int,
     val icon: ImageVector,
     val selectedIcon: ImageVector,
 ) {
-    HOME(HomeRoute, "Home", Icons.Outlined.Home, Icons.Filled.Home),
-    DOWNLOADS(DownloadsRoute, "Downloads", Icons.Outlined.Download, Icons.Filled.Download),
-    COOKIES(CookieProfilesRoute, "Cookies", Icons.Outlined.Cookie, Icons.Filled.Cookie),
-    SETTINGS(SettingsRoute, "Settings", Icons.Outlined.Settings, Icons.Filled.Settings),
+    HOME(HomeRoute, R.string.nav_home, Icons.Outlined.Home, Icons.Filled.Home),
+    DOWNLOADS(DownloadsRoute, R.string.nav_downloads, Icons.Outlined.Download, Icons.Filled.Download),
+    COOKIES(CookieProfilesRoute, R.string.nav_cookies, Icons.Outlined.Cookie, Icons.Filled.Cookie),
+    SETTINGS(SettingsRoute, R.string.nav_settings, Icons.Outlined.Settings, Icons.Filled.Settings),
 }
 
 class MainActivity : ComponentActivity() {
@@ -274,7 +275,7 @@ fun CassandraApp(
                                 },
                                 label = {
                                     Text(
-                                        destination.label,
+                                        stringResource(destination.labelRes),
                                         maxLines = 1,
                                         softWrap = false,
                                     )
@@ -333,7 +334,7 @@ fun CassandraApp(
                                         selected = selectedDestination == destination,
                                     )
                                 },
-                                label = { Text(destination.label) },
+                                label = { Text(stringResource(destination.labelRes)) },
                                 alwaysShowLabel = true,
                                 colors = NavigationRailItemDefaults.colors(
                                     selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -423,9 +424,9 @@ private fun DestinationIcon(
                 }
             },
         ) {
-            Icon(icon, contentDescription = destination.label)
+            Icon(icon, contentDescription = stringResource(destination.labelRes))
         }
     } else {
-        Icon(icon, contentDescription = destination.label)
+        Icon(icon, contentDescription = stringResource(destination.labelRes))
     }
 }

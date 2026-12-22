@@ -5,7 +5,8 @@ Cassandra is an Android media downloader powered by yt-dlp. It provides a native
 ## Features
 
 - Video, audio, subtitle, playlist, and channel downloads
-- Bulk link import and bulk queue actions
+- Bulk link import with auto best video, auto best MP3, or manual setup for every link
+- Search on YouTube, SoundCloud, Bilibili, and NicoNico
 - Adaptive phone, foldable, tablet, and landscape layouts
 - Material You dynamic color on Android 12 and newer, with seed palettes on older versions
 - Format and quality selection with advanced download options
@@ -14,6 +15,22 @@ Cassandra is an Android media downloader powered by yt-dlp. It provides a native
 - Metadata, thumbnail, chapter, SponsorBlock, clip, and custom command support
 - MediaStore and Storage Access Framework destinations
 - yt-dlp stable and nightly update channels
+- Accessibility options: caption-first downloads, high contrast, reduced motion
+- Duplicate manager, storage budget, retention cleanup, and provenance export with SHA-256 checksum
+
+## Showcase
+
+| Home | Bulk | Search |
+| --- | --- | --- |
+| ![Home](docs/screenshots/home-single.png) | ![Bulk](docs/screenshots/home-bulk.png) | ![Search](docs/screenshots/search-results.png) |
+
+| Options | Downloads | Cookies |
+| --- | --- | --- |
+| ![Options](docs/screenshots/preview-options.png) | ![Downloads](docs/screenshots/downloads.png) | ![Cookies](docs/screenshots/cookies.png) |
+
+| Settings |  |  |
+| --- | --- | --- |
+| ![Settings](docs/screenshots/settings.png) |  |  |
 
 ## Android support
 
@@ -49,6 +66,10 @@ Build a release APK:
 ```
 
 Release signing is configured through an untracked `keystore.properties` file with `storeFile`, `storePassword`, `keyAlias`, and `keyPassword` entries.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Translations live in separate string files; see [TRANSLATING.md](TRANSLATING.md).
 
 ## License
 

@@ -58,6 +58,7 @@ import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Terminal
+import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Wifi
@@ -88,6 +89,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -98,6 +100,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.documentfile.provider.DocumentFile
+import com.wyzro.cassandra.R
 import com.wyzro.cassandra.core.data.CommandTemplateEntity
 import com.wyzro.cassandra.core.data.ObservedSourceEntity
 import com.wyzro.cassandra.core.engine.EngineState
@@ -549,6 +552,41 @@ fun SettingsScreen(
                 }
             }
 
+            if (selectedCategory == SettingsCategory.DOWNLOADS) item {
+                SettingsCard {
+                    SettingSwitch(
+                        icon = Icons.Filled.Wifi,
+                        title = stringResource(R.string.settings_auto_wifi_heavy),
+                        subtitle = stringResource(R.string.settings_auto_wifi_heavy_sub),
+                        checked = settings.autoWifiForHeavy,
+                        onCheckedChange = { checked ->
+                            viewModel.updateSettings { it.copy(autoWifiForHeavy = checked) }
+                        },
+                    )
+                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                        DropdownField(
+                            label = stringResource(R.string.settings_storage_budget),
+                            value = settings.storageBudgetGb,
+                            options = listOf(0, 2, 5, 10, 20, 50, 100),
+                            optionLabel = { it.toString() },
+                            onValueChange = { value ->
+                                viewModel.updateSettings { it.copy(storageBudgetGb = value) }
+                            },
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        DropdownField(
+                            label = stringResource(R.string.settings_retention),
+                            value = settings.retentionDays,
+                            options = listOf(0, 7, 30, 90, 180, 365),
+                            optionLabel = { it.toString() },
+                            onValueChange = { value ->
+                                viewModel.updateSettings { it.copy(retentionDays = value) }
+                            },
+                        )
+                    }
+                }
+            }
+
             if (selectedCategory == SettingsCategory.APPEARANCE) item {
                 SectionTitle("Appearance")
                 SettingsCard {
@@ -666,6 +704,38 @@ fun SettingsScreen(
                         checked = settings.showThumbnails,
                         onCheckedChange = { checked ->
                             viewModel.updateSettings { it.copy(showThumbnails = checked) }
+                        },
+                    )
+                }
+            }
+
+            if (selectedCategory == SettingsCategory.APPEARANCE) item {
+                SettingsCard {
+                    SettingSwitch(
+                        icon = Icons.Filled.Subtitles,
+                        title = stringResource(R.string.a11y_caption_first),
+                        subtitle = stringResource(R.string.a11y_caption_first_sub),
+                        checked = settings.captionFirst,
+                        onCheckedChange = { checked ->
+                            viewModel.updateSettings { it.copy(captionFirst = checked) }
+                        },
+                    )
+                    SettingSwitch(
+                        icon = Icons.Filled.Visibility,
+                        title = stringResource(R.string.a11y_high_contrast),
+                        subtitle = stringResource(R.string.a11y_high_contrast_sub),
+                        checked = settings.highContrast,
+                        onCheckedChange = { checked ->
+                            viewModel.updateSettings { it.copy(highContrast = checked) }
+                        },
+                    )
+                    SettingSwitch(
+                        icon = Icons.Filled.Refresh,
+                        title = stringResource(R.string.a11y_reduce_motion),
+                        subtitle = stringResource(R.string.a11y_reduce_motion_sub),
+                        checked = settings.reduceMotion,
+                        onCheckedChange = { checked ->
+                            viewModel.updateSettings { it.copy(reduceMotion = checked) }
                         },
                     )
                 }

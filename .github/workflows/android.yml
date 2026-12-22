@@ -26,12 +26,21 @@ jobs:
           "$SDKM" "platforms;android-37.1" "build-tools;36.0.0"
       - uses: gradle/actions/setup-gradle@v4
       - name: Unit tests, lint, and debug APKs
-        run: ./gradlew testDebugUnitTest lintDebug assembleDebug --stacktrace
+        run: ./gradlew testDebugUnitTest recordRoborazziDebug lintDebug assembleDebug --stacktrace
       - name: Checksums
         run: |
           cd app/build/outputs/apk/debug
           sha256sum *.apk | tee SHA256SUMS.txt
           ls -lh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: roborazzi-screenshots
+          path: |
+            app/build/outputs/roborazzi/*.png
+            build/outputs/roborazzi/*.png
+            app/build/outputs/roborazzi/**/*.png
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:
           name: cassandra-debug-apks

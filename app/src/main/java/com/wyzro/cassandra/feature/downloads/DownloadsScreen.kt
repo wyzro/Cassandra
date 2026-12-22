@@ -79,11 +79,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import com.wyzro.cassandra.R
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.wyzro.cassandra.core.data.DownloadTaskEntity
 import com.wyzro.cassandra.core.util.Formatting
+import com.wyzro.cassandra.core.util.LibraryInsights
 import com.wyzro.cassandra.feature.CassandraViewModel
 import com.wyzro.cassandra.ui.AdaptiveLayout
 import com.wyzro.cassandra.ui.AdaptivePage
@@ -118,6 +121,7 @@ fun DownloadsScreen(
     var showClearHistory by remember { mutableStateOf(false) }
     var showRemoveSelected by remember { mutableStateOf(false) }
     var showCancelAll by remember { mutableStateOf(false) }
+    var showDeleteDuplicates by remember { mutableStateOf(false) }
 
     val visibleTasks = tasks
         .filter { task ->
@@ -200,12 +204,12 @@ fun DownloadsScreen(
                 value = search,
                 onValueChange = { search = it },
                 modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text("Search downloads") },
+                placeholder = { Text(stringResource(R.string.downloads_search)) },
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                 trailingIcon = {
                     if (search.isNotBlank()) {
                         IconButton(onClick = { search = "" }) {
-                            Icon(Icons.Filled.Close, contentDescription = "Clear search")
+                            Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.downloads_clear_search))
                         }
                     }
                 },
@@ -217,6 +221,144 @@ fun DownloadsScreen(
                     unfocusedBorderColor = MaterialTheme.colorScheme.surfaceContainerLow,
                 ),
             )
+        }
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            val duplicateGroups = LibraryInsights.duplicateGroups(tasks)
+            val downloaded = LibraryInsights.downloadedBytes(tasks)
+            val queueEstimate = LibraryInsights.queuedEstimateBytes(tasks)
+            val reclaimable = duplicateGroups.sumOf { it.reclaimableBytes }
+            val retention = LibraryInsights.retentionCandidates(
+                tasks,
+                settings.retentionDays,
+                System.currentTimeMillis(),
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    stringResource(R.string.storage_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    StorageStat(
+                        label = stringResource(R.string.storage_downloaded),
+                        value = if (downloaded == 0L) "0 B" else Formatting.bytes(downloaded),
+                        modifier = Modifier.weight(1f),
+                    )
+                    StorageStat(
+                        label = stringResource(R.string.storage_queue_estimate),
+                        value = if (queueEstimate == 0L) "0 B" else Formatting.bytes(queueEstimate),
+                        modifier = Modifier.weight(1f),
+                    )
+                    StorageStat(
+                        label = stringResource(R.string.storage_reclaim),
+                        value = if (reclaimable == 0L) "0 B" else Formatting.bytes(reclaimable),
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                if (settings.storageBudgetGb > 0) {
+                    val budgetBytes = settings.storageBudgetGb * 1024L * 1024L * 1024L
+                    Text(
+                        stringResource(
+                            R.string.storage_budget_value,
+                            Formatting.bytes(downloaded),
+                            Formatting.bytes(budgetBytes),
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    LinearProgressIndicator(
+                        progress = {
+                            (downloaded.toFloat() / budgetBytes.toFloat()).coerceIn(0f, 1f)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                if (duplicateGroups.isNotEmpty()) {
+                    Text(
+                        stringResource(R.string.duplicates_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        stringResource(
+                            R.string.duplicates_body,
+                            duplicateGroups.size,
+                            Formatting.bytes(reclaimable),
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    duplicateGroups.take(5).forEach { group ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    group.keep.title,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    "${group.tasks.size} copies · ${Formatting.bytes(group.reclaimableBytes)}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        HorizontalDivider(
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = {
+                                duplicateGroups.forEach { group ->
+                                    group.removable.forEach {
+                                        viewModel.remove(it.id, deleteFile = false)
+                                    }
+                                }
+                            },
+                            modifier = Modifier.weight(1f).height(44.dp),
+                        ) {
+                            Text(stringResource(R.string.duplicates_keep_best), maxLines = 1)
+                        }
+                        OutlinedButton(
+                            onClick = { showDeleteDuplicates = true },
+                            modifier = Modifier.weight(1f).height(44.dp),
+                        ) {
+                            Text(stringResource(R.string.duplicates_delete_others), maxLines = 1)
+                        }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = {
+                            tasks
+                                .filter { it.status in setOf("FAILED", "CANCELED") }
+                                .forEach { viewModel.remove(it.id, deleteFile = false) }
+                        },
+                        modifier = Modifier.weight(1f).height(44.dp),
+                    ) {
+                        Text(stringResource(R.string.storage_cleanup_failed), maxLines = 1)
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            retention.forEach { viewModel.remove(it.id, deleteFile = false) }
+                        },
+                        enabled = retention.isNotEmpty(),
+                        modifier = Modifier.weight(1f).height(44.dp),
+                    ) {
+                        Text(
+                            stringResource(R.string.storage_apply_retention) +
+                                if (retention.isNotEmpty()) " (${retention.size})" else "",
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
         }
         if (!selectionMode) item(span = { GridItemSpan(maxLineSpan) }) {
             BulkToolbar(
@@ -246,7 +388,7 @@ fun DownloadsScreen(
                 ) {
                     Icon(Icons.Filled.Delete, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
-                    Text("Clear history")
+                    Text(stringResource(R.string.downloads_clear_history))
                 }
             }
         }
@@ -256,11 +398,11 @@ fun DownloadsScreen(
                 EmptyState(
                     icon = Icons.Filled.Download,
                     title = when (selectedTab) {
-                        DownloadTab.QUEUE -> "Queue is empty"
-                        DownloadTab.HISTORY -> "No history yet"
-                        DownloadTab.ALL -> "No downloads yet"
+                        DownloadTab.QUEUE -> stringResource(R.string.downloads_empty_queue_title)
+                        DownloadTab.HISTORY -> stringResource(R.string.downloads_empty_history_title)
+                        DownloadTab.ALL -> stringResource(R.string.downloads_empty_all_title)
                     },
-                    message = "Paste or share a link from Home to start a download.",
+                    message = stringResource(R.string.downloads_empty_body),
                 )
             }
         } else {
@@ -321,6 +463,31 @@ fun DownloadsScreen(
         )
     }
     }
+    }
+
+    if (showDeleteDuplicates) {
+        AlertDialog(
+            onDismissRequest = { showDeleteDuplicates = false },
+            title = { Text(stringResource(R.string.duplicates_confirm_title)) },
+            text = { Text(stringResource(R.string.duplicates_confirm_body)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        LibraryInsights.duplicateGroups(tasks).forEach { group ->
+                            group.removable.forEach {
+                                viewModel.remove(it.id, deleteFile = true)
+                            }
+                        }
+                        showDeleteDuplicates = false
+                    },
+                ) { Text(stringResource(R.string.duplicates_delete_others)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteDuplicates = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
     }
 
     if (showCancelAll) {
@@ -384,6 +551,30 @@ fun DownloadsScreen(
 }
 
 @Composable
+private fun StorageStat(label: String, value: String, modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier.height(76.dp),
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+            Text(
+                value,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+            )
+            Text(
+                label,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+            )
+        }
+    }
+}
+
+@Composable
 private fun BulkToolbar(
     selectionMode: Boolean,
     selectedCount: Int,
@@ -398,19 +589,19 @@ private fun BulkToolbar(
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "Bulk actions",
+                stringResource(R.string.bulk_actions),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f),
             )
             Text(
-                if (selectionMode) "$selectedCount of $visibleCount selected" else "$visibleCount visible",
+                if (selectionMode) stringResource(R.string.bulk_selected_of, selectedCount, visibleCount) else stringResource(R.string.bulk_visible, visibleCount),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         Text(
-            "Selection",
+            stringResource(R.string.bulk_selection),
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -435,7 +626,7 @@ private fun BulkToolbar(
                 Icon(Icons.Filled.Checklist, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    if (selectionMode) "Selecting" else "Select",
+                    if (selectionMode) stringResource(R.string.bulk_selecting) else stringResource(R.string.bulk_select),
                     maxLines = 1,
                     softWrap = false,
                 )
@@ -448,22 +639,21 @@ private fun BulkToolbar(
             ) {
                 Icon(Icons.Filled.SelectAll, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("Select all", maxLines = 1, softWrap = false)
+                Text(stringResource(R.string.select_all), maxLines = 1, softWrap = false)
             }
-            if (selectedCount > 0) {
-                OutlinedButton(
+            OutlinedButton(
                     onClick = onClearSelection,
+                    enabled = selectedCount > 0,
                     contentPadding = PaddingValues(horizontal = 8.dp),
                     modifier = Modifier.weight(1f).height(44.dp),
                 ) {
                     Icon(Icons.Filled.Close, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Clear", maxLines = 1, softWrap = false)
-                }
+                    Text(stringResource(R.string.bulk_clear_selection), maxLines = 1, softWrap = false)
             }
         }
         Text(
-            "Queue",
+            stringResource(R.string.bulk_queue),
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -475,7 +665,7 @@ private fun BulkToolbar(
             ) {
                 Icon(Icons.Filled.Pause, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("Pause", maxLines = 1, softWrap = false)
+                Text(stringResource(R.string.bulk_pause), maxLines = 1, softWrap = false)
             }
             OutlinedButton(
                 onClick = onResumeAll,
@@ -484,7 +674,7 @@ private fun BulkToolbar(
             ) {
                 Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("Resume", maxLines = 1, softWrap = false)
+                Text(stringResource(R.string.bulk_resume), maxLines = 1, softWrap = false)
             }
             OutlinedButton(
                 onClick = onCancelAll,
@@ -493,7 +683,7 @@ private fun BulkToolbar(
             ) {
                 Icon(Icons.Filled.Cancel, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("Cancel", maxLines = 1, softWrap = false)
+                Text(stringResource(R.string.cancel), maxLines = 1, softWrap = false)
             }
         }
     }

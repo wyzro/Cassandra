@@ -38,4 +38,11 @@ data class AppSettings(
     val logRetentionDays: Int = 14,
     val secureScreen: Boolean = false,
     val firstRunComplete: Boolean = false,
+    val captionFirst: Boolean = false,
+    val highContrast: Boolean = false,
+    val reduceMotion: Boolean = false,
+    val storageBudgetGb: Int = 0,
+    val retentionDays: Int = 0,
+    val autoWifiForHeavy: Boolean = false,
+    val heavyThresholdMb: Int = 200,
 )

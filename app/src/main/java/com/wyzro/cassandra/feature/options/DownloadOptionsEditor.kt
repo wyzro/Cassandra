@@ -8,7 +8,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
@@ -19,7 +22,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.Surface
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import com.wyzro.cassandra.R
+import com.wyzro.cassandra.ui.ChoiceGrid
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,6 +47,7 @@ import com.wyzro.cassandra.core.model.MediaMetadata
 import com.wyzro.cassandra.core.model.QualityPreset
 import com.wyzro.cassandra.core.model.SponsorBlockMode
 import com.wyzro.cassandra.core.util.Formatting
+import com.wyzro.cassandra.core.util.LibraryInsights
 import com.wyzro.cassandra.ui.DropdownField
 import com.wyzro.cassandra.ui.OptionTextField
 import com.wyzro.cassandra.ui.SectionTitle
@@ -57,57 +67,57 @@ fun DownloadOptionsEditor(
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (showModeAndPreset) {
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                DownloadMode.entries.forEach { mode ->
-                    FilterChip(
-                        selected = options.mode == mode,
-                        onClick = { onOptionsChange(options.copy(mode = mode)) },
-                        label = {
-                            Text(mode.name.lowercase().replaceFirstChar { it.uppercase() })
-                        },
-                    )
-                }
-            }
+            ChoiceGrid(
+                options = DownloadMode.entries,
+                selected = options.mode,
+                label = { mode -> modeLabel(mode) },
+                onSelect = { mode -> onOptionsChange(options.copy(mode = mode)) },
+                columns = 4,
+            )
             if (options.mode == DownloadMode.VIDEO) {
-                Text("Quality", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    QualityPreset.entries
-                        .filter { it != QualityPreset.CUSTOM_FORMAT }
-                        .forEach { preset ->
-                            FilterChip(
-                                selected = options.preset == preset && options.formatSelector.isBlank(),
-                                onClick = {
-                                    onOptionsChange(
-                                        options.copy(preset = preset, formatSelector = ""),
-                                    )
-                                },
-                                label = { Text(presetLabel(preset)) },
-                            )
-                        }
+                Text(
+                    stringResource(R.string.quality),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                ChoiceGrid(
+                    options = QualityPreset.entries.filter { it != QualityPreset.CUSTOM_FORMAT },
+                    selected = if (options.formatSelector.isBlank()) options.preset else null,
+                    label = { preset -> presetLabel(preset) },
+                    onSelect = { preset ->
+                        onOptionsChange(options.copy(preset = preset, formatSelector = ""))
+                    },
+                    columns = 3,
+                )
+            }
+
+            if (options.mode == DownloadMode.VIDEO && metadata != null) {
+                val estimate = LibraryInsights.estimatePresetBytes(metadata.formats, options.preset)
+                if (estimate > 0) {
+                    Text(
+                        stringResource(R.string.estimate_preset, Formatting.bytes(estimate)),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
 
             if (options.mode == DownloadMode.AUDIO) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     DropdownField(
-                        label = "Audio format",
+                        label = stringResource(R.string.audio_format),
                         value = options.audioFormat,
                         options = listOf("m4a", "mp3", "opus", "ogg", "flac", "wav", "best"),
                         optionLabel = { it.uppercase() },
                         onValueChange = { onOptionsChange(options.copy(audioFormat = it)) },
                         modifier = Modifier.weight(1f),
                     )
+                    val levelLabel = stringResource(R.string.audio_level, "")
                     DropdownField(
-                        label = "Audio quality",
+                        label = stringResource(R.string.audio_quality),
                         value = options.audioQuality,
                         options = listOf("0", "2", "5", "9", "320K", "192K", "128K"),
-                        optionLabel = { if (it.length == 1) "Level $it" else it },
+                        optionLabel = { if (it.length == 1) levelLabel.trim() + " " + it else it },
                         onValueChange = { onOptionsChange(options.copy(audioQuality = it)) },
                         modifier = Modifier.weight(1f),
                     )
@@ -116,7 +126,10 @@ fun DownloadOptionsEditor(
         }
 
         if (metadata != null && metadata.formats.isNotEmpty() && options.mode != DownloadMode.SUBTITLES) {
-            SectionTitle("Formats", subtitle = "Choose an exact stream or keep the preset above.")
+            SectionTitle(
+                stringResource(R.string.formats),
+                subtitle = stringResource(R.string.formats_subtitle),
+            )
             val formats = metadata.formats
                 .filter { format ->
                     when (options.mode) {
@@ -129,47 +142,90 @@ fun DownloadOptionsEditor(
                         .thenByDescending { it.totalBitrateKbps },
                 )
                 .take(40)
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                formats.forEach { format ->
+            Column {
+                formats.forEachIndexed { index, format ->
                     val selector = when {
                         format.isVideo && !format.isAudio -> "${format.formatId}+ba/${format.formatId}"
                         else -> format.formatId
                     }
-                    FilterChip(
-                        selected = options.formatSelector == selector,
-                        onClick = {
-                            onOptionsChange(
-                                options.copy(
-                                    preset = QualityPreset.CUSTOM_FORMAT,
-                                    formatSelector = selector,
-                                ),
-                            )
+                    val selected = options.formatSelector == selector
+                    val primary = buildList {
+                        if (format.height > 0) add("${format.height}p")
+                        if (format.fps > 0) add("${format.fps.toInt()} fps")
+                        if (format.extension.isNotBlank()) add(format.extension.uppercase())
+                        if (format.videoCodec.isNotBlank() && format.videoCodec != "none") {
+                            add(format.videoCodec.substringBefore('.'))
+                        }
+                        if (format.audioCodec.isNotBlank() && format.audioCodec != "none") {
+                            add(format.audioCodec.substringBefore('.'))
+                        }
+                        if (format.estimatedSizeBytes > 0) add(Formatting.bytes(format.estimatedSizeBytes))
+                    }.joinToString(" · ")
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable {
+                                onOptionsChange(
+                                    options.copy(
+                                        preset = QualityPreset.CUSTOM_FORMAT,
+                                        formatSelector = selector,
+                                    ),
+                                )
+                            },
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (selected) {
+                            MaterialTheme.colorScheme.secondaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surface.copy(alpha = 0f)
                         },
-                        label = {
-                            Text(
-                                buildList {
-                                    if (format.height > 0) add("${format.height}p")
-                                    if (format.fps > 0) add("${format.fps.toInt()} fps")
-                                    if (format.extension.isNotBlank()) add(format.extension.uppercase())
-                                    if (format.videoCodec.isNotBlank() && format.videoCodec != "none") {
-                                        add(format.videoCodec.substringBefore('.'))
-                                    }
-                                    if (format.audioCodec.isNotBlank() && format.audioCodec != "none") {
-                                        add(format.audioCodec.substringBefore('.'))
-                                    }
-                                    if (format.estimatedSizeBytes > 0) add(Formatting.bytes(format.estimatedSizeBytes))
-                                    add("ID ${format.formatId}")
-                                }.joinToString(" · "),
-                            )
+                        contentColor = if (selected) {
+                            MaterialTheme.colorScheme.onSecondaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
                         },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    primary.ifBlank { format.formatId },
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    stringResource(R.string.format_id, format.formatId),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            if (selected) {
+                                Text(
+                                    "✓",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        }
+                    }
+                    if (index < formats.lastIndex) {
+                        HorizontalDivider(
+                            modifier = Modifier.padding(horizontal = 14.dp),
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                        )
+                    }
                 }
             }
         }
 
         if (metadata != null && metadata.subtitles.isNotEmpty()) {
-            SectionTitle("Subtitles")
+            SectionTitle(stringResource(R.string.subtitles))
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -203,7 +259,11 @@ fun DownloadOptionsEditor(
                         },
                         label = {
                             Text(
-                                "${track.language}${if (track.automatic) " auto" else ""}",
+                                if (track.automatic) {
+                                    stringResource(R.string.subtitle_auto, track.language)
+                                } else {
+                                    track.language
+                                },
                             )
                         },
                     )
@@ -214,7 +274,7 @@ fun DownloadOptionsEditor(
         if (cookieProfiles.isNotEmpty()) {
             val selectedProfile = cookieProfiles.firstOrNull { it.id == options.cookieProfileId }
             DropdownField(
-                label = "Cookie profile",
+                label = stringResource(R.string.cookie_profile),
                 value = selectedProfile?.id ?: "",
                 options = listOf("") + cookieProfiles.map { it.id },
                 optionLabel = { id ->
@@ -725,17 +785,30 @@ private fun NumberField(
     )
 }
 
+@Composable
+private fun modeLabel(mode: DownloadMode): String {
+    return stringResource(
+        when (mode) {
+            DownloadMode.VIDEO -> R.string.mode_video
+            DownloadMode.AUDIO -> R.string.mode_audio
+            DownloadMode.SUBTITLES -> R.string.mode_subtitles
+            DownloadMode.CUSTOM -> R.string.mode_custom
+        },
+    )
+}
+
+@Composable
 private fun presetLabel(preset: QualityPreset): String {
     return when (preset) {
-        QualityPreset.BEST -> "Best"
+        QualityPreset.BEST -> stringResource(R.string.quality_best)
         QualityPreset.P2160 -> "2160p"
         QualityPreset.P1440 -> "1440p"
         QualityPreset.P1080 -> "1080p"
         QualityPreset.P720 -> "720p"
         QualityPreset.P480 -> "480p"
         QualityPreset.P360 -> "360p"
-        QualityPreset.DATA_SAVER -> "Data saver"
-        QualityPreset.COMPATIBILITY -> "Compatible MP4"
-        QualityPreset.CUSTOM_FORMAT -> "Custom"
+        QualityPreset.DATA_SAVER -> stringResource(R.string.quality_data_saver)
+        QualityPreset.COMPATIBILITY -> stringResource(R.string.quality_compatible)
+        QualityPreset.CUSTOM_FORMAT -> stringResource(R.string.mode_custom)
     }
 }
