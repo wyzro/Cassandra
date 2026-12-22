@@ -296,7 +296,7 @@ fun DownloadOptionsEditor(
         }
 
         if (templates.isNotEmpty()) {
-            SectionTitle("Templates")
+            SectionTitle(stringResource(R.string.ui_templates))
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -330,422 +330,485 @@ fun DownloadOptionsEditor(
 }
 
 @Composable
+private fun AdvancedGroup(
+    title: String,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    Column {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .clickable { onToggle() }
+                .padding(horizontal = 4.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f),
+            )
+            Icon(
+                if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                contentDescription = null,
+            )
+        }
+        if (expanded) {
+            Column(
+                modifier = Modifier.padding(bottom = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                content()
+            }
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+    }
+}
+
+@Composable
 private fun AdvancedOptions(
     options: DownloadOptions,
     onOptionsChange: (DownloadOptions) -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        SectionTitle("Format and processing")
-        OptionTextField(
-            label = "Format selector",
-            value = options.formatSelector,
-            onValueChange = { onOptionsChange(options.copy(formatSelector = it)) },
-            placeholder = "bv*+ba/b",
-            supportingText = "Leave empty to use the selected preset.",
-        )
-        OptionTextField(
-            label = "Format sort",
-            value = options.formatSort,
-            onValueChange = { onOptionsChange(options.copy(formatSort = it)) },
-            placeholder = "res,fps,codec:h264",
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            DropdownField(
-                label = "Merge container",
-                value = options.mergeOutputFormat,
-                options = listOf("mp4", "mkv", "webm", "mov"),
-                optionLabel = { it.uppercase() },
-                onValueChange = { onOptionsChange(options.copy(mergeOutputFormat = it)) },
-                modifier = Modifier.weight(1f),
+    var openGroup by remember { mutableStateOf<String?>(null) }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        AdvancedGroup(
+            title = stringResource(R.string.ui_format_and_processing),
+            expanded = openGroup == "ui_format_and_processing",
+            onToggle = { openGroup = if (openGroup == "ui_format_and_processing") null else "ui_format_and_processing" },
+        ) {
+            OptionTextField(
+                label = stringResource(R.string.ui_format_selector),
+                value = options.formatSelector,
+                onValueChange = { onOptionsChange(options.copy(formatSelector = it)) },
+                placeholder = "bv*+ba/b",
+                supportingText = stringResource(R.string.ui_leave_empty_to_use_the_selected_preset),
             )
+            OptionTextField(
+                label = stringResource(R.string.ui_format_sort),
+                value = options.formatSort,
+                onValueChange = { onOptionsChange(options.copy(formatSort = it)) },
+                placeholder = "res,fps,codec:h264",
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                DropdownField(
+                    label = stringResource(R.string.ui_merge_container),
+                    value = options.mergeOutputFormat,
+                    options = listOf("mp4", "mkv", "webm", "mov"),
+                    optionLabel = { it.uppercase() },
+                    onValueChange = { onOptionsChange(options.copy(mergeOutputFormat = it)) },
+                    modifier = Modifier.weight(1f),
+                )
+                DropdownField(
+                    label = stringResource(R.string.ui_remux_to),
+                    value = options.remuxVideo,
+                    options = listOf("", "mp4", "mkv", "webm", "mov"),
+                    optionLabel = { if (it.isBlank()) "Off" else it.uppercase() },
+                    onValueChange = { onOptionsChange(options.copy(remuxVideo = it)) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
             DropdownField(
-                label = "Remux to",
-                value = options.remuxVideo,
+                label = stringResource(R.string.ui_recode_video_to),
+                value = options.recodeVideo,
                 options = listOf("", "mp4", "mkv", "webm", "mov"),
                 optionLabel = { if (it.isBlank()) "Off" else it.uppercase() },
-                onValueChange = { onOptionsChange(options.copy(remuxVideo = it)) },
-                modifier = Modifier.weight(1f),
+                onValueChange = { onOptionsChange(options.copy(recodeVideo = it)) },
+            )
+            SwitchOption(
+                title = stringResource(R.string.ui_multiple_audio_streams),
+                subtitle = stringResource(R.string.ui_keep_every_available_audio_track_when_supported),
+                checked = options.audioMultistreams,
+                onCheckedChange = { onOptionsChange(options.copy(audioMultistreams = it)) },
             )
         }
-        DropdownField(
-            label = "Recode video to",
-            value = options.recodeVideo,
-            options = listOf("", "mp4", "mkv", "webm", "mov"),
-            optionLabel = { if (it.isBlank()) "Off" else it.uppercase() },
-            onValueChange = { onOptionsChange(options.copy(recodeVideo = it)) },
-        )
-        SwitchOption(
-            title = "Multiple audio streams",
-            subtitle = "Keep every available audio track when supported.",
-            checked = options.audioMultistreams,
-            onCheckedChange = { onOptionsChange(options.copy(audioMultistreams = it)) },
-        )
-
-        HorizontalDivider()
-        SectionTitle("Subtitles and metadata")
-        SwitchOption(
-            title = "Download subtitles",
-            checked = options.writeSubtitles,
-            onCheckedChange = { onOptionsChange(options.copy(writeSubtitles = it)) },
-        )
-        SwitchOption(
-            title = "Download automatic captions",
-            checked = options.writeAutoSubtitles,
-            onCheckedChange = { onOptionsChange(options.copy(writeAutoSubtitles = it)) },
-        )
-        SwitchOption(
-            title = "Embed subtitles",
-            checked = options.embedSubtitles,
-            onCheckedChange = { onOptionsChange(options.copy(embedSubtitles = it)) },
-        )
-        OptionTextField(
-            label = "Subtitle languages",
-            value = options.subtitleLanguages,
-            onValueChange = { onOptionsChange(options.copy(subtitleLanguages = it)) },
-            placeholder = "en.*,id.*",
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            OptionTextField(
-                label = "Subtitle format",
-                value = options.subtitleFormat,
-                onValueChange = { onOptionsChange(options.copy(subtitleFormat = it)) },
-                modifier = Modifier.weight(1f),
+        AdvancedGroup(
+            title = stringResource(R.string.ui_subtitles_and_metadata),
+            expanded = openGroup == "ui_subtitles_and_metadata",
+            onToggle = { openGroup = if (openGroup == "ui_subtitles_and_metadata") null else "ui_subtitles_and_metadata" },
+        ) {
+            SwitchOption(
+                title = stringResource(R.string.download_subtitles),
+                checked = options.writeSubtitles,
+                onCheckedChange = { onOptionsChange(options.copy(writeSubtitles = it)) },
             )
+            SwitchOption(
+                title = stringResource(R.string.ui_download_automatic_captions),
+                checked = options.writeAutoSubtitles,
+                onCheckedChange = { onOptionsChange(options.copy(writeAutoSubtitles = it)) },
+            )
+            SwitchOption(
+                title = stringResource(R.string.ui_embed_subtitles),
+                checked = options.embedSubtitles,
+                onCheckedChange = { onOptionsChange(options.copy(embedSubtitles = it)) },
+            )
+            OptionTextField(
+                label = stringResource(R.string.ui_subtitle_languages),
+                value = options.subtitleLanguages,
+                onValueChange = { onOptionsChange(options.copy(subtitleLanguages = it)) },
+                placeholder = "en.*,id.*",
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                OptionTextField(
+                    label = stringResource(R.string.ui_subtitle_format),
+                    value = options.subtitleFormat,
+                    onValueChange = { onOptionsChange(options.copy(subtitleFormat = it)) },
+                    modifier = Modifier.weight(1f),
+                )
+                DropdownField(
+                    label = stringResource(R.string.ui_convert_subtitles),
+                    value = options.convertSubtitles,
+                    options = listOf("", "srt", "vtt", "ass", "lrc"),
+                    optionLabel = { if (it.isBlank()) "Off" else it.uppercase() },
+                    onValueChange = { onOptionsChange(options.copy(convertSubtitles = it)) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            SwitchOption(
+                title = stringResource(R.string.ui_embed_metadata),
+                checked = options.embedMetadata,
+                onCheckedChange = { onOptionsChange(options.copy(embedMetadata = it)) },
+            )
+            SwitchOption(
+                title = stringResource(R.string.ui_embed_thumbnail),
+                checked = options.embedThumbnail,
+                onCheckedChange = { onOptionsChange(options.copy(embedThumbnail = it)) },
+            )
+            SwitchOption(
+                title = stringResource(R.string.ui_embed_chapters),
+                checked = options.embedChapters,
+                onCheckedChange = { onOptionsChange(options.copy(embedChapters = it)) },
+            )
+            SwitchOption(
+                title = stringResource(R.string.ui_save_thumbnail_file),
+                checked = options.writeThumbnail,
+                onCheckedChange = { onOptionsChange(options.copy(writeThumbnail = it)) },
+            )
+            SwitchOption(
+                title = stringResource(R.string.ui_save_description),
+                checked = options.writeDescription,
+                onCheckedChange = { onOptionsChange(options.copy(writeDescription = it)) },
+            )
+            SwitchOption(
+                title = stringResource(R.string.ui_save_info_json),
+                checked = options.writeInfoJson,
+                onCheckedChange = { onOptionsChange(options.copy(writeInfoJson = it)) },
+            )
+        }
+        AdvancedGroup(
+            title = stringResource(R.string.ui_sponsorblock_clips_and_chapters),
+            expanded = openGroup == "ui_sponsorblock_clips_and_chapters",
+            onToggle = { openGroup = if (openGroup == "ui_sponsorblock_clips_and_chapters") null else "ui_sponsorblock_clips_and_chapters" },
+        ) {
             DropdownField(
-                label = "Convert subtitles",
-                value = options.convertSubtitles,
-                options = listOf("", "srt", "vtt", "ass", "lrc"),
-                optionLabel = { if (it.isBlank()) "Off" else it.uppercase() },
-                onValueChange = { onOptionsChange(options.copy(convertSubtitles = it)) },
-                modifier = Modifier.weight(1f),
-            )
-        }
-        SwitchOption(
-            title = "Embed metadata",
-            checked = options.embedMetadata,
-            onCheckedChange = { onOptionsChange(options.copy(embedMetadata = it)) },
-        )
-        SwitchOption(
-            title = "Embed thumbnail",
-            checked = options.embedThumbnail,
-            onCheckedChange = { onOptionsChange(options.copy(embedThumbnail = it)) },
-        )
-        SwitchOption(
-            title = "Embed chapters",
-            checked = options.embedChapters,
-            onCheckedChange = { onOptionsChange(options.copy(embedChapters = it)) },
-        )
-        SwitchOption(
-            title = "Save thumbnail file",
-            checked = options.writeThumbnail,
-            onCheckedChange = { onOptionsChange(options.copy(writeThumbnail = it)) },
-        )
-        SwitchOption(
-            title = "Save description",
-            checked = options.writeDescription,
-            onCheckedChange = { onOptionsChange(options.copy(writeDescription = it)) },
-        )
-        SwitchOption(
-            title = "Save info JSON",
-            checked = options.writeInfoJson,
-            onCheckedChange = { onOptionsChange(options.copy(writeInfoJson = it)) },
-        )
-
-        HorizontalDivider()
-        SectionTitle("SponsorBlock, clips, and chapters")
-        DropdownField(
-            label = "SponsorBlock",
-            value = options.sponsorBlockMode,
-            options = SponsorBlockMode.entries,
-            optionLabel = { it.name.lowercase().replaceFirstChar { char -> char.uppercase() } },
-            onValueChange = { onOptionsChange(options.copy(sponsorBlockMode = it)) },
-        )
-        OptionTextField(
-            label = "SponsorBlock categories",
-            value = options.sponsorBlockCategories,
-            onValueChange = { onOptionsChange(options.copy(sponsorBlockCategories = it)) },
-        )
-        OptionTextField(
-            label = "SponsorBlock API",
-            value = options.sponsorBlockApi,
-            onValueChange = { onOptionsChange(options.copy(sponsorBlockApi = it)) },
-            placeholder = "https://sponsor.ajay.app",
-        )
-        OptionTextField(
-            label = "Download sections",
-            value = options.downloadSections,
-            onValueChange = { onOptionsChange(options.copy(downloadSections = it)) },
-            placeholder = "*00:01:00-00:02:30",
-            supportingText = "Separate multiple sections with semicolons.",
-            singleLine = false,
-        )
-        SwitchOption(
-            title = "Force keyframes at cuts",
-            checked = options.forceKeyframesAtCuts,
-            onCheckedChange = { onOptionsChange(options.copy(forceKeyframesAtCuts = it)) },
-        )
-        SwitchOption(
-            title = "Split by chapters",
-            checked = options.splitChapters,
-            onCheckedChange = { onOptionsChange(options.copy(splitChapters = it)) },
-        )
-        OptionTextField(
-            label = "Remove chapters",
-            value = options.removeChapters,
-            onValueChange = { onOptionsChange(options.copy(removeChapters = it)) },
-            placeholder = "intro|outro",
-        )
-
-        HorizontalDivider()
-        SectionTitle("Files")
-        OptionTextField(
-            label = "Filename template",
-            value = options.filenameTemplate,
-            onValueChange = { onOptionsChange(options.copy(filenameTemplate = it)) },
-            singleLine = false,
-        )
-        SwitchOption(
-            title = "Restrict filenames to ASCII",
-            checked = options.restrictFilenames,
-            onCheckedChange = { onOptionsChange(options.copy(restrictFilenames = it)) },
-        )
-        OptionTextField(
-            label = "Trim filename length",
-            value = if (options.trimFilenames == 0) "" else options.trimFilenames.toString(),
-            onValueChange = {
-                onOptionsChange(options.copy(trimFilenames = it.toIntOrNull() ?: 0))
-            },
-            keyboardType = KeyboardType.Number,
-            placeholder = "0 = off",
-        )
-        SwitchOption(
-            title = "Use download archive",
-            subtitle = "Skip media already recorded in the archive.",
-            checked = options.downloadArchive,
-            onCheckedChange = { onOptionsChange(options.copy(downloadArchive = it)) },
-        )
-        SwitchOption(
-            title = "Do not overwrite files",
-            checked = options.noOverwrites,
-            onCheckedChange = { onOptionsChange(options.copy(noOverwrites = it)) },
-        )
-        SwitchOption(
-            title = "Resume partial files",
-            checked = options.continueDownload,
-            onCheckedChange = { onOptionsChange(options.copy(continueDownload = it)) },
-        )
-
-        HorizontalDivider()
-        SectionTitle("Network and downloader")
-        SwitchOption(
-            title = "Use aria2c",
-            subtitle = "Faster for some HTTP downloads, with native fallback on retry.",
-            checked = options.useAria2c,
-            onCheckedChange = { onOptionsChange(options.copy(useAria2c = it)) },
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            NumberField(
-                label = "aria2c connections",
-                value = options.aria2cConnections,
-                onValueChange = { onOptionsChange(options.copy(aria2cConnections = it)) },
-                modifier = Modifier.weight(1f),
-            )
-            NumberField(
-                label = "Concurrent fragments",
-                value = options.concurrentFragments,
-                onValueChange = { onOptionsChange(options.copy(concurrentFragments = it)) },
-                modifier = Modifier.weight(1f),
-            )
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            OptionTextField(
-                label = "Rate limit",
-                value = options.rateLimit,
-                onValueChange = { onOptionsChange(options.copy(rateLimit = it)) },
-                placeholder = "5M",
-                modifier = Modifier.weight(1f),
+                label = stringResource(R.string.ui_sponsorblock),
+                value = options.sponsorBlockMode,
+                options = SponsorBlockMode.entries,
+                optionLabel = { it.name.lowercase().replaceFirstChar { char -> char.uppercase() } },
+                onValueChange = { onOptionsChange(options.copy(sponsorBlockMode = it)) },
             )
             OptionTextField(
-                label = "Throttled rate",
-                value = options.throttledRate,
-                onValueChange = { onOptionsChange(options.copy(throttledRate = it)) },
-                placeholder = "100K",
-                modifier = Modifier.weight(1f),
+                label = stringResource(R.string.ui_sponsorblock_categories),
+                value = options.sponsorBlockCategories,
+                onValueChange = { onOptionsChange(options.copy(sponsorBlockCategories = it)) },
             )
-        }
-        OptionTextField(
-            label = "Proxy",
-            value = options.proxy,
-            onValueChange = { onOptionsChange(options.copy(proxy = it)) },
-            placeholder = "socks5://host:1080",
-            supportingText = "Proxy credentials are redacted from logs.",
-        )
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SwitchOption(
-                title = "Force IPv4",
-                checked = options.forceIpv4,
-                onCheckedChange = {
-                    onOptionsChange(options.copy(forceIpv4 = it, forceIpv6 = if (it) false else options.forceIpv6))
-                },
-            )
-            SwitchOption(
-                title = "Force IPv6",
-                checked = options.forceIpv6,
-                onCheckedChange = {
-                    onOptionsChange(options.copy(forceIpv6 = it, forceIpv4 = if (it) false else options.forceIpv4))
-                },
-            )
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            NumberField(
-                label = "Socket timeout",
-                value = options.socketTimeoutSeconds,
-                onValueChange = { onOptionsChange(options.copy(socketTimeoutSeconds = it)) },
-                modifier = Modifier.weight(1f),
-            )
-            NumberField(
-                label = "Retries",
-                value = options.retries,
-                onValueChange = { onOptionsChange(options.copy(retries = it)) },
-                modifier = Modifier.weight(1f),
-            )
-            NumberField(
-                label = "Fragment retries",
-                value = options.fragmentRetries,
-                onValueChange = { onOptionsChange(options.copy(fragmentRetries = it)) },
-                modifier = Modifier.weight(1f),
-            )
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            NumberField(
-                label = "Sleep requests",
-                value = options.sleepRequestsSeconds,
-                onValueChange = { onOptionsChange(options.copy(sleepRequestsSeconds = it)) },
-                modifier = Modifier.weight(1f),
-            )
-            NumberField(
-                label = "Sleep interval",
-                value = options.sleepIntervalSeconds,
-                onValueChange = { onOptionsChange(options.copy(sleepIntervalSeconds = it)) },
-                modifier = Modifier.weight(1f),
-            )
-            NumberField(
-                label = "Max sleep",
-                value = options.maxSleepIntervalSeconds,
-                onValueChange = { onOptionsChange(options.copy(maxSleepIntervalSeconds = it)) },
-                modifier = Modifier.weight(1f),
-            )
-        }
-
-        HorizontalDivider()
-        SectionTitle("Extractor and request")
-        OptionTextField(
-            label = "Match filters",
-            value = options.matchFilters,
-            onValueChange = { onOptionsChange(options.copy(matchFilters = it)) },
-            placeholder = "duration > 60 & !is_live",
-        )
-        OptionTextField(
-            label = "Break match filters",
-            value = options.breakMatchFilters,
-            onValueChange = { onOptionsChange(options.copy(breakMatchFilters = it)) },
-        )
-        OptionTextField(
-            label = "Extractor arguments",
-            value = options.extractorArguments,
-            onValueChange = { onOptionsChange(options.copy(extractorArguments = it)) },
-            placeholder = "youtube:player_client=default",
-            singleLine = false,
-        )
-        OptionTextField(
-            label = "PO token",
-            value = options.poToken,
-            onValueChange = { onOptionsChange(options.copy(poToken = it)) },
-            supportingText = "Stored with this task. Tokens are short-lived and context-bound.",
-            singleLine = false,
-        )
-        OptionTextField(
-            label = "JavaScript runtime",
-            value = options.jsRuntime,
-            onValueChange = { onOptionsChange(options.copy(jsRuntime = it)) },
-            supportingText = "QuickJS is bundled. Other runtimes require a compatible path or name.",
-        )
-        OptionTextField(
-            label = "TLS impersonation target",
-            value = options.impersonate,
-            onValueChange = { onOptionsChange(options.copy(impersonate = it)) },
-            placeholder = "chrome",
-            supportingText = "Requires an engine build with curl_cffi support.",
-        )
-        OptionTextField(
-            label = "User agent",
-            value = options.userAgent,
-            onValueChange = { onOptionsChange(options.copy(userAgent = it)) },
-            singleLine = false,
-        )
-        OptionTextField(
-            label = "Referer",
-            value = options.referer,
-            onValueChange = { onOptionsChange(options.copy(referer = it)) },
-        )
-        OptionTextField(
-            label = "HTTP headers",
-            value = options.httpHeaders,
-            onValueChange = { onOptionsChange(options.copy(httpHeaders = it)) },
-            placeholder = "Accept-Language: en-US",
-            supportingText = "One header per line.",
-            singleLine = false,
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             OptionTextField(
-                label = "Geo bypass country",
-                value = options.geoBypassCountry,
-                onValueChange = { onOptionsChange(options.copy(geoBypassCountry = it.uppercase().take(2))) },
-                placeholder = "ID",
-                modifier = Modifier.weight(1f),
+                label = stringResource(R.string.ui_sponsorblock_api),
+                value = options.sponsorBlockApi,
+                onValueChange = { onOptionsChange(options.copy(sponsorBlockApi = it)) },
+                placeholder = "https://sponsor.ajay.app",
             )
-            NumberField(
-                label = "Age limit",
-                value = options.ageLimit,
-                onValueChange = { onOptionsChange(options.copy(ageLimit = it)) },
-                modifier = Modifier.weight(1f),
-            )
-        }
-        SwitchOption(
-            title = "Live from start",
-            checked = options.liveFromStart,
-            onCheckedChange = { onOptionsChange(options.copy(liveFromStart = it)) },
-        )
-        NumberField(
-            label = "Wait for video seconds",
-            value = options.waitForVideoSeconds,
-            onValueChange = { onOptionsChange(options.copy(waitForVideoSeconds = it)) },
-        )
-
-        HorizontalDivider()
-        SectionTitle("Custom arguments")
-        OptionTextField(
-            label = "Additional yt-dlp arguments",
-            value = options.customArguments,
-            onValueChange = { onOptionsChange(options.copy(customArguments = it)) },
-            placeholder = "--no-mtime --write-comments",
-            supportingText = "Dangerous execution and filesystem options are blocked.",
-            singleLine = false,
-        )
-        if (options.mode == DownloadMode.CUSTOM) {
             OptionTextField(
-                label = "Custom command arguments",
-                value = options.customCommand,
-                onValueChange = { onOptionsChange(options.copy(customCommand = it)) },
-                placeholder = "-f bv*+ba/b -o %(title)s.%(ext)s {url}",
-                supportingText = "Cassandra appends the URL when {url} is omitted.",
+                label = stringResource(R.string.ui_download_sections),
+                value = options.downloadSections,
+                onValueChange = { onOptionsChange(options.copy(downloadSections = it)) },
+                placeholder = "*00:01:00-00:02:30",
+                supportingText = stringResource(R.string.ui_separate_multiple_sections_with_semicolons),
                 singleLine = false,
             )
+            SwitchOption(
+                title = stringResource(R.string.ui_force_keyframes_at_cuts),
+                checked = options.forceKeyframesAtCuts,
+                onCheckedChange = { onOptionsChange(options.copy(forceKeyframesAtCuts = it)) },
+            )
+            SwitchOption(
+                title = stringResource(R.string.ui_split_by_chapters),
+                checked = options.splitChapters,
+                onCheckedChange = { onOptionsChange(options.copy(splitChapters = it)) },
+            )
+            OptionTextField(
+                label = stringResource(R.string.ui_remove_chapters),
+                value = options.removeChapters,
+                onValueChange = { onOptionsChange(options.copy(removeChapters = it)) },
+                placeholder = "intro|outro",
+            )
         }
-        Spacer(Modifier.height(8.dp))
+        AdvancedGroup(
+            title = stringResource(R.string.ui_files),
+            expanded = openGroup == "ui_files",
+            onToggle = { openGroup = if (openGroup == "ui_files") null else "ui_files" },
+        ) {
+            OptionTextField(
+                label = stringResource(R.string.ui_filename_template),
+                value = options.filenameTemplate,
+                onValueChange = { onOptionsChange(options.copy(filenameTemplate = it)) },
+                singleLine = false,
+            )
+            SwitchOption(
+                title = stringResource(R.string.ui_restrict_filenames_to_ascii),
+                checked = options.restrictFilenames,
+                onCheckedChange = { onOptionsChange(options.copy(restrictFilenames = it)) },
+            )
+            OptionTextField(
+                label = stringResource(R.string.ui_trim_filename_length),
+                value = if (options.trimFilenames == 0) "" else options.trimFilenames.toString(),
+                onValueChange = {
+                    onOptionsChange(options.copy(trimFilenames = it.toIntOrNull() ?: 0))
+                },
+                keyboardType = KeyboardType.Number,
+                placeholder = "0 = off",
+            )
+            SwitchOption(
+                title = stringResource(R.string.ui_use_download_archive),
+                subtitle = stringResource(R.string.ui_skip_media_already_recorded_in_the_archive),
+                checked = options.downloadArchive,
+                onCheckedChange = { onOptionsChange(options.copy(downloadArchive = it)) },
+            )
+            SwitchOption(
+                title = stringResource(R.string.ui_do_not_overwrite_files),
+                checked = options.noOverwrites,
+                onCheckedChange = { onOptionsChange(options.copy(noOverwrites = it)) },
+            )
+            SwitchOption(
+                title = stringResource(R.string.ui_resume_partial_files),
+                checked = options.continueDownload,
+                onCheckedChange = { onOptionsChange(options.copy(continueDownload = it)) },
+            )
+        }
+        AdvancedGroup(
+            title = stringResource(R.string.ui_network_and_downloader),
+            expanded = openGroup == "ui_network_and_downloader",
+            onToggle = { openGroup = if (openGroup == "ui_network_and_downloader") null else "ui_network_and_downloader" },
+        ) {
+            SwitchOption(
+                title = stringResource(R.string.ui_use_aria2c),
+                subtitle = stringResource(R.string.ui_faster_for_some_http_downloads_with_native_fallb),
+                checked = options.useAria2c,
+                onCheckedChange = { onOptionsChange(options.copy(useAria2c = it)) },
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                NumberField(
+                    label = stringResource(R.string.ui_aria2c_connections),
+                    value = options.aria2cConnections,
+                    onValueChange = { onOptionsChange(options.copy(aria2cConnections = it)) },
+                    modifier = Modifier.weight(1f),
+                )
+                NumberField(
+                    label = stringResource(R.string.ui_concurrent_fragments),
+                    value = options.concurrentFragments,
+                    onValueChange = { onOptionsChange(options.copy(concurrentFragments = it)) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                OptionTextField(
+                    label = stringResource(R.string.ui_rate_limit),
+                    value = options.rateLimit,
+                    onValueChange = { onOptionsChange(options.copy(rateLimit = it)) },
+                    placeholder = "5M",
+                    modifier = Modifier.weight(1f),
+                )
+                OptionTextField(
+                    label = stringResource(R.string.ui_throttled_rate),
+                    value = options.throttledRate,
+                    onValueChange = { onOptionsChange(options.copy(throttledRate = it)) },
+                    placeholder = "100K",
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            OptionTextField(
+                label = stringResource(R.string.ui_proxy),
+                value = options.proxy,
+                onValueChange = { onOptionsChange(options.copy(proxy = it)) },
+                placeholder = "socks5://host:1080",
+                supportingText = stringResource(R.string.ui_proxy_credentials_are_redacted_from_logs),
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SwitchOption(
+                    title = stringResource(R.string.ui_force_ipv4),
+                    checked = options.forceIpv4,
+                    onCheckedChange = {
+                        onOptionsChange(options.copy(forceIpv4 = it, forceIpv6 = if (it) false else options.forceIpv6))
+                    },
+                )
+                SwitchOption(
+                    title = stringResource(R.string.ui_force_ipv6),
+                    checked = options.forceIpv6,
+                    onCheckedChange = {
+                        onOptionsChange(options.copy(forceIpv6 = it, forceIpv4 = if (it) false else options.forceIpv4))
+                    },
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                NumberField(
+                    label = stringResource(R.string.ui_socket_timeout),
+                    value = options.socketTimeoutSeconds,
+                    onValueChange = { onOptionsChange(options.copy(socketTimeoutSeconds = it)) },
+                    modifier = Modifier.weight(1f),
+                )
+                NumberField(
+                    label = stringResource(R.string.ui_retries),
+                    value = options.retries,
+                    onValueChange = { onOptionsChange(options.copy(retries = it)) },
+                    modifier = Modifier.weight(1f),
+                )
+                NumberField(
+                    label = stringResource(R.string.ui_fragment_retries),
+                    value = options.fragmentRetries,
+                    onValueChange = { onOptionsChange(options.copy(fragmentRetries = it)) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                NumberField(
+                    label = stringResource(R.string.ui_sleep_requests),
+                    value = options.sleepRequestsSeconds,
+                    onValueChange = { onOptionsChange(options.copy(sleepRequestsSeconds = it)) },
+                    modifier = Modifier.weight(1f),
+                )
+                NumberField(
+                    label = stringResource(R.string.ui_sleep_interval),
+                    value = options.sleepIntervalSeconds,
+                    onValueChange = { onOptionsChange(options.copy(sleepIntervalSeconds = it)) },
+                    modifier = Modifier.weight(1f),
+                )
+                NumberField(
+                    label = stringResource(R.string.ui_max_sleep),
+                    value = options.maxSleepIntervalSeconds,
+                    onValueChange = { onOptionsChange(options.copy(maxSleepIntervalSeconds = it)) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+        AdvancedGroup(
+            title = stringResource(R.string.ui_extractor_and_request),
+            expanded = openGroup == "ui_extractor_and_request",
+            onToggle = { openGroup = if (openGroup == "ui_extractor_and_request") null else "ui_extractor_and_request" },
+        ) {
+            OptionTextField(
+                label = stringResource(R.string.ui_match_filters),
+                value = options.matchFilters,
+                onValueChange = { onOptionsChange(options.copy(matchFilters = it)) },
+                placeholder = "duration > 60 & !is_live",
+            )
+            OptionTextField(
+                label = stringResource(R.string.ui_break_match_filters),
+                value = options.breakMatchFilters,
+                onValueChange = { onOptionsChange(options.copy(breakMatchFilters = it)) },
+            )
+            OptionTextField(
+                label = stringResource(R.string.ui_extractor_arguments),
+                value = options.extractorArguments,
+                onValueChange = { onOptionsChange(options.copy(extractorArguments = it)) },
+                placeholder = "youtube:player_client=default",
+                singleLine = false,
+            )
+            OptionTextField(
+                label = stringResource(R.string.ui_po_token),
+                value = options.poToken,
+                onValueChange = { onOptionsChange(options.copy(poToken = it)) },
+                supportingText = stringResource(R.string.ui_stored_with_this_task_tokens_are_short_lived_and),
+                singleLine = false,
+            )
+            OptionTextField(
+                label = stringResource(R.string.ui_javascript_runtime),
+                value = options.jsRuntime,
+                onValueChange = { onOptionsChange(options.copy(jsRuntime = it)) },
+                supportingText = stringResource(R.string.ui_quickjs_is_bundled_other_runtimes_require_a_comp),
+            )
+            OptionTextField(
+                label = stringResource(R.string.ui_tls_impersonation_target),
+                value = options.impersonate,
+                onValueChange = { onOptionsChange(options.copy(impersonate = it)) },
+                placeholder = "chrome",
+                supportingText = stringResource(R.string.ui_requires_an_engine_build_with_curl_cffi_support),
+            )
+            OptionTextField(
+                label = stringResource(R.string.ui_user_agent),
+                value = options.userAgent,
+                onValueChange = { onOptionsChange(options.copy(userAgent = it)) },
+                singleLine = false,
+            )
+            OptionTextField(
+                label = stringResource(R.string.ui_referer),
+                value = options.referer,
+                onValueChange = { onOptionsChange(options.copy(referer = it)) },
+            )
+            OptionTextField(
+                label = stringResource(R.string.ui_http_headers),
+                value = options.httpHeaders,
+                onValueChange = { onOptionsChange(options.copy(httpHeaders = it)) },
+                placeholder = "Accept-Language: en-US",
+                supportingText = stringResource(R.string.ui_one_header_per_line),
+                singleLine = false,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                OptionTextField(
+                    label = stringResource(R.string.ui_geo_bypass_country),
+                    value = options.geoBypassCountry,
+                    onValueChange = { onOptionsChange(options.copy(geoBypassCountry = it.uppercase().take(2))) },
+                    placeholder = "ID",
+                    modifier = Modifier.weight(1f),
+                )
+                NumberField(
+                    label = stringResource(R.string.ui_age_limit),
+                    value = options.ageLimit,
+                    onValueChange = { onOptionsChange(options.copy(ageLimit = it)) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            SwitchOption(
+                title = stringResource(R.string.ui_live_from_start),
+                checked = options.liveFromStart,
+                onCheckedChange = { onOptionsChange(options.copy(liveFromStart = it)) },
+            )
+            NumberField(
+                label = stringResource(R.string.ui_wait_for_video_seconds),
+                value = options.waitForVideoSeconds,
+                onValueChange = { onOptionsChange(options.copy(waitForVideoSeconds = it)) },
+            )
+        }
+        AdvancedGroup(
+            title = stringResource(R.string.ui_custom_arguments),
+            expanded = openGroup == "ui_custom_arguments",
+            onToggle = { openGroup = if (openGroup == "ui_custom_arguments") null else "ui_custom_arguments" },
+        ) {
+            OptionTextField(
+                label = stringResource(R.string.ui_additional_yt_dlp_arguments),
+                value = options.customArguments,
+                onValueChange = { onOptionsChange(options.copy(customArguments = it)) },
+                placeholder = "--no-mtime --write-comments",
+                supportingText = stringResource(R.string.ui_dangerous_execution_and_filesystem_options_are_b),
+                singleLine = false,
+            )
+            if (options.mode == DownloadMode.CUSTOM) {
+                OptionTextField(
+                    label = stringResource(R.string.ui_custom_command_arguments),
+                    value = options.customCommand,
+                    onValueChange = { onOptionsChange(options.copy(customCommand = it)) },
+                    placeholder = "-f bv*+ba/b -o %(title)s.%(ext)s {url}",
+                    supportingText = stringResource(R.string.ui_cassandra_appends_the_url_when_url_is_omitted),
+                    singleLine = false,
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+        }
     }
 }
-
 @Composable
 private fun SwitchOption(
     title: String,

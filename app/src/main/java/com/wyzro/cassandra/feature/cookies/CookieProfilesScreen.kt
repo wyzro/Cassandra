@@ -279,7 +279,7 @@ fun CookieProfilesScreen(
                             ?: error("Could not open the export file.")
                     }
                 }.onSuccess {
-                    viewModel.showMessage("Cookie profile exported. Keep the file private.")
+                    viewModel.showMessage(context.getString(R.string.ui_cookie_profile_exported_keep_the_file_private))
                 }.onFailure { error ->
                     viewModel.showMessage(error.message ?: "Cookie export failed.")
                 }
@@ -312,13 +312,13 @@ fun CookieProfilesScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Cookies", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold) },
+                title = { Text(stringResource(R.string.nav_cookies), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold) },
                 navigationIcon = {
                     if (showBack) {
                         IconButton(onClick = onBack) {
                             Icon(
                                 Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = "Back",
+                                contentDescription = stringResource(R.string.ui_back),
                             )
                         }
                     }
@@ -354,12 +354,12 @@ fun CookieProfilesScreen(
                     Spacer(Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            "Sessions stay encrypted",
+                            stringResource(R.string.ui_sessions_stay_encrypted),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
                         )
                         Text(
-                            "Stored with Android Keystore. Values are never shown.",
+                            stringResource(R.string.ui_stored_with_android_keystore_values_are_never_sh),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -369,8 +369,8 @@ fun CookieProfilesScreen(
 
             item {
                 SectionTitle(
-                    title = "Sign in",
-                    subtitle = "Snapshot mode is recommended, especially for YouTube.",
+                    title = stringResource(R.string.ui_sign_in),
+                    subtitle = stringResource(R.string.ui_snapshot_mode_is_recommended_especially_for_yout),
                 )
                 val presets = loginPresets + LoginPreset("Other", "https://", "")
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -435,7 +435,7 @@ fun CookieProfilesScreen(
                 ) {
                     Icon(Icons.Filled.FileUpload, contentDescription = null, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Import cookies.txt")
+                    Text(stringResource(R.string.ui_import_cookies_txt))
                 }
             }
 
@@ -473,23 +473,23 @@ fun CookieProfilesScreen(
             }
 
             item {
-                SectionTitle("Browser data")
+                SectionTitle(stringResource(R.string.ui_browser_data))
                 SettingsCard {
                     SettingRow(
                         icon = Icons.Filled.Delete,
-                        title = "Clear login browser data",
+                        title = stringResource(R.string.ui_clear_login_browser_data),
                         subtitle = "Removes WebView cookies, cache, history, and site storage. " +
                             "Saved encrypted profiles are not deleted.",
                         onClick = {
                             clearWebViewData(context)
-                            viewModel.showMessage("Login browser data cleared.")
+                            viewModel.showMessage(context.getString(R.string.ui_login_browser_data_cleared))
                         },
                     )
                     if (profiles.isNotEmpty()) {
                         SettingRow(
                             icon = Icons.Filled.WarningAmber,
-                            title = "Delete all cookie profiles",
-                            subtitle = "This cannot be undone.",
+                            title = stringResource(R.string.ui_delete_all_cookie_profiles),
+                            subtitle = stringResource(R.string.ui_this_cannot_be_undone),
                             onClick = { showClearAll = true },
                         )
                     }
@@ -563,7 +563,7 @@ fun CookieProfilesScreen(
         AlertDialog(
             onDismissRequest = { pendingExport = null },
             icon = { Icon(Icons.Filled.WarningAmber, contentDescription = null) },
-            title = { Text("Export session cookies?") },
+            title = { Text(stringResource(R.string.ui_export_session_cookies)) },
             text = {
                 Text(
                     "Anyone with the exported file may be able to use this signed-in " +
@@ -580,12 +580,12 @@ fun CookieProfilesScreen(
                         )
                     },
                 ) {
-                    Text("Export")
+                    Text(stringResource(R.string.ui_export))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { pendingExport = null }) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.cancel))
                 }
             },
         )
@@ -605,12 +605,12 @@ fun CookieProfilesScreen(
                         pendingDelete = null
                     },
                 ) {
-                    Text("Delete")
+                    Text(stringResource(R.string.ui_delete))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { pendingDelete = null }) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.cancel))
                 }
             },
         )
@@ -619,9 +619,9 @@ fun CookieProfilesScreen(
     if (showClearAll) {
         AlertDialog(
             onDismissRequest = { showClearAll = false },
-            title = { Text("Delete all cookie profiles?") },
+            title = { Text(stringResource(R.string.ui_delete_all_cookie_profiles_2)) },
             text = {
-                Text("Every saved session will be removed. This cannot be undone.")
+                Text(stringResource(R.string.ui_every_saved_session_will_be_removed_this_cannot))
             },
             confirmButton = {
                 TextButton(
@@ -630,12 +630,12 @@ fun CookieProfilesScreen(
                         showClearAll = false
                     },
                 ) {
-                    Text("Delete all")
+                    Text(stringResource(R.string.ui_delete_all))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showClearAll = false }) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.cancel))
                 }
             },
         )
@@ -709,7 +709,7 @@ private fun CookieProfileCard(
                         fontWeight = FontWeight.Medium,
                     )
                     Text(
-                        "Used automatically when no profile is chosen.",
+                        stringResource(R.string.ui_used_automatically_when_no_profile_is_chosen),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -733,28 +733,28 @@ private fun CookieProfileCard(
                 ) {
                     Icon(Icons.Filled.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Test")
+                    Text(stringResource(R.string.ui_test))
                 }
                 Spacer(Modifier.weight(1f))
                 var menuExpanded by remember { mutableStateOf(false) }
                 Box {
                     IconButton(onClick = { menuExpanded = true }) {
-                        Icon(Icons.Filled.MoreVert, contentDescription = "Profile actions")
+                        Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.ui_profile_actions))
                     }
                     DropdownMenu(
                         expanded = menuExpanded,
                         onDismissRequest = { menuExpanded = false },
                     ) {
                         DropdownMenuItem(
-                            text = { Text("Sign in again") },
+                            text = { Text(stringResource(R.string.ui_sign_in_again)) },
                             onClick = { menuExpanded = false; onSignInAgain() },
                         )
                         DropdownMenuItem(
-                            text = { Text("Export") },
+                            text = { Text(stringResource(R.string.ui_export)) },
                             onClick = { menuExpanded = false; onExport() },
                         )
                         DropdownMenuItem(
-                            text = { Text("Delete") },
+                            text = { Text(stringResource(R.string.ui_delete)) },
                             onClick = { menuExpanded = false; onDelete() },
                         )
                     }
@@ -792,25 +792,25 @@ private fun LoginSetupDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Sign in to capture cookies") },
+        title = { Text(stringResource(R.string.ui_sign_in_to_capture_cookies)) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 OptionTextField(
-                    label = "Profile name",
+                    label = stringResource(R.string.ui_profile_name),
                     value = label,
                     onValueChange = { label = it },
                 )
                 OptionTextField(
-                    label = "Login URL",
+                    label = stringResource(R.string.ui_login_url),
                     value = url,
                     onValueChange = { url = it },
-                    supportingText = "Check the domain before entering credentials.",
+                    supportingText = stringResource(R.string.ui_check_the_domain_before_entering_credentials),
                 )
                 Text(
-                    "Capture mode",
+                    stringResource(R.string.ui_capture_mode),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -846,7 +846,7 @@ private fun LoginSetupDialog(
                             fontWeight = FontWeight.Medium,
                         )
                         Text(
-                            "Use automatically for matching downloads.",
+                            stringResource(R.string.ui_use_automatically_for_matching_downloads),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -862,12 +862,12 @@ private fun LoginSetupDialog(
                     onStart(label.trim(), normalizedUrl, siteKey, captureMode, isDefault)
                 },
             ) {
-                Text("Open login")
+                Text(stringResource(R.string.ui_open_login))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel")
+                Text(stringResource(R.string.cancel))
             }
         },
     )
@@ -892,7 +892,7 @@ private fun ImportCookiesDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Import cookie profile") },
+        title = { Text(stringResource(R.string.ui_import_cookie_profile)) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -915,21 +915,21 @@ private fun ImportCookiesDialog(
                     )
                 }
                 OptionTextField(
-                    label = "Profile name",
+                    label = stringResource(R.string.ui_profile_name),
                     value = label,
                     onValueChange = { label = it },
                 )
                 OptionTextField(
-                    label = "Only import domain",
+                    label = stringResource(R.string.ui_only_import_domain),
                     value = domainFilter,
                     onValueChange = { domainFilter = it },
-                    supportingText = "Leave blank to import every domain in the file.",
+                    supportingText = stringResource(R.string.ui_leave_blank_to_import_every_domain_in_the_file),
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Default for site", fontWeight = FontWeight.Medium)
+                        Text(stringResource(R.string.ui_default_for_site), fontWeight = FontWeight.Medium)
                         Text(
-                            "Use automatically for matching downloads.",
+                            stringResource(R.string.ui_use_automatically_for_matching_downloads),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -943,12 +943,12 @@ private fun ImportCookiesDialog(
                 enabled = label.isNotBlank(),
                 onClick = { onImport(label.trim(), domainFilter.trim(), isDefault) },
             ) {
-                Text("Import")
+                Text(stringResource(R.string.ui_import))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel")
+                Text(stringResource(R.string.cancel))
             }
         },
     )
@@ -1033,12 +1033,12 @@ private fun CookieLoginScreen(
                 },
                 navigationIcon = {
                     IconButton(onClick = onCancel) {
-                        Icon(Icons.Filled.Close, contentDescription = "Cancel login")
+                        Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.ui_cancel_login))
                     }
                 },
                 actions = {
                     IconButton(onClick = { webView.reload() }) {
-                        Icon(Icons.Filled.Refresh, contentDescription = "Reload")
+                        Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.ui_reload))
                     }
                 },
             )
@@ -1081,7 +1081,7 @@ private fun CookieLoginScreen(
                             },
                             modifier = Modifier.weight(1f),
                         ) {
-                            Text("Clear session")
+                            Text(stringResource(R.string.ui_clear_session))
                         }
                         Button(
                             onClick = {
@@ -1102,7 +1102,7 @@ private fun CookieLoginScreen(
                         ) {
                             Icon(Icons.Filled.Cookie, contentDescription = null)
                             Spacer(Modifier.width(8.dp))
-                            Text("Save session")
+                            Text(stringResource(R.string.ui_save_session))
                         }
                     }
                 }
@@ -1139,7 +1139,7 @@ private fun CookieLoginScreen(
             ?: 0
         AlertDialog(
             onDismissRequest = { if (!saving) pendingRecords = null },
-            title = { Text("Save cookie profile?") },
+            title = { Text(stringResource(R.string.ui_save_cookie_profile)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("${records.size} cookies will be encrypted for ${request.label}.")
@@ -1159,7 +1159,7 @@ private fun CookieLoginScreen(
                     )
                     if (request.captureMode == "snapshot") {
                         Text(
-                            "After saving, Cassandra will clear this login browser session.",
+                            stringResource(R.string.ui_after_saving_cassandra_will_clear_this_login_bro),
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.SemiBold,
                         )
@@ -1191,7 +1191,7 @@ private fun CookieLoginScreen(
                     enabled = !saving,
                     onClick = { pendingRecords = null },
                 ) {
-                    Text("Keep signing in")
+                    Text(stringResource(R.string.ui_keep_signing_in))
                 }
             },
         )

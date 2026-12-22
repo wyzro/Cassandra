@@ -191,7 +191,7 @@ fun HomeScreen(
                 }
                 val links = Urls.extract(text)
                 if (links.isEmpty()) {
-                    viewModel.showMessage("No supported links were found, or the file is larger than 2 MB.")
+                    viewModel.showMessage(context.getString(R.string.ui_no_supported_links_were_found_or_the_file_is_lar))
                 } else {
                     bulkInput = links.take(1000).joinToString("\n")
                     homeTab = "bulk"
@@ -334,9 +334,9 @@ fun HomeScreen(
                         maxLines = 3,
                         shape = RoundedCornerShape(18.dp),
                         colors = OutlinedTextFieldDefaults.colors(
-                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                            unfocusedBorderColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
                         ),
                         supportingText = {
                             Text(
@@ -410,9 +410,9 @@ fun HomeScreen(
                         maxLines = 12,
                         shape = RoundedCornerShape(18.dp),
                         colors = OutlinedTextFieldDefaults.colors(
-                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                            unfocusedBorderColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
                         ),
                     )
                     Spacer(Modifier.height(8.dp))
@@ -588,9 +588,9 @@ fun HomeScreen(
                         singleLine = true,
                         shape = RoundedCornerShape(18.dp),
                         colors = OutlinedTextFieldDefaults.colors(
-                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                            unfocusedBorderColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
                         ),
                     )
                     Spacer(Modifier.height(12.dp))
@@ -1121,31 +1121,26 @@ private fun PreviewContent(
             },
         )
 
-        SectionTitle(stringResource(R.string.schedule))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilledTonalButton(
-                onClick = { scheduledAt = 0 },
-                modifier = Modifier.weight(1f).height(44.dp),
-            ) {
-                Icon(Icons.Filled.Bolt, contentDescription = null)
-                Spacer(Modifier.width(6.dp))
-                Text(stringResource(R.string.schedule_now))
-            }
-            OutlinedButton(
-                onClick = { scheduledAt = System.currentTimeMillis() + 60 * 60 * 1000 },
-                modifier = Modifier.weight(1f).height(44.dp),
-            ) {
-                Icon(Icons.Filled.Schedule, contentDescription = null)
-                Spacer(Modifier.width(6.dp))
-                Text(stringResource(R.string.schedule_in_hour))
-            }
-            OutlinedButton(
-                onClick = { showDatePicker = true },
-                modifier = Modifier.weight(1f).height(44.dp),
-            ) {
-                Text(stringResource(R.string.schedule_pick), maxLines = 1)
-            }
-        }
+        val scheduleLabels = mapOf(
+            "now" to stringResource(R.string.schedule_now),
+            "hour" to stringResource(R.string.schedule_in_hour),
+            "pick" to stringResource(R.string.schedule_pick),
+        )
+        var scheduleChoice by remember { mutableStateOf("now") }
+        DropdownField(
+            label = stringResource(R.string.schedule),
+            value = scheduleChoice,
+            options = scheduleLabels.keys.toList(),
+            optionLabel = { scheduleLabels.getValue(it) },
+            onValueChange = { choice ->
+                scheduleChoice = choice
+                when (choice) {
+                    "now" -> scheduledAt = 0
+                    "hour" -> scheduledAt = System.currentTimeMillis() + 60 * 60 * 1000
+                    "pick" -> showDatePicker = true
+                }
+            },
+        )
         if (scheduledAt > 0) {
             Text(
                 stringResource(R.string.scheduled_for, Formatting.dateTime(scheduledAt)),

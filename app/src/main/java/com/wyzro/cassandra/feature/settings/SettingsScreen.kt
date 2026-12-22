@@ -110,6 +110,7 @@ import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.model.QualityPreset
 import com.wyzro.cassandra.core.model.ThemeMode
 import com.wyzro.cassandra.core.model.UpdateChannel
+import com.wyzro.cassandra.core.util.AppLanguage
 import com.wyzro.cassandra.core.util.Formatting
 import com.wyzro.cassandra.core.util.LibraryInsights
 import com.wyzro.cassandra.core.util.Urls
@@ -163,6 +164,35 @@ private val seedColors = listOf(
     SeedColorChoice("Blue", 0xFF315FA8, Color(0xFF315FA8)),
     SeedColorChoice("Rose", 0xFF9C4368, Color(0xFF9C4368)),
     SeedColorChoice("Amber", 0xFF8A5A00, Color(0xFF8A5A00)),
+)
+
+
+@Composable
+private fun categoryLabel(category: SettingsCategory): String = stringResource(
+    when (category) {
+        SettingsCategory.DOWNLOADS -> R.string.cat_downloads
+        SettingsCategory.APPEARANCE -> R.string.ui_appearance
+        SettingsCategory.PRIVACY -> R.string.ui_privacy
+        SettingsCategory.ACCOUNTS -> R.string.ui_accounts
+        SettingsCategory.ENGINE -> R.string.cat_engine
+        SettingsCategory.AUTOMATION -> R.string.cat_automation
+        SettingsCategory.DATA -> R.string.ui_backup_and_data
+        SettingsCategory.ABOUT -> R.string.ui_about
+    },
+)
+
+@Composable
+private fun categorySubtitle(category: SettingsCategory): String = stringResource(
+    when (category) {
+        SettingsCategory.DOWNLOADS -> R.string.cat_downloads_sub
+        SettingsCategory.APPEARANCE -> R.string.cat_appearance_sub
+        SettingsCategory.PRIVACY -> R.string.cat_privacy_sub
+        SettingsCategory.ACCOUNTS -> R.string.cat_accounts_sub
+        SettingsCategory.ENGINE -> R.string.cat_engine_sub
+        SettingsCategory.AUTOMATION -> R.string.cat_automation_sub
+        SettingsCategory.DATA -> R.string.cat_data_sub
+        SettingsCategory.ABOUT -> R.string.cat_about_sub
+    },
 )
 
 @Composable
@@ -268,7 +298,7 @@ fun SettingsScreen(
                     firstRunComplete = true,
                 )
             }
-            viewModel.showMessage("Download folder updated.")
+            viewModel.showMessage(context.getString(R.string.ui_download_folder_updated))
         }
     }
 
@@ -287,7 +317,7 @@ fun SettingsScreen(
                             ?: error("Could not open the backup file.")
                     }
                 }.onSuccess {
-                    viewModel.showMessage("Backup exported without cookie profiles.")
+                    viewModel.showMessage(context.getString(R.string.ui_backup_exported_without_cookie_profiles))
                 }.onFailure { error ->
                     viewModel.showMessage(error.message ?: "Backup export failed.")
                 }
@@ -307,7 +337,7 @@ fun SettingsScreen(
                         .orEmpty()
                 }
                 if (text.isBlank()) {
-                    viewModel.showMessage("The selected backup file is empty.")
+                    viewModel.showMessage(context.getString(R.string.ui_the_selected_backup_file_is_empty))
                 } else {
                     viewModel.importBackup(text)
                 }
@@ -330,7 +360,7 @@ fun SettingsScreen(
             TopAppBar(
                 title = {
                     Text(
-                        selectedCategory?.label ?: "Settings",
+                        selectedCategory?.let { categoryLabel(it) } ?: stringResource(R.string.cat_settings),
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.SemiBold,
                     )
@@ -338,7 +368,7 @@ fun SettingsScreen(
                 navigationIcon = {
                     if (selectedCategory != null) {
                         IconButton(onClick = { selectedCategoryName = null }) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to settings categories")
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.ui_back_to_settings_categories))
                         }
                     }
                 },
@@ -368,8 +398,8 @@ fun SettingsScreen(
                                 SettingsCategory.DATA -> Icons.Filled.Archive
                                 SettingsCategory.ABOUT -> Icons.Filled.Info
                             },
-                            title = category.label,
-                            subtitle = category.subtitle,
+                            title = categoryLabel(category),
+                            subtitle = categorySubtitle(category),
                             onClick = { selectedCategoryName = category.name },
                         )
                     }
@@ -377,19 +407,19 @@ fun SettingsScreen(
             }
 
             if (selectedCategory == SettingsCategory.DOWNLOADS) item {
-                SectionTitle("Downloads")
+                SectionTitle(stringResource(R.string.nav_downloads))
                 SettingsCard {
                     SettingRow(
                         icon = Icons.Filled.FolderOpen,
-                        title = "Download folder",
+                        title = stringResource(R.string.ui_download_folder),
                         subtitle = settings.destinationLabel,
                         onClick = { destinationLauncher.launch(null) },
                     )
                     if (settings.destinationUri.isNotBlank()) {
                         SettingRow(
                             icon = Icons.Filled.Refresh,
-                            title = "Use Download/Cassandra",
-                            subtitle = "Reset to the default MediaStore folder.",
+                            title = stringResource(R.string.ui_use_download_cassandra),
+                            subtitle = stringResource(R.string.ui_reset_to_the_default_mediastore_folder),
                             onClick = {
                                 viewModel.updateSettings {
                                     it.copy(
@@ -403,8 +433,8 @@ fun SettingsScreen(
                     }
                     SettingRow(
                         icon = Icons.Filled.Download,
-                        title = "Default download options",
-                        subtitle = "Mode, quality, subtitles, metadata, network, and custom arguments.",
+                        title = stringResource(R.string.ui_default_download_options),
+                        subtitle = stringResource(R.string.ui_mode_quality_subtitles_metadata_network_and_cust),
                         value = if (showDefaultOptions) "Hide" else "Edit",
                         onClick = { showDefaultOptions = !showDefaultOptions },
                     )
@@ -442,7 +472,7 @@ fun SettingsScreen(
                                     onClick = { defaultOptions = DownloadOptions() },
                                     modifier = Modifier.weight(1f),
                                 ) {
-                                    Text("Reset")
+                                    Text(stringResource(R.string.ui_reset))
                                 }
                                 Button(
                                     onClick = {
@@ -452,11 +482,11 @@ fun SettingsScreen(
                                                 firstRunComplete = true,
                                             )
                                         }
-                                        viewModel.showMessage("Default options saved.")
+                                        viewModel.showMessage(context.getString(R.string.ui_default_options_saved))
                                     },
                                     modifier = Modifier.weight(1f),
                                 ) {
-                                    Text("Save defaults")
+                                    Text(stringResource(R.string.ui_save_defaults))
                                 }
                             }
                         }
@@ -468,7 +498,7 @@ fun SettingsScreen(
                 SettingsCard {
                     Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                         DropdownField(
-                            label = "Quick download quality",
+                            label = stringResource(R.string.ui_quick_download_quality),
                             value = runCatching {
                                 QualityPreset.valueOf(settings.quickDownloadPreset)
                             }.getOrDefault(QualityPreset.BEST),
@@ -489,8 +519,8 @@ fun SettingsScreen(
                     }
                     SettingSwitch(
                         icon = Icons.Filled.Bolt,
-                        title = "Ask before quick download",
-                        subtitle = "Show format choices when another app shares a link.",
+                        title = stringResource(R.string.ui_ask_before_quick_download),
+                        subtitle = stringResource(R.string.ui_show_format_choices_when_another_app_shares_a_li),
                         checked = settings.askBeforeQuickDownload,
                         onCheckedChange = { checked ->
                             viewModel.updateSettings {
@@ -505,7 +535,7 @@ fun SettingsScreen(
                             fontWeight = FontWeight.Medium,
                         )
                         Text(
-                            "Higher values can slow each download and increase account challenges.",
+                            stringResource(R.string.ui_higher_values_can_slow_each_download_and_increas),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -524,8 +554,8 @@ fun SettingsScreen(
                     }
                     SettingSwitch(
                         icon = Icons.Filled.Wifi,
-                        title = "Wi-Fi only by default",
-                        subtitle = "New downloads wait for an unmetered Wi-Fi connection.",
+                        title = stringResource(R.string.ui_wi_fi_only_by_default),
+                        subtitle = stringResource(R.string.ui_new_downloads_wait_for_an_unmetered_wi_fi_connec),
                         checked = settings.wifiOnly,
                         onCheckedChange = { checked ->
                             viewModel.updateSettings { it.copy(wifiOnly = checked) }
@@ -533,8 +563,8 @@ fun SettingsScreen(
                     )
                     SettingSwitch(
                         icon = Icons.Filled.BatteryChargingFull,
-                        title = "Charging only by default",
-                        subtitle = "New downloads wait until the device is charging.",
+                        title = stringResource(R.string.ui_charging_only_by_default),
+                        subtitle = stringResource(R.string.ui_new_downloads_wait_until_the_device_is_charging),
                         checked = settings.chargingOnly,
                         onCheckedChange = { checked ->
                             viewModel.updateSettings { it.copy(chargingOnly = checked) }
@@ -542,8 +572,8 @@ fun SettingsScreen(
                     )
                     SettingSwitch(
                         icon = Icons.Filled.Link,
-                        title = "Allow metered networks",
-                        subtitle = "Allow mobile data and metered Wi-Fi unless Wi-Fi only is on.",
+                        title = stringResource(R.string.ui_allow_metered_networks),
+                        subtitle = stringResource(R.string.ui_allow_mobile_data_and_metered_wi_fi_unless_wi_fi),
                         checked = settings.meteredAllowed,
                         onCheckedChange = { checked ->
                             viewModel.updateSettings { it.copy(meteredAllowed = checked) }
@@ -551,8 +581,8 @@ fun SettingsScreen(
                     )
                     SettingSwitch(
                         icon = Icons.Filled.Refresh,
-                        title = "Automatic retry",
-                        subtitle = "Retry temporary network and server failures with backoff.",
+                        title = stringResource(R.string.ui_automatic_retry),
+                        subtitle = stringResource(R.string.ui_retry_temporary_network_and_server_failures_with),
                         checked = settings.autoRetry,
                         onCheckedChange = { checked ->
                             viewModel.updateSettings { it.copy(autoRetry = checked) }
@@ -566,7 +596,7 @@ fun SettingsScreen(
                             ),
                         ) {
                             DropdownField(
-                                label = "Maximum automatic retries",
+                                label = stringResource(R.string.ui_maximum_automatic_retries),
                                 value = settings.maxAutoRetries,
                                 options = listOf(1, 2, 3, 5, 8, 10),
                                 optionLabel = { it.toString() },
@@ -617,11 +647,29 @@ fun SettingsScreen(
             }
 
             if (selectedCategory == SettingsCategory.APPEARANCE) item {
-                SectionTitle("Appearance")
+                SectionTitle(stringResource(R.string.ui_appearance))
                 SettingsCard {
                     Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                        var language by remember { mutableStateOf(AppLanguage.current(context)) }
+                        val languageLabels = mapOf(
+                            "system" to stringResource(R.string.language_system),
+                            "en" to stringResource(R.string.language_english),
+                            "in" to stringResource(R.string.language_indonesian),
+                        )
                         DropdownField(
-                            label = "Theme",
+                            label = stringResource(R.string.language),
+                            value = language,
+                            options = languageLabels.keys.toList(),
+                            optionLabel = { languageLabels.getValue(it) },
+                            onValueChange = { selected ->
+                                language = selected
+                                AppLanguage.set(context, selected)
+                                (context as? android.app.Activity)?.recreate()
+                            },
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        DropdownField(
+                            label = stringResource(R.string.ui_theme),
                             value = settings.themeMode,
                             options = ThemeMode.entries,
                             optionLabel = { mode ->
@@ -636,8 +684,8 @@ fun SettingsScreen(
                     }
                     SettingSwitch(
                         icon = Icons.Filled.Palette,
-                        title = "Dynamic color",
-                        subtitle = "Material You wallpaper colors on Android 12+. Older Android uses the seed palette below.",
+                        title = stringResource(R.string.ui_dynamic_color),
+                        subtitle = stringResource(R.string.ui_material_you_wallpaper_colors_on_android_12_olde),
                         checked = settings.dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
                         onCheckedChange = { checked ->
                             viewModel.updateSettings { it.copy(dynamicColor = checked) }
@@ -676,7 +724,7 @@ fun SettingsScreen(
                             ),
                         ) {
                             Text(
-                                "Seed color",
+                                stringResource(R.string.ui_seed_color),
                                 style = MaterialTheme.typography.bodyLarge,
                                 fontWeight = FontWeight.Medium,
                             )
@@ -719,8 +767,8 @@ fun SettingsScreen(
                     }
                     SettingSwitch(
                         icon = Icons.Filled.DarkMode,
-                        title = "Compact download cards",
-                        subtitle = "Show more queue items on screen.",
+                        title = stringResource(R.string.ui_compact_download_cards),
+                        subtitle = stringResource(R.string.ui_show_more_queue_items_on_screen),
                         checked = settings.compactCards,
                         onCheckedChange = { checked ->
                             viewModel.updateSettings { it.copy(compactCards = checked) }
@@ -728,8 +776,8 @@ fun SettingsScreen(
                     )
                     SettingSwitch(
                         icon = Icons.Filled.Visibility,
-                        title = "Show thumbnails",
-                        subtitle = "Load media artwork in Home and Downloads.",
+                        title = stringResource(R.string.ui_show_thumbnails),
+                        subtitle = stringResource(R.string.ui_load_media_artwork_in_home_and_downloads),
                         checked = settings.showThumbnails,
                         onCheckedChange = { checked ->
                             viewModel.updateSettings { it.copy(showThumbnails = checked) }
@@ -771,12 +819,12 @@ fun SettingsScreen(
             }
 
             if (selectedCategory == SettingsCategory.PRIVACY) item {
-                SectionTitle("Privacy")
+                SectionTitle(stringResource(R.string.ui_privacy))
                 SettingsCard {
                     SettingSwitch(
                         icon = Icons.Filled.VisibilityOff,
-                        title = "Incognito downloads",
-                        subtitle = "Suppress stored logs, thumbnails, and finished history.",
+                        title = stringResource(R.string.ui_incognito_downloads),
+                        subtitle = stringResource(R.string.ui_suppress_stored_logs_thumbnails_and_finished_his),
                         checked = settings.incognito,
                         onCheckedChange = { checked ->
                             viewModel.updateSettings { it.copy(incognito = checked) }
@@ -784,8 +832,8 @@ fun SettingsScreen(
                     )
                     SettingSwitch(
                         icon = Icons.Filled.Link,
-                        title = "Clipboard link suggestions",
-                        subtitle = "Check the clipboard only while Home is open.",
+                        title = stringResource(R.string.ui_clipboard_link_suggestions),
+                        subtitle = stringResource(R.string.ui_check_the_clipboard_only_while_home_is_open),
                         checked = settings.clipboardSuggestions,
                         onCheckedChange = { checked ->
                             viewModel.updateSettings {
@@ -795,8 +843,8 @@ fun SettingsScreen(
                     )
                     SettingSwitch(
                         icon = Icons.Filled.Notifications,
-                        title = "Download notifications",
-                        subtitle = "Progress, completion, failure, pause, and cancel actions.",
+                        title = stringResource(R.string.ui_download_notifications),
+                        subtitle = stringResource(R.string.ui_progress_completion_failure_pause_and_cancel_act),
                         checked = settings.notificationsEnabled,
                         onCheckedChange = { checked ->
                             viewModel.updateSettings {
@@ -806,8 +854,8 @@ fun SettingsScreen(
                     )
                     SettingRow(
                         icon = Icons.Filled.Notifications,
-                        title = "System notification settings",
-                        subtitle = "Manage Cassandra notification channels and permission.",
+                        title = stringResource(R.string.ui_system_notification_settings),
+                        subtitle = stringResource(R.string.ui_manage_cassandra_notification_channels_and_permi),
                         onClick = {
                             val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                                 Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
@@ -823,8 +871,8 @@ fun SettingsScreen(
                     )
                     SettingSwitch(
                         icon = Icons.Filled.Lock,
-                        title = "Secure screen",
-                        subtitle = "Block screenshots and hide Cassandra in recent apps preview.",
+                        title = stringResource(R.string.ui_secure_screen),
+                        subtitle = stringResource(R.string.ui_block_screenshots_and_hide_cassandra_in_recent_a),
                         checked = settings.secureScreen,
                         onCheckedChange = { checked ->
                             viewModel.updateSettings { it.copy(secureScreen = checked) }
@@ -832,8 +880,8 @@ fun SettingsScreen(
                     )
                     SettingSwitch(
                         icon = Icons.Filled.History,
-                        title = "Keep download history",
-                        subtitle = "Turning this off clears finished history now.",
+                        title = stringResource(R.string.ui_keep_download_history),
+                        subtitle = stringResource(R.string.ui_turning_this_off_clears_finished_history_now),
                         checked = settings.keepHistory,
                         onCheckedChange = { checked ->
                             viewModel.updateSettings { it.copy(keepHistory = checked) }
@@ -848,7 +896,7 @@ fun SettingsScreen(
                             ),
                         ) {
                             DropdownField(
-                                label = "History limit",
+                                label = stringResource(R.string.ui_history_limit),
                                 value = settings.historyLimit,
                                 options = listOf(100, 250, 500, 1000, 5000),
                                 optionLabel = { "$it items" },
@@ -862,7 +910,7 @@ fun SettingsScreen(
                     }
                     Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                         DropdownField(
-                            label = "Log retention",
+                            label = stringResource(R.string.ui_log_retention),
                             value = settings.logRetentionDays,
                             options = listOf(1, 3, 7, 14, 30, 90),
                             optionLabel = { "$it days" },
@@ -877,11 +925,11 @@ fun SettingsScreen(
             }
 
             if (selectedCategory == SettingsCategory.ACCOUNTS) item {
-                SectionTitle("Accounts")
+                SectionTitle(stringResource(R.string.ui_accounts))
                 SettingsCard {
                     SettingRow(
                         icon = Icons.Filled.Cookie,
-                        title = "Cookie profiles",
+                        title = stringResource(R.string.ui_cookie_profiles),
                         subtitle = if (cookieProfiles.isEmpty()) {
                             "No saved sessions"
                         } else {
@@ -894,11 +942,11 @@ fun SettingsScreen(
             }
 
             if (selectedCategory == SettingsCategory.ENGINE) item {
-                SectionTitle("Download engine")
+                SectionTitle(stringResource(R.string.ui_download_engine))
                 SettingsCard {
                     SettingRow(
                         icon = Icons.Filled.Engineering,
-                        title = "yt-dlp",
+                        title = stringResource(R.string.ui_yt_dlp),
                         subtitle = buildList {
                             add(
                                 settings.engineVersion.ifBlank {
@@ -923,7 +971,7 @@ fun SettingsScreen(
                     )
                     Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                         DropdownField(
-                            label = "Update channel",
+                            label = stringResource(R.string.ui_update_channel),
                             value = settings.updateChannel,
                             options = UpdateChannel.entries,
                             optionLabel = { channel ->
@@ -939,15 +987,15 @@ fun SettingsScreen(
                         )
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            "Nightly receives extractor fixes sooner. Stable changes less often.",
+                            stringResource(R.string.ui_nightly_receives_extractor_fixes_sooner_stable_c),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                     SettingSwitch(
                         icon = Icons.Filled.Refresh,
-                        title = "Check for engine updates",
-                        subtitle = "Check once per day while connected.",
+                        title = stringResource(R.string.ui_check_for_engine_updates),
+                        subtitle = stringResource(R.string.ui_check_once_per_day_while_connected),
                         checked = settings.autoCheckEngineUpdates,
                         onCheckedChange = { checked ->
                             viewModel.updateSettings {
@@ -957,8 +1005,8 @@ fun SettingsScreen(
                     )
                     SettingSwitch(
                         icon = Icons.Filled.Bolt,
-                        title = "Update engine automatically",
-                        subtitle = "Apply updates only when no download is active.",
+                        title = stringResource(R.string.ui_update_engine_automatically),
+                        subtitle = stringResource(R.string.ui_apply_updates_only_when_no_download_is_active),
                         checked = settings.autoUpdateEngine,
                         onCheckedChange = { checked ->
                             viewModel.updateSettings {
@@ -974,13 +1022,13 @@ fun SettingsScreen(
                             onClick = viewModel::initializeEngine,
                             modifier = Modifier.weight(1f),
                         ) {
-                            Text("Initialize")
+                            Text(stringResource(R.string.ui_initialize))
                         }
                         Button(
                             onClick = viewModel::updateEngine,
                             modifier = Modifier.weight(1f),
                         ) {
-                            Text("Update now")
+                            Text(stringResource(R.string.ui_update_now))
                         }
                     }
                 }
@@ -993,14 +1041,14 @@ fun SettingsScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         SectionTitle(
-                            title = "Command templates",
-                            subtitle = "Reusable typed options and validated yt-dlp arguments.",
+                            title = stringResource(R.string.ui_command_templates),
+                            subtitle = stringResource(R.string.ui_reusable_typed_options_and_validated_yt_dlp_argu),
                         )
                     }
                     FilledTonalButton(onClick = { creatingTemplate = true }) {
                         Icon(Icons.Filled.Add, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
-                        Text("Add")
+                        Text(stringResource(R.string.ui_add))
                     }
                 }
             }
@@ -1008,7 +1056,7 @@ fun SettingsScreen(
                 item {
                     EmptyState(
                         icon = Icons.Filled.Terminal,
-                        title = "No templates",
+                        title = stringResource(R.string.ui_no_templates),
                         message = "Create one for repeated formats, subtitles, or custom arguments.",
                     )
                 }
@@ -1043,10 +1091,10 @@ fun SettingsScreen(
                                 )
                             }
                             IconButton(onClick = { templateEditor = template }) {
-                                Icon(Icons.Filled.Edit, contentDescription = "Edit template")
+                                Icon(Icons.Filled.Edit, contentDescription = stringResource(R.string.ui_edit_template))
                             }
                             IconButton(onClick = { viewModel.deleteTemplate(template.id) }) {
-                                Icon(Icons.Filled.Delete, contentDescription = "Delete template")
+                                Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.ui_delete_template))
                             }
                         }
                     }
@@ -1060,14 +1108,14 @@ fun SettingsScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         SectionTitle(
-                            title = "Observed sources",
-                            subtitle = "Watch playlists or channels for new items.",
+                            title = stringResource(R.string.ui_observed_sources),
+                            subtitle = stringResource(R.string.ui_watch_playlists_or_channels_for_new_items),
                         )
                     }
                     FilledTonalButton(onClick = { creatingObserved = true }) {
                         Icon(Icons.Filled.Add, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
-                        Text("Add")
+                        Text(stringResource(R.string.ui_add))
                     }
                 }
                 OutlinedButton(
@@ -1077,14 +1125,14 @@ fun SettingsScreen(
                 ) {
                     Icon(Icons.Filled.Refresh, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
-                    Text("Check observed sources now")
+                    Text(stringResource(R.string.ui_check_observed_sources_now))
                 }
             }
             if (selectedCategory == SettingsCategory.AUTOMATION && observedSources.isEmpty()) {
                 item {
                     EmptyState(
                         icon = Icons.Filled.Schedule,
-                        title = "No observed sources",
+                        title = stringResource(R.string.ui_no_observed_sources),
                         message = "The first check records existing items; later checks " +
                             "queue only new uploads.",
                     )
@@ -1151,14 +1199,14 @@ fun SettingsScreen(
                                 OutlinedButton(onClick = { observedEditor = source }) {
                                     Icon(Icons.Filled.Edit, contentDescription = null)
                                     Spacer(Modifier.width(8.dp))
-                                    Text("Edit")
+                                    Text(stringResource(R.string.ui_edit))
                                 }
                                 OutlinedButton(
                                     onClick = { viewModel.deleteObservedSource(source.id) },
                                 ) {
                                     Icon(Icons.Filled.Delete, contentDescription = null)
                                     Spacer(Modifier.width(8.dp))
-                                    Text("Delete")
+                                    Text(stringResource(R.string.ui_delete))
                                 }
                             }
                         }
@@ -1297,12 +1345,12 @@ fun SettingsScreen(
             }
 
             if (selectedCategory == SettingsCategory.DATA) item {
-                SectionTitle("Backup and data")
+                SectionTitle(stringResource(R.string.ui_backup_and_data))
                 SettingsCard {
                     SettingRow(
                         icon = Icons.Filled.FileDownload,
-                        title = "Export backup",
-                        subtitle = "Settings, templates, and observed sources. Cookies excluded.",
+                        title = stringResource(R.string.ui_export_backup),
+                        subtitle = stringResource(R.string.ui_settings_templates_and_observed_sources_cookies),
                         onClick = {
                             scope.launch {
                                 pendingBackupText = viewModel.exportBackup()
@@ -1312,8 +1360,8 @@ fun SettingsScreen(
                     )
                     SettingRow(
                         icon = Icons.Filled.FileUpload,
-                        title = "Restore backup",
-                        subtitle = "Import a JSON backup.",
+                        title = stringResource(R.string.ui_restore_backup),
+                        subtitle = stringResource(R.string.ui_import_a_json_backup),
                         onClick = {
                             backupImportLauncher.launch(
                                 arrayOf("application/json", "text/plain", "text/*"),
@@ -1322,49 +1370,49 @@ fun SettingsScreen(
                     )
                     SettingRow(
                         icon = Icons.Filled.History,
-                        title = "Clear download history",
-                        subtitle = "Downloaded files are not deleted.",
+                        title = stringResource(R.string.ui_clear_download_history),
+                        subtitle = stringResource(R.string.ui_downloaded_files_are_not_deleted),
                         onClick = { clearAction = ClearAction.HISTORY },
                     )
                     SettingRow(
                         icon = Icons.Filled.Terminal,
-                        title = "Clear all task logs",
-                        subtitle = "Remove stored engine output.",
+                        title = stringResource(R.string.ui_clear_all_task_logs),
+                        subtitle = stringResource(R.string.ui_remove_stored_engine_output),
                         onClick = { clearAction = ClearAction.LOGS },
                     )
                     SettingRow(
                         icon = Icons.Filled.Archive,
-                        title = "Clear download archive",
-                        subtitle = "Observed and archive-enabled downloads may repeat.",
+                        title = stringResource(R.string.ui_clear_download_archive),
+                        subtitle = stringResource(R.string.ui_observed_and_archive_enabled_downloads_may_repea),
                         onClick = { clearAction = ClearAction.ARCHIVE },
                     )
                     SettingRow(
                         icon = Icons.Filled.CleaningServices,
-                        title = "Clear cache and finished temporary files",
-                        subtitle = "Partial files for paused and active downloads are kept.",
+                        title = stringResource(R.string.ui_clear_cache_and_finished_temporary_files),
+                        subtitle = stringResource(R.string.ui_partial_files_for_paused_and_active_downloads_ar),
                         onClick = { clearAction = ClearAction.TEMPORARY },
                     )
                 }
             }
 
             if (selectedCategory == SettingsCategory.ABOUT) item {
-                SectionTitle("About")
+                SectionTitle(stringResource(R.string.ui_about))
                 SettingsCard {
                     SettingRow(
                         icon = Icons.Filled.Info,
                         title = "Cassandra $appVersion",
-                        subtitle = "Powered by yt-dlp · FFmpeg · QuickJS",
+                        subtitle = stringResource(R.string.ui_powered_by_yt_dlp_ffmpeg_quickjs),
                         onClick = { showAbout = true },
                     )
                     SettingRow(
                         icon = Icons.Filled.Storage,
-                        title = "Available storage",
+                        title = stringResource(R.string.ui_available_storage),
                         subtitle = Formatting.bytes(availableBytes),
                     )
                     SettingRow(
                         icon = Icons.Filled.Settings,
-                        title = "Third-party notices",
-                        subtitle = "yt-dlp, FFmpeg, aria2, Python, QuickJS, and AndroidX.",
+                        title = stringResource(R.string.ui_third_party_notices),
+                        subtitle = stringResource(R.string.ui_yt_dlp_ffmpeg_aria2_python_quickjs_and_androidx),
                         onClick = { showNotices = true },
                     )
                 }
@@ -1478,12 +1526,12 @@ fun SettingsScreen(
                         clearAction = null
                     },
                 ) {
-                    Text("Clear")
+                    Text(stringResource(R.string.bulk_clear_selection))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { clearAction = null }) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.cancel))
                 }
             },
         )
@@ -1503,7 +1551,7 @@ fun SettingsScreen(
             },
             confirmButton = {
                 TextButton(onClick = { showAbout = false }) {
-                    Text("Close")
+                    Text(stringResource(R.string.ui_close))
                 }
             },
         )
@@ -1512,7 +1560,7 @@ fun SettingsScreen(
     if (showNotices) {
         AlertDialog(
             onDismissRequest = { showNotices = false },
-            title = { Text("Third-party notices") },
+            title = { Text(stringResource(R.string.ui_third_party_notices)) },
             text = {
                 Column(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -1546,7 +1594,7 @@ fun SettingsScreen(
             },
             confirmButton = {
                 TextButton(onClick = { showNotices = false }) {
-                    Text("Close")
+                    Text(stringResource(R.string.ui_close))
                 }
             },
         )
@@ -1583,12 +1631,12 @@ private fun TemplateEditorDialog(
         onSave = { onSave(name.trim(), arguments.trim(), options) },
     ) {
         OptionTextField(
-            label = "Template name",
+            label = stringResource(R.string.ui_template_name),
             value = name,
             onValueChange = { name = it },
         )
         OptionTextField(
-            label = "Custom yt-dlp arguments",
+            label = stringResource(R.string.ui_custom_yt_dlp_arguments),
             value = arguments,
             onValueChange = { arguments = it },
             supportingText = "Dangerous options such as --exec and arbitrary downloader " +
@@ -1665,18 +1713,18 @@ private fun ObservedSourceEditorDialog(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         OptionTextField(
-            label = "Name",
+            label = stringResource(R.string.ui_name),
             value = label,
             onValueChange = { label = it },
             placeholder = "Channel or playlist name",
         )
         OptionTextField(
-            label = "Playlist, channel, or media URL",
+            label = stringResource(R.string.ui_playlist_channel_or_media_url),
             value = url,
             onValueChange = { url = it },
         )
         DropdownField(
-            label = "Check interval",
+            label = stringResource(R.string.ui_check_interval),
             value = intervalMinutes,
             options = listOf(60L, 180L, 360L, 720L, 1440L),
             optionLabel = { minutes ->
@@ -1689,20 +1737,20 @@ private fun ObservedSourceEditorDialog(
             onValueChange = { intervalMinutes = it },
         )
         EditorSwitch(
-            title = "Enabled",
-            subtitle = "Check this source in the background.",
+            title = stringResource(R.string.ui_enabled),
+            subtitle = stringResource(R.string.ui_check_this_source_in_the_background),
             checked = enabled,
             onCheckedChange = { enabled = it },
         )
         EditorSwitch(
-            title = "Wi-Fi only",
-            subtitle = "Queue new items only for Wi-Fi downloads.",
+            title = stringResource(R.string.wifi_only),
+            subtitle = stringResource(R.string.ui_queue_new_items_only_for_wi_fi_downloads),
             checked = wifiOnly,
             onCheckedChange = { wifiOnly = it },
         )
         EditorSwitch(
-            title = "Charging only",
-            subtitle = "Queue new items only for charging downloads.",
+            title = stringResource(R.string.charging_only),
+            subtitle = stringResource(R.string.ui_queue_new_items_only_for_charging_downloads),
             checked = chargingOnly,
             onCheckedChange = { chargingOnly = it },
         )
@@ -1746,7 +1794,7 @@ private fun FullScreenEditorDialog(
                         IconButton(onClick = onDismiss) {
                             Icon(
                                 Icons.Filled.Close,
-                                contentDescription = "Close editor",
+                                contentDescription = stringResource(R.string.ui_close_editor),
                             )
                         }
                     },
@@ -1755,7 +1803,7 @@ private fun FullScreenEditorDialog(
                             onClick = onSave,
                             enabled = saveEnabled,
                         ) {
-                            Text("Save")
+                            Text(stringResource(R.string.ui_save))
                         }
                     },
                 )

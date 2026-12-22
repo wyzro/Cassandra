@@ -165,7 +165,7 @@ fun DownloadsScreen(
     ) {
         item(span = { GridItemSpan(maxLineSpan) }) {
             PageHeader(
-                title = "Downloads",
+                title = stringResource(R.string.nav_downloads),
                 subtitle = "${tasks.count { it.status == "RUNNING" }} active · ${tasks.count { it.status == "QUEUED" }} queued · ${tasks.count { it.status == "PAUSED" }} paused · ${tasks.count { it.status == "COMPLETED" }} completed",
             )
         }
@@ -214,9 +214,9 @@ fun DownloadsScreen(
                 singleLine = true,
                 shape = RoundedCornerShape(16.dp),
                 colors = OutlinedTextFieldDefaults.colors(
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                    unfocusedBorderColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
                 ),
             )
         }
@@ -328,18 +328,18 @@ fun DownloadsScreen(
     if (showCancelAll) {
         AlertDialog(
             onDismissRequest = { showCancelAll = false },
-            title = { Text("Cancel all active downloads?") },
-            text = { Text("This affects the whole queue, not only visible items. Partial files are kept for resume where possible.") },
+            title = { Text(stringResource(R.string.ui_cancel_all_active_downloads)) },
+            text = { Text(stringResource(R.string.ui_this_affects_the_whole_queue_not_only_visible_it)) },
             confirmButton = {
                 TextButton(
                     onClick = {
                         viewModel.cancelAll()
                         showCancelAll = false
                     },
-                ) { Text("Cancel all") }
+                ) { Text(stringResource(R.string.ui_cancel_all)) }
             },
             dismissButton = {
-                TextButton(onClick = { showCancelAll = false }) { Text("Keep downloads") }
+                TextButton(onClick = { showCancelAll = false }) { Text(stringResource(R.string.ui_keep_downloads)) }
             },
         )
     }
@@ -348,7 +348,7 @@ fun DownloadsScreen(
         AlertDialog(
             onDismissRequest = { showRemoveSelected = false },
             title = { Text("Remove ${selectedIds.size} downloads?") },
-            text = { Text("Items will be removed from Cassandra. Downloaded files will stay on the device.") },
+            text = { Text(stringResource(R.string.ui_items_will_be_removed_from_cassandra_downloaded)) },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -357,10 +357,10 @@ fun DownloadsScreen(
                         selectionMode = false
                         showRemoveSelected = false
                     },
-                ) { Text("Remove") }
+                ) { Text(stringResource(R.string.ui_remove)) }
             },
             dismissButton = {
-                TextButton(onClick = { showRemoveSelected = false }) { Text("Cancel") }
+                TextButton(onClick = { showRemoveSelected = false }) { Text(stringResource(R.string.cancel)) }
             },
         )
     }
@@ -368,18 +368,18 @@ fun DownloadsScreen(
     if (showClearHistory) {
         AlertDialog(
             onDismissRequest = { showClearHistory = false },
-            title = { Text("Clear download history?") },
-            text = { Text("Downloaded files will not be deleted.") },
+            title = { Text(stringResource(R.string.ui_clear_download_history_2)) },
+            text = { Text(stringResource(R.string.ui_downloaded_files_will_not_be_deleted)) },
             confirmButton = {
                 TextButton(
                     onClick = {
                         viewModel.clearHistory()
                         showClearHistory = false
                     },
-                ) { Text("Clear") }
+                ) { Text(stringResource(R.string.bulk_clear_selection)) }
             },
             dismissButton = {
-                TextButton(onClick = { showClearHistory = false }) { Text("Cancel") }
+                TextButton(onClick = { showClearHistory = false }) { Text(stringResource(R.string.cancel)) }
             },
         )
     }
@@ -543,38 +543,38 @@ private fun BulkSelectionBar(
                 )
             }
             IconButton(onClick = onSelectAll, enabled = visibleCount > 0) {
-                Icon(Icons.Filled.DoneAll, contentDescription = "Select all visible")
+                Icon(Icons.Filled.DoneAll, contentDescription = stringResource(R.string.ui_select_all_visible))
             }
             IconButton(onClick = onPause, enabled = selectedCount > 0) {
-                Icon(Icons.Filled.Pause, contentDescription = "Pause selected")
+                Icon(Icons.Filled.Pause, contentDescription = stringResource(R.string.ui_pause_selected))
             }
             IconButton(onClick = onResume, enabled = selectedCount > 0) {
-                Icon(Icons.Filled.PlayArrow, contentDescription = "Resume selected")
+                Icon(Icons.Filled.PlayArrow, contentDescription = stringResource(R.string.ui_resume_selected))
             }
             Box {
                 IconButton(onClick = { menuExpanded = true }) {
-                    Icon(Icons.Filled.MoreVert, contentDescription = "More bulk actions")
+                    Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.ui_more_bulk_actions))
                 }
                 DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                     DropdownMenuItem(
-                        text = { Text("Retry selected") },
+                        text = { Text(stringResource(R.string.ui_retry_selected)) },
                         enabled = selectedCount > 0,
                         onClick = { menuExpanded = false; onRetry() },
                     )
                     DropdownMenuItem(
-                        text = { Text("Cancel selected") },
+                        text = { Text(stringResource(R.string.ui_cancel_selected)) },
                         enabled = selectedCount > 0,
                         onClick = { menuExpanded = false; onCancel() },
                     )
                     DropdownMenuItem(
-                        text = { Text("Remove selected") },
+                        text = { Text(stringResource(R.string.ui_remove_selected)) },
                         enabled = selectedCount > 0,
                         onClick = { menuExpanded = false; onRemove() },
                     )
                 }
             }
             IconButton(onClick = onClose) {
-                Icon(Icons.Filled.Close, contentDescription = "Exit selection mode")
+                Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.ui_exit_selection_mode))
             }
         }
     }
@@ -734,23 +734,23 @@ private fun TaskCard(
                 when (task.status) {
                     "RUNNING", "QUEUED", "PROBING" -> {
                         FilledTonalIconButton(onClick = { viewModel.pause(task.id) }, colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.onPrimaryContainer)) {
-                            Icon(Icons.Filled.Pause, contentDescription = "Pause download")
+                            Icon(Icons.Filled.Pause, contentDescription = stringResource(R.string.ui_pause_download))
                         }
                         IconButton(onClick = { viewModel.cancel(task.id) }) {
-                            Icon(Icons.Filled.Cancel, contentDescription = "Cancel download")
+                            Icon(Icons.Filled.Cancel, contentDescription = stringResource(R.string.ui_cancel_download))
                         }
                     }
                     "PAUSED", "INTERRUPTED", "SCHEDULED" -> {
                         FilledTonalIconButton(onClick = { viewModel.resume(task.id) }, colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.onPrimaryContainer)) {
-                            Icon(Icons.Filled.PlayArrow, contentDescription = "Resume download")
+                            Icon(Icons.Filled.PlayArrow, contentDescription = stringResource(R.string.ui_resume_download))
                         }
                         IconButton(onClick = { viewModel.cancel(task.id) }) {
-                            Icon(Icons.Filled.Cancel, contentDescription = "Cancel download")
+                            Icon(Icons.Filled.Cancel, contentDescription = stringResource(R.string.ui_cancel_download))
                         }
                     }
                     "FAILED", "CANCELED" -> {
                         FilledTonalIconButton(onClick = { viewModel.retry(task.id) }, colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.onPrimaryContainer)) {
-                            Icon(Icons.Filled.Refresh, contentDescription = "Retry download")
+                            Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.ui_retry_download))
                         }
                     }
                     "COMPLETED" -> {
@@ -774,7 +774,7 @@ private fun TaskCard(
                                 }
                             },
                         ) {
-                            Icon(Icons.Filled.OpenInNew, contentDescription = "Open downloaded file")
+                            Icon(Icons.Filled.OpenInNew, contentDescription = stringResource(R.string.ui_open_downloaded_file))
                         }
                         FilledTonalIconButton(
                             onClick = {
@@ -790,7 +790,7 @@ private fun TaskCard(
                                 }
                             },
                         ) {
-                            Icon(Icons.Filled.Share, contentDescription = "Share downloaded file")
+                            Icon(Icons.Filled.Share, contentDescription = stringResource(R.string.ui_share_downloaded_file))
                         }
                     }
                 }
@@ -801,9 +801,9 @@ private fun TaskCard(
     if (showDeleteDialog) {
         AlertDialog(
             onDismissRequest = { showDeleteDialog = false },
-            title = { Text("Remove download?") },
+            title = { Text(stringResource(R.string.ui_remove_download)) },
             text = {
-                Text("Remove this item from Cassandra, or delete the downloaded file as well.")
+                Text(stringResource(R.string.ui_remove_this_item_from_cassandra_or_delete_the_do))
             },
             confirmButton = {
                 TextButton(
@@ -811,17 +811,17 @@ private fun TaskCard(
                         viewModel.remove(task.id, deleteFile = true)
                         showDeleteDialog = false
                     },
-                ) { Text("Delete file") }
+                ) { Text(stringResource(R.string.ui_delete_file)) }
             },
             dismissButton = {
                 Row {
-                    TextButton(onClick = { showDeleteDialog = false }) { Text("Cancel") }
+                    TextButton(onClick = { showDeleteDialog = false }) { Text(stringResource(R.string.cancel)) }
                     TextButton(
                         onClick = {
                             viewModel.remove(task.id, deleteFile = false)
                             showDeleteDialog = false
                         },
-                    ) { Text("Remove only") }
+                    ) { Text(stringResource(R.string.ui_remove_only)) }
                 }
             },
         )
@@ -838,35 +838,35 @@ private fun BoxMenu(
 ) {
     androidx.compose.foundation.layout.Box {
         IconButton(onClick = { onExpandedChange(true) }) {
-            Icon(Icons.Filled.MoreVert, contentDescription = "Download actions")
+            Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.ui_download_actions))
         }
         DropdownMenu(
             expanded = expanded,
             onDismissRequest = { onExpandedChange(false) },
         ) {
             DropdownMenuItem(
-                text = { Text("Move up") },
+                text = { Text(stringResource(R.string.ui_move_up)) },
                 onClick = {
                     viewModel.reorder(task.id, -1)
                     onExpandedChange(false)
                 },
             )
             DropdownMenuItem(
-                text = { Text("Move down") },
+                text = { Text(stringResource(R.string.ui_move_down)) },
                 onClick = {
                     viewModel.reorder(task.id, 1)
                     onExpandedChange(false)
                 },
             )
             DropdownMenuItem(
-                text = { Text("Retry") },
+                text = { Text(stringResource(R.string.retry)) },
                 onClick = {
                     viewModel.retry(task.id)
                     onExpandedChange(false)
                 },
             )
             DropdownMenuItem(
-                text = { Text("Remove") },
+                text = { Text(stringResource(R.string.ui_remove)) },
                 onClick = {
                     onExpandedChange(false)
                     onDelete()

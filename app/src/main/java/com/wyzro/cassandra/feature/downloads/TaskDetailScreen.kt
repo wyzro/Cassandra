@@ -115,7 +115,7 @@ fun TaskDetailScreen(
                         it.write(text)
                     }
                 }
-                viewModel.showMessage("Task log exported.")
+                viewModel.showMessage(context.getString(R.string.ui_task_log_exported))
             }
         }
     }
@@ -123,12 +123,12 @@ fun TaskDetailScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Download details", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold) },
+                title = { Text(stringResource(R.string.ui_download_details), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(
                             Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back",
+                            contentDescription = stringResource(R.string.ui_back),
                         )
                     }
                 },
@@ -145,7 +145,7 @@ fun TaskDetailScreen(
             ) {
                 EmptyState(
                     icon = Icons.Filled.Download,
-                    title = "Download not found",
+                    title = stringResource(R.string.ui_download_not_found),
                     message = "It may have been removed from history.",
                 )
             }
@@ -297,7 +297,7 @@ fun TaskDetailScreen(
                             ) {
                                 Icon(Icons.Filled.Pause, contentDescription = null)
                                 Spacer(Modifier.width(8.dp))
-                                Text("Pause")
+                                Text(stringResource(R.string.bulk_pause))
                             }
                             OutlinedButton(
                                 onClick = { viewModel.cancel(currentTask.id) },
@@ -305,7 +305,7 @@ fun TaskDetailScreen(
                             ) {
                                 Icon(Icons.Filled.Cancel, contentDescription = null)
                                 Spacer(Modifier.width(8.dp))
-                                Text("Cancel")
+                                Text(stringResource(R.string.cancel))
                             }
                         }
                         "PAUSED", "INTERRUPTED", "CANCELED" -> {
@@ -315,7 +315,7 @@ fun TaskDetailScreen(
                             ) {
                                 Icon(Icons.Filled.PlayArrow, contentDescription = null)
                                 Spacer(Modifier.width(8.dp))
-                                Text("Resume")
+                                Text(stringResource(R.string.bulk_resume))
                             }
                             OutlinedButton(
                                 onClick = { showRemoveDialog = true },
@@ -323,7 +323,7 @@ fun TaskDetailScreen(
                             ) {
                                 Icon(Icons.Filled.Delete, contentDescription = null)
                                 Spacer(Modifier.width(8.dp))
-                                Text("Remove")
+                                Text(stringResource(R.string.ui_remove))
                             }
                         }
                         "FAILED" -> {
@@ -333,7 +333,7 @@ fun TaskDetailScreen(
                             ) {
                                 Icon(Icons.Filled.Refresh, contentDescription = null)
                                 Spacer(Modifier.width(8.dp))
-                                Text("Retry")
+                                Text(stringResource(R.string.retry))
                             }
                             OutlinedButton(
                                 onClick = { showRemoveDialog = true },
@@ -341,7 +341,7 @@ fun TaskDetailScreen(
                             ) {
                                 Icon(Icons.Filled.Delete, contentDescription = null)
                                 Spacer(Modifier.width(8.dp))
-                                Text("Remove")
+                                Text(stringResource(R.string.ui_remove))
                             }
                         }
                         "COMPLETED" -> {
@@ -358,7 +358,7 @@ fun TaskDetailScreen(
                                         runCatching { context.startActivity(intent) }
                                             .onFailure {
                                                 viewModel.showMessage(
-                                                    "No app can open this file.",
+                                                    stringResource(R.string.ui_no_app_can_open_this_file),
                                                 )
                                             }
                                     },
@@ -366,7 +366,7 @@ fun TaskDetailScreen(
                                 ) {
                                     Icon(Icons.Filled.OpenInNew, contentDescription = null)
                                     Spacer(Modifier.width(8.dp))
-                                    Text("Open")
+                                    Text(stringResource(R.string.ui_open))
                                 }
                                 FilledTonalButton(
                                     onClick = {
@@ -386,7 +386,7 @@ fun TaskDetailScreen(
                                 ) {
                                     Icon(Icons.Filled.Share, contentDescription = null)
                                     Spacer(Modifier.width(8.dp))
-                                    Text("Share")
+                                    Text(stringResource(R.string.ui_share))
                                 }
                             }
                         }
@@ -409,7 +409,7 @@ fun TaskDetailScreen(
                     ) {
                         Icon(Icons.Filled.Cookie, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
-                        Text("Manage cookie profiles")
+                        Text(stringResource(R.string.ui_manage_cookie_profiles))
                     }
                 }
             }
@@ -449,21 +449,21 @@ fun TaskDetailScreen(
             }
 
             item {
-                SectionTitle("Source")
+                SectionTitle(stringResource(R.string.search_source))
                 SettingsCard {
                     SettingRow(
                         icon = Icons.Filled.Link,
-                        title = "Original link",
+                        title = stringResource(R.string.ui_original_link),
                         subtitle = currentTask.url,
                         onClick = {
                             clipboard.setText(AnnotatedString(currentTask.url))
-                            viewModel.showMessage("Link copied.")
+                            viewModel.showMessage(context.getString(R.string.ui_link_copied))
                         },
                     )
                     if (currentTask.extractor.isNotBlank()) {
                         SettingRow(
                             icon = Icons.Filled.Info,
-                            title = "Extractor",
+                            title = stringResource(R.string.ui_extractor),
                             subtitle = listOf(currentTask.extractor, currentTask.mediaId)
                                 .filter { it.isNotBlank() }
                                 .joinToString(" · "),
@@ -472,7 +472,7 @@ fun TaskDetailScreen(
                     if (!spec?.playlistTitle.isNullOrBlank()) {
                         SettingRow(
                             icon = Icons.Filled.Download,
-                            title = "Playlist",
+                            title = stringResource(R.string.ui_playlist),
                             subtitle = buildString {
                                 append(spec?.playlistTitle.orEmpty())
                                 if ((spec?.playlistIndex ?: 0) > 0) {
@@ -484,14 +484,14 @@ fun TaskDetailScreen(
                     if (!spec?.uploader.isNullOrBlank()) {
                         SettingRow(
                             icon = Icons.Filled.Info,
-                            title = "Creator",
+                            title = stringResource(R.string.ui_creator),
                             subtitle = spec?.uploader.orEmpty(),
                         )
                     }
                     if ((spec?.durationSeconds ?: 0) > 0) {
                         SettingRow(
                             icon = Icons.Filled.Info,
-                            title = "Duration",
+                            title = stringResource(R.string.ui_duration),
                             subtitle = Formatting.duration(spec?.durationSeconds ?: 0),
                         )
                     }
@@ -499,11 +499,11 @@ fun TaskDetailScreen(
             }
 
             item {
-                SectionTitle("Download")
+                SectionTitle(stringResource(R.string.download_action))
                 SettingsCard {
                     SettingRow(
                         icon = Icons.Filled.FileDownload,
-                        title = "Mode and quality",
+                        title = stringResource(R.string.ui_mode_and_quality),
                         subtitle = spec?.let {
                             val mode = it.options.mode.name
                                 .lowercase()
@@ -523,7 +523,7 @@ fun TaskDetailScreen(
                     )
                     SettingRow(
                         icon = Icons.Filled.FolderOpen,
-                        title = "Destination",
+                        title = stringResource(R.string.ui_destination),
                         subtitle = when {
                             currentTask.outputName.isNotBlank() -> currentTask.outputName
                             !spec?.destinationUri.isNullOrBlank() -> "Selected folder"
@@ -537,7 +537,7 @@ fun TaskDetailScreen(
                     )
                     SettingRow(
                         icon = Icons.Filled.Cookie,
-                        title = "Cookie profile",
+                        title = stringResource(R.string.cookie_profile),
                         subtitle = cookieProfileName
                             ?: if (spec?.options?.cookieProfileId.isNullOrBlank()) {
                                 "Site default or none"
@@ -548,33 +548,33 @@ fun TaskDetailScreen(
                     )
                     SettingRow(
                         icon = Icons.Filled.Refresh,
-                        title = "Attempts",
+                        title = stringResource(R.string.ui_attempts),
                         subtitle = currentTask.attemptCount.toString(),
                     )
                     if (currentTask.scheduledAtMillis > System.currentTimeMillis()) {
                         SettingRow(
                             icon = Icons.Filled.Info,
-                            title = "Scheduled for",
+                            title = stringResource(R.string.ui_scheduled_for),
                             subtitle = Formatting.dateTime(currentTask.scheduledAtMillis),
                         )
                     }
                     SettingRow(
                         icon = Icons.Filled.Info,
-                        title = "Created",
+                        title = stringResource(R.string.ui_created),
                         subtitle = Formatting.dateTime(currentTask.createdAtMillis),
                     )
                     if (currentTask.completedAtMillis > 0) {
                         SettingRow(
                             icon = Icons.Filled.Info,
-                            title = "Finished",
+                            title = stringResource(R.string.ui_finished),
                             subtitle = Formatting.dateTime(currentTask.completedAtMillis),
                         )
                     }
                     if (currentTask.incognito) {
                         SettingRow(
                             icon = Icons.Filled.Info,
-                            title = "Incognito",
-                            subtitle = "Logs and history details are suppressed.",
+                            title = stringResource(R.string.ui_incognito),
+                            subtitle = stringResource(R.string.ui_logs_and_history_details_are_suppressed),
                         )
                     }
                 }
@@ -587,8 +587,8 @@ fun TaskDetailScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         SectionTitle(
-                            title = "Task log",
-                            subtitle = "Secrets and signed links are redacted.",
+                            title = stringResource(R.string.ui_task_log),
+                            subtitle = stringResource(R.string.ui_secrets_and_signed_links_are_redacted),
                         )
                     }
                     IconButton(
@@ -598,11 +598,11 @@ fun TaskDetailScreen(
                                     "[${log.level}] ${log.message}"
                             }
                             clipboard.setText(AnnotatedString(text))
-                            viewModel.showMessage("Task log copied.")
+                            viewModel.showMessage(context.getString(R.string.ui_task_log_copied))
                         },
                         enabled = logs.isNotEmpty(),
                     ) {
-                        Icon(Icons.Filled.ContentCopy, contentDescription = "Copy log")
+                        Icon(Icons.Filled.ContentCopy, contentDescription = stringResource(R.string.ui_copy_log))
                     }
                     IconButton(
                         onClick = {
@@ -612,7 +612,7 @@ fun TaskDetailScreen(
                         },
                         enabled = logs.isNotEmpty(),
                     ) {
-                        Icon(Icons.Filled.FileDownload, contentDescription = "Export log")
+                        Icon(Icons.Filled.FileDownload, contentDescription = stringResource(R.string.ui_export_log))
                     }
                 }
             }
@@ -621,7 +621,7 @@ fun TaskDetailScreen(
                 item {
                     EmptyState(
                         icon = Icons.Filled.Terminal,
-                        title = "No log entries",
+                        title = stringResource(R.string.ui_no_log_entries),
                         message = if (currentTask.incognito) {
                             "Incognito downloads do not store logs."
                         } else {
@@ -664,7 +664,7 @@ fun TaskDetailScreen(
                     ) {
                         Icon(Icons.Filled.Delete, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
-                        Text("Remove from history or delete file")
+                        Text(stringResource(R.string.ui_remove_from_history_or_delete_file))
                     }
                 }
             }
@@ -674,7 +674,7 @@ fun TaskDetailScreen(
         if (showRemoveDialog) {
             AlertDialog(
                 onDismissRequest = { showRemoveDialog = false },
-                title = { Text("Remove download?") },
+                title = { Text(stringResource(R.string.ui_remove_download)) },
                 text = {
                     Text(
                         "Remove only the Cassandra history entry, or also delete the " +
@@ -689,13 +689,13 @@ fun TaskDetailScreen(
                             onBack()
                         },
                     ) {
-                        Text("Remove history")
+                        Text(stringResource(R.string.ui_remove_history))
                     }
                 },
                 dismissButton = {
                     Row {
                         TextButton(onClick = { showRemoveDialog = false }) {
-                            Text("Cancel")
+                            Text(stringResource(R.string.cancel))
                         }
                         TextButton(
                             onClick = {
@@ -704,7 +704,7 @@ fun TaskDetailScreen(
                                 onBack()
                             },
                         ) {
-                            Text("Delete file")
+                            Text(stringResource(R.string.ui_delete_file))
                         }
                     }
                 },
