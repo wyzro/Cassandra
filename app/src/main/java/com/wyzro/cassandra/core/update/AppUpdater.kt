@@ -56,9 +56,13 @@ object AppUpdater {
             it["name"]?.jsonPrimitive?.content.orEmpty().endsWith(".apk")
         }
         val abi = Build.SUPPORTED_ABIS.firstOrNull().orEmpty()
-        val asset = apkAssets.firstOrNull {
+        val releaseAssets = apkAssets.filter {
+            !it["name"]?.jsonPrimitive?.content.orEmpty().contains("debug", ignoreCase = true)
+        }
+        val candidates = releaseAssets.ifEmpty { apkAssets }
+        val asset = candidates.firstOrNull {
             it["name"]?.jsonPrimitive?.content.orEmpty().contains(abi)
-        } ?: apkAssets.firstOrNull() ?: return null
+        } ?: candidates.firstOrNull() ?: return null
         return UpdateInfo(
             version = tag.removePrefix("v"),
             notes = root["body"]?.jsonPrimitive?.content.orEmpty(),

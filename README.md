@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/logo.png" width="96" alt="Cassandra logo"></p>
+
 # Cassandra
 
 Cassandra is an Android media downloader powered by yt-dlp. Paste a link to analyze it, choose the format and quality, and download video, audio, or subtitles. It supports bulk links, search, playlists, a persistent queue, cookie profiles for sites that need sign-in, and organized output files.
