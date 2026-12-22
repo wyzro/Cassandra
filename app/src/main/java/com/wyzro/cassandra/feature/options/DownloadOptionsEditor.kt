@@ -28,7 +28,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import com.wyzro.cassandra.R
-import com.wyzro.cassandra.ui.ChoiceGrid
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -67,27 +66,31 @@ fun DownloadOptionsEditor(
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (showModeAndPreset) {
-            ChoiceGrid(
+            val modeLabels = DownloadMode.entries.associateWith { modeLabel(it) }
+            DropdownField(
+                label = stringResource(R.string.download_mode),
+                value = options.mode,
                 options = DownloadMode.entries,
-                selected = options.mode,
-                label = { mode -> modeLabel(mode) },
-                onSelect = { mode -> onOptionsChange(options.copy(mode = mode)) },
-                columns = 4,
+                optionLabel = { modeLabels.getValue(it) },
+                onValueChange = { mode -> onOptionsChange(options.copy(mode = mode)) },
             )
             if (options.mode == DownloadMode.VIDEO) {
-                Text(
-                    stringResource(R.string.quality),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                ChoiceGrid(
-                    options = QualityPreset.entries.filter { it != QualityPreset.CUSTOM_FORMAT },
-                    selected = if (options.formatSelector.isBlank()) options.preset else null,
-                    label = { preset -> presetLabel(preset) },
-                    onSelect = { preset ->
+                val presetOptions = QualityPreset.entries
+                    .filter { it != QualityPreset.CUSTOM_FORMAT }
+                val presetLabels = QualityPreset.entries.associateWith { presetLabel(it) }
+                val selectedPreset = if (options.formatSelector.isBlank()) {
+                    options.preset
+                } else {
+                    QualityPreset.CUSTOM_FORMAT
+                }
+                DropdownField(
+                    label = stringResource(R.string.quality),
+                    value = selectedPreset,
+                    options = presetOptions,
+                    optionLabel = { presetLabels.getValue(it) },
+                    onValueChange = { preset ->
                         onOptionsChange(options.copy(preset = preset, formatSelector = ""))
                     },
-                    columns = 3,
                 )
             }
 

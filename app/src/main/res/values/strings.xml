@@ -153,4 +153,5 @@
     <string name="settings_retention">Retention (days, 0 off)</string>
     <string name="settings_auto_wifi_heavy">Heavy downloads on Wi-Fi</string>
     <string name="settings_auto_wifi_heavy_sub">Items over the threshold wait for unmetered Wi-Fi.</string>
+    <string name="download_mode">Download mode</string>
 </resources>

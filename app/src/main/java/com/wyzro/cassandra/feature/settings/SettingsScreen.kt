@@ -70,7 +70,9 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -109,6 +111,7 @@ import com.wyzro.cassandra.core.model.QualityPreset
 import com.wyzro.cassandra.core.model.ThemeMode
 import com.wyzro.cassandra.core.model.UpdateChannel
 import com.wyzro.cassandra.core.util.Formatting
+import com.wyzro.cassandra.core.util.LibraryInsights
 import com.wyzro.cassandra.core.util.Urls
 import com.wyzro.cassandra.feature.CassandraViewModel
 import com.wyzro.cassandra.feature.options.DownloadOptionsEditor
@@ -137,7 +140,7 @@ private enum class SettingsCategory(
     ACCOUNTS("Accounts", "Cookie profiles and saved sessions"),
     ENGINE("Engine", "yt-dlp version and updates"),
     AUTOMATION("Automation", "Templates and observed sources"),
-    DATA("Backup and data", "Backup, history, logs, cache"),
+    DATA("Backup and data", "Storage, cleanup, backup, history"),
     ABOUT("About", "Version, storage, notices"),
 }
 
@@ -161,6 +164,30 @@ private val seedColors = listOf(
     SeedColorChoice("Rose", 0xFF9C4368, Color(0xFF9C4368)),
     SeedColorChoice("Amber", 0xFF8A5A00, Color(0xFF8A5A00)),
 )
+
+@Composable
+private fun StorageStat(label: String, value: String, modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier.height(76.dp),
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+            Text(
+                value,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+            )
+            Text(
+                label,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+            )
+        }
+    }
+}
 
 @Composable
 private fun PaletteSwatch(
@@ -197,6 +224,7 @@ fun SettingsScreen(
     onOpenCookieProfiles: () -> Unit,
 ) {
     val settings by viewModel.settings.collectAsState()
+    val tasks by viewModel.tasks.collectAsState()
     val cookieProfiles by viewModel.cookieProfiles.collectAsState()
     val templates by viewModel.templates.collectAsState()
     val observedSources by viewModel.observedSources.collectAsState()
@@ -213,6 +241,7 @@ fun SettingsScreen(
     var observedEditor by remember { mutableStateOf<ObservedSourceEntity?>(null) }
     var creatingObserved by remember { mutableStateOf(false) }
     var clearAction by remember { mutableStateOf<ClearAction?>(null) }
+    var showDeleteDuplicates by remember { mutableStateOf(false) }
     var showAbout by remember { mutableStateOf(false) }
     var showNotices by remember { mutableStateOf(false) }
     var pendingBackupText by remember { mutableStateOf<String?>(null) }
@@ -1138,6 +1167,136 @@ fun SettingsScreen(
             }
 
             if (selectedCategory == SettingsCategory.DATA) item {
+                val duplicateGroups = LibraryInsights.duplicateGroups(tasks)
+                val downloaded = LibraryInsights.downloadedBytes(tasks)
+                val queueEstimate = LibraryInsights.queuedEstimateBytes(tasks)
+                val reclaimable = duplicateGroups.sumOf { it.reclaimableBytes }
+                val retention = LibraryInsights.retentionCandidates(
+                    tasks,
+                    settings.retentionDays,
+                    System.currentTimeMillis(),
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    SectionTitle(stringResource(R.string.storage_title))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        StorageStat(
+                            label = stringResource(R.string.storage_downloaded),
+                            value = if (downloaded == 0L) "0 B" else Formatting.bytes(downloaded),
+                            modifier = Modifier.weight(1f),
+                        )
+                        StorageStat(
+                            label = stringResource(R.string.storage_queue_estimate),
+                            value = if (queueEstimate == 0L) "0 B" else Formatting.bytes(queueEstimate),
+                            modifier = Modifier.weight(1f),
+                        )
+                        StorageStat(
+                            label = stringResource(R.string.storage_reclaim),
+                            value = if (reclaimable == 0L) "0 B" else Formatting.bytes(reclaimable),
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    if (settings.storageBudgetGb > 0) {
+                        val budgetBytes = settings.storageBudgetGb * 1024L * 1024L * 1024L
+                        Text(
+                            stringResource(
+                                R.string.storage_budget_value,
+                                Formatting.bytes(downloaded),
+                                Formatting.bytes(budgetBytes),
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        LinearProgressIndicator(
+                            progress = {
+                                (downloaded.toFloat() / budgetBytes.toFloat()).coerceIn(0f, 1f)
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    if (duplicateGroups.isNotEmpty()) {
+                        Text(
+                            stringResource(R.string.duplicates_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            stringResource(
+                                R.string.duplicates_body,
+                                duplicateGroups.size,
+                                Formatting.bytes(reclaimable),
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        duplicateGroups.take(5).forEach { group ->
+                            Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                                Text(
+                                    group.keep.title,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    "${group.tasks.size} copies · ${Formatting.bytes(group.reclaimableBytes)}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            HorizontalDivider(
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(
+                                onClick = {
+                                    duplicateGroups.forEach { group ->
+                                        group.removable.forEach {
+                                            viewModel.remove(it.id, deleteFile = false)
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.weight(1f).height(48.dp),
+                            ) {
+                                Text(stringResource(R.string.duplicates_keep_best), maxLines = 1)
+                            }
+                            OutlinedButton(
+                                onClick = { showDeleteDuplicates = true },
+                                modifier = Modifier.weight(1f).height(48.dp),
+                            ) {
+                                Text(stringResource(R.string.duplicates_delete_others), maxLines = 1)
+                            }
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = {
+                                tasks
+                                    .filter { it.status in setOf("FAILED", "CANCELED") }
+                                    .forEach { viewModel.remove(it.id, deleteFile = false) }
+                            },
+                            modifier = Modifier.weight(1f).height(48.dp),
+                        ) {
+                            Text(stringResource(R.string.storage_cleanup_failed), maxLines = 1)
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                retention.forEach { viewModel.remove(it.id, deleteFile = false) }
+                            },
+                            enabled = retention.isNotEmpty(),
+                            modifier = Modifier.weight(1f).height(48.dp),
+                        ) {
+                            Text(
+                                stringResource(R.string.storage_apply_retention) +
+                                    if (retention.isNotEmpty()) " (${retention.size})" else "",
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (selectedCategory == SettingsCategory.DATA) item {
                 SectionTitle("Backup and data")
                 SettingsCard {
                     SettingRow(
@@ -1259,6 +1418,31 @@ fun SettingsScreen(
                 )
                 creatingObserved = false
                 observedEditor = null
+            },
+        )
+    }
+
+    if (showDeleteDuplicates) {
+        AlertDialog(
+            onDismissRequest = { showDeleteDuplicates = false },
+            title = { Text(stringResource(R.string.duplicates_confirm_title)) },
+            text = { Text(stringResource(R.string.duplicates_confirm_body)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        LibraryInsights.duplicateGroups(tasks).forEach { group ->
+                            group.removable.forEach {
+                                viewModel.remove(it.id, deleteFile = true)
+                            }
+                        }
+                        showDeleteDuplicates = false
+                    },
+                ) { Text(stringResource(R.string.duplicates_delete_others)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteDuplicates = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
             },
         )
     }

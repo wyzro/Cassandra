@@ -111,7 +111,7 @@ import com.wyzro.cassandra.feature.SearchState
 import com.wyzro.cassandra.feature.options.DownloadOptionsEditor
 import com.wyzro.cassandra.ui.AdaptiveLayout
 import com.wyzro.cassandra.ui.AdaptivePage
-import com.wyzro.cassandra.ui.ChoiceGrid
+import com.wyzro.cassandra.ui.DropdownField
 import com.wyzro.cassandra.ui.EmptyState
 import com.wyzro.cassandra.ui.SkeletonList
 import com.wyzro.cassandra.ui.MediaThumbnail
@@ -427,13 +427,7 @@ fun HomeScreen(
                         modifier = Modifier.padding(start = 4.dp),
                     )
                     Spacer(Modifier.height(16.dp))
-                    Text(
-                        stringResource(R.string.bulk_flow_title),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    listOf(
+                    val bulkFlowOptions = listOf(
                         Triple(
                             "auto_video",
                             stringResource(R.string.bulk_flow_auto_video),
@@ -449,116 +443,69 @@ fun HomeScreen(
                             stringResource(R.string.bulk_flow_manual),
                             stringResource(R.string.bulk_flow_manual_sub),
                         ),
-                    ).forEach { (flow, title, subtitle) ->
-                        val selected = bulkFlow == flow
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(16.dp))
-                                .clickable { bulkFlow = flow },
-                            shape = RoundedCornerShape(16.dp),
-                            color = if (selected) {
-                                MaterialTheme.colorScheme.secondaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.surfaceContainerLow
-                            },
-                            contentColor = if (selected) {
-                                MaterialTheme.colorScheme.onSecondaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.onSurface
-                            },
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(
-                                    when (flow) {
-                                        "auto_mp3" -> Icons.Filled.AudioFile
-                                        "manual" -> Icons.Filled.Terminal
-                                        else -> Icons.Filled.VideoFile
-                                    },
-                                    contentDescription = null,
-                                    modifier = Modifier.size(22.dp),
-                                )
-                                Spacer(Modifier.width(14.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        title,
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        fontWeight = FontWeight.SemiBold,
-                                    )
-                                    Text(
-                                        subtitle,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                if (selected) {
-                                    Icon(Icons.Filled.CheckCircle, contentDescription = null)
-                                }
-                            }
-                        }
-                        Spacer(Modifier.height(8.dp))
-                    }
+                    )
+                    DropdownField(
+                        label = stringResource(R.string.bulk_flow_title),
+                        value = bulkFlow,
+                        options = bulkFlowOptions.map { it.first },
+                        optionLabel = { flow ->
+                            bulkFlowOptions.first { it.first == flow }.second
+                        },
+                        onValueChange = { bulkFlow = it },
+                        supportingText = bulkFlowOptions
+                            .firstOrNull { it.first == bulkFlow }?.third,
+                        optionSupporting = { flow ->
+                            bulkFlowOptions.first { it.first == flow }.third
+                        },
+                    )
+                    Spacer(Modifier.height(8.dp))
                     if (bulkFlow == "manual") {
-                        Spacer(Modifier.height(4.dp))
-                        ChoiceGrid(
+                        val modeLabels = mapOf(
+                            DownloadMode.VIDEO to stringResource(R.string.mode_video),
+                            DownloadMode.AUDIO to stringResource(R.string.mode_audio),
+                            DownloadMode.SUBTITLES to stringResource(R.string.mode_subtitles),
+                            DownloadMode.CUSTOM to stringResource(R.string.mode_custom),
+                        )
+                        DropdownField(
+                            label = stringResource(R.string.download_mode),
+                            value = options.mode,
                             options = DownloadMode.entries,
-                            selected = options.mode,
-                            label = { mode ->
-                                stringResource(
-                                    when (mode) {
-                                        DownloadMode.VIDEO -> R.string.mode_video
-                                        DownloadMode.AUDIO -> R.string.mode_audio
-                                        DownloadMode.SUBTITLES -> R.string.mode_subtitles
-                                        DownloadMode.CUSTOM -> R.string.mode_custom
-                                    },
-                                )
-                            },
-                            onSelect = { mode -> options = options.copy(mode = mode) },
-                            columns = 4,
+                            optionLabel = { modeLabels.getValue(it) },
+                            onValueChange = { mode -> options = options.copy(mode = mode) },
                         )
                         if (options.mode == DownloadMode.VIDEO) {
                             Spacer(Modifier.height(12.dp))
-                            Text(
-                                stringResource(R.string.quality),
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
+                            val presetLabels = mapOf(
+                                QualityPreset.BEST to stringResource(R.string.quality_best),
+                                QualityPreset.P2160 to "2160p",
+                                QualityPreset.P1440 to "1440p",
+                                QualityPreset.P1080 to "1080p",
+                                QualityPreset.P720 to "720p",
+                                QualityPreset.P480 to "480p",
+                                QualityPreset.P360 to "360p",
+                                QualityPreset.DATA_SAVER to stringResource(R.string.quality_data_saver),
+                                QualityPreset.COMPATIBILITY to stringResource(R.string.quality_compatible),
                             )
-                            Spacer(Modifier.height(8.dp))
-                            ChoiceGrid(
-                                options = QualityPreset.entries
-                                    .filter { it != QualityPreset.CUSTOM_FORMAT },
-                                selected = options.preset,
-                                label = { preset ->
-                                    when (preset) {
-                                        QualityPreset.BEST -> stringResource(R.string.quality_best)
-                                        QualityPreset.DATA_SAVER -> stringResource(R.string.quality_data_saver)
-                                        QualityPreset.COMPATIBILITY -> stringResource(R.string.quality_compatible)
-                                        QualityPreset.CUSTOM_FORMAT -> stringResource(R.string.mode_custom)
-                                        QualityPreset.P2160 -> "2160p"
-                                        QualityPreset.P1440 -> "1440p"
-                                        QualityPreset.P1080 -> "1080p"
-                                        QualityPreset.P720 -> "720p"
-                                        QualityPreset.P480 -> "480p"
-                                        QualityPreset.P360 -> "360p"
-                                    }
-                                },
-                                onSelect = { preset ->
+                            DropdownField(
+                                label = stringResource(R.string.quality),
+                                value = options.preset,
+                                options = presetLabels.keys.toList(),
+                                optionLabel = { presetLabels.getValue(it) },
+                                onValueChange = { preset ->
                                     options = options.copy(preset = preset, formatSelector = "")
                                 },
-                                columns = 3,
                             )
                         }
                         if (options.mode == DownloadMode.AUDIO) {
                             Spacer(Modifier.height(12.dp))
-                            ChoiceGrid(
+                            DropdownField(
+                                label = stringResource(R.string.audio_format),
+                                value = options.audioFormat,
                                 options = listOf("m4a", "mp3", "opus", "ogg", "flac", "wav"),
-                                selected = options.audioFormat,
-                                label = { it.uppercase() },
-                                onSelect = { format -> options = options.copy(audioFormat = format) },
-                                columns = 3,
+                                optionLabel = { it.uppercase() },
+                                onValueChange = { format ->
+                                    options = options.copy(audioFormat = format)
+                                },
                             )
                         }
                     }
@@ -613,18 +560,12 @@ fun HomeScreen(
                 } else {
                     val searchSource = SearchSource.entries
                         .firstOrNull { it.name == searchSourceName } ?: SearchSource.YOUTUBE
-                    Text(
-                        stringResource(R.string.search_source),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    ChoiceGrid(
+                    DropdownField(
+                        label = stringResource(R.string.search_source),
+                        value = searchSource,
                         options = SearchSource.entries,
-                        selected = searchSource,
-                        label = { it.label },
-                        onSelect = { searchSourceName = it.name },
-                        columns = 2,
+                        optionLabel = { it.label },
+                        onValueChange = { searchSourceName = it.name },
                     )
                     Spacer(Modifier.height(14.dp))
                     OutlinedTextField(

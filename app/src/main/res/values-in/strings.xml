@@ -153,4 +153,5 @@
     <string name="settings_retention">Retensi (hari, 0 mati)</string>
     <string name="settings_auto_wifi_heavy">Unduhan besar lewat Wi-Fi</string>
     <string name="settings_auto_wifi_heavy_sub">Item di atas ambang menunggu Wi-Fi non-metered.</string>
+    <string name="download_mode">Mode unduhan</string>
 </resources>

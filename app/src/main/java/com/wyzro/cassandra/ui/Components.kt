@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForwardIos
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -427,6 +428,8 @@ fun <T> DropdownField(
     optionLabel: (T) -> String,
     onValueChange: (T) -> Unit,
     modifier: Modifier = Modifier,
+    supportingText: String? = null,
+    optionSupporting: ((T) -> String?)? = null,
 ) {
     var expanded by remember { mutableStateOf(false) }
     ExposedDropdownMenuBox(
@@ -439,6 +442,7 @@ fun <T> DropdownField(
             onValueChange = {},
             readOnly = true,
             label = { Text(label) },
+            supportingText = supportingText?.let { { Text(it) } },
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
             modifier = Modifier
                 .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
@@ -453,7 +457,26 @@ fun <T> DropdownField(
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             options.forEach { option ->
                 DropdownMenuItem(
-                    text = { Text(optionLabel(option)) },
+                    text = {
+                        Column {
+                            Text(optionLabel(option))
+                            optionSupporting?.invoke(option)?.let { supporting ->
+                                Text(
+                                    supporting,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    },
+                    trailingIcon = {
+                        if (option == value) {
+                            Icon(
+                                Icons.Filled.Check,
+                                contentDescription = null,
+                            )
+                        }
+                    },
                     onClick = {
                         onValueChange(option)
                         expanded = false
