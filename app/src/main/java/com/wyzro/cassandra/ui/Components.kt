@@ -400,11 +400,17 @@ fun OptionTextField(
     keyboardType: KeyboardType = KeyboardType.Text,
     placeholder: String = "",
 ) {
-    OutlinedTextField(
+    Column(modifier = modifier.fillMaxWidth()) {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(6.dp))
+        OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
-        modifier = modifier.fillMaxWidth(),
-        label = { Text(label) },
+        modifier = Modifier.fillMaxWidth(),
         placeholder = if (placeholder.isBlank()) null else ({ Text(placeholder) }),
         supportingText = if (supportingText.isBlank()) null else ({ Text(supportingText) }),
         singleLine = singleLine,
@@ -416,7 +422,8 @@ fun OptionTextField(
             unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
         ),
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
-    )
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -432,16 +439,22 @@ fun <T> DropdownField(
     optionSupporting: ((T) -> String?)? = null,
 ) {
     var expanded by remember { mutableStateOf(false) }
+    Column(modifier = modifier.fillMaxWidth()) {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(6.dp))
     ExposedDropdownMenuBox(
         expanded = expanded,
         onExpandedChange = { expanded = it },
-        modifier = modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth(),
     ) {
         OutlinedTextField(
             value = optionLabel(value),
             onValueChange = {},
             readOnly = true,
-            label = { Text(label) },
             supportingText = supportingText?.let { { Text(it) } },
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
             modifier = Modifier
@@ -484,6 +497,7 @@ fun <T> DropdownField(
                 )
             }
         }
+    }
     }
 }
 
