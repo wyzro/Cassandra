@@ -249,6 +249,9 @@ private fun ExactFormatDropdown(
         }
     }
     val usePresetLabel = stringResource(R.string.use_quality_preset)
+    val formatIdLabels = bySelector.mapValues { (_, format) ->
+        stringResource(R.string.format_id, format.formatId)
+    }
     DropdownField(
         label = stringResource(R.string.exact_format_optional),
         value = formatSelector,
@@ -260,9 +263,7 @@ private fun ExactFormatDropdown(
                 else -> selector
             }
         },
-        optionSupporting = { selector ->
-            bySelector[selector]?.let { stringResource(R.string.format_id, it.formatId) }
-        },
+        optionSupporting = { selector -> formatIdLabels[selector] },
         onValueChange = onFormatSelectorChange,
     )
 }
