@@ -15,6 +15,7 @@ import android.webkit.WebViewClient
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.annotation.RequiresApi
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,6 +26,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -42,6 +44,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -53,8 +56,10 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -70,6 +75,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.res.stringResource
@@ -94,8 +100,6 @@ import com.wyzro.cassandra.ui.EmptyState
 import com.wyzro.cassandra.ui.AdaptivePage
 import com.wyzro.cassandra.ui.OptionTextField
 import com.wyzro.cassandra.ui.SectionTitle
-import com.wyzro.cassandra.ui.SettingRow
-import com.wyzro.cassandra.ui.SettingsGroup
 import com.wyzro.cassandra.ui.StatusChip
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -227,6 +231,7 @@ fun CookieProfilesScreen(
     var pendingExportId by remember { mutableStateOf<String?>(null) }
     var pendingDelete by remember { mutableStateOf<CookieProfileEntity?>(null) }
     var showClearAll by remember { mutableStateOf(false) }
+    var showSiteList by rememberSaveable { mutableStateOf(false) }
 
     val importLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
@@ -313,6 +318,49 @@ fun CookieProfilesScreen(
                         }
                     }
                 },
+                actions = {
+                    if (profiles.isNotEmpty()) {
+                        var menuExpanded by remember { mutableStateOf(false) }
+                        Box {
+                            IconButton(onClick = { menuExpanded = true }) {
+                                Icon(
+                                    Icons.Filled.MoreVert,
+                                    contentDescription = stringResource(
+                                        R.string.cookies_more_actions,
+                                    ),
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = menuExpanded,
+                                onDismissRequest = { menuExpanded = false },
+                            ) {
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(stringResource(R.string.ui_clear_login_browser_data))
+                                    },
+                                    onClick = {
+                                        menuExpanded = false
+                                        clearWebViewData(context)
+                                        viewModel.showMessage(
+                                            resources.getString(
+                                                R.string.ui_login_browser_data_cleared,
+                                            ),
+                                        )
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(stringResource(R.string.ui_delete_all_cookie_profiles))
+                                    },
+                                    onClick = {
+                                        menuExpanded = false
+                                        showClearAll = true
+                                    },
+                                )
+                            }
+                        }
+                    }
+                },
             )
         },
     ) { padding ->
@@ -326,53 +374,17 @@ fun CookieProfilesScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
-SectionTitle(title = stringResource(R.string.ui_sign_in))
-                val presets = loginPresets + LoginPreset("Other", "https://", "")
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    presets.chunked(3).forEach { rowPresets ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            rowPresets.forEach { preset ->
-                                Card(
-                                    onClick = { loginSetup = preset },
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(84.dp),
-                                ) {
-                                    Column(
-                                        modifier = Modifier.padding(10.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.Center,
-                                    ) {
-                                        if (preset.iconRes != 0) {
-                                            Icon(
-                                                painter = painterResource(preset.iconRes),
-                                                contentDescription = null,
-                                                tint = if (preset.brandColor != 0L) {
-                                                    androidx.compose.ui.graphics.Color(preset.brandColor)
-                                                } else {
-                                                    MaterialTheme.colorScheme.onSurface
-                                                },
-                                                modifier = Modifier.size(26.dp),
-                                            )
-                                        } else {
-                                            Icon(
-                                                Icons.Filled.Add,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(26.dp),
-                                            )
-                                        }
-                                        Spacer(Modifier.height(8.dp))
-                                        Text(
-                                            preset.label,
-                                            style = MaterialTheme.typography.labelLarge,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
+                Button(
+                    onClick = { showSiteList = true },
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                ) {
+                    Icon(
+                        Icons.Filled.Add,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.cookies_add_account))
                 }
                 Spacer(Modifier.height(12.dp))
                 OutlinedButton(
@@ -419,30 +431,18 @@ SectionTitle(title = stringResource(R.string.cookies_saved_profiles))
                 }
             }
 
-            item {
-                SectionTitle(stringResource(R.string.ui_browser_data))
-                SettingsGroup {
-                    SettingRow(
-                        icon = Icons.Filled.Delete,
-                        title = stringResource(R.string.ui_clear_login_browser_data),
-                        subtitle = stringResource(R.string.audit_clear_browser_sub),
-                        onClick = {
-                            clearWebViewData(context)
-                            viewModel.showMessage(resources.getString(R.string.ui_login_browser_data_cleared))
-                        },
-                    )
-                    if (profiles.isNotEmpty()) {
-                        SettingRow(
-                            icon = Icons.Filled.WarningAmber,
-                            title = stringResource(R.string.ui_delete_all_cookie_profiles),
-                            subtitle = stringResource(R.string.ui_this_cannot_be_undone),
-                            onClick = { showClearAll = true },
-                        )
-                    }
-                }
-            }
         }
         }
+    }
+
+    if (showSiteList) {
+        SiteListDialog(
+            onDismiss = { showSiteList = false },
+            onSelect = { preset ->
+                showSiteList = false
+                loginSetup = preset
+            },
+        )
     }
 
     loginSetup?.let { preset ->
@@ -588,6 +588,110 @@ SectionTitle(title = stringResource(R.string.cookies_saved_profiles))
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SiteListDialog(
+    onDismiss: () -> Unit,
+    onSelect: (LoginPreset) -> Unit,
+) {
+    var query by rememberSaveable { mutableStateOf("") }
+    val otherLabel = stringResource(R.string.cookies_other_site)
+    val presets = remember(otherLabel) {
+        loginPresets + LoginPreset(otherLabel, "https://", "")
+    }
+    val normalizedQuery = query.trim().lowercase()
+    val filtered = if (normalizedQuery.isBlank()) {
+        presets
+    } else {
+        presets.filter { preset ->
+            preset.label.lowercase().contains(normalizedQuery) ||
+                preset.siteKey.contains(normalizedQuery)
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.cookies_add_account)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text(stringResource(R.string.cookies_search_sites)) },
+                    leadingIcon = {
+                        Icon(Icons.Filled.Search, contentDescription = null)
+                    },
+                    trailingIcon = {
+                        if (query.isNotBlank()) {
+                            IconButton(onClick = { query = "" }) {
+                                Icon(
+                                    Icons.Filled.Close,
+                                    contentDescription = stringResource(
+                                        R.string.cookies_search_clear,
+                                    ),
+                                )
+                            }
+                        }
+                    },
+                    singleLine = true,
+                )
+                if (filtered.isEmpty()) {
+                    Text(
+                        stringResource(R.string.cookies_no_sites, query.trim()),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    LazyColumn(modifier = Modifier.heightIn(max = 420.dp)) {
+                        items(filtered, key = { it.label }) { preset ->
+                            ListItem(
+                                headlineContent = { Text(preset.label) },
+                                supportingContent = if (preset.siteKey.isBlank()) {
+                                    null
+                                } else {
+                                    { Text(preset.siteKey) }
+                                },
+                                leadingContent = {
+                                    if (preset.iconRes != 0) {
+                                        Icon(
+                                            painter = painterResource(preset.iconRes),
+                                            contentDescription = null,
+                                            tint = if (preset.brandColor != 0L) {
+                                                androidx.compose.ui.graphics.Color(
+                                                    preset.brandColor,
+                                                )
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurface
+                                            },
+                                            modifier = Modifier.size(24.dp),
+                                        )
+                                    } else {
+                                        Icon(
+                                            Icons.Filled.Add,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(24.dp),
+                                        )
+                                    }
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onSelect(preset) },
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.cancel))
+            }
+        },
+    )
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CookieProfileCard(
@@ -647,11 +751,6 @@ private fun CookieProfileCard(
                     Text(
                         "Default for ${profile.siteKey}",
                         style = MaterialTheme.typography.bodyLarge,
-                    )
-                    Text(
-                        stringResource(R.string.ui_used_automatically_when_no_profile_is_chosen),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 Switch(
@@ -779,11 +878,6 @@ private fun LoginSetupDialog(
                         Text(
                             "Default for ${siteKey.ifBlank { "this site" }}",
                         )
-                        Text(
-                            stringResource(R.string.ui_use_automatically_for_matching_downloads),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
                     }
                     Switch(checked = isDefault, onCheckedChange = { isDefault = it })
                 }
@@ -833,7 +927,7 @@ private fun ImportCookiesDialog(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(
-                    "${preview.records.size} cookies found. Cookie values will not be shown.",
+                    stringResource(R.string.cookies_import_count, preview.records.size),
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 Text(
@@ -862,11 +956,6 @@ private fun ImportCookiesDialog(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(stringResource(R.string.ui_default_for_site))
-                        Text(
-                            stringResource(R.string.ui_use_automatically_for_matching_downloads),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
                     }
                     Switch(checked = isDefault, onCheckedChange = { isDefault = it })
                 }
@@ -997,8 +1086,7 @@ private fun CookieLoginScreen(
                         Spacer(Modifier.height(12.dp))
                     }
                     Text(
-                        "Finish signing in, open the site home page if needed, then save " +
-                            "the session. Cassandra does not read your password.",
+                        stringResource(R.string.cookies_login_hint),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

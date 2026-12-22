@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -29,10 +30,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -40,7 +41,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -132,6 +132,7 @@ private fun QuickDownloadSheet(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val settings by viewModel.settings.collectAsState()
     val cookieProfiles by viewModel.cookieProfiles.collectAsState()
     val templates by viewModel.templates.collectAsState()
     var options by remember { mutableStateOf(DownloadOptions()) }
@@ -187,12 +188,18 @@ private fun QuickDownloadSheet(
             }
             application.container.downloadManager.enqueueNow(specs)
             application.container.downloadManager.startService()
+            viewModel.rememberLastChoices(options)
+            if (options.preset != QualityPreset.CUSTOM_FORMAT) {
+                viewModel.updateSettings {
+                    it.copy(quickDownloadPreset = options.preset.name)
+                }
+            }
             Toast.makeText(
                 context,
                 if (specs.size == 1) {
-                    "Added to queue"
+                    context.getString(R.string.home_queued)
                 } else {
-                    "Added ${specs.size} items to queue"
+                    context.getString(R.string.home_queued_count, specs.size)
                 },
                 Toast.LENGTH_SHORT,
             ).show()
@@ -222,61 +229,45 @@ private fun QuickDownloadSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
+            Column(modifier = Modifier.heightIn(max = 900.dp)) {
             Column(
                 modifier = Modifier
+                    .weight(1f, fill = false)
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp, vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(
-                        Icons.Filled.Download,
-                        contentDescription = null,
-                        modifier = Modifier.padding(10.dp),
-                    )
-                    Spacer(Modifier.width(14.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             stringResource(R.string.download_action),
                             style = MaterialTheme.typography.titleLarge,
                         )
-                        Text(
-                            if (urls.size == 1) {
-                                "Choose format, then add it to the queue."
-                            } else {
-                                "${urls.size} links will be added to the queue."
-                            },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        if (urls.size > 1) {
+                            Text(
+                                stringResource(R.string.bulk_links_detected, urls.size),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                     IconButton(onClick = onDismiss) {
                         Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.ui_close))
                     }
                 }
 
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier.padding(14.dp),
-                        verticalAlignment = Alignment.Top,
-                    ) {
-                        Icon(
-                            Icons.Filled.Link,
-                            contentDescription = null,
-                        )
-                        Spacer(Modifier.width(12.dp))
-                        Text(
-                            text = sharedText.ifBlank { "No link was shared." },
-                            style = MaterialTheme.typography.bodyMedium,
-                            maxLines = 4,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
+                Text(
+                    text = sharedText.ifBlank {
+                        stringResource(R.string.home_no_link_shared)
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                )
 
                 if (!loaded) {
                     Row(
@@ -291,43 +282,52 @@ private fun QuickDownloadSheet(
                         onOptionsChange = { options = it },
                         cookieProfiles = cookieProfiles,
                         templates = templates,
+                        summaryFirst = true,
+                        reduceMotion = settings.reduceMotion,
                         onApplyTemplate = { template ->
                             options = options.copy(customArguments = template.arguments)
                         },
                     )
                 }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    OutlinedButton(
-                        onClick = onOpenApp,
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Icon(Icons.Filled.OpenInNew, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text(stringResource(R.string.ui_review_in_app))
-                    }
-                    Button(
-                        onClick = ::submit,
-                        enabled = loaded && urls.isNotEmpty() && !submitting,
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        if (submitting) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(20.dp),
-                                color = MaterialTheme.colorScheme.onPrimary,
-                                strokeWidth = 2.dp,
-                            )
-                        } else {
-                            Icon(Icons.Filled.Download, contentDescription = null)
-                        }
-                        Spacer(Modifier.width(8.dp))
-                        Text(stringResource(R.string.download_action))
-                    }
+            }
+            HorizontalDivider()
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                TextButton(onClick = onOpenApp) {
+                    Icon(Icons.Filled.OpenInNew, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.ui_review_in_app))
                 }
-                Spacer(Modifier.height(4.dp))
+                Button(
+                    onClick = ::submit,
+                    enabled = loaded && urls.isNotEmpty() && !submitting,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    if (submitting) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(20.dp),
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            strokeWidth = 2.dp,
+                        )
+                    } else {
+                        Icon(Icons.Filled.Download, contentDescription = null)
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        if (urls.size > 1) {
+                            stringResource(R.string.home_download_all, urls.size)
+                        } else {
+                            stringResource(R.string.download_action)
+                        },
+                    )
+                }
+            }
+            Spacer(Modifier.height(12.dp))
             }
     }
 }

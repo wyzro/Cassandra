@@ -31,6 +31,7 @@ data class AppSettings(
     val engineLastCheckedMillis: Long = 0,
     val engineLastUpdatedMillis: Long = 0,
     val quickDownloadPreset: String = "BEST",
+    val lastSearchSource: String = "YOUTUBE",
     val askBeforeQuickDownload: Boolean = true,
     val clipboardSuggestions: Boolean = true,
     val keepHistory: Boolean = true,

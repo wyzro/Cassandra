@@ -19,6 +19,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -105,7 +106,7 @@ class ShowcaseScreenshotTest {
                 HomeScreen(viewModel = viewModel, onOpenDownloads = {}, onOpenTask = {})
             }
         }
-        composeTestRule.onNodeWithText("Bulk").performClick()
+        composeTestRule.onNodeWithText("Link or search").performTextInput("https://example.com/one\nhttps://example.com/two")
         capture("showcase-home-bulk")
     }
 
@@ -148,7 +149,7 @@ class ShowcaseScreenshotTest {
                 HomeScreen(viewModel = viewModel, onOpenDownloads = {}, onOpenTask = {})
             }
         }
-        composeTestRule.onAllNodesWithText("Search")[0].performClick()
+        composeTestRule.onNodeWithText("Link or search").performTextInput("cassandra")
         capture("showcase-search-results")
     }
 

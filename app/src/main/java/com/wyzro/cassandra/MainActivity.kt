@@ -22,9 +22,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Cookie
 import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.outlined.Cookie
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Settings
@@ -98,7 +96,6 @@ private enum class TopLevelDestination(
 ) {
     HOME(HomeRoute, R.string.nav_home, Icons.Outlined.Home, Icons.Filled.Home),
     DOWNLOADS(DownloadsRoute, R.string.nav_downloads, Icons.Outlined.Download, Icons.Filled.Download),
-    COOKIES(CookieProfilesRoute, R.string.nav_cookies, Icons.Outlined.Cookie, Icons.Filled.Cookie),
     SETTINGS(SettingsRoute, R.string.nav_settings, Icons.Outlined.Settings, Icons.Filled.Settings),
 }
 
@@ -169,9 +166,14 @@ fun CassandraApp(
         it.status in setOf("QUEUED", "RUNNING", "PROBING", "SCHEDULED", "CANCELING")
     }
     val currentRoute = backStack.lastOrNull() ?: HomeRoute
+    val previousRoute = backStack.getOrNull(backStack.lastIndex - 1)
     val selectedDestination = when (currentRoute) {
         DownloadsRoute, is TaskDetailRoute -> TopLevelDestination.DOWNLOADS
-        CookieProfilesRoute -> TopLevelDestination.COOKIES
+        CookieProfilesRoute -> if (previousRoute is TaskDetailRoute) {
+            TopLevelDestination.DOWNLOADS
+        } else {
+            TopLevelDestination.SETTINGS
+        }
         SettingsRoute -> TopLevelDestination.SETTINGS
         else -> TopLevelDestination.HOME
     }
@@ -230,14 +232,13 @@ fun CassandraApp(
         }
         val current = backStack.lastOrNull()
         if (current == destination.route) return
-        if (current is TaskDetailRoute) {
+        if (current is TaskDetailRoute || current == CookieProfilesRoute) {
             backStack.removeLastOrNull()
         }
         val updatedCurrent = backStack.lastOrNull()
         if (updatedCurrent == destination.route) return
         if (
             updatedCurrent == DownloadsRoute ||
-            updatedCurrent == CookieProfilesRoute ||
             updatedCurrent == SettingsRoute
         ) {
             backStack[backStack.lastIndex] = destination.route
@@ -364,7 +365,7 @@ fun CassandraApp(
                             CookieProfilesScreen(
                                 viewModel = viewModel,
                                 onBack = ::goBack,
-                                showBack = backStack.getOrNull(backStack.lastIndex - 1) != HomeRoute,
+                                showBack = backStack.size > 1,
                                 onOpenHome = {
                                     selectDestination(TopLevelDestination.HOME)
                                 },

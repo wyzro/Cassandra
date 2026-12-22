@@ -18,6 +18,7 @@ import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.model.DownloadSpec
 import com.wyzro.cassandra.core.model.MediaMetadata
 import com.wyzro.cassandra.core.model.PlaylistEntry
+import com.wyzro.cassandra.core.model.QualityPreset
 import com.wyzro.cassandra.core.security.CookieRecord
 import com.wyzro.cassandra.core.security.NetscapeCookies
 import com.wyzro.cassandra.core.settings.AppSettings
@@ -49,6 +50,13 @@ sealed interface SearchState {
     ) : SearchState
     data class Failed(val source: SearchSource, val query: String, val message: String) : SearchState
 }
+
+data class QueuedEvent(
+    val taskIds: List<String>,
+    val count: Int,
+    val changeUrl: String?,
+    val restoreInput: String,
+)
 
 sealed interface ProbeState {
     data object Idle : ProbeState
@@ -113,6 +121,9 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()
 
+    private val _queuedEvent = MutableStateFlow<QueuedEvent?>(null)
+    val queuedEvent: StateFlow<QueuedEvent?> = _queuedEvent.asStateFlow()
+
     private val _searchState = MutableStateFlow<SearchState>(SearchState.Idle)
     val searchState: StateFlow<SearchState> = _searchState.asStateFlow()
 
@@ -122,6 +133,7 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
     fun search(source: SearchSource, rawQuery: String, options: DownloadOptions = settings.value.defaultOptions) {
         val query = rawQuery.trim()
         if (query.isBlank()) return
+        updateSettings { it.copy(lastSearchSource = source.name) }
         searchJob?.cancel()
         if (searchProcessId.isNotBlank()) container.engine.cancel(searchProcessId)
         searchJob = viewModelScope.launch {
@@ -142,6 +154,12 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
                 val classified = ErrorClassifier.classify(output, 1)
                 _searchState.value = SearchState.Failed(source, query, classified.message)
             }
+        }
+    }
+
+    fun clearSearchResults() {
+        if (_searchState.value !is SearchState.Searching) {
+            _searchState.value = SearchState.Idle
         }
     }
 
@@ -237,6 +255,34 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
         cancelProbe()
     }
 
+    fun rememberLastChoices(options: DownloadOptions) {
+        updateSettings { settings ->
+            settings.copy(
+                defaultOptions = settings.defaultOptions.copy(
+                    mode = options.mode,
+                    preset = if (options.preset == QualityPreset.CUSTOM_FORMAT) {
+                        settings.defaultOptions.preset
+                    } else {
+                        options.preset
+                    },
+                    audioFormat = options.audioFormat,
+                    audioQuality = options.audioQuality,
+                    writeSubtitles = options.writeSubtitles,
+                    writeAutoSubtitles = options.writeAutoSubtitles,
+                    subtitleLanguages = options.subtitleLanguages,
+                ),
+            )
+        }
+    }
+
+    fun consumeQueuedEvent() {
+        _queuedEvent.value = null
+    }
+
+    fun cancelQueued(taskIds: List<String>) {
+        taskIds.forEach { remove(it, deleteFile = false) }
+    }
+
     fun enqueueMetadata(
         url: String,
         metadata: MediaMetadata,
@@ -247,6 +293,7 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
         chargingOnly: Boolean? = null,
     ) {
         val effectiveOptions = applyAccessibilityDefaults(options)
+        rememberLastChoices(options)
         val effectiveWifiOnly = wifiOnly ?: if (
             settings.value.autoWifiForHeavy &&
             LibraryInsights.estimatePresetBytes(metadata.formats, effectiveOptions.preset) >
@@ -297,6 +344,8 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
         rawInput: String,
         options: DownloadOptions = settings.value.defaultOptions,
         scheduledAtMillis: Long = 0,
+        rememberChoices: Boolean = true,
+        notify: Boolean = true,
     ) {
         val urls = Urls.extract(rawInput).ifEmpty { listOf(rawInput.trim()) }
             .filter { Urls.isSupportedInput(it) }
@@ -305,6 +354,7 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
             return
         }
         val effectiveOptions = applyAccessibilityDefaults(options)
+        if (rememberChoices) rememberLastChoices(options)
         val specs = urls.map { url ->
             DownloadSpec(
                 url = url,
@@ -318,6 +368,9 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
             specs,
             scheduledAtMillis,
             wifiOnly = if (settings.value.autoWifiForHeavy && isMeteredNetwork()) true else null,
+            notify = notify,
+            changeUrl = urls.singleOrNull(),
+            restoreInput = rawInput,
         )
     }
 
@@ -326,13 +379,16 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
         scheduledAtMillis: Long = 0,
         wifiOnly: Boolean? = null,
         chargingOnly: Boolean? = null,
+        notify: Boolean = true,
+        changeUrl: String? = null,
+        restoreInput: String = "",
     ) {
         if (specs.isEmpty()) {
             showMessage(getApplication<Application>().getString(R.string.ui_select_at_least_one_item_to_download))
             return
         }
         viewModelScope.launch {
-            container.downloadManager.enqueueNow(
+            val taskIds = container.downloadManager.enqueueNow(
                 specs = specs,
                 scheduledAtMillis = scheduledAtMillis,
                 wifiOnly = wifiOnly,
@@ -348,7 +404,16 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
                 showMessage(getApplication<Application>().getString(R.string.ui_download_scheduled))
             } else {
                 container.downloadManager.startService()
-                showMessage(if (specs.size == 1) "Added to download queue." else "Added ${specs.size} items to the queue.")
+                if (notify) {
+                    showMessage(if (specs.size == 1) "Added to download queue." else "Added ${specs.size} items to the queue.")
+                } else {
+                    _queuedEvent.value = QueuedEvent(
+                        taskIds = taskIds,
+                        count = specs.size,
+                        changeUrl = changeUrl,
+                        restoreInput = restoreInput,
+                    )
+                }
             }
             _probeState.value = ProbeState.Idle
         }
