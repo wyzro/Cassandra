@@ -143,13 +143,13 @@ class ShowcaseScreenshotTest {
         field.isAccessible = true
         @Suppress("UNCHECKED_CAST")
         val state = field.get(viewModel) as MutableStateFlow<SearchState>
-        state.value = SearchState.Results(SearchSource.YOUTUBE, "cassandra", entries)
         composeTestRule.setContent {
             ShowcaseSurface {
                 HomeScreen(viewModel = viewModel, onOpenDownloads = {}, onOpenTask = {})
             }
         }
         composeTestRule.onNodeWithText("Link or search").performTextInput("cassandra")
+        state.value = SearchState.Results(SearchSource.YOUTUBE, "cassandra", entries)
         capture("showcase-search-results")
     }
 
@@ -217,6 +217,7 @@ class ShowcaseScreenshotTest {
                         options = options,
                         onOptionsChange = { options = it },
                         metadata = metadata,
+                        summaryFirst = true,
                     )
                 }
             }

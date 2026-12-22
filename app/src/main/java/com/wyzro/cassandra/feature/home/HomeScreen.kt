@@ -479,6 +479,7 @@ fun HomeScreen(
                         }
                     }
                 }
+                if (trimmedInput.isNotBlank()) {
                 Spacer(Modifier.height(12.dp))
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -565,6 +566,7 @@ fun HomeScreen(
                             Text(stringResource(R.string.home_options))
                         }
                     }
+                }
                 }
             }
         }
