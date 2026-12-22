@@ -78,6 +78,8 @@ import com.wyzro.cassandra.ui.AdaptivePage
 import com.wyzro.cassandra.ui.EmptyState
 import com.wyzro.cassandra.ui.MediaThumbnail
 import com.wyzro.cassandra.ui.PageHeader
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 private enum class DownloadTab {
     QUEUE,

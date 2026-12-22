@@ -129,6 +129,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import androidx.compose.runtime.setValue
 
 private enum class SettingsCategory(
     val label: String,

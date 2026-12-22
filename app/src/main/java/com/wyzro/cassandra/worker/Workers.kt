@@ -23,6 +23,7 @@ import com.wyzro.cassandra.core.data.DownloadArchiveEntity
 import com.wyzro.cassandra.core.model.DownloadSpec
 import com.wyzro.cassandra.notification.NotificationHelper
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.flow.first
 
 class RecoveryWorker(
     appContext: Context,

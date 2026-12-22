@@ -64,6 +64,8 @@ import com.wyzro.cassandra.feature.CassandraViewModel
 import com.wyzro.cassandra.feature.options.DownloadOptionsEditor
 import com.wyzro.cassandra.ui.theme.CassandraTheme
 import kotlinx.coroutines.launch
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 class QuickDownloadActivity : ComponentActivity() {
     override fun attachBaseContext(newBase: Context) {

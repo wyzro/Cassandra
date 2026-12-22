@@ -45,6 +45,7 @@ import com.wyzro.cassandra.core.util.LibraryInsights
 import com.wyzro.cassandra.ui.DropdownField
 import com.wyzro.cassandra.ui.OptionTextField
 import com.wyzro.cassandra.ui.SectionTitle
+import androidx.compose.runtime.setValue
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
