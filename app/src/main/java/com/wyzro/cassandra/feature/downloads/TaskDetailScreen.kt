@@ -422,6 +422,7 @@ fun TaskDetailScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.height(8.dp))
+                val provenanceExportLabel = stringResource(R.string.provenance_export)
                 OutlinedButton(
                     onClick = {
                         scope.launch {
@@ -434,7 +435,7 @@ fun TaskDetailScreen(
                             context.startActivity(
                                 Intent.createChooser(
                                     intent,
-                                    context.getString(R.string.provenance_export),
+                                    provenanceExportLabel,
                                 ),
                             )
                         }
