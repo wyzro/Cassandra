@@ -24,6 +24,7 @@ import com.wyzro.cassandra.core.util.Redaction
 import com.wyzro.cassandra.core.util.SearchSource
 import com.wyzro.cassandra.core.util.Urls
 import com.wyzro.cassandra.feature.CassandraBackup
+import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
@@ -182,6 +183,188 @@ class CoreLogicTest {
         assertTrue(subtitles.contains("--skip-download"))
         assertTrue(subtitles.contains("--write-subs"))
         assertTrue(subtitles.contains("--write-auto-subs"))
+    }
+
+    @Test
+    fun advancedOptionsBuildExactYtDlpArguments() {
+        val context = CommandContext(outputTemplate = "/tmp/cassandra/%(title)s.%(ext)s")
+        val arguments = CommandBuilder.downloadArguments(
+            DownloadSpec(
+                url = "https://example.com/playlist",
+                options = DownloadOptions(
+                    formatSort = "res,fps",
+                    formatSortForce = true,
+                    preferFreeFormats = true,
+                    videoMultistreams = true,
+                    checkFormatsMode = "all",
+                    hlsUseMpegts = true,
+                    playlistReverse = true,
+                    playlistRandom = true,
+                    playlistItems = "1:3,7",
+                    maxDownloads = 5,
+                    dateAfter = "20240101",
+                    dateBefore = "today-2weeks",
+                    minViews = 1000,
+                    maxViews = 900000,
+                    matchTitle = "(?i)live",
+                    rejectTitle = "(?i)shorts",
+                    skipPlaylistAfterErrors = 3,
+                    lazyPlaylist = true,
+                    downloadArchive = true,
+                    breakOnExisting = true,
+                    writeComments = true,
+                    embedInfoJson = true,
+                    writePlaylistMetafiles = true,
+                    writeLinkFormat = "url",
+                    convertThumbnails = "jpg",
+                    fixupPolicy = "force",
+                    markWatchedMode = "no",
+                    parseMetadata = "title:%(artist)s - %(title)s",
+                    replaceMetadataFields = "title",
+                    replaceMetadataRegex = "\\s+",
+                    replaceMetadataReplacement = " ",
+                    sponsorBlockMode = com.wyzro.cassandra.core.model.SponsorBlockMode.MARK,
+                    sponsorBlockChapterTitle = "[SB] %(category_names)l",
+                    forceOverwrites = true,
+                    windowsFilenames = true,
+                    noMtime = true,
+                    keepFragments = true,
+                    minFileSize = "50k",
+                    maxFileSize = "500M",
+                    extractorRetries = 5,
+                    fileAccessRetries = 2,
+                    retrySleep = "fragment:exp=1:20",
+                    httpChunkSize = "10M",
+                    abortOnUnavailableFragments = true,
+                    noCheckCertificates = true,
+                    sourceAddress = "192.168.1.2",
+                ),
+            ),
+            CommandContext(
+                outputTemplate = context.outputTemplate,
+                archiveFile = File("/tmp/cassandra/archive.txt"),
+            ),
+        )
+        fun pair(flag: String, value: String) {
+            val index = arguments.indexOf(flag)
+            assertTrue("$flag missing", index >= 0)
+            assertEquals(value, arguments[index + 1])
+        }
+        assertTrue(arguments.contains("--yes-playlist"))
+        assertFalse(arguments.contains("--no-playlist"))
+        listOf(
+            "--playlist-reverse", "--playlist-random", "--lazy-playlist",
+            "--break-on-existing", "--write-comments", "--write-info-json",
+            "--embed-info-json", "--write-playlist-metafiles", "--write-url-link",
+            "--format-sort-force", "--prefer-free-formats", "--video-multistreams",
+            "--check-all-formats", "--hls-use-mpegts", "--force-overwrites",
+            "--windows-filenames", "--no-mtime", "--keep-fragments",
+            "--abort-on-unavailable-fragments", "--no-check-certificates",
+            "--no-mark-watched",
+        ).forEach { assertTrue("$it missing", arguments.contains(it)) }
+        pair("--playlist-items", "1:3,7")
+        pair("--max-downloads", "5")
+        pair("--dateafter", "20240101")
+        pair("--datebefore", "today-2weeks")
+        pair("--skip-playlist-after-errors", "3")
+        pair(
+            "--match-filters",
+            "view_count>=1000 & view_count<=900000 & " +
+                "title~='(?i)live' & title!~='(?i)shorts'",
+        )
+        pair("--convert-thumbnails", "jpg")
+        pair("--fixup", "force")
+        pair("--parse-metadata", "title:%(artist)s - %(title)s")
+        pair("--sponsorblock-chapter-title", "[SB] %(category_names)l")
+        pair("--min-filesize", "50k")
+        pair("--max-filesize", "500M")
+        pair("--extractor-retries", "5")
+        pair("--file-access-retries", "2")
+        pair("--retry-sleep", "fragment:exp=1:20")
+        pair("--http-chunk-size", "10M")
+        pair("--source-address", "192.168.1.2")
+        val replaceIndex = arguments.indexOf("--replace-in-metadata")
+        assertTrue(replaceIndex >= 0)
+        assertEquals(
+            listOf("title", "\\s+", " "),
+            arguments.subList(replaceIndex + 1, replaceIndex + 4),
+        )
+
+        val audio = CommandBuilder.downloadArguments(
+            DownloadSpec(
+                url = "https://example.com/audio",
+                options = DownloadOptions(mode = DownloadMode.AUDIO, keepVideo = true),
+            ),
+            context,
+        )
+        assertTrue(audio.contains("--keep-video"))
+
+        val breaking = CommandBuilder.downloadArguments(
+            DownloadSpec(
+                url = "https://example.com/playlist",
+                options = DownloadOptions(minViews = 10, breakOnFilter = true),
+            ),
+            context,
+        )
+        assertTrue(breaking.containsAll(listOf("--break-match-filters", "view_count>=10")))
+
+        val defaults = CommandBuilder.downloadArguments(
+            DownloadSpec(url = "https://example.com/video"),
+            context,
+        )
+        assertTrue(defaults.contains("--no-playlist"))
+        assertTrue(defaults.containsAll(listOf("--extractor-retries", "3")))
+        assertTrue(defaults.containsAll(listOf("--file-access-retries", "3")))
+        assertFalse(defaults.contains("--playlist-reverse"))
+        assertFalse(defaults.contains("--no-check-certificates"))
+    }
+
+    @Test
+    fun advancedOptionsRejectInvalidValues() {
+        val context = CommandContext(outputTemplate = "/tmp/cassandra/%(title)s.%(ext)s")
+        listOf(
+            DownloadOptions(dateAfter = "20241340"),
+            DownloadOptions(dateBefore = "next-week"),
+            DownloadOptions(playlistItems = "1;rm"),
+            DownloadOptions(maxFileSize = "huge"),
+            DownloadOptions(httpChunkSize = "10XB"),
+            DownloadOptions(retrySleep = "forever"),
+            DownloadOptions(sourceAddress = "example.com"),
+            DownloadOptions(checkFormatsMode = "some"),
+            DownloadOptions(parseMetadata = "title"),
+            DownloadOptions(replaceMetadataFields = "title"),
+        ).forEach { options ->
+            try {
+                CommandBuilder.downloadArguments(
+                    DownloadSpec(url = "https://example.com/video", options = options),
+                    context,
+                )
+                fail("Invalid advanced option should be rejected: $options")
+            } catch (_: IllegalArgumentException) {
+                assertTrue(true)
+            }
+        }
+    }
+
+    @Test
+    fun oldSavedOptionsDecodeWithNewFieldDefaults() {
+        val json = Json { ignoreUnknownKeys = true }
+        val decoded = json.decodeFromString<DownloadOptions>(
+            "{\"mode\":\"AUDIO\",\"audioFormat\":\"mp3\",\"retries\":7}",
+        )
+        assertEquals(DownloadMode.AUDIO, decoded.mode)
+        assertEquals("mp3", decoded.audioFormat)
+        assertEquals(7, decoded.retries)
+        assertEquals(3, decoded.extractorRetries)
+        assertEquals(3, decoded.fileAccessRetries)
+        assertFalse(decoded.playlistReverse)
+        assertEquals("", decoded.playlistItems)
+        assertFalse(decoded.noCheckCertificates)
+        val roundTrip = json.decodeFromString<DownloadOptions>(
+            json.encodeToString(decoded.copy(playlistItems = "1:3", minViews = 42)),
+        )
+        assertEquals("1:3", roundTrip.playlistItems)
+        assertEquals(42L, roundTrip.minViews)
     }
 
     @Test

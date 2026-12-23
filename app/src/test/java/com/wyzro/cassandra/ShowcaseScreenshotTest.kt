@@ -226,6 +226,33 @@ class ShowcaseScreenshotTest {
     }
 
     @Test
+    fun advancedOptionsSearch() {
+        composeTestRule.setContent {
+            ShowcaseSurface {
+                var options by remember { mutableStateOf(DownloadOptions()) }
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(20.dp),
+                ) {
+                    DownloadOptionsEditor(
+                        options = options,
+                        onOptionsChange = { options = it },
+                        summaryFirst = true,
+                    )
+                }
+            }
+        }
+        composeTestRule.onNodeWithText("Advanced options").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("Search advanced options").performClick()
+        composeTestRule.onNodeWithText("Search advanced options").performTextInput("playlist")
+        composeTestRule.waitForIdle()
+        capture("advanced-options")
+    }
+
+    @Test
     fun showcaseDownloads() {
         val viewModel = viewModel()
         composeTestRule.setContent {
