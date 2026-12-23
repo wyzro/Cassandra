@@ -896,16 +896,24 @@ fun SettingsScreen(
                 SettingsGroup {
                     Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                         var language by remember { mutableStateOf(AppLanguage.current(context)) }
-                        val languageLabels = mapOf(
-                            "system" to stringResource(R.string.language_system),
-                            "en" to stringResource(R.string.language_english),
-                            "in" to stringResource(R.string.language_indonesian),
-                        )
+                        val systemLabel = stringResource(R.string.language_system)
+                        val englishLabel = stringResource(R.string.language_english)
+                        val indonesianLabel = stringResource(R.string.language_indonesian)
                         DropdownField(
                             label = stringResource(R.string.language),
                             value = language,
-                            options = languageLabels.keys.toList(),
-                            optionLabel = { languageLabels.getValue(it) },
+                            options = AppLanguage.supported,
+                            optionLabel = { tag ->
+                                when (tag) {
+                                    "system" -> systemLabel
+                                    "en" -> englishLabel
+                                    "in" -> indonesianLabel
+                                    else -> java.util.Locale.forLanguageTag(tag).let { locale ->
+                                        locale.getDisplayLanguage(locale)
+                                            .replaceFirstChar { it.uppercase(locale) }
+                                    }
+                                }
+                            },
                             onValueChange = { selected ->
                                 language = selected
                                 AppLanguage.set(context, selected)

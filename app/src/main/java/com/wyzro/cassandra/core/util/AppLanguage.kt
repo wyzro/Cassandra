@@ -5,6 +5,8 @@ import android.content.res.Configuration
 import java.util.Locale
 
 object AppLanguage {
+    val supported: List<String> = listOf("system", "en", "in")
+
     private const val PREFS = "cassandra_language"
     private const val KEY = "language"
 

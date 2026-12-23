@@ -9,11 +9,11 @@ Cassandra is an Android media downloader powered by yt-dlp. Paste a link to anal
 - Video, audio, subtitle, playlist, and channel downloads
 - Bulk link import with auto best video, auto best MP3, or manual setup for every link
 - Search on YouTube, SoundCloud, Bilibili, and NicoNico
-- Format and quality selection with advanced download options
-- Persistent queue with pause, resume, retry, scheduling, and notifications
+- Format and quality selection with searchable advanced download options
+- Persistent queue with pause, resume, retry, scheduling, and progress notifications
 - Cookie profiles with encrypted storage and WebView sign-in
 - Metadata, thumbnail, chapter, SponsorBlock, clip, and custom command support
-- MediaStore and Storage Access Framework destinations
+- MediaStore and Storage Access Framework destinations, with separate video and audio folders
 - yt-dlp stable and nightly update channels
 - Accessibility options: caption-first downloads, high contrast, reduced motion
 - Duplicate manager, storage budget, retention cleanup, and provenance export with SHA-256 checksum
@@ -27,6 +27,10 @@ Cassandra is an Android media downloader powered by yt-dlp. Paste a link to anal
 | Preview | Downloads | Settings |
 | --- | --- | --- |
 | ![Preview](docs/screenshots/preview-options.png) | ![Downloads](docs/screenshots/downloads.png) | ![Settings](docs/screenshots/settings.png) |
+
+## Install
+
+Download the signed APK for your device from [GitHub Releases](https://github.com/wyzro/Cassandra/releases). Most phones use `arm64-v8a`.
 
 ## Android support
 

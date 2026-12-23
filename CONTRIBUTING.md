@@ -8,6 +8,7 @@ Thanks for helping improve Cassandra.
 - Build: `./gradlew assembleDebug`
 - Unit tests: `./gradlew testDebugUnitTest`
 - Lint: `./gradlew lintDebug`
+- Translations: `python3 scripts/check_translations.py`
 - Keep API 24 compatibility and guard newer platform APIs at runtime.
 - Keep layouts adaptive across compact, medium, expanded, landscape, and large-font configurations.
 - Follow the design system notes in [AGENTS.md](AGENTS.md): 4dp spacing scale, equal grid cells, flat sections instead of nested cards.
@@ -23,7 +24,7 @@ Thanks for helping improve Cassandra.
 
 ## Translations
 
-Translations are welcome and do not require code changes. See [TRANSLATING.md](TRANSLATING.md).
+Translations are welcome. See [TRANSLATING.md](TRANSLATING.md) for the string file and language picker steps.
 
 ## Code of conduct
 
