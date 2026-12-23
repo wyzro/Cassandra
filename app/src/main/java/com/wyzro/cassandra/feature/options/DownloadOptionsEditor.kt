@@ -2,6 +2,7 @@ package com.wyzro.cassandra.feature.options
 
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -110,7 +111,13 @@ fun DownloadOptionsEditor(
         }
 
         Row(modifier = Modifier.fillMaxWidth()) {
-            TextButton(onClick = { advancedExpanded = !advancedExpanded }) {
+            TextButton(
+                onClick = { advancedExpanded = !advancedExpanded },
+                contentPadding = PaddingValues(
+                    horizontal = 0.dp,
+                    vertical = 4.dp,
+                ),
+            ) {
                 Text(
                     if (advancedExpanded) {
                         stringResource(R.string.preview_hide_advanced)
@@ -670,15 +677,17 @@ private fun AdvancedGroup(
     title: String,
     expanded: Boolean,
     onToggle: () -> Unit,
+    visible: Boolean = true,
     content: @Composable () -> Unit,
 ) {
+    if (!visible) return
     Column {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(MaterialTheme.shapes.medium)
                 .clickable { onToggle() }
-                .padding(horizontal = 4.dp, vertical = 12.dp),
+                .padding(horizontal = 0.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -712,11 +721,26 @@ private fun AdvancedOptions(
     exactFormatContent: (@Composable () -> Unit)? = null,
 ) {
     var openGroup by remember { mutableStateOf<String?>(null) }
+    var query by remember { mutableStateOf("") }
+    val offLabel = stringResource(R.string.adv_off)
+    val checkSelectedLabel = stringResource(R.string.adv_check_selected)
+    val checkAllLabel = stringResource(R.string.adv_check_all)
+    val markWatchedYesLabel = stringResource(R.string.adv_mark_watched_yes)
+    val markWatchedNoLabel = stringResource(R.string.adv_mark_watched_no)
+    fun matches(keywords: String): Boolean {
+        val needle = query.trim().lowercase()
+        return needle.isBlank() || keywords.lowercase().contains(needle)
+    }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        OptionTextField(
+            label = stringResource(R.string.adv_search_options),
+            value = query,
+            onValueChange = { query = it },
+        )
         if (whenContent != null) {
             AdvancedGroup(
                 title = stringResource(R.string.preview_when),
-                expanded = openGroup == "preview_when",
+                expanded = query.isNotBlank() || openGroup == "preview_when",
                 onToggle = { openGroup = if (openGroup == "preview_when") null else "preview_when" },
             ) {
                 whenContent()
@@ -727,7 +751,8 @@ private fun AdvancedOptions(
         }
         AdvancedGroup(
             title = stringResource(R.string.ui_format_and_processing),
-            expanded = openGroup == "ui_format_and_processing",
+            visible = matches("format sort merge remux recode audio streams video streams free check hls keep video"),
+            expanded = query.isNotBlank() || openGroup == "ui_format_and_processing",
             onToggle = { openGroup = if (openGroup == "ui_format_and_processing") null else "ui_format_and_processing" },
         ) {
             exactFormatContent?.invoke()
@@ -775,10 +800,153 @@ private fun AdvancedOptions(
                 checked = options.audioMultistreams,
                 onCheckedChange = { onOptionsChange(options.copy(audioMultistreams = it)) },
             )
+            SwitchOption(
+                title = stringResource(R.string.adv_video_multistreams),
+                checked = options.videoMultistreams,
+                onCheckedChange = { onOptionsChange(options.copy(videoMultistreams = it)) },
+            )
+            SwitchOption(
+                title = stringResource(R.string.adv_prefer_free),
+                checked = options.preferFreeFormats,
+                onCheckedChange = { onOptionsChange(options.copy(preferFreeFormats = it)) },
+            )
+            SwitchOption(
+                title = stringResource(R.string.adv_format_sort_force),
+                checked = options.formatSortForce,
+                onCheckedChange = { onOptionsChange(options.copy(formatSortForce = it)) },
+            )
+            DropdownField(
+                label = stringResource(R.string.adv_check_formats),
+                value = options.checkFormatsMode,
+                options = listOf("", "selected", "all"),
+                optionLabel = {
+                    when (it) {
+                        "selected" -> checkSelectedLabel
+                        "all" -> checkAllLabel
+                        else -> offLabel
+                    }
+                },
+                onValueChange = { onOptionsChange(options.copy(checkFormatsMode = it)) },
+            )
+            SwitchOption(
+                title = stringResource(R.string.adv_keep_video),
+                checked = options.keepVideo,
+                onCheckedChange = { onOptionsChange(options.copy(keepVideo = it)) },
+            )
+            SwitchOption(
+                title = stringResource(R.string.adv_hls_mpegts),
+                checked = options.hlsUseMpegts,
+                onCheckedChange = { onOptionsChange(options.copy(hlsUseMpegts = it)) },
+            )
+        }
+        AdvancedGroup(
+            title = stringResource(R.string.adv_playlist_and_selection),
+            visible = matches("playlist reverse random items max date views title filter break errors lazy archive selection"),
+            expanded = query.isNotBlank() || openGroup == "adv_playlist",
+            onToggle = { openGroup = if (openGroup == "adv_playlist") null else "adv_playlist" },
+        ) {
+            SwitchOption(
+                title = stringResource(R.string.adv_playlist_reverse),
+                checked = options.playlistReverse,
+                onCheckedChange = { onOptionsChange(options.copy(playlistReverse = it)) },
+            )
+            SwitchOption(
+                title = stringResource(R.string.adv_playlist_random),
+                checked = options.playlistRandom,
+                onCheckedChange = { onOptionsChange(options.copy(playlistRandom = it)) },
+            )
+            OptionTextField(
+                label = stringResource(R.string.adv_playlist_items),
+                value = options.playlistItems,
+                onValueChange = { onOptionsChange(options.copy(playlistItems = it)) },
+                placeholder = "1:3,7,-5::2",
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                NumberField(
+                    label = stringResource(R.string.adv_max_downloads),
+                    value = options.maxDownloads,
+                    onValueChange = { onOptionsChange(options.copy(maxDownloads = it)) },
+                    modifier = Modifier.weight(1f),
+                )
+                NumberField(
+                    label = stringResource(R.string.adv_skip_after_errors),
+                    value = options.skipPlaylistAfterErrors,
+                    onValueChange = { onOptionsChange(options.copy(skipPlaylistAfterErrors = it)) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                OptionTextField(
+                    label = stringResource(R.string.adv_date_after),
+                    value = options.dateAfter,
+                    onValueChange = { onOptionsChange(options.copy(dateAfter = it)) },
+                    placeholder = "20240101",
+                    modifier = Modifier.weight(1f),
+                )
+                OptionTextField(
+                    label = stringResource(R.string.adv_date_before),
+                    value = options.dateBefore,
+                    onValueChange = { onOptionsChange(options.copy(dateBefore = it)) },
+                    placeholder = "today-2weeks",
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                OptionTextField(
+                    label = stringResource(R.string.adv_min_views),
+                    value = if (options.minViews == 0L) "" else options.minViews.toString(),
+                    onValueChange = {
+                        onOptionsChange(
+                            options.copy(minViews = it.filter { c -> c.isDigit() }.toLongOrNull() ?: 0L),
+                        )
+                    },
+                    keyboardType = KeyboardType.Number,
+                    modifier = Modifier.weight(1f),
+                )
+                OptionTextField(
+                    label = stringResource(R.string.adv_max_views),
+                    value = if (options.maxViews == 0L) "" else options.maxViews.toString(),
+                    onValueChange = {
+                        onOptionsChange(
+                            options.copy(maxViews = it.filter { c -> c.isDigit() }.toLongOrNull() ?: 0L),
+                        )
+                    },
+                    keyboardType = KeyboardType.Number,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            OptionTextField(
+                label = stringResource(R.string.adv_match_title),
+                value = options.matchTitle,
+                onValueChange = { onOptionsChange(options.copy(matchTitle = it)) },
+                placeholder = "(?i)live",
+            )
+            OptionTextField(
+                label = stringResource(R.string.adv_reject_title),
+                value = options.rejectTitle,
+                onValueChange = { onOptionsChange(options.copy(rejectTitle = it)) },
+                placeholder = "(?i)shorts",
+            )
+            SwitchOption(
+                title = stringResource(R.string.adv_break_on_filter),
+                checked = options.breakOnFilter,
+                onCheckedChange = { onOptionsChange(options.copy(breakOnFilter = it)) },
+            )
+            SwitchOption(
+                title = stringResource(R.string.adv_lazy_playlist),
+                checked = options.lazyPlaylist,
+                onCheckedChange = { onOptionsChange(options.copy(lazyPlaylist = it)) },
+            )
+            SwitchOption(
+                title = stringResource(R.string.adv_break_on_existing),
+                checked = options.breakOnExisting,
+                onCheckedChange = { onOptionsChange(options.copy(breakOnExisting = it)) },
+            )
         }
         AdvancedGroup(
             title = stringResource(R.string.ui_subtitles_and_metadata),
-            expanded = openGroup == "ui_subtitles_and_metadata",
+            visible = matches("subtitle caption metadata thumbnail description info json comments link convert fixup watched parse replace embed"),
+            expanded = query.isNotBlank() || openGroup == "ui_subtitles_and_metadata",
             onToggle = { openGroup = if (openGroup == "ui_subtitles_and_metadata") null else "ui_subtitles_and_metadata" },
         ) {
             SwitchOption(
@@ -848,10 +1016,95 @@ private fun AdvancedOptions(
                 checked = options.writeInfoJson,
                 onCheckedChange = { onOptionsChange(options.copy(writeInfoJson = it)) },
             )
+            SwitchOption(
+                title = stringResource(R.string.adv_write_comments),
+                subtitle = stringResource(R.string.adv_write_comments_sub),
+                checked = options.writeComments,
+                onCheckedChange = { onOptionsChange(options.copy(writeComments = it)) },
+            )
+            SwitchOption(
+                title = stringResource(R.string.adv_embed_info_json),
+                checked = options.embedInfoJson,
+                onCheckedChange = { onOptionsChange(options.copy(embedInfoJson = it)) },
+            )
+            SwitchOption(
+                title = stringResource(R.string.adv_write_playlist_metafiles),
+                checked = options.writePlaylistMetafiles,
+                onCheckedChange = { onOptionsChange(options.copy(writePlaylistMetafiles = it)) },
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                DropdownField(
+                    label = stringResource(R.string.adv_link_file),
+                    value = options.writeLinkFormat,
+                    options = listOf("", "url", "webloc", "desktop"),
+                    optionLabel = { if (it.isBlank()) offLabel else ".$it" },
+                    onValueChange = { onOptionsChange(options.copy(writeLinkFormat = it)) },
+                    modifier = Modifier.weight(1f),
+                )
+                DropdownField(
+                    label = stringResource(R.string.adv_convert_thumbnails),
+                    value = options.convertThumbnails,
+                    options = listOf("", "jpg", "png", "webp", "none"),
+                    optionLabel = { if (it.isBlank()) offLabel else it.uppercase() },
+                    onValueChange = { onOptionsChange(options.copy(convertThumbnails = it)) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                DropdownField(
+                    label = stringResource(R.string.adv_fixup),
+                    value = options.fixupPolicy,
+                    options = listOf("", "never", "warn", "detect_or_warn", "force"),
+                    optionLabel = { if (it.isBlank()) offLabel else it },
+                    onValueChange = { onOptionsChange(options.copy(fixupPolicy = it)) },
+                    modifier = Modifier.weight(1f),
+                )
+                DropdownField(
+                    label = stringResource(R.string.adv_mark_watched),
+                    value = options.markWatchedMode,
+                    options = listOf("", "mark", "no"),
+                    optionLabel = {
+                        when (it) {
+                            "mark" -> markWatchedYesLabel
+                            "no" -> markWatchedNoLabel
+                            else -> offLabel
+                        }
+                    },
+                    onValueChange = { onOptionsChange(options.copy(markWatchedMode = it)) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            OptionTextField(
+                label = stringResource(R.string.adv_parse_metadata),
+                value = options.parseMetadata,
+                onValueChange = { onOptionsChange(options.copy(parseMetadata = it)) },
+                placeholder = "title:%(artist)s - %(title)s",
+            )
+            OptionTextField(
+                label = stringResource(R.string.adv_replace_metadata_fields),
+                value = options.replaceMetadataFields,
+                onValueChange = { onOptionsChange(options.copy(replaceMetadataFields = it)) },
+                placeholder = "title,description",
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                OptionTextField(
+                    label = stringResource(R.string.adv_replace_metadata_regex),
+                    value = options.replaceMetadataRegex,
+                    onValueChange = { onOptionsChange(options.copy(replaceMetadataRegex = it)) },
+                    modifier = Modifier.weight(1f),
+                )
+                OptionTextField(
+                    label = stringResource(R.string.adv_replace_metadata_with),
+                    value = options.replaceMetadataReplacement,
+                    onValueChange = { onOptionsChange(options.copy(replaceMetadataReplacement = it)) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
         AdvancedGroup(
             title = stringResource(R.string.ui_sponsorblock_clips_and_chapters),
-            expanded = openGroup == "ui_sponsorblock_clips_and_chapters",
+            visible = matches("sponsorblock clip section chapter keyframe split remove"),
+            expanded = query.isNotBlank() || openGroup == "ui_sponsorblock_clips_and_chapters",
             onToggle = { openGroup = if (openGroup == "ui_sponsorblock_clips_and_chapters") null else "ui_sponsorblock_clips_and_chapters" },
         ) {
             DropdownField(
@@ -871,6 +1124,12 @@ private fun AdvancedOptions(
                 value = options.sponsorBlockApi,
                 onValueChange = { onOptionsChange(options.copy(sponsorBlockApi = it)) },
                 placeholder = "https://sponsor.ajay.app",
+            )
+            OptionTextField(
+                label = stringResource(R.string.adv_sponsorblock_chapter_title),
+                value = options.sponsorBlockChapterTitle,
+                onValueChange = { onOptionsChange(options.copy(sponsorBlockChapterTitle = it)) },
+                placeholder = "[SponsorBlock]: %(category_names)l",
             )
             OptionTextField(
                 label = stringResource(R.string.ui_download_sections),
@@ -899,7 +1158,8 @@ private fun AdvancedOptions(
         }
         AdvancedGroup(
             title = stringResource(R.string.ui_files),
-            expanded = openGroup == "ui_files",
+            visible = matches("file filename template restrict trim archive overwrite resume windows mtime fragments size playlist metafiles"),
+            expanded = query.isNotBlank() || openGroup == "ui_files",
             onToggle = { openGroup = if (openGroup == "ui_files") null else "ui_files" },
         ) {
             OptionTextField(
@@ -938,10 +1198,54 @@ private fun AdvancedOptions(
                 checked = options.continueDownload,
                 onCheckedChange = { onOptionsChange(options.copy(continueDownload = it)) },
             )
+            SwitchOption(
+                title = stringResource(R.string.adv_force_overwrites),
+                checked = options.forceOverwrites,
+                onCheckedChange = {
+                    onOptionsChange(
+                        options.copy(
+                            forceOverwrites = it,
+                            noOverwrites = if (it) false else options.noOverwrites,
+                        ),
+                    )
+                },
+            )
+            SwitchOption(
+                title = stringResource(R.string.adv_windows_filenames),
+                checked = options.windowsFilenames,
+                onCheckedChange = { onOptionsChange(options.copy(windowsFilenames = it)) },
+            )
+            SwitchOption(
+                title = stringResource(R.string.adv_no_mtime),
+                checked = options.noMtime,
+                onCheckedChange = { onOptionsChange(options.copy(noMtime = it)) },
+            )
+            SwitchOption(
+                title = stringResource(R.string.adv_keep_fragments),
+                checked = options.keepFragments,
+                onCheckedChange = { onOptionsChange(options.copy(keepFragments = it)) },
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                OptionTextField(
+                    label = stringResource(R.string.adv_min_file_size),
+                    value = options.minFileSize,
+                    onValueChange = { onOptionsChange(options.copy(minFileSize = it)) },
+                    placeholder = "50k",
+                    modifier = Modifier.weight(1f),
+                )
+                OptionTextField(
+                    label = stringResource(R.string.adv_max_file_size),
+                    value = options.maxFileSize,
+                    onValueChange = { onOptionsChange(options.copy(maxFileSize = it)) },
+                    placeholder = "500M",
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
         AdvancedGroup(
             title = stringResource(R.string.ui_network_and_downloader),
-            expanded = openGroup == "ui_network_and_downloader",
+            visible = matches("network aria2c fragment rate proxy ipv4 ipv6 timeout retries sleep chunk certificate source address extractor file access"),
+            expanded = query.isNotBlank() || openGroup == "ui_network_and_downloader",
             onToggle = { openGroup = if (openGroup == "ui_network_and_downloader") null else "ui_network_and_downloader" },
         ) {
             SwitchOption(
@@ -1043,10 +1347,57 @@ private fun AdvancedOptions(
                     modifier = Modifier.weight(1f),
                 )
             }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                NumberField(
+                    label = stringResource(R.string.adv_extractor_retries),
+                    value = options.extractorRetries,
+                    onValueChange = { onOptionsChange(options.copy(extractorRetries = it)) },
+                    modifier = Modifier.weight(1f),
+                )
+                NumberField(
+                    label = stringResource(R.string.adv_file_access_retries),
+                    value = options.fileAccessRetries,
+                    onValueChange = { onOptionsChange(options.copy(fileAccessRetries = it)) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                OptionTextField(
+                    label = stringResource(R.string.adv_retry_sleep),
+                    value = options.retrySleep,
+                    onValueChange = { onOptionsChange(options.copy(retrySleep = it)) },
+                    placeholder = "fragment:exp=1:20",
+                    modifier = Modifier.weight(1f),
+                )
+                OptionTextField(
+                    label = stringResource(R.string.adv_http_chunk_size),
+                    value = options.httpChunkSize,
+                    onValueChange = { onOptionsChange(options.copy(httpChunkSize = it)) },
+                    placeholder = "10M",
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            OptionTextField(
+                label = stringResource(R.string.adv_source_address),
+                value = options.sourceAddress,
+                onValueChange = { onOptionsChange(options.copy(sourceAddress = it)) },
+                placeholder = "192.168.1.2",
+            )
+            SwitchOption(
+                title = stringResource(R.string.adv_abort_unavailable_fragments),
+                checked = options.abortOnUnavailableFragments,
+                onCheckedChange = { onOptionsChange(options.copy(abortOnUnavailableFragments = it)) },
+            )
+            SwitchOption(
+                title = stringResource(R.string.adv_no_check_certificates),
+                checked = options.noCheckCertificates,
+                onCheckedChange = { onOptionsChange(options.copy(noCheckCertificates = it)) },
+            )
         }
         AdvancedGroup(
             title = stringResource(R.string.ui_extractor_and_request),
-            expanded = openGroup == "ui_extractor_and_request",
+            visible = matches("extractor match filter po token javascript impersonate user agent referer header geo age live wait"),
+            expanded = query.isNotBlank() || openGroup == "ui_extractor_and_request",
             onToggle = { openGroup = if (openGroup == "ui_extractor_and_request") null else "ui_extractor_and_request" },
         ) {
             OptionTextField(
@@ -1134,7 +1485,8 @@ private fun AdvancedOptions(
         }
         AdvancedGroup(
             title = stringResource(R.string.ui_custom_arguments),
-            expanded = openGroup == "ui_custom_arguments",
+            visible = matches("custom arguments command yt-dlp"),
+            expanded = query.isNotBlank() || openGroup == "ui_custom_arguments",
             onToggle = { openGroup = if (openGroup == "ui_custom_arguments") null else "ui_custom_arguments" },
         ) {
             OptionTextField(
@@ -1165,10 +1517,10 @@ private fun SwitchOption(
     subtitle: String = "",
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
-    modifier: Modifier = Modifier,
+    modifier: Modifier = Modifier.fillMaxWidth(),
 ) {
     Row(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {

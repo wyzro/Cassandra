@@ -48,4 +48,4 @@ Use Conventional Commits in English, for example `feat: add playlist download qu
 - Prefer flat sections separated by spacing and dividers over nested cards. A surface should not contain another card unless it is a distinct selectable object.
 - Bulk toolbars use symmetric rows with a fixed number of cells; disabled cells stay in place instead of collapsing the row.
 - Loading states use skeletons that match the final row layout. Empty states use the shared EmptyState component.
-- User-facing text belongs in `res/values/strings.xml`. Translations are separate files under `res/values-<locale>/strings.xml`; see TRANSLATING.md.
+- User-facing text belongs in `res/values/strings.xml`. Translations are separate files under `res/values-<locale>/strings.xml`; new locales also need an entry in `AppLanguage.supported`. Run `python3 scripts/check_translations.py` after string changes; see TRANSLATING.md.

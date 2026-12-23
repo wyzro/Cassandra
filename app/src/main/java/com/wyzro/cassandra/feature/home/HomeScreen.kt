@@ -139,7 +139,6 @@ fun HomeScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val queuedEvent by viewModel.queuedEvent.collectAsState()
     var options by remember(settings.defaultOptions) { mutableStateOf(settings.defaultOptions) }
-    var clipboardSuggestion by remember { mutableStateOf("") }
 
     LaunchedEffect(initialInput) {
         val value = initialInput.trim()
@@ -156,13 +155,6 @@ fun HomeScreen(
                 viewModel.analyze(query, currentSettings.defaultOptions)
             }
             onInitialInputHandled()
-        }
-    }
-
-    LaunchedEffect(settings.clipboardSuggestions) {
-        if (settings.clipboardSuggestions) {
-            val text = clipboard.getText()?.text.orEmpty()
-            clipboardSuggestion = Urls.first(text).orEmpty()
         }
     }
 
@@ -329,7 +321,6 @@ fun HomeScreen(
             val isBulk = detectedUrls.size > 1
             val isSingleLink = detectedUrls.size == 1 || isSearchPrefix
             Column {
-                Spacer(Modifier.height(16.dp))
                 OutlinedTextField(
                     value = input,
                     onValueChange = {
@@ -341,7 +332,9 @@ fun HomeScreen(
                     placeholder = { Text(stringResource(R.string.home_input_placeholder)) },
                     leadingIcon = {
                         Icon(
-                            if (trimmedInput.isNotBlank() && !isSingleLink) {
+                            if (trimmedInput.isNotBlank() && detectedUrls.isEmpty() &&
+                                !isSearchPrefix
+                            ) {
                                 Icons.Filled.Search
                             } else {
                                 Icons.Filled.Link
@@ -351,15 +344,17 @@ fun HomeScreen(
                     },
                     trailingIcon = {
                         Row {
-                            IconButton(
-                                onClick = {
-                                    clipboard.getText()?.text?.let { input = it }
-                                },
-                            ) {
-                                Icon(
-                                    Icons.Filled.ContentPaste,
-                                    contentDescription = stringResource(R.string.home_paste),
-                                )
+                            if (input.isBlank()) {
+                                IconButton(
+                                    onClick = {
+                                        clipboard.getText()?.text?.let { input = it }
+                                    },
+                                ) {
+                                    Icon(
+                                        Icons.Filled.ContentPaste,
+                                        contentDescription = stringResource(R.string.home_paste),
+                                    )
+                                }
                             }
                             if (input.isNotBlank()) {
                                 IconButton(onClick = { input = "" }) {
@@ -387,17 +382,6 @@ fun HomeScreen(
                         )
                     },
                 )
-                if (input.isBlank() && clipboardSuggestion.isNotBlank()) {
-                    TextButton(onClick = { input = clipboardSuggestion }) {
-                        Icon(
-                            Icons.Filled.ContentPaste,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.home_paste_clipboard_link))
-                    }
-                }
                 if (isBulk) {
                     Spacer(Modifier.height(8.dp))
                     val bulkFlowOptions = listOf(
@@ -579,15 +563,22 @@ fun HomeScreen(
 
         when (val state = probeState) {
             is ProbeState.Analyzing -> if (state.previewEntry == null) item {
-                Column {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         Text(
                             stringResource(R.string.analyzing_link),
                             style = MaterialTheme.typography.titleMedium,
                             modifier = Modifier.weight(1f),
+                            maxLines = 1,
                         )
-                        TextButton(onClick = viewModel::cancelProbe) {
-                            Text(stringResource(R.string.cancel))
+                        TextButton(
+                            onClick = viewModel::cancelProbe,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                        ) {
+                            Text(stringResource(R.string.cancel), maxLines = 1)
                         }
                     }
                     Text(
@@ -597,8 +588,8 @@ fun HomeScreen(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Spacer(Modifier.height(16.dp))
-                    SkeletonList(rows = 3, reduceMotion = settings.reduceMotion)
+                    Spacer(Modifier.height(12.dp))
+                    SkeletonList(rows = 1, reduceMotion = settings.reduceMotion)
                 }
             }
             is ProbeState.Failed -> if (state.previewEntry == null) item {
@@ -628,19 +619,26 @@ fun HomeScreen(
 
         when (val state = searchState) {
                 is SearchState.Searching -> item {
-                    Column {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
                             Text(
                                 stringResource(R.string.search_searching),
                                 style = MaterialTheme.typography.titleMedium,
                                 modifier = Modifier.weight(1f),
+                                maxLines = 1,
                             )
-                            TextButton(onClick = viewModel::cancelSearch) {
-                                Text(stringResource(R.string.cancel))
+                            TextButton(
+                                onClick = viewModel::cancelSearch,
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                            ) {
+                                Text(stringResource(R.string.cancel), maxLines = 1)
                             }
                         }
-                        Spacer(Modifier.height(16.dp))
-                        SkeletonList(rows = 5, reduceMotion = settings.reduceMotion)
+                        Spacer(Modifier.height(12.dp))
+                        SkeletonList(rows = 3, reduceMotion = settings.reduceMotion)
                     }
                 }
                 is SearchState.Failed -> item {
@@ -918,14 +916,24 @@ fun HomeScreen(
                         }
                     }
                 } else {
-                    Text(
-                        stringResource(R.string.analyzing_link),
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                    SkeletonList(rows = 3, reduceMotion = settings.reduceMotion)
-                    TextButton(onClick = viewModel::cancelProbe) {
-                        Text(stringResource(R.string.cancel))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            stringResource(R.string.analyzing_link),
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                        )
+                        TextButton(
+                            onClick = viewModel::cancelProbe,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                        ) {
+                            Text(stringResource(R.string.cancel), maxLines = 1)
+                        }
                     }
+                    SkeletonList(rows = 1, reduceMotion = settings.reduceMotion)
                 }
                 Spacer(Modifier.height(12.dp))
             }

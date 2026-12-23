@@ -284,7 +284,7 @@ fun EmptyState(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 28.dp, vertical = 36.dp),
+            .padding(horizontal = 28.dp, vertical = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
@@ -343,7 +343,7 @@ fun OptionTextField(
     label: String,
     value: String,
     onValueChange: (String) -> Unit,
-    modifier: Modifier = Modifier,
+    modifier: Modifier = Modifier.fillMaxWidth(),
     supportingText: String = "",
     singleLine: Boolean = true,
     keyboardType: KeyboardType = KeyboardType.Text,
@@ -358,7 +358,7 @@ fun OptionTextField(
         singleLine = singleLine,
         minLines = if (singleLine) 1 else 3,
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier,
     )
 }
 
@@ -370,7 +370,7 @@ fun <T> DropdownField(
     options: List<T>,
     optionLabel: (T) -> String,
     onValueChange: (T) -> Unit,
-    modifier: Modifier = Modifier,
+    modifier: Modifier = Modifier.fillMaxWidth(),
     supportingText: String? = null,
     optionSupporting: ((T) -> String?)? = null,
 ) {
@@ -378,7 +378,7 @@ fun <T> DropdownField(
     ExposedDropdownMenuBox(
         expanded = expanded,
         onExpandedChange = { expanded = it },
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier,
     ) {
         OutlinedTextField(
             value = optionLabel(value),
@@ -441,7 +441,10 @@ fun SkeletonList(rows: Int = 4, modifier: Modifier = Modifier, reduceMotion: Boo
             Row(verticalAlignment = Alignment.CenterVertically) {
                 SkeletonBlock(Modifier.size(width = 92.dp, height = 56.dp), reduceMotion)
                 Spacer(Modifier.width(14.dp))
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier.weight(1f).height(56.dp),
+                    verticalArrangement = Arrangement.SpaceBetween,
+                ) {
                     SkeletonBlock(Modifier.fillMaxWidth(0.85f).height(16.dp), reduceMotion)
                     SkeletonBlock(Modifier.fillMaxWidth(0.5f).height(13.dp), reduceMotion)
                 }

@@ -86,11 +86,14 @@ object CommandBuilder {
             return arguments
         }
 
+        val playlistActive = options.playlistReverse || options.playlistRandom ||
+            options.playlistItems.isNotBlank() || options.lazyPlaylist ||
+            options.writePlaylistMetafiles
         val arguments = mutableListOf(
             "--ignore-config",
             "--no-colors",
             "--newline",
-            "--no-playlist",
+            if (playlistActive) "--yes-playlist" else "--no-playlist",
             "--progress",
             "--progress-template",
             "download:$PROGRESS_PREFIX%(progress.downloaded_bytes)s|%(progress.total_bytes)s|" +
@@ -116,8 +119,21 @@ object CommandBuilder {
             arguments += "--no-continue"
         }
         arguments += "--part"
-        if (options.noOverwrites) arguments += "--no-overwrites"
+        if (options.forceOverwrites) {
+            arguments += "--force-overwrites"
+        } else if (options.noOverwrites) {
+            arguments += "--no-overwrites"
+        }
         if (options.restrictFilenames) arguments += "--restrict-filenames"
+        if (options.windowsFilenames) arguments += "--windows-filenames"
+        if (options.noMtime) arguments += "--no-mtime"
+        if (options.keepFragments) arguments += "--keep-fragments"
+        if (options.minFileSize.isNotBlank()) {
+            arguments += listOf("--min-filesize", validSize(options.minFileSize, "Minimum file size"))
+        }
+        if (options.maxFileSize.isNotBlank()) {
+            arguments += listOf("--max-filesize", validSize(options.maxFileSize, "Maximum file size"))
+        }
         if (options.trimFilenames > 0) {
             arguments += listOf("--trim-filenames", options.trimFilenames.coerceIn(20, 255).toString())
         }
@@ -128,7 +144,16 @@ object CommandBuilder {
         }
         if (options.formatSort.isNotBlank()) {
             arguments += listOf("--format-sort", options.formatSort.trim())
+            if (options.formatSortForce) arguments += "--format-sort-force"
         }
+        if (options.preferFreeFormats) arguments += "--prefer-free-formats"
+        when (options.checkFormatsMode.trim().lowercase()) {
+            "" -> Unit
+            "selected" -> arguments += "--check-formats"
+            "all" -> arguments += "--check-all-formats"
+            else -> throw IllegalArgumentException("Check formats must be selected or all")
+        }
+        if (options.hlsUseMpegts) arguments += "--hls-use-mpegts"
 
         when (options.mode) {
             DownloadMode.VIDEO -> {
@@ -142,6 +167,7 @@ object CommandBuilder {
                     arguments += listOf("--recode-video", options.recodeVideo.trim())
                 }
                 if (options.audioMultistreams) arguments += "--audio-multistreams"
+                if (options.videoMultistreams) arguments += "--video-multistreams"
             }
             DownloadMode.AUDIO -> {
                 arguments += "--extract-audio"
@@ -152,6 +178,7 @@ object CommandBuilder {
                     arguments += listOf("--audio-quality", options.audioQuality.trim())
                 }
                 if (options.audioMultistreams) arguments += "--audio-multistreams"
+                if (options.keepVideo) arguments += "--keep-video"
             }
             DownloadMode.SUBTITLES -> {
                 arguments += "--skip-download"
@@ -159,6 +186,7 @@ object CommandBuilder {
             DownloadMode.CUSTOM -> Unit
         }
 
+        addSelectionArguments(arguments, options)
         addSubtitleArguments(arguments, options)
         addMetadataArguments(arguments, options)
         addSponsorBlockArguments(arguments, options)
@@ -263,7 +291,54 @@ object CommandBuilder {
         }
         if (options.writeThumbnail) arguments += "--write-thumbnail"
         if (options.writeDescription) arguments += "--write-description"
-        if (options.writeInfoJson) arguments += "--write-info-json"
+        if (options.writeInfoJson || options.writeComments) arguments += "--write-info-json"
+        if (options.writeComments) arguments += "--write-comments"
+        if (options.embedInfoJson && options.mode == DownloadMode.VIDEO) {
+            arguments += "--embed-info-json"
+        }
+        if (options.writePlaylistMetafiles) arguments += "--write-playlist-metafiles"
+        when (options.writeLinkFormat.trim().lowercase()) {
+            "" -> Unit
+            "url" -> arguments += "--write-url-link"
+            "webloc" -> arguments += "--write-webloc-link"
+            "desktop" -> arguments += "--write-desktop-link"
+            "link" -> arguments += "--write-link"
+            else -> throw IllegalArgumentException("Link file format is not supported")
+        }
+        when (options.convertThumbnails.trim().lowercase()) {
+            "" -> Unit
+            "jpg", "png", "webp", "none" ->
+                arguments += listOf("--convert-thumbnails", options.convertThumbnails.trim().lowercase())
+            else -> throw IllegalArgumentException("Thumbnail format must be jpg, png, webp, or none")
+        }
+        when (options.fixupPolicy.trim().lowercase()) {
+            "" -> Unit
+            "never", "warn", "detect_or_warn", "force" ->
+                arguments += listOf("--fixup", options.fixupPolicy.trim().lowercase())
+            else -> throw IllegalArgumentException("Fixup policy is not supported")
+        }
+        when (options.markWatchedMode.trim().lowercase()) {
+            "" -> Unit
+            "mark" -> arguments += "--mark-watched"
+            "no" -> arguments += "--no-mark-watched"
+            else -> throw IllegalArgumentException("Mark watched must be mark or no")
+        }
+        if (options.parseMetadata.isNotBlank()) {
+            val value = options.parseMetadata.trim()
+            require(value.contains(':') && !value.contains('\n')) {
+                "Parse metadata must use FROM:TO syntax"
+            }
+            arguments += listOf("--parse-metadata", value)
+        }
+        val replaceFields = options.replaceMetadataFields.trim()
+        val replaceRegex = options.replaceMetadataRegex
+        val replaceWith = options.replaceMetadataReplacement
+        if (replaceFields.isNotBlank() || replaceRegex.isNotBlank() || replaceWith.isNotBlank()) {
+            require(replaceFields.matches(Regex("[a-z][a-z0-9_,]*")) && replaceRegex.isNotBlank()) {
+                "Replace metadata needs fields and a regex"
+            }
+            arguments += listOf("--replace-in-metadata", replaceFields, replaceRegex, replaceWith)
+        }
     }
 
     private fun addSponsorBlockArguments(arguments: MutableList<String>, options: DownloadOptions) {
@@ -278,6 +353,14 @@ object CommandBuilder {
         }
         if (options.sponsorBlockMode != SponsorBlockMode.OFF && options.sponsorBlockApi.isNotBlank()) {
             arguments += listOf("--sponsorblock-api", options.sponsorBlockApi.trim())
+        }
+        if (options.sponsorBlockMode == SponsorBlockMode.MARK &&
+            options.sponsorBlockChapterTitle.isNotBlank()
+        ) {
+            arguments += listOf(
+                "--sponsorblock-chapter-title",
+                options.sponsorBlockChapterTitle.trim(),
+            )
         }
     }
 
@@ -338,6 +421,111 @@ object CommandBuilder {
         if (options.impersonate.isNotBlank()) {
             arguments += listOf("--impersonate", options.impersonate.trim())
         }
+        arguments += listOf(
+            "--extractor-retries",
+            options.extractorRetries.coerceIn(0, 100).toString(),
+        )
+        arguments += listOf(
+            "--file-access-retries",
+            options.fileAccessRetries.coerceIn(0, 100).toString(),
+        )
+        if (options.retrySleep.isNotBlank()) {
+            val value = options.retrySleep.trim()
+            require(
+                value.matches(
+                    Regex(
+                        "((http|fragment|file_access|extractor):)?" +
+                            "(\\d+(\\.\\d+)?|(linear|exp)=\\d+(:\\d+){0,2})",
+                    ),
+                ),
+            ) { "Retry sleep must be seconds, linear=START[:END[:STEP]], or exp=START[:END[:BASE]]" }
+            arguments += listOf("--retry-sleep", value)
+        }
+        if (options.httpChunkSize.isNotBlank()) {
+            arguments += listOf("--http-chunk-size", validSize(options.httpChunkSize, "HTTP chunk size"))
+        }
+        if (options.abortOnUnavailableFragments) {
+            arguments += "--abort-on-unavailable-fragments"
+        }
+        if (options.noCheckCertificates) arguments += "--no-check-certificates"
+        if (options.sourceAddress.isNotBlank()) {
+            val value = options.sourceAddress.trim()
+            require(value.matches(Regex("[0-9a-fA-F:.]+"))) {
+                "Source address must be an IP address"
+            }
+            arguments += listOf("--source-address", value)
+        }
+    }
+
+    private fun addSelectionArguments(arguments: MutableList<String>, options: DownloadOptions) {
+        if (options.playlistReverse) arguments += "--playlist-reverse"
+        if (options.playlistRandom) arguments += "--playlist-random"
+        if (options.playlistItems.isNotBlank()) {
+            val value = options.playlistItems.trim()
+            require(value.matches(Regex("-?\\d+(:-?\\d*){0,2}(,-?\\d+(:-?\\d*){0,2})*"))) {
+                "Playlist items must look like 1:3,7,-5::2"
+            }
+            arguments += listOf("--playlist-items", value)
+        }
+        if (options.lazyPlaylist) arguments += "--lazy-playlist"
+        if (options.maxDownloads > 0) {
+            arguments += listOf("--max-downloads", options.maxDownloads.coerceAtMost(100000).toString())
+        }
+        if (options.skipPlaylistAfterErrors > 0) {
+            arguments += listOf(
+                "--skip-playlist-after-errors",
+                options.skipPlaylistAfterErrors.coerceAtMost(1000).toString(),
+            )
+        }
+        if (options.dateAfter.isNotBlank()) {
+            arguments += listOf("--dateafter", validDate(options.dateAfter, "Date after"))
+        }
+        if (options.dateBefore.isNotBlank()) {
+            arguments += listOf("--datebefore", validDate(options.dateBefore, "Date before"))
+        }
+        if (options.breakOnExisting && options.downloadArchive) {
+            arguments += "--break-on-existing"
+        }
+        val conditions = buildList {
+            if (options.minViews > 0) add("view_count>=${options.minViews}")
+            if (options.maxViews > 0) add("view_count<=${options.maxViews}")
+            if (options.matchTitle.isNotBlank()) {
+                add("title~='${escapeFilterRegex(options.matchTitle.trim())}'")
+            }
+            if (options.rejectTitle.isNotBlank()) {
+                add("title!~='${escapeFilterRegex(options.rejectTitle.trim())}'")
+            }
+        }
+        if (conditions.isNotEmpty()) {
+            val flag = if (options.breakOnFilter) "--break-match-filters" else "--match-filters"
+            arguments += listOf(flag, conditions.joinToString(" & "))
+        }
+    }
+
+    private fun escapeFilterRegex(value: String): String {
+        return value.replace("'", "\\'").replace("&", "\\&")
+    }
+
+    private fun validSize(value: String, label: String): String {
+        val trimmed = value.trim()
+        require(trimmed.matches(Regex("\\d+(\\.\\d+)?[KMGT]?(i?B)?", RegexOption.IGNORE_CASE))) {
+            "$label must look like 50k, 44.6M, or 10M"
+        }
+        return trimmed
+    }
+
+    private fun validDate(value: String, label: String): String {
+        val trimmed = value.trim()
+        val absolute = trimmed.matches(Regex("\\d{8}")) &&
+            trimmed.substring(4, 6).toInt() in 1..12 &&
+            trimmed.substring(6, 8).toInt() in 1..31
+        val relative = trimmed.matches(
+            Regex("(now|today|yesterday)(-\\d+(day|week|month|year)s?)?"),
+        )
+        require(absolute || relative) {
+            "$label must be YYYYMMDD or a relative date like today-2weeks"
+        }
+        return trimmed
     }
 
     private fun addAuthenticationArguments(
