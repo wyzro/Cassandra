@@ -67,7 +67,6 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -99,6 +98,7 @@ import com.wyzro.cassandra.feature.CassandraViewModel
 import com.wyzro.cassandra.ui.EmptyState
 import com.wyzro.cassandra.ui.AdaptivePage
 import com.wyzro.cassandra.ui.OptionTextField
+import com.wyzro.cassandra.ui.PageTopBar
 import com.wyzro.cassandra.ui.SectionTitle
 import com.wyzro.cassandra.ui.StatusChip
 import kotlinx.coroutines.Dispatchers
@@ -306,8 +306,8 @@ fun CookieProfilesScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.nav_cookies), style = MaterialTheme.typography.titleLarge) },
+            PageTopBar(
+                title = stringResource(R.string.nav_cookies),
                 navigationIcon = {
                     if (showBack) {
                         IconButton(onClick = onBack) {
@@ -1038,23 +1038,9 @@ private fun CookieLoginScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(
-                            "Sign in: ${request.label}",
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            Urls.host(currentUrl).ifBlank { request.siteKey },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                },
+            PageTopBar(
+                title = "Sign in: ${request.label}",
+                subtitle = Urls.host(currentUrl).ifBlank { request.siteKey },
                 navigationIcon = {
                     IconButton(onClick = onCancel) {
                         Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.ui_cancel_login))

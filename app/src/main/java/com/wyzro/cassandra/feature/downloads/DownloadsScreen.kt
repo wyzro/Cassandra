@@ -41,6 +41,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -71,6 +72,7 @@ import com.wyzro.cassandra.core.util.Formatting
 import com.wyzro.cassandra.feature.CassandraViewModel
 import com.wyzro.cassandra.ui.AdaptiveLayout
 import com.wyzro.cassandra.ui.AdaptivePage
+import com.wyzro.cassandra.ui.PageTopBar
 import com.wyzro.cassandra.ui.MediaThumbnail
 
 private enum class DownloadTab {
@@ -151,6 +153,34 @@ fun DownloadsScreen(
         }
     }
 
+    Scaffold(
+        topBar = {
+            PageTopBar(
+                title = stringResource(R.string.nav_downloads),
+                actions = {
+                    if (!selectionMode && showSearch) {
+                        IconButton(onClick = { searchExpanded = !searchExpanded }) {
+                            Icon(
+                                Icons.Filled.Search,
+                                contentDescription = stringResource(R.string.downloads_search),
+                            )
+                        }
+                    }
+                    if (!selectionMode && tabTasks.isNotEmpty()) {
+                        IconButton(onClick = { selectionMode = true }) {
+                            Icon(
+                                Icons.Filled.Checklist,
+                                contentDescription = stringResource(
+                                    R.string.downloads_select_tasks,
+                                ),
+                            )
+                        }
+                    }
+                },
+            )
+        },
+    ) { padding ->
+    Box(modifier = Modifier.fillMaxSize().padding(padding)) {
     AdaptivePage { layout ->
         Column(
             modifier = Modifier
@@ -202,39 +232,6 @@ fun DownloadsScreen(
                     onCancelAll = { showCancelAll = true },
                     onClearHistory = { showClearHistory = true },
                 )
-            } else {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = stringResource(R.string.nav_downloads),
-                        style = MaterialTheme.typography.headlineMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (showSearch) {
-                        IconButton(onClick = { searchExpanded = !searchExpanded }) {
-                            Icon(
-                                Icons.Filled.Search,
-                                contentDescription = stringResource(R.string.downloads_search),
-                            )
-                        }
-                    }
-                    if (tabTasks.isNotEmpty()) {
-                        IconButton(onClick = { selectionMode = true }) {
-                            Icon(
-                                Icons.Filled.Checklist,
-                                contentDescription = stringResource(
-                                    R.string.downloads_select_tasks,
-                                ),
-                            )
-                        }
-                    }
-                }
             }
 
             Spacer(Modifier.height(12.dp))
@@ -358,6 +355,8 @@ fun DownloadsScreen(
                 }
             }
         }
+    }
+    }
     }
 
     if (showCancelAll) {

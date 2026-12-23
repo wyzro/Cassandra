@@ -85,7 +85,6 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -125,6 +124,7 @@ import com.wyzro.cassandra.ui.DropdownField
 import com.wyzro.cassandra.ui.AdaptivePage
 import com.wyzro.cassandra.ui.EmptyState
 import com.wyzro.cassandra.ui.OptionTextField
+import com.wyzro.cassandra.ui.PageTopBar
 import com.wyzro.cassandra.ui.SectionTitle
 import com.wyzro.cassandra.ui.SettingRow
 import com.wyzro.cassandra.ui.SettingSwitch
@@ -509,13 +509,8 @@ fun SettingsScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        selectedCategory?.let { categoryLabel(it) } ?: stringResource(R.string.cat_settings),
-                        style = MaterialTheme.typography.titleLarge,
-                    )
-                },
+            PageTopBar(
+                title = selectedCategory?.let { categoryLabel(it) } ?: stringResource(R.string.cat_settings),
                 navigationIcon = {
                     if (selectedCategory != null) {
                         IconButton(onClick = { selectedCategoryName = null }) {
@@ -2097,8 +2092,8 @@ private fun FullScreenEditorDialog(
     ) {
         Scaffold(
             topBar = {
-                TopAppBar(
-                    title = { Text(title) },
+                PageTopBar(
+                    title = title,
                     navigationIcon = {
                         IconButton(onClick = onDismiss) {
                             Icon(
