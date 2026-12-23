@@ -517,6 +517,70 @@ class CoreLogicTest {
         assertTrue(ErrorClassifier.shouldFreshRetry(ErrorKind.FORMAT_UNAVAILABLE, 0))
         assertFalse(ErrorClassifier.shouldFreshRetry(ErrorKind.NETWORK, 0))
         assertFalse(ErrorClassifier.shouldFreshRetry(ErrorKind.AUTH_REQUIRED, 0))
+        assertFalse(classified.retryable)
+        val format = ErrorClassifier.classify("ERROR: Requested format is not available", 1)
+        assertEquals(ErrorKind.FORMAT_UNAVAILABLE, format.kind)
+        assertFalse(format.retryable)
+    }
+
+    @Test
+    fun rejectedMediaUrlRetrySequenceTerminates() {
+        var executions = 0
+        var freshRetries = 0
+        var genericRetries = 0
+        while (true) {
+            executions += 1
+            val classified = ErrorClassifier.classify("ERROR: HTTP Error 403: Forbidden", 1)
+            if (ErrorClassifier.shouldFreshRetry(classified.kind, freshRetries)) {
+                freshRetries += 1
+                continue
+            }
+            if (ErrorClassifier.shouldAutoRetry(classified.kind, classified.retryable, 1, 3)) {
+                genericRetries += 1
+                freshRetries = 0
+                continue
+            }
+            break
+        }
+        assertEquals(1 + ErrorClassifier.MAX_FRESH_RETRIES, executions)
+        assertEquals(ErrorClassifier.MAX_FRESH_RETRIES, freshRetries)
+        assertEquals(0, genericRetries)
+        assertFalse(ErrorClassifier.shouldAutoRetry(ErrorKind.FORBIDDEN, true, 1, 3))
+        assertFalse(ErrorClassifier.shouldAutoRetry(ErrorKind.FORMAT_UNAVAILABLE, true, 1, 3))
+    }
+
+    @Test
+    fun transientNetworkAutoRetryStaysBounded() {
+        val classified = ErrorClassifier.classify("ERROR: Connection reset by peer", 1)
+        assertEquals(ErrorKind.NETWORK, classified.kind)
+        assertTrue(classified.retryable)
+        assertTrue(ErrorClassifier.shouldAutoRetry(classified.kind, classified.retryable, 1, 3))
+        assertTrue(ErrorClassifier.shouldAutoRetry(classified.kind, classified.retryable, 3, 3))
+        assertFalse(ErrorClassifier.shouldAutoRetry(classified.kind, classified.retryable, 4, 3))
+    }
+
+    @Test
+    fun saferFallbackDropsExactFormatAndParallelDownloader() {
+        val best = ErrorClassifier.saferFallback(
+            DownloadOptions(
+                mode = DownloadMode.VIDEO,
+                preset = QualityPreset.BEST,
+                formatSelector = "137+140",
+                useAria2c = true,
+                concurrentFragments = 8,
+            ),
+        )
+        assertEquals("b/bv*+ba", best.formatSelector)
+        assertFalse(best.useAria2c)
+        assertEquals(1, best.concurrentFragments)
+        val capped = ErrorClassifier.saferFallback(
+            DownloadOptions(mode = DownloadMode.VIDEO, preset = QualityPreset.P720, formatSelector = "22"),
+        )
+        assertEquals("b[height<=720]/bv*[height<=720]+ba/b[height<=720]", capped.formatSelector)
+        val audio = ErrorClassifier.saferFallback(
+            DownloadOptions(mode = DownloadMode.AUDIO, formatSelector = "251"),
+        )
+        assertEquals("ba/b", audio.formatSelector)
     }
 
     @Test
