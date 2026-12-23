@@ -393,10 +393,17 @@ class DownloadManager(
                             throw error
                         }
                         freshRetries += 1
+                        val finalFreshRetry = freshRetries >= ErrorClassifier.MAX_FRESH_RETRIES
                         log(
                             taskId,
                             "warning",
-                            "Media URL rejected. Re-analyzing for fresh formats (attempt $freshRetries of ${ErrorClassifier.MAX_FRESH_RETRIES}).",
+                            if (finalFreshRetry) {
+                                "Media URL rejected. Re-analyzing and trying a compatible format " +
+                                    "(attempt $freshRetries of ${ErrorClassifier.MAX_FRESH_RETRIES})."
+                            } else {
+                                "Media URL rejected. Re-analyzing for fresh formats " +
+                                    "(attempt $freshRetries of ${ErrorClassifier.MAX_FRESH_RETRIES})."
+                            },
                             spec.incognito,
                         )
                         val fresh = engine.probe(
@@ -424,10 +431,10 @@ class DownloadManager(
                             } else {
                                 currentSpec.durationSeconds
                             },
-                            options = if (selectorStillValid) {
-                                currentSpec.options
-                            } else {
-                                currentSpec.options.copy(formatSelector = "")
+                            options = when {
+                                finalFreshRetry -> ErrorClassifier.saferFallback(currentSpec.options)
+                                selectorStillValid -> currentSpec.options
+                                else -> currentSpec.options.copy(formatSelector = "")
                             },
                         )
                         val refreshed = currentSpec
@@ -520,8 +527,12 @@ class DownloadManager(
                 cookieVault.markStatus(cookieProfileId, "needs-login")
             }
             val shouldRetry = settings.autoRetry &&
-                classified.retryable &&
-                attempt <= settings.maxAutoRetries &&
+                ErrorClassifier.shouldAutoRetry(
+                    kind = classified.kind,
+                    retryable = classified.retryable,
+                    attempt = attempt,
+                    maxAutoRetries = settings.maxAutoRetries,
+                ) &&
                 desiredTerminalStatus[taskId] == null
             if (shouldRetry) {
                 val delayMillis = (15_000 * 2.0.pow((attempt - 1).coerceAtLeast(0))).toLong()
