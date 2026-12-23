@@ -1,5 +1,6 @@
 package com.wyzro.cassandra.core.settings
 
+import com.wyzro.cassandra.core.model.DownloadMode
 import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.model.ThemeMode
 import com.wyzro.cassandra.core.model.UpdateChannel
@@ -10,6 +11,10 @@ data class AppSettings(
     val defaultOptions: DownloadOptions = DownloadOptions(),
     val destinationUri: String = "",
     val destinationLabel: String = "Download/Cassandra",
+    val videoDestinationUri: String = "",
+    val videoDestinationLabel: String = "",
+    val audioDestinationUri: String = "",
+    val audioDestinationLabel: String = "",
     val maxConcurrentDownloads: Int = 2,
     val maxConcurrentProbes: Int = 2,
     val wifiOnly: Boolean = false,
@@ -46,4 +51,10 @@ data class AppSettings(
     val retentionDays: Int = 0,
     val autoWifiForHeavy: Boolean = false,
     val heavyThresholdMb: Int = 200,
-)
+) {
+    fun destinationFor(mode: DownloadMode): String = when (mode) {
+        DownloadMode.VIDEO -> videoDestinationUri.ifBlank { destinationUri }
+        DownloadMode.AUDIO -> audioDestinationUri.ifBlank { destinationUri }
+        DownloadMode.SUBTITLES, DownloadMode.CUSTOM -> destinationUri
+    }
+}

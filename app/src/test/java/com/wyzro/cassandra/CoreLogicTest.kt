@@ -390,4 +390,20 @@ class CoreLogicTest {
         val decodedBackup = json.decodeFromString<CassandraBackup>(json.encodeToString(backup))
         assertEquals(backup, decodedBackup)
     }
+
+    @Test
+    fun destinationForUsesFolderByTypeWithFallback() {
+        val settings = AppSettings(
+            destinationUri = "content://default",
+            videoDestinationUri = "content://video",
+            audioDestinationUri = "content://audio",
+        )
+        assertEquals("content://video", settings.destinationFor(DownloadMode.VIDEO))
+        assertEquals("content://audio", settings.destinationFor(DownloadMode.AUDIO))
+        assertEquals("content://default", settings.destinationFor(DownloadMode.SUBTITLES))
+        assertEquals("content://default", settings.destinationFor(DownloadMode.CUSTOM))
+        val fallback = AppSettings(destinationUri = "content://default")
+        assertEquals("content://default", fallback.destinationFor(DownloadMode.VIDEO))
+        assertEquals("content://default", fallback.destinationFor(DownloadMode.AUDIO))
+    }
 }

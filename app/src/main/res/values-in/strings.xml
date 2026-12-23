@@ -567,4 +567,9 @@
     <string name="preview_hide_advanced">Sembunyikan opsi lanjutan</string>
     <string name="preview_subtitles_summary">Subtitle: %1$s</string>
     <string name="preview_when">Waktu</string>
+    <string name="ui_video_folder">Folder video</string>
+    <string name="ui_audio_folder">Folder audio</string>
+    <string name="ui_same_as_download_folder">Sama seperti folder unduhan</string>
+    <string name="ui_use_download_folder_for_video">Gunakan folder unduhan untuk video</string>
+    <string name="ui_use_download_folder_for_audio">Gunakan folder unduhan untuk audio</string>
 </resources>

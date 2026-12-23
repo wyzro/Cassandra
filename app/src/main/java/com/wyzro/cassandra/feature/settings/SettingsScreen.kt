@@ -52,6 +52,8 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Person
@@ -405,6 +407,7 @@ fun SettingsScreen(
         selectedCategory == SettingsCategory.DOWNLOADS && advancedExpanded
     BackHandler(enabled = selectedCategory != null) { selectedCategoryName = null }
 
+    var destinationTarget by remember { mutableStateOf("default") }
     val destinationLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocumentTree(),
     ) { uri ->
@@ -418,11 +421,23 @@ fun SettingsScreen(
                 ?: uri.lastPathSegment
                 ?: "Selected folder"
             viewModel.updateSettings {
-                it.copy(
-                    destinationUri = uri.toString(),
-                    destinationLabel = label,
-                    firstRunComplete = true,
-                )
+                when (destinationTarget) {
+                    "video" -> it.copy(
+                        videoDestinationUri = uri.toString(),
+                        videoDestinationLabel = label,
+                        firstRunComplete = true,
+                    )
+                    "audio" -> it.copy(
+                        audioDestinationUri = uri.toString(),
+                        audioDestinationLabel = label,
+                        firstRunComplete = true,
+                    )
+                    else -> it.copy(
+                        destinationUri = uri.toString(),
+                        destinationLabel = label,
+                        firstRunComplete = true,
+                    )
+                }
             }
             viewModel.showMessage(resources.getString(R.string.ui_download_folder_updated))
         }
@@ -619,7 +634,7 @@ fun SettingsScreen(
                         icon = Icons.Filled.FolderOpen,
                         title = stringResource(R.string.ui_download_folder),
                         subtitle = settings.destinationLabel,
-                        onClick = { destinationLauncher.launch(null) },
+                        onClick = { destinationTarget = "default"; destinationLauncher.launch(null) },
                     )
                     if (settings.destinationUri.isNotBlank()) {
                         SettingRow(
@@ -632,6 +647,44 @@ fun SettingsScreen(
                                         destinationLabel = "Download/Cassandra",
                                         firstRunComplete = true,
                                     )
+                                }
+                            },
+                        )
+                    }
+                    SettingRow(
+                        icon = Icons.Filled.Movie,
+                        title = stringResource(R.string.ui_video_folder),
+                        subtitle = settings.videoDestinationLabel.ifBlank {
+                            stringResource(R.string.ui_same_as_download_folder)
+                        },
+                        onClick = { destinationTarget = "video"; destinationLauncher.launch(null) },
+                    )
+                    if (settings.videoDestinationUri.isNotBlank()) {
+                        SettingRow(
+                            icon = Icons.Filled.Refresh,
+                            title = stringResource(R.string.ui_use_download_folder_for_video),
+                            onClick = {
+                                viewModel.updateSettings {
+                                    it.copy(videoDestinationUri = "", videoDestinationLabel = "")
+                                }
+                            },
+                        )
+                    }
+                    SettingRow(
+                        icon = Icons.Filled.MusicNote,
+                        title = stringResource(R.string.ui_audio_folder),
+                        subtitle = settings.audioDestinationLabel.ifBlank {
+                            stringResource(R.string.ui_same_as_download_folder)
+                        },
+                        onClick = { destinationTarget = "audio"; destinationLauncher.launch(null) },
+                    )
+                    if (settings.audioDestinationUri.isNotBlank()) {
+                        SettingRow(
+                            icon = Icons.Filled.Refresh,
+                            title = stringResource(R.string.ui_use_download_folder_for_audio),
+                            onClick = {
+                                viewModel.updateSettings {
+                                    it.copy(audioDestinationUri = "", audioDestinationLabel = "")
                                 }
                             },
                         )

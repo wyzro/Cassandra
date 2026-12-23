@@ -2,12 +2,6 @@ package com.wyzro.cassandra.feature.downloads
 
 import android.content.Intent
 import android.net.Uri
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -273,13 +267,7 @@ fun DownloadsScreen(
                 }
             }
 
-            AnimatedVisibility(
-                visible = searchExpanded && showSearch,
-                enter = fadeIn(tween(if (settings.reduceMotion) 0 else 220)) +
-                    expandVertically(tween(if (settings.reduceMotion) 0 else 220)),
-                exit = fadeOut(tween(if (settings.reduceMotion) 0 else 200)) +
-                    shrinkVertically(tween(if (settings.reduceMotion) 0 else 200)),
-            ) {
+            if (searchExpanded && showSearch) {
                 Column {
                     Spacer(Modifier.height(12.dp))
                     OutlinedTextField(
