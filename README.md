@@ -24,13 +24,9 @@ Cassandra is an Android media downloader powered by yt-dlp. Paste a link to anal
 | --- | --- | --- |
 | ![Home](docs/screenshots/home-single.png) | ![Bulk](docs/screenshots/home-bulk.png) | ![Search](docs/screenshots/search-results.png) |
 
-| Options | Downloads | Cookies |
+| Preview | Downloads | Settings |
 | --- | --- | --- |
-| ![Options](docs/screenshots/preview-options.png) | ![Downloads](docs/screenshots/downloads.png) | ![Cookies](docs/screenshots/cookies.png) |
-
-| Settings |  |  |
-| --- | --- | --- |
-| ![Settings](docs/screenshots/settings.png) |  |  |
+| ![Preview](docs/screenshots/preview-options.png) | ![Downloads](docs/screenshots/downloads.png) | ![Settings](docs/screenshots/settings.png) |
 
 ## Android support
 
