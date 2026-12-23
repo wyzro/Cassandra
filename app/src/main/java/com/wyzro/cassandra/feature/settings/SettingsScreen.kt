@@ -312,11 +312,6 @@ private val settingsSearchEntries = listOf(
         R.string.ui_incognito_downloads,
         "incognito private penyamaran pribadi",
     ),
-    SettingsSearchEntry(
-        SettingsCategory.PRIVACY,
-        R.string.ui_clipboard_link_suggestions,
-        "clipboard link papan klip tautan",
-    ),
     SettingsSearchEntry(SettingsCategory.PRIVACY, R.string.ui_download_notifications, "notification notifikasi"),
     SettingsSearchEntry(
         SettingsCategory.PRIVACY,
@@ -1049,17 +1044,6 @@ fun SettingsScreen(
                         checked = settings.incognito,
                         onCheckedChange = { checked ->
                             viewModel.updateSettings { it.copy(incognito = checked) }
-                        },
-                    )
-                    SettingSwitch(
-                        icon = Icons.Filled.Link,
-                        title = stringResource(R.string.ui_clipboard_link_suggestions),
-                        subtitle = stringResource(R.string.ui_check_the_clipboard_only_while_home_is_open),
-                        checked = settings.clipboardSuggestions,
-                        onCheckedChange = { checked ->
-                            viewModel.updateSettings {
-                                it.copy(clipboardSuggestions = checked)
-                            }
                         },
                     )
                     SettingSwitch(

@@ -343,7 +343,7 @@ fun OptionTextField(
     label: String,
     value: String,
     onValueChange: (String) -> Unit,
-    modifier: Modifier = Modifier,
+    modifier: Modifier = Modifier.fillMaxWidth(),
     supportingText: String = "",
     singleLine: Boolean = true,
     keyboardType: KeyboardType = KeyboardType.Text,
@@ -358,7 +358,7 @@ fun OptionTextField(
         singleLine = singleLine,
         minLines = if (singleLine) 1 else 3,
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier,
     )
 }
 
@@ -370,7 +370,7 @@ fun <T> DropdownField(
     options: List<T>,
     optionLabel: (T) -> String,
     onValueChange: (T) -> Unit,
-    modifier: Modifier = Modifier,
+    modifier: Modifier = Modifier.fillMaxWidth(),
     supportingText: String? = null,
     optionSupporting: ((T) -> String?)? = null,
 ) {
@@ -378,7 +378,7 @@ fun <T> DropdownField(
     ExposedDropdownMenuBox(
         expanded = expanded,
         onExpandedChange = { expanded = it },
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier,
     ) {
         OutlinedTextField(
             value = optionLabel(value),

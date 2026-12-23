@@ -368,6 +368,70 @@ class CoreLogicTest {
     }
 
     @Test
+    fun activeNotificationContentUsesRealProgress() {
+        fun task(
+            id: String,
+            status: String,
+            downloaded: Long = 0,
+            total: Long = 0,
+            percent: Float = 0f,
+            speed: Long = 0,
+            eta: Long = 0,
+            incognito: Boolean = false,
+        ) = DownloadTaskEntity(
+            id = id,
+            url = "https://example.com/$id",
+            title = "Video $id",
+            specJson = "{}",
+            specHash = id,
+            status = status,
+            phase = "DOWNLOADING",
+            progressPercent = percent,
+            downloadedBytes = downloaded,
+            totalBytes = total,
+            speedBytesPerSecond = speed,
+            etaSeconds = eta,
+            incognito = incognito,
+            createdAtMillis = 1,
+            updatedAtMillis = 1,
+        )
+        val single = com.wyzro.cassandra.notification.NotificationHelper.contentFor(
+            listOf(task("a", "RUNNING", downloaded = 250, total = 1000, speed = 2048, eta = 65)),
+        )
+        assertEquals("Video a", single.title)
+        assertEquals(25, single.percent)
+        assertTrue(single.text.contains("25%"))
+        assertFalse(single.primaryPaused)
+
+        val unknown = com.wyzro.cassandra.notification.NotificationHelper.contentFor(
+            listOf(task("b", "PROBING")),
+        )
+        assertNull(unknown.percent)
+
+        val aggregate = com.wyzro.cassandra.notification.NotificationHelper.contentFor(
+            listOf(
+                task("c", "RUNNING", downloaded = 500, total = 1000, speed = 1024),
+                task("d", "RUNNING", downloaded = 1000, total = 3000, speed = 1024),
+                task("e", "QUEUED"),
+            ),
+        )
+        assertEquals("Downloading 3 items", aggregate.title)
+        assertEquals(37, aggregate.percent)
+        assertTrue(aggregate.text.contains("1 queued"))
+
+        val paused = com.wyzro.cassandra.notification.NotificationHelper.contentFor(
+            listOf(task("f", "PAUSED", downloaded = 10, total = 100)),
+        )
+        assertTrue(paused.primaryPaused)
+        assertEquals(10, paused.percent)
+
+        val incognito = com.wyzro.cassandra.notification.NotificationHelper.contentFor(
+            listOf(task("g", "RUNNING", downloaded = 1, total = 2, incognito = true)),
+        )
+        assertEquals("Downloading media", incognito.title)
+    }
+
+    @Test
     fun customCommandKeepsCassandraOutputAndProgressBaseline() {
         val arguments = CommandBuilder.downloadArguments(
             DownloadSpec(

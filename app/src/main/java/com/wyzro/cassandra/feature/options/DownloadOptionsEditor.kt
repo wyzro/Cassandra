@@ -1092,7 +1092,7 @@ private fun AdvancedOptions(
                     onValueChange = { onOptionsChange(options.copy(replaceMetadataReplacement = it)) },
                     modifier = Modifier.weight(1f),
                 )
-            )
+            }
         }
         AdvancedGroup(
             title = stringResource(R.string.ui_sponsorblock_clips_and_chapters),
@@ -1510,10 +1510,10 @@ private fun SwitchOption(
     subtitle: String = "",
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
-    modifier: Modifier = Modifier,
+    modifier: Modifier = Modifier.fillMaxWidth(),
 ) {
     Row(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {

@@ -33,6 +33,8 @@ import com.wyzro.cassandra.core.model.ThemeMode
 import com.wyzro.cassandra.core.settings.AppSettings
 import com.wyzro.cassandra.core.util.SearchSource
 import com.wyzro.cassandra.feature.CassandraViewModel
+import com.wyzro.cassandra.feature.ProbeState
+import com.wyzro.cassandra.core.model.DownloadMode
 import com.wyzro.cassandra.feature.SearchState
 import com.wyzro.cassandra.feature.cookies.CookieProfilesScreen
 import com.wyzro.cassandra.feature.downloads.DownloadsScreen
@@ -250,6 +252,72 @@ class ShowcaseScreenshotTest {
         composeTestRule.onNodeWithText("Search advanced options").performTextInput("playlist")
         composeTestRule.waitForIdle()
         capture("advanced-options")
+    }
+
+    @Test
+    fun homeAnalyzing() {
+        val viewModel = viewModel()
+        val field = CassandraViewModel::class.java.getDeclaredField("_probeState")
+        field.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        val state = field.get(viewModel) as MutableStateFlow<ProbeState>
+        composeTestRule.setContent {
+            ShowcaseSurface {
+                HomeScreen(viewModel = viewModel, onOpenDownloads = {}, onOpenTask = {})
+            }
+        }
+        state.value = ProbeState.Analyzing("https://www.youtube.com/watch?v=showcase")
+        capture("home-analyzing")
+    }
+
+    @Test
+    fun previewAudioChange() {
+        viewModel()
+        composeTestRule.setContent {
+            ShowcaseSurface {
+                var options by remember {
+                    mutableStateOf(DownloadOptions(mode = DownloadMode.AUDIO))
+                }
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp, vertical = 4.dp),
+                ) {
+                    DownloadOptionsEditor(
+                        options = options,
+                        onOptionsChange = { options = it },
+                        summaryFirst = true,
+                    )
+                }
+            }
+        }
+        composeTestRule.onNodeWithText("Change").performClick()
+        capture("preview-audio-change")
+    }
+
+    @Test
+    fun previewVideoChange() {
+        viewModel()
+        composeTestRule.setContent {
+            ShowcaseSurface {
+                var options by remember { mutableStateOf(DownloadOptions()) }
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp, vertical = 4.dp),
+                ) {
+                    DownloadOptionsEditor(
+                        options = options,
+                        onOptionsChange = { options = it },
+                        summaryFirst = true,
+                    )
+                }
+            }
+        }
+        composeTestRule.onNodeWithText("Change").performClick()
+        capture("preview-video-change")
     }
 
     @Test

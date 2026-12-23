@@ -197,7 +197,6 @@
     <string name="ui_check_interval">Check interval</string>
     <string name="ui_check_observed_sources_now">Check observed sources now</string>
     <string name="ui_check_once_per_day_while_connected">Check once per day while connected.</string>
-    <string name="ui_check_the_clipboard_only_while_home_is_open">Check the clipboard only while Home is open.</string>
     <string name="ui_check_the_domain_before_entering_credentials">Check the domain before entering credentials.</string>
     <string name="ui_check_this_source_in_the_background">Check this source in the background.</string>
     <string name="ui_checking_observed_sources">Checking observed sources.</string>
@@ -208,7 +207,6 @@
     <string name="ui_clear_download_history_2">Clear download history?</string>
     <string name="ui_clear_login_browser_data">Clear login browser data</string>
     <string name="ui_clear_session">Clear session</string>
-    <string name="ui_clipboard_link_suggestions">Clipboard link suggestions</string>
     <string name="ui_close">Close</string>
     <string name="ui_close_editor">Close editor</string>
     <string name="ui_command_templates">Command templates</string>
@@ -556,7 +554,6 @@
     <string name="home_options">Options</string>
     <string name="home_more_actions">More actions</string>
     <string name="home_search_source">Search source</string>
-    <string name="home_paste_clipboard_link">Paste copied link</string>
     <string name="home_queued">Queued</string>
     <string name="home_queued_count">Queued %1$d</string>
     <string name="home_change">Change</string>

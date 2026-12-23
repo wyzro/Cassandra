@@ -31,6 +31,8 @@ object NotificationActions {
 class NotificationHelper(private val context: Context) {
     private val appContext = context.applicationContext
     private val manager = NotificationManagerCompat.from(appContext)
+    private var lastActiveKey: String = ""
+    private var lastActiveShownAt: Long = 0L
 
     fun createChannels() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -64,26 +66,11 @@ class NotificationHelper(private val context: Context) {
     }
 
     fun activeNotification(tasks: List<DownloadTaskEntity>): Notification {
-        val active = tasks.filter { it.status in ACTIVE_STATUSES }
-        val primary = active.firstOrNull()
-        val title = when {
-            active.isEmpty() -> "Cassandra"
-            active.size == 1 -> primary?.title?.takeIf { it.isNotBlank() && primary.incognito.not() }
-                ?: "Downloading media"
-            else -> "Downloading ${active.size} items"
-        }
-        val text = primary?.let { task ->
-            buildList {
-                add(task.phase.replace('_', ' ').lowercase().replaceFirstChar { it.uppercase() })
-                if (task.progressPercent > 0f) add(Formatting.percent(task.progressPercent))
-                Formatting.speed(task.speedBytesPerSecond).takeIf { it.isNotBlank() }?.let(::add)
-                Formatting.eta(task.etaSeconds).takeIf { it.isNotBlank() }?.let(::add)
-            }.joinToString(" · ")
-        } ?: "Preparing downloads"
+        val content = contentFor(tasks)
         val builder = NotificationCompat.Builder(appContext, CHANNEL_ACTIVE)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(title)
-            .setContentText(text)
+            .setContentTitle(content.title)
+            .setContentText(content.text)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setSilent(true)
@@ -91,11 +78,32 @@ class NotificationHelper(private val context: Context) {
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setContentIntent(openAppIntent())
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-        if (primary != null) {
-            val progress = primary.progressPercent.toInt().coerceIn(0, 100)
-            builder.setProgress(100, progress, progress == 0)
-            builder.addAction(0, "Pause", actionIntent(NotificationActions.ACTION_PAUSE, primary.id))
-            builder.addAction(0, "Cancel", actionIntent(NotificationActions.ACTION_CANCEL, primary.id))
+        if (content.primaryTaskId != null) {
+            if (content.percent != null) {
+                builder.setProgress(100, content.percent, false)
+            } else {
+                builder.setProgress(0, 0, true)
+            }
+            if (content.primaryPaused) {
+                builder.addAction(
+                    0,
+                    "Resume",
+                    actionIntent(NotificationActions.ACTION_RESUME, content.primaryTaskId),
+                )
+            } else if (!content.primaryCanceling) {
+                builder.addAction(
+                    0,
+                    "Pause",
+                    actionIntent(NotificationActions.ACTION_PAUSE, content.primaryTaskId),
+                )
+            }
+            if (!content.primaryCanceling) {
+                builder.addAction(
+                    0,
+                    "Cancel",
+                    actionIntent(NotificationActions.ACTION_CANCEL, content.primaryTaskId),
+                )
+            }
         }
         return builder.build()
     }
@@ -103,10 +111,24 @@ class NotificationHelper(private val context: Context) {
     @SuppressLint("MissingPermission")
     fun showActive(tasks: List<DownloadTaskEntity>) {
         if (!canPost()) return
+        val content = contentFor(tasks)
+        val key = listOf(
+            content.primaryTaskId,
+            content.title,
+            content.percent,
+            content.primaryPaused,
+            content.primaryCanceling,
+        ).joinToString("|")
+        val now = System.currentTimeMillis()
+        if (key == lastActiveKey && now - lastActiveShownAt < ACTIVE_UPDATE_INTERVAL_MS) return
+        lastActiveKey = key
+        lastActiveShownAt = now
         manager.notify(ACTIVE_NOTIFICATION_ID, activeNotification(tasks))
     }
 
     fun cancelActive() {
+        lastActiveKey = ""
+        lastActiveShownAt = 0L
         manager.cancel(ACTIVE_NOTIFICATION_ID)
     }
 
@@ -189,12 +211,94 @@ class NotificationHelper(private val context: Context) {
         )
     }
 
+    data class ActiveContent(
+        val title: String,
+        val text: String,
+        val percent: Int?,
+        val primaryTaskId: String?,
+        val primaryPaused: Boolean,
+        val primaryCanceling: Boolean,
+    )
+
     companion object {
+        const val ACTIVE_UPDATE_INTERVAL_MS = 1000L
+
+        fun contentFor(tasks: List<DownloadTaskEntity>): ActiveContent {
+            val shown = tasks.filter { it.status in SHOWN_STATUSES }
+            val primary = shown.firstOrNull { it.status == "RUNNING" }
+                ?: shown.firstOrNull { it.status != "PAUSED" }
+                ?: shown.firstOrNull()
+            if (primary == null) {
+                return ActiveContent(
+                    title = "Cassandra",
+                    text = "Preparing downloads",
+                    percent = null,
+                    primaryTaskId = null,
+                    primaryPaused = false,
+                    primaryCanceling = false,
+                )
+            }
+            val title = when {
+                shown.size == 1 ->
+                    primary.title.takeIf { it.isNotBlank() && !primary.incognito }
+                        ?: "Downloading media"
+                else -> "Downloading ${shown.size} items"
+            }
+            val percent = aggregatePercent(shown)
+            val speed = shown.sumOf { it.speedBytesPerSecond }
+            val eta = shown.maxOfOrNull { it.etaSeconds } ?: 0L
+            val text = buildList {
+                if (shown.size == 1) {
+                    add(
+                        primary.phase.replace('_', ' ').lowercase()
+                            .replaceFirstChar { it.uppercase() },
+                    )
+                }
+                if (percent != null) add(Formatting.percent(percent.toFloat()))
+                if (shown.size == 1 && primary.totalBytes > 0) {
+                    add(
+                        "${Formatting.bytes(primary.downloadedBytes)} / " +
+                            Formatting.bytes(primary.totalBytes),
+                    )
+                }
+                Formatting.speed(speed).takeIf { it.isNotBlank() }?.let(::add)
+                Formatting.eta(eta).takeIf { it.isNotBlank() }?.let(::add)
+                if (shown.size > 1) {
+                    val queued = shown.count { it.status == "QUEUED" }
+                    if (queued > 0) add("$queued queued")
+                    val paused = shown.count { it.status == "PAUSED" }
+                    if (paused > 0) add("$paused paused")
+                }
+            }.joinToString(" \u00b7 ")
+            return ActiveContent(
+                title = title,
+                text = text.ifBlank { "Preparing downloads" },
+                percent = percent,
+                primaryTaskId = primary.id,
+                primaryPaused = primary.status == "PAUSED",
+                primaryCanceling = primary.status == "CANCELING",
+            )
+        }
+
+        private fun aggregatePercent(shown: List<DownloadTaskEntity>): Int? {
+            val running = shown.filter { it.status in setOf("RUNNING", "PAUSED") }
+            if (running.isEmpty()) return null
+            if (running.all { it.totalBytes > 0 }) {
+                val downloaded = running.sumOf { it.downloadedBytes.coerceAtMost(it.totalBytes) }
+                val total = running.sumOf { it.totalBytes }
+                if (total > 0) return (downloaded * 100 / total).toInt().coerceIn(0, 100)
+            }
+            if (running.size == 1 && running.first().progressPercent > 0f) {
+                return running.first().progressPercent.toInt().coerceIn(0, 100)
+            }
+            return null
+        }
+
         const val CHANNEL_ACTIVE = "active_downloads"
         const val CHANNEL_COMPLETE = "completed_downloads"
         const val CHANNEL_FAILURE = "failed_downloads"
         const val ACTIVE_NOTIFICATION_ID = 1001
-        private val ACTIVE_STATUSES = setOf("QUEUED", "RUNNING", "PROBING", "CANCELING")
+        private val SHOWN_STATUSES = setOf("QUEUED", "RUNNING", "PROBING", "CANCELING", "PAUSED")
     }
 }
 
