@@ -321,7 +321,6 @@ fun HomeScreen(
             val isBulk = detectedUrls.size > 1
             val isSingleLink = detectedUrls.size == 1 || isSearchPrefix
             Column {
-                Spacer(Modifier.height(16.dp))
                 OutlinedTextField(
                     value = input,
                     onValueChange = {
@@ -333,7 +332,9 @@ fun HomeScreen(
                     placeholder = { Text(stringResource(R.string.home_input_placeholder)) },
                     leadingIcon = {
                         Icon(
-                            if (trimmedInput.isNotBlank() && !isSingleLink) {
+                            if (trimmedInput.isNotBlank() && detectedUrls.isEmpty() &&
+                                !isSearchPrefix
+                            ) {
                                 Icons.Filled.Search
                             } else {
                                 Icons.Filled.Link
@@ -343,15 +344,17 @@ fun HomeScreen(
                     },
                     trailingIcon = {
                         Row {
-                            IconButton(
-                                onClick = {
-                                    clipboard.getText()?.text?.let { input = it }
-                                },
-                            ) {
-                                Icon(
-                                    Icons.Filled.ContentPaste,
-                                    contentDescription = stringResource(R.string.home_paste),
-                                )
+                            if (input.isBlank()) {
+                                IconButton(
+                                    onClick = {
+                                        clipboard.getText()?.text?.let { input = it }
+                                    },
+                                ) {
+                                    Icon(
+                                        Icons.Filled.ContentPaste,
+                                        contentDescription = stringResource(R.string.home_paste),
+                                    )
+                                }
                             }
                             if (input.isNotBlank()) {
                                 IconButton(onClick = { input = "" }) {

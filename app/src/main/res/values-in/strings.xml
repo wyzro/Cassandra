@@ -575,8 +575,8 @@
     <string name="adv_playlist_random">Urutan playlist acak</string>
     <string name="adv_playlist_items">Item playlist</string>
     <string name="adv_max_downloads">Maks item diunduh</string>
-    <string name="adv_date_after">Diunggah pada atau setelah</string>
-    <string name="adv_date_before">Diunggah pada atau sebelum</string>
+    <string name="adv_date_after">Diunggah setelah</string>
+    <string name="adv_date_before">Diunggah sebelum</string>
     <string name="adv_min_views">Views minimum</string>
     <string name="adv_max_views">Views maksimum</string>
     <string name="adv_match_title">Judul harus cocok (regex)</string>

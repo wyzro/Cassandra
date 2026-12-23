@@ -2,6 +2,7 @@ package com.wyzro.cassandra.feature.options
 
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -110,7 +111,13 @@ fun DownloadOptionsEditor(
         }
 
         Row(modifier = Modifier.fillMaxWidth()) {
-            TextButton(onClick = { advancedExpanded = !advancedExpanded }) {
+            TextButton(
+                onClick = { advancedExpanded = !advancedExpanded },
+                contentPadding = PaddingValues(
+                    horizontal = 0.dp,
+                    vertical = 4.dp,
+                ),
+            ) {
                 Text(
                     if (advancedExpanded) {
                         stringResource(R.string.preview_hide_advanced)
@@ -680,7 +687,7 @@ private fun AdvancedGroup(
                 .fillMaxWidth()
                 .clip(MaterialTheme.shapes.medium)
                 .clickable { onToggle() }
-                .padding(horizontal = 4.dp, vertical = 12.dp),
+                .padding(horizontal = 0.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(

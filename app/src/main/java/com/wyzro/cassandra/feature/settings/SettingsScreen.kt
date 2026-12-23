@@ -892,7 +892,6 @@ fun SettingsScreen(
             }
 
             if (selectedCategory == SettingsCategory.APPEARANCE) item {
-                SectionTitle(stringResource(R.string.ui_appearance))
                 SettingsGroup {
                     Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                         var language by remember { mutableStateOf(AppLanguage.current(context)) }
@@ -1043,7 +1042,6 @@ fun SettingsScreen(
             }
 
             if (selectedCategory == SettingsCategory.PRIVACY) item {
-                SectionTitle(stringResource(R.string.ui_privacy))
                 SettingsGroup {
                     SettingSwitch(
                         icon = Icons.Filled.VisibilityOff,

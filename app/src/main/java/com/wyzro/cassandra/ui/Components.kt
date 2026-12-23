@@ -284,7 +284,7 @@ fun EmptyState(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 28.dp, vertical = 36.dp),
+            .padding(horizontal = 28.dp, vertical = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
@@ -441,7 +441,10 @@ fun SkeletonList(rows: Int = 4, modifier: Modifier = Modifier, reduceMotion: Boo
             Row(verticalAlignment = Alignment.CenterVertically) {
                 SkeletonBlock(Modifier.size(width = 92.dp, height = 56.dp), reduceMotion)
                 Spacer(Modifier.width(14.dp))
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier.weight(1f).height(56.dp),
+                    verticalArrangement = Arrangement.SpaceBetween,
+                ) {
                     SkeletonBlock(Modifier.fillMaxWidth(0.85f).height(16.dp), reduceMotion)
                     SkeletonBlock(Modifier.fillMaxWidth(0.5f).height(13.dp), reduceMotion)
                 }

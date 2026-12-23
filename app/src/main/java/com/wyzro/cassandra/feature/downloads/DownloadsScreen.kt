@@ -717,7 +717,10 @@ private fun TaskCard(
                 }
             }
 
-            if (task.status in setOf("RUNNING", "QUEUED", "PROBING", "PAUSED", "INTERRUPTED")) {
+            if (task.status in setOf("RUNNING", "PAUSED", "INTERRUPTED") ||
+                (task.status in setOf("QUEUED", "PROBING") &&
+                    (task.progressPercent > 0f || task.downloadedBytes > 0))
+            ) {
                 Spacer(Modifier.height(12.dp))
                 LinearProgressIndicator(
                     progress = { task.progressPercent.coerceIn(0f, 100f) / 100f },

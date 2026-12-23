@@ -575,8 +575,8 @@
     <string name="adv_playlist_random">Random playlist order</string>
     <string name="adv_playlist_items">Playlist items</string>
     <string name="adv_max_downloads">Max items to download</string>
-    <string name="adv_date_after">Uploaded on or after</string>
-    <string name="adv_date_before">Uploaded on or before</string>
+    <string name="adv_date_after">Uploaded after</string>
+    <string name="adv_date_before">Uploaded before</string>
     <string name="adv_min_views">Minimum views</string>
     <string name="adv_max_views">Maximum views</string>
     <string name="adv_match_title">Title must match (regex)</string>
