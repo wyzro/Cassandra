@@ -79,7 +79,11 @@ class DownloadManager(
         val entities = mutableListOf<DownloadTaskEntity>()
         specs.forEach { originalSpec ->
             val spec = originalSpec.copy(
-                destinationUri = originalSpec.destinationUri.ifBlank { settings.destinationUri },
+                destinationUri = when {
+                    originalSpec.destinationUri.isBlank() -> settings.destinationFor(originalSpec.options.mode)
+                    originalSpec.destinationUri == settings.destinationUri -> settings.destinationFor(originalSpec.options.mode)
+                    else -> originalSpec.destinationUri
+                },
                 incognito = originalSpec.incognito || settings.incognito,
             )
             if (spec.options.downloadArchive && spec.extractor.isNotBlank() && spec.mediaId.isNotBlank()) {

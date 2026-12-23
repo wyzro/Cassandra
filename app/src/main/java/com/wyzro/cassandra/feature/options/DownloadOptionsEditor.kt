@@ -1,11 +1,5 @@
 package com.wyzro.cassandra.feature.options
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Arrangement
@@ -80,8 +74,6 @@ fun DownloadOptionsEditor(
 ) {
     var changeExpanded by remember(metadata?.id) { mutableStateOf(false) }
     var advancedExpanded by remember { mutableStateOf(false) }
-    val expandSpec = tween<androidx.compose.ui.unit.IntSize>(if (reduceMotion) 0 else 220)
-    val fadeSpec = tween<Float>(if (reduceMotion) 0 else 220)
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (summaryFirst) {
@@ -91,11 +83,7 @@ fun DownloadOptionsEditor(
                 expanded = changeExpanded,
                 onToggle = { changeExpanded = !changeExpanded },
             )
-            AnimatedVisibility(
-                visible = changeExpanded,
-                enter = expandVertically(expandSpec) + fadeIn(fadeSpec),
-                exit = shrinkVertically(expandSpec) + fadeOut(fadeSpec),
-            ) {
+            if (changeExpanded) {
                 CommonOptions(
                     options = options,
                     onOptionsChange = onOptionsChange,
@@ -138,11 +126,7 @@ fun DownloadOptionsEditor(
             }
         }
 
-        AnimatedVisibility(
-            visible = advancedExpanded,
-            enter = expandVertically(expandSpec) + fadeIn(fadeSpec),
-            exit = shrinkVertically(expandSpec) + fadeOut(fadeSpec),
-        ) {
+        if (advancedExpanded) {
             AdvancedOptions(
                 options = options,
                 onOptionsChange = onOptionsChange,

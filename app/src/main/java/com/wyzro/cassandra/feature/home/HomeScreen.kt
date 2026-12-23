@@ -54,6 +54,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -101,6 +102,7 @@ import com.wyzro.cassandra.ui.AdaptivePage
 import com.wyzro.cassandra.ui.DropdownField
 import com.wyzro.cassandra.ui.SkeletonList
 import com.wyzro.cassandra.ui.MediaThumbnail
+import com.wyzro.cassandra.ui.PageTopBar
 import com.wyzro.cassandra.ui.SectionTitle
 import com.wyzro.cassandra.ui.StatusChip
 import kotlinx.coroutines.Dispatchers
@@ -214,7 +216,65 @@ fun HomeScreen(
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    var overflowExpanded by remember { mutableStateOf(false) }
+    Scaffold(
+        topBar = {
+            PageTopBar(
+                title = stringResource(R.string.home_title),
+                actions = {
+                        Box {
+                            IconButton(onClick = { overflowExpanded = true }) {
+                                Icon(
+                                    Icons.Filled.MoreVert,
+                                    contentDescription = stringResource(R.string.home_more_actions),
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = overflowExpanded,
+                                onDismissRequest = { overflowExpanded = false },
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.bulk_import_file)) },
+                                    leadingIcon = {
+                                        Icon(Icons.Filled.FileUpload, contentDescription = null)
+                                    },
+                                    onClick = {
+                                        overflowExpanded = false
+                                        batchImportLauncher.launch(arrayOf("text/plain", "text/*"))
+                                    },
+                                )
+                                HorizontalDivider()
+                                Text(
+                                    stringResource(R.string.home_search_source),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                                )
+                                SearchSource.entries.forEach { source ->
+                                    DropdownMenuItem(
+                                        text = { Text(source.label) },
+                                        leadingIcon = {
+                                            if (source == searchSource) {
+                                                Icon(Icons.Filled.Check, contentDescription = null)
+                                            } else {
+                                                Spacer(Modifier.width(24.dp))
+                                            }
+                                        },
+                                        onClick = {
+                                            overflowExpanded = false
+                                            viewModel.updateSettings {
+                                                it.copy(lastSearchSource = source.name)
+                                            }
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                },
+            )
+        },
+    ) { padding ->
+    Box(modifier = Modifier.fillMaxSize().padding(padding)) {
     AdaptivePage { layout ->
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -268,63 +328,7 @@ fun HomeScreen(
             val isSearchPrefix = SearchSource.isSearchInput(trimmedInput)
             val isBulk = detectedUrls.size > 1
             val isSingleLink = detectedUrls.size == 1 || isSearchPrefix
-            var overflowExpanded by remember { mutableStateOf(false) }
             Column {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        stringResource(R.string.home_title),
-                        style = MaterialTheme.typography.headlineMedium,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Box {
-                        IconButton(onClick = { overflowExpanded = true }) {
-                            Icon(
-                                Icons.Filled.MoreVert,
-                                contentDescription = stringResource(R.string.home_more_actions),
-                            )
-                        }
-                        DropdownMenu(
-                            expanded = overflowExpanded,
-                            onDismissRequest = { overflowExpanded = false },
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.bulk_import_file)) },
-                                leadingIcon = {
-                                    Icon(Icons.Filled.FileUpload, contentDescription = null)
-                                },
-                                onClick = {
-                                    overflowExpanded = false
-                                    batchImportLauncher.launch(arrayOf("text/plain", "text/*"))
-                                },
-                            )
-                            HorizontalDivider()
-                            Text(
-                                stringResource(R.string.home_search_source),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                            )
-                            SearchSource.entries.forEach { source ->
-                                DropdownMenuItem(
-                                    text = { Text(source.label) },
-                                    leadingIcon = {
-                                        if (source == searchSource) {
-                                            Icon(Icons.Filled.Check, contentDescription = null)
-                                        } else {
-                                            Spacer(Modifier.width(24.dp))
-                                        }
-                                    },
-                                    onClick = {
-                                        overflowExpanded = false
-                                        viewModel.updateSettings {
-                                            it.copy(lastSearchSource = source.name)
-                                        }
-                                    },
-                                )
-                            }
-                        }
-                    }
-                }
                 Spacer(Modifier.height(16.dp))
                 OutlinedTextField(
                     value = input,
@@ -819,6 +823,7 @@ fun HomeScreen(
             .align(Alignment.BottomCenter)
             .padding(horizontal = 16.dp, vertical = 16.dp),
     )
+    }
     }
 
     val readyState = probeState as? ProbeState.Ready

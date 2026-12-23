@@ -567,4 +567,9 @@
     <string name="preview_hide_advanced">Hide advanced options</string>
     <string name="preview_subtitles_summary">Subtitles: %1$s</string>
     <string name="preview_when">When</string>
+    <string name="ui_video_folder">Video folder</string>
+    <string name="ui_audio_folder">Audio folder</string>
+    <string name="ui_same_as_download_folder">Same as download folder</string>
+    <string name="ui_use_download_folder_for_video">Use download folder for video</string>
+    <string name="ui_use_download_folder_for_audio">Use download folder for audio</string>
 </resources>
