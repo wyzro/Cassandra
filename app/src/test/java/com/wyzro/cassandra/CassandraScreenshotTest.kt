@@ -40,6 +40,7 @@ class CassandraScreenshotTest {
     @Before
     fun pinLocaleAndZone() {
         ScreenshotFixture.pinLocaleAndZone()
+        ScreenshotFixture.useUnmeteredWifi()
     }
 
     private fun viewModel(

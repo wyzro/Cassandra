@@ -124,7 +124,7 @@ class DataReliabilityTest {
         updatedAtMillis = createdAt,
     )
 
-    // F-12: one status grouping definition.
+    // one status grouping definition.
     @Test
     fun statusGroupingsAreConsistent() {
         assertTrue(TaskStatuses.active.intersect(TaskStatuses.terminal).isEmpty())
@@ -138,7 +138,7 @@ class DataReliabilityTest {
         assertNull(TaskStatuses.parse("BOGUS"))
     }
 
-    // F-13/F-37: FK cascade on every delete path + unique active identity.
+    // FK cascade on every delete path + unique active identity.
     @Test
     fun historyCleanupCascadesLogsAndActiveIdentityIsUnique() = runBlocking {
         val dao = database.downloadTasks()
@@ -190,7 +190,7 @@ class DataReliabilityTest {
         assertEquals(0, database.taskLogs().countForTask("old"))
     }
 
-    // F-13: migration 1 -> 2 preserves data, drops orphan logs, backfills.
+    // migration 1 -> 2 preserves data, drops orphan logs, backfills.
     @Test
     fun migration1To2PreservesDataAndAddsIntegrity() = runBlocking {
         val name = "migration-test-${System.nanoTime()}.db"
@@ -268,7 +268,7 @@ class DataReliabilityTest {
         }
     }
 
-    // F-36: runnable query cannot starve behind blocked tasks.
+    // runnable query cannot starve behind blocked tasks.
     @Test
     fun runnableQuerySkipsBlockedHeadOfQueue() = runBlocking {
         val dao = database.downloadTasks()
@@ -311,7 +311,7 @@ class DataReliabilityTest {
         assertTrue(needs.needsCharging)
     }
 
-    // F-14: transactional default + version CAS read-back.
+    // transactional default + version CAS read-back.
     @Test
     fun cookieDefaultSwitchAndVersionCas() = runBlocking {
         val dao = database.cookieProfiles()
@@ -367,7 +367,7 @@ class DataReliabilityTest {
         assertNull(CookieVault.versionFromFileName("abc-job.txt"))
     }
 
-    // F-35: claim lease + targeted finish preserves user edits.
+    // claim lease + targeted finish preserves user edits.
     @Test
     fun observedClaimLeaseAndTargetedFinish() = runBlocking {
         val dao = database.observedSources()
@@ -416,7 +416,7 @@ class DataReliabilityTest {
         )
     }
 
-    // F-15: explicit paths contained; manifest adopt/rollback.
+    // explicit paths contained; manifest adopt/rollback.
     @Test
     fun publishContainmentAndManifestIdempotency() {
         val root = tempFolder.newFolder("task")
@@ -533,7 +533,7 @@ class DataReliabilityTest {
         assertEquals(2, destination.size)
     }
 
-    // F-16: corrupt settings preserved, salvaged, recoverable.
+    // corrupt settings preserved, salvaged, recoverable.
     @Test
     fun settingsCorruptionIsPreservedAndRecoverable() = runBlocking {
         val dataStore = PreferenceDataStoreFactory.create(
@@ -587,7 +587,7 @@ class DataReliabilityTest {
         )
     }
 
-    // F-17/F-34: taxonomy, deterministic local errors, redaction.
+    // taxonomy, deterministic local errors, redaction.
     @Test
     fun errorTaxonomyAndDeterministicRetryPolicy() {
         assertEquals(
@@ -668,7 +668,7 @@ class DataReliabilityTest {
         assertTrue(runCatchingCancellable { throw IOException("x") }.isFailure)
     }
 
-    // F-34: real yt-dlp exit code is checked and carried.
+    // real yt-dlp exit code is checked and carried.
     @Test
     fun engineNonZeroExitThrowsWithRealCode() = runBlocking {
         val gateway = object : EngineGateway {
@@ -704,7 +704,7 @@ class DataReliabilityTest {
         }
     }
 
-    // F-36: blocked reason explanation.
+    // blocked reason explanation.
     @Test
     fun queueBlockReasonExplainsConstraints() {
         fun summary(
@@ -766,7 +766,7 @@ class DataReliabilityTest {
         )
     }
 
-    // F-37: concurrent enqueue dedupes; archive is Room-owned; legacy
+    // Concurrent enqueue dedupes; the archive is Room-owned and the
     // archive file reconciles into Room and is deleted.
     @Test
     fun enqueueDedupeArchiveAndLegacyReconciliation() = runBlocking {

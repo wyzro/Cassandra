@@ -20,17 +20,17 @@ Cassandra is an Android media downloader powered by yt-dlp. Paste a link to anal
 
 ## Showcase
 
-| Home | Bulk | Search |
+| Home | Preview | Downloads |
 | --- | --- | --- |
-| ![Home](docs/screenshots/home-single.png) | ![Bulk](docs/screenshots/home-bulk.png) | ![Search](docs/screenshots/search-results.png) |
+| <img src="docs/screenshots/home.png" width="260" alt="Home with a detected link"> | <img src="docs/screenshots/preview.png" width="260" alt="Preview with audio options"> | <img src="docs/screenshots/downloads.png" width="260" alt="Download queue with progress"> |
 
-| Preview | Downloads | Settings |
+| History | Settings | About |
 | --- | --- | --- |
-| ![Preview](docs/screenshots/preview-options.png) | ![Downloads](docs/screenshots/downloads.png) | ![Settings](docs/screenshots/settings.png) |
+| <img src="docs/screenshots/history.png" width="260" alt="Completed downloads in history"> | <img src="docs/screenshots/settings.png" width="260" alt="Settings"> | <img src="docs/screenshots/about.png" width="260" alt="About Cassandra 1.0.0"> |
 
 ## Install
 
-Download the signed APK for your device from [GitHub Releases](https://github.com/wyzro/Cassandra/releases). Most phones use `arm64-v8a`.
+Cassandra 1.0.0 is available from [GitHub Releases](https://github.com/wyzro/Cassandra/releases). Download the signed APK for your device; most phones use `arm64-v8a`.
 
 ## Android support
 
@@ -74,3 +74,5 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). Translations live in separate string fil
 ## License
 
 Cassandra is licensed under the GNU General Public License v3.0. See [LICENSE](LICENSE).
+
+Created by Wyzro.

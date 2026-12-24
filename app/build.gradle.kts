@@ -27,8 +27,8 @@ android {
         applicationId = "com.wyzro.cassandra"
         minSdk = 24
         targetSdk = 37
-        versionCode = 20
-        versionName = "1.7.2"
+        versionCode = 1
+        versionName = "1.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
     }
@@ -51,7 +51,6 @@ android {
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
-            versionNameSuffix = "-debug"
             isMinifyEnabled = false
             isShrinkResources = false
         }

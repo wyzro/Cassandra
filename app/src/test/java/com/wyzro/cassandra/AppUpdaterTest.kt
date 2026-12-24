@@ -18,19 +18,19 @@ class AppUpdaterTest {
 
     @Test
     fun versionCompareHandlesTagsAndPreReleases() {
-        assertTrue(UpdateLogic.isNewer("v1.8.0", "1.7.2"))
-        assertTrue(UpdateLogic.isNewer("1.7.3", "v1.7.2"))
+        assertTrue(UpdateLogic.isNewer("v1.1.0", "1.0.0"))
+        assertTrue(UpdateLogic.isNewer("1.0.1", "v1.0.0"))
         assertTrue(UpdateLogic.isNewer("v1.10.0", "1.9.9"))
         assertTrue(UpdateLogic.isNewer("v2.0", "1.99.99"))
-        assertFalse(UpdateLogic.isNewer("v1.7.2", "1.7.2"))
-        assertFalse(UpdateLogic.isNewer("v1.7.1", "1.7.2"))
-        assertFalse(UpdateLogic.isNewer("v1.8.0-beta.1", "1.8.0"))
-        assertTrue(UpdateLogic.isNewer("v1.8.0", "1.8.0-beta.1"))
-        assertTrue(UpdateLogic.isNewer("v1.8.0-beta.2", "1.8.0-beta.1"))
-        assertTrue(UpdateLogic.isNewer("v1.8.0-beta.10", "1.8.0-beta.2"))
-        assertFalse(UpdateLogic.isNewer("not-a-version", "1.7.2"))
-        assertFalse(UpdateLogic.isNewer("", "1.7.2"))
-        assertEquals(0, UpdateLogic.compareVersions("v1.7.2", "1.7.2+build.5"))
+        assertFalse(UpdateLogic.isNewer("v1.0.0", "1.0.0"))
+        assertFalse(UpdateLogic.isNewer("v0.9.0", "1.0.0"))
+        assertFalse(UpdateLogic.isNewer("v1.1.0-beta.1", "1.1.0"))
+        assertTrue(UpdateLogic.isNewer("v1.1.0", "1.1.0-beta.1"))
+        assertTrue(UpdateLogic.isNewer("v1.1.0-beta.2", "1.1.0-beta.1"))
+        assertTrue(UpdateLogic.isNewer("v1.1.0-beta.10", "1.1.0-beta.2"))
+        assertFalse(UpdateLogic.isNewer("not-a-version", "1.0.0"))
+        assertFalse(UpdateLogic.isNewer("", "1.0.0"))
+        assertEquals(0, UpdateLogic.compareVersions("v1.0.0", "1.0.0+build.5"))
     }
 
     @Test
@@ -92,22 +92,22 @@ class AppUpdaterTest {
     fun assetUrlValidationRequiresHttpsGitHubReleasePath() {
         assertTrue(
             UpdateLogic.isAllowedAssetUrl(
-                "https://github.com/wyzro/Cassandra/releases/download/v1.8.0/app.apk",
+                "https://github.com/wyzro/Cassandra/releases/download/v1.1.0/app.apk",
             ),
         )
         assertFalse(
             UpdateLogic.isAllowedAssetUrl(
-                "http://github.com/wyzro/Cassandra/releases/download/v1.8.0/app.apk",
+                "http://github.com/wyzro/Cassandra/releases/download/v1.1.0/app.apk",
             ),
         )
         assertFalse(
             UpdateLogic.isAllowedAssetUrl(
-                "https://evil.example/wyzro/Cassandra/releases/download/v1.8.0/app.apk",
+                "https://evil.example/wyzro/Cassandra/releases/download/v1.1.0/app.apk",
             ),
         )
         assertFalse(
             UpdateLogic.isAllowedAssetUrl(
-                "https://github.com/other/Cassandra/releases/download/v1.8.0/app.apk",
+                "https://github.com/other/Cassandra/releases/download/v1.1.0/app.apk",
             ),
         )
         assertFalse(UpdateLogic.isAllowedAssetUrl("https://github.com/wyzro/Cassandra"))
@@ -172,9 +172,9 @@ class AppUpdaterTest {
     @Test
     fun notesSummaryStripsMarkdownAndTruncates() {
         val summary = UpdateLogic.notesSummary(
-            "## Cassandra 1.8.0\n\n- **Faster** downloads\n- See [notes](https://example.com)\n",
+            "## Cassandra 1.1.0\n\n- **Faster** downloads\n- See [notes](https://example.com)\n",
         )
-        assertEquals("Cassandra 1.8.0\n- Faster downloads\n- See notes", summary)
+        assertEquals("Cassandra 1.1.0\n- Faster downloads\n- See notes", summary)
         val long = UpdateLogic.notesSummary("x".repeat(900))
         assertTrue(long.length <= 601)
         assertTrue(long.endsWith("…"))

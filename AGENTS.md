@@ -25,6 +25,7 @@ The UI must not call the yt-dlp Android library directly. Downloads flow through
 - Keep API 24 compatibility unless a dependency raises the minimum. Guard newer platform APIs at runtime.
 - Keep layouts adaptive across compact, medium, expanded, landscape, and large-font configurations.
 - Build with `./gradlew assembleDebug`.
+- Showcase screenshots in `docs/screenshots` come from the `showcase-*` Roborazzi goldens in `app/src/test/snapshots`, rendered from the full app shell by `ShowcaseScreenshotTest`. Regenerate goldens with the record-screenshots workflow and copy the showcase set over together.
 - Run unit tests with `./gradlew testDebugUnitTest`.
 - Run lint with `./gradlew lintDebug`.
 - Keep source code and technical text in professional English.

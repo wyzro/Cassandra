@@ -264,17 +264,17 @@ internal fun CookieLoginScreen(
             title = { Text(stringResource(R.string.ui_save_cookie_profile)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(stringResource(R.string.audit_cookies_encrypted, records.size, request.label))
+                    Text(stringResource(R.string.cookie_save_summary, records.size, request.label))
                     Text(
-                        stringResource(R.string.audit_domains, domains.joinToString(", ")),
+                        stringResource(R.string.cookie_domains, domains.joinToString(", ")),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Text(
                         if (earliestExpiry > 0) {
-                            stringResource(R.string.audit_earliest_expiry, Formatting.date(earliestExpiry))
+                            stringResource(R.string.cookie_earliest_expiry, Formatting.date(earliestExpiry))
                         } else {
-                            stringResource(R.string.audit_expiry_unknown)
+                            stringResource(R.string.cookie_expiry_unknown)
                         },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,

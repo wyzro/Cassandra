@@ -306,7 +306,7 @@ fun SettingsScreen(
     val appVersion = remember(context) {
         runCatching {
             context.packageManager.getPackageInfo(context.packageName, 0).versionName
-        }.getOrNull().orEmpty().ifBlank { "1.1.0" }
+        }.getOrNull().orEmpty()
     }
     val availableBytes = remember(context) {
         val directory = context.getExternalFilesDir(null) ?: context.filesDir

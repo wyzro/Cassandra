@@ -709,9 +709,9 @@ internal fun CookieDialogsHost(
     pendingDelete?.let { profile ->
         AlertDialog(
             onDismissRequest = { pendingDeleteId = null },
-            title = { Text(stringResource(R.string.audit_delete_profile, profile.label)) },
+            title = { Text(stringResource(R.string.confirm_delete_profile, profile.label)) },
             text = {
-                Text(stringResource(R.string.audit_delete_profile_text, profile.siteKey))
+                Text(stringResource(R.string.confirm_delete_profile_text, profile.siteKey))
             },
             confirmButton = {
                 TextButton(

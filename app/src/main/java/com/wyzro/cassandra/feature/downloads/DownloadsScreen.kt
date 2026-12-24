@@ -566,7 +566,7 @@ internal fun DownloadsDialogs(
     if (showRemoveSelected) {
         AlertDialog(
             onDismissRequest = { showRemoveSelected = false },
-            title = { Text(stringResource(R.string.audit_remove_downloads, selectedIds.size)) },
+            title = { Text(stringResource(R.string.confirm_remove_downloads, selectedIds.size)) },
             text = {
                 Text(
                     stringResource(R.string.ui_items_will_be_removed_from_cassandra_downloaded),

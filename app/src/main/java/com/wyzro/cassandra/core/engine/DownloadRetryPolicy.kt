@@ -6,8 +6,8 @@ import com.wyzro.cassandra.core.model.MediaMetadata
 import kotlin.math.pow
 
 /**
- * Pure retry decisions for one download attempt, preserving the 1.7.2
- * semantics: an engine-update retry is considered before a fresh-format
+ * Pure retry decisions for one download attempt: an engine-update
+ * retry is considered before a fresh-format
  * retry, a failed engine update does not fall through to a fresh retry, and
  * neither runs once the user asked to pause or cancel.
  */
