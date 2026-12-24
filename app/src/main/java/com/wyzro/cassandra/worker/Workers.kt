@@ -18,6 +18,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.wyzro.cassandra.CassandraApplication
+import com.wyzro.cassandra.core.engine.QueueOutcome
 import com.wyzro.cassandra.core.engine.YtDlpEngine
 import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.util.Arguments
@@ -26,6 +27,7 @@ import com.wyzro.cassandra.core.data.DownloadArchiveEntity
 import com.wyzro.cassandra.core.model.DownloadSpec
 import com.wyzro.cassandra.notification.NotificationHelper
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 
 class RecoveryWorker(
@@ -50,7 +52,7 @@ class ScheduledDownloadWorker(
     override suspend fun doWork(): Result {
         val container = (applicationContext as CassandraApplication).container
         container.database.downloadTasks().releaseDueScheduled(System.currentTimeMillis())
-        runCatching {
+        try {
             val notification = container.notifications.activeNotification(emptyList())
             val foregroundInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 ForegroundInfo(
@@ -65,9 +67,20 @@ class ScheduledDownloadWorker(
                 )
             }
             setForeground(foregroundInfo)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Throwable) {
+            // Foreground promotion is best-effort; queue ownership below is
+            // what protects the work, and its outcome decides the result.
         }
-        container.downloadManager.processQueue()
-        return Result.success()
+        // processQueue waits for queue ownership when the foreground
+        // service owns it, so success here means the queue really drained.
+        return when (container.downloadManager.processQueue()) {
+            QueueOutcome.DRAINED -> Result.success()
+            QueueOutcome.BLOCKED,
+            QueueOutcome.HALTED,
+            -> Result.retry()
+        }
     }
 }
 
@@ -176,6 +189,8 @@ class ObservedSourcesWorker(
                         updatedAtMillis = now,
                     ),
                 )
+            } catch (error: CancellationException) {
+                throw error
             } catch (error: Throwable) {
                 container.database.observedSources().update(
                     source.copy(
@@ -249,6 +264,8 @@ class EngineUpdateWorker(
             } else {
                 Result.success()
             }
+        } catch (error: CancellationException) {
+            throw error
         } catch (_: Throwable) {
             Result.retry()
         }

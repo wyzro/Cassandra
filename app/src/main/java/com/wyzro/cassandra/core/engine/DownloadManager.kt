@@ -3,41 +3,69 @@ package com.wyzro.cassandra.core.engine
 import android.content.Context
 import android.content.Intent
 import android.net.ConnectivityManager
+import android.net.Network
 import android.net.NetworkCapabilities
 import android.os.BatteryManager
 import androidx.core.content.ContextCompat
 import com.wyzro.cassandra.core.data.CassandraDatabase
-import com.wyzro.cassandra.core.data.DownloadArchiveEntity
 import com.wyzro.cassandra.core.data.DownloadTaskEntity
 import com.wyzro.cassandra.core.data.TaskLogEntity
 import com.wyzro.cassandra.core.data.withIncognitoScrub
+import com.wyzro.cassandra.core.model.ClassifiedError
 import com.wyzro.cassandra.core.model.DownloadPhase
 import com.wyzro.cassandra.core.model.DownloadSpec
+import com.wyzro.cassandra.core.model.EngineResult
 import com.wyzro.cassandra.core.model.ErrorKind
 import com.wyzro.cassandra.core.model.TaskStatus
 import com.wyzro.cassandra.core.model.scrubbedForIncognito
 import com.wyzro.cassandra.core.security.CookieVault
 import com.wyzro.cassandra.core.security.withoutSecrets
+import com.wyzro.cassandra.core.settings.AppSettings
 import com.wyzro.cassandra.core.settings.SettingsStore
 import com.wyzro.cassandra.core.storage.StoragePublisher
 import com.wyzro.cassandra.core.util.Arguments
 import com.wyzro.cassandra.core.util.Redaction
 import com.wyzro.cassandra.notification.NotificationHelper
 import com.wyzro.cassandra.service.DownloadService
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
 import java.security.MessageDigest
+import java.util.Collections
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
-import kotlin.math.pow
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+
+/** Explicit result of one queue-owner pass. */
+enum class QueueOutcome {
+    /** No queued or running work remains. */
+    DRAINED,
+
+    /** Queued work remains but constraints (network, Wi-Fi, charging) block it. */
+    BLOCKED,
+
+    /** A foreground-service timeout halted the queue; work may remain. */
+    HALTED,
+}
 
 class DownloadManager(
     context: Context,
@@ -48,12 +76,46 @@ class DownloadManager(
     private val engine: YtDlpEngine,
     private val notifications: NotificationHelper,
     private val json: Json,
+    private val canRunCheck: ((DownloadTaskEntity, Boolean) -> Boolean)? = null,
+    private val serviceStarter: (() -> Unit)? = null,
+    private val settingsProvider: (suspend () -> AppSettings)? = null,
+    private val settingsUpdater: (suspend ((AppSettings) -> AppSettings) -> Unit)? = null,
 ) {
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val stateStore = TaskStateStore(database.downloadTasks(), database.taskLogs())
+    private val publisher = TaskPublisher(storagePublisher, database.downloadArchive())
     private val jobs = ConcurrentHashMap<String, Job>()
+    private val retryJobs = ConcurrentHashMap<String, Job>()
     private val desiredTerminalStatus = ConcurrentHashMap<String, TaskStatus>()
-    private val queueMutex = kotlinx.coroutines.sync.Mutex()
+    private val deletePartialRequests = ConcurrentHashMap<String, Boolean>()
+    private val activeProcessIds = ConcurrentHashMap<String, MutableSet<String>>()
+    private val controlLocks = RefCountedMutexMap()
+
+    private val queueMutex = Mutex()
+    private val queueStateLock = Any()
+    private val queueHalted = AtomicBoolean(false)
+    private val queueOwners = AtomicInteger(0)
+    private val _queueGeneration = MutableStateFlow(0L)
+
+    /** Bumped on every enqueue/resume/wakeup so owners recheck before stopping. */
+    val queueGeneration: StateFlow<Long> = _queueGeneration.asStateFlow()
+
+    private val recoveryMutex = Mutex()
+    private val recoveryDone = AtomicBoolean(false)
+    private val networkWakeupRegistered = AtomicBoolean(false)
+
+    private suspend fun currentSettings(): AppSettings =
+        settingsProvider?.invoke() ?: settingsStore.current()
+
+    private suspend fun updateSettings(transform: (AppSettings) -> AppSettings) {
+        val updater = settingsUpdater
+        if (updater != null) updater(transform) else settingsStore.update(transform)
+    }
+
+    fun notifyQueueChanged() {
+        _queueGeneration.value += 1
+    }
 
     fun enqueue(
         specs: List<DownloadSpec>,
@@ -76,12 +138,13 @@ class DownloadManager(
         wifiOnly: Boolean? = null,
         chargingOnly: Boolean? = null,
     ): List<String> {
+        ensureRecovered()
         specs.forEach { spec ->
             Arguments.validateOptions(spec.options)?.let {
                 throw IllegalArgumentException(it)
             }
         }
-        val settings = settingsStore.current()
+        val settings = currentSettings()
         val now = System.currentTimeMillis()
         var sortOrder = database.downloadTasks().maxSortOrder()
         val ids = mutableListOf<String>()
@@ -142,101 +205,294 @@ class DownloadManager(
         }
         if (entities.isNotEmpty()) {
             database.downloadTasks().insertAll(entities)
+            notifyQueueChanged()
         }
         return ids
     }
 
     fun startService() {
+        notifyQueueChanged()
+        val starter = serviceStarter
+        if (starter != null) {
+            starter()
+            return
+        }
         val intent = Intent(appContext, DownloadService::class.java)
         runCatching { ContextCompat.startForegroundService(appContext, intent) }
     }
 
-    suspend fun processQueue() {
-        if (!queueMutex.tryLock()) return
+    /**
+     * Runs the queue as its single owner. Concurrent callers wait for
+     * ownership instead of returning early, so a scheduled worker never
+     * reports success for work it did not drain, and a wakeup that lands
+     * while the owner checks for emptiness is rechecked under the mutex
+     * before the owner stops.
+     */
+    suspend fun processQueue(): QueueOutcome {
+        ensureRecovered()
+        queueOwners.incrementAndGet()
+        var acquired = false
         try {
+            queueMutex.lock()
+            acquired = true
+            // A new owner after a timeout halt may accept work again. The
+            // halted owner held the mutex until it exited, so clearing here
+            // cannot un-halt it.
+            queueHalted.set(false)
             while (true) {
+                val generationAtCheck = _queueGeneration.value
                 database.downloadTasks().releaseDueScheduled(System.currentTimeMillis())
-                val settings = settingsStore.current()
+                val settings = currentSettings()
                 val maxConcurrent = settings.maxConcurrentDownloads.coerceIn(1, 5)
-                val availableSlots = maxConcurrent - jobs.size
-                if (availableSlots <= 0) {
-                    delay(500)
-                    continue
-                }
+                val activeJobs = jobs.values.count { it.isActive }
+                val availableSlots = maxConcurrent - activeJobs
                 val queued = database.downloadTasks().getQueued(limit = 50)
-                    .filter { canRun(it, settings.meteredAllowed) }
-                if (queued.isEmpty()) {
-                    if (jobs.isEmpty()) break
-                    delay(500)
+
+                if (queueHalted.get()) {
+                    if (activeJobs == 0) return QueueOutcome.HALTED
+                    waitForWakeup(500, generationAtCheck)
                     continue
                 }
-                queued.take(availableSlots).forEach { task ->
-                    if (!jobs.containsKey(task.id)) {
-                        jobs[task.id] = scope.launch {
-                            try {
-                                runTask(task.id)
-                            } finally {
-                                jobs.remove(task.id)
-                            }
-                        }
+                if (availableSlots > 0 && queued.isNotEmpty()) {
+                    val runnable = queued.filter { canRun(it, settings.meteredAllowed) }
+                    var launched = 0
+                    for (task in runnable) {
+                        if (launched >= availableSlots) break
+                        if (launchTask(task.id)) launched += 1
+                    }
+                    if (launched > 0) {
+                        waitForWakeup(300, generationAtCheck)
+                        continue
+                    }
+                    if (runnable.isNotEmpty()) {
+                        // Runnable tasks already have jobs starting.
+                        waitForWakeup(300, generationAtCheck)
+                        continue
                     }
                 }
-                delay(300)
+                if (activeJobs > 0) {
+                    waitForWakeup(500, generationAtCheck)
+                    continue
+                }
+                if (_queueGeneration.value != generationAtCheck) {
+                    // Enqueue/resume landed during the empty check; recheck
+                    // instead of stranding the new task without an owner.
+                    continue
+                }
+                if (queued.isEmpty()) return QueueOutcome.DRAINED
+                registerNetworkWakeup()
+                return QueueOutcome.BLOCKED
             }
         } finally {
-            queueMutex.unlock()
+            if (acquired) queueMutex.unlock()
+            if (queueOwners.decrementAndGet() == 0) {
+                cancelOrphanedJobs()
+            }
         }
     }
 
-    fun pause(taskId: String) {
+    private suspend fun waitForWakeup(timeoutMillis: Long, generation: Long) {
+        withTimeoutOrNull(timeoutMillis) {
+            _queueGeneration.first { it > generation }
+        }
+    }
+
+    private fun launchTask(taskId: String): Boolean = synchronized(queueStateLock) {
+        if (queueHalted.get()) return false
+        if (jobs[taskId]?.isActive == true) return false
+        lateinit var job: Job
+        job = scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
+            try {
+                runTask(taskId)
+            } finally {
+                jobs.remove(taskId, job)
+                notifyQueueChanged()
+            }
+        }
+        jobs[taskId] = job
+        job.start()
+        true
+    }
+
+    /**
+     * Task jobs are refcounted by queue owners (foreground service and
+     * scheduled worker). When the last owner goes away with jobs still
+     * active, the jobs are canceled and their engine processes destroyed
+     * instead of running on without foreground protection.
+     */
+    private fun cancelOrphanedJobs() {
+        val orphaned = synchronized(queueStateLock) {
+            jobs.filterValues { it.isActive }
+        }
+        if (orphaned.isEmpty()) return
+        orphaned.keys.forEach { taskId ->
+            activeProcessIds[taskId]?.toList()?.forEach { engine.cancel(it) }
+        }
+        orphaned.values.forEach { it.cancel() }
+        // Settle state after the jobs actually end, like the timeout path,
+        // so a recreated service in this process never sees stale RUNNING
+        // rows with no owner. Runs in the manager scope because the last
+        // owner's coroutine may already be canceled.
         scope.launch {
-            val task = database.downloadTasks().getById(taskId) ?: return@launch
-            desiredTerminalStatus[taskId] = TaskStatus.PAUSED
-            if (task.processId.isNotBlank()) engine.cancel(task.processId)
-            if (!jobs.containsKey(taskId)) {
-                updateTask(taskId) {
+            orphaned.values.joinAll()
+            orphaned.keys.forEach { taskId ->
+                stateStore.updateIfStatus(
+                    taskId,
+                    setOf(TaskStatus.RUNNING, TaskStatus.PROBING, TaskStatus.CANCELING),
+                ) {
                     it.copy(
-                        status = TaskStatus.PAUSED.name,
+                        status = TaskStatus.INTERRUPTED.name,
                         phase = DownloadPhase.QUEUED.name,
                         processId = "",
                         speedBytesPerSecond = 0,
                         etaSeconds = 0,
                     )
                 }
-                desiredTerminalStatus.remove(taskId)
+            }
+            notifyQueueChanged()
+        }
+    }
+
+    private fun registerNetworkWakeup() {
+        if (!networkWakeupRegistered.compareAndSet(false, true)) return
+        val connectivity = appContext.getSystemService(ConnectivityManager::class.java)
+            ?: return
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) = wakeIfQueued()
+            override fun onCapabilitiesChanged(
+                network: Network,
+                capabilities: NetworkCapabilities,
+            ) = wakeIfQueued()
+
+            private fun wakeIfQueued() {
+                scope.launch {
+                    if (database.downloadTasks().getQueued(limit = 1).isNotEmpty()) {
+                        startService()
+                    }
+                }
             }
         }
+        runCatching { connectivity.registerDefaultNetworkCallback(callback) }
+            .onFailure { networkWakeupRegistered.set(false) }
+    }
+
+    fun pause(taskId: String) {
+        scope.launch { pauseNow(taskId) }
+    }
+
+    internal suspend fun pauseNow(taskId: String) {
+        ensureRecovered()
+        controlLocks.withLock(taskId) { pauseLocked(taskId) }
+    }
+
+    private suspend fun pauseLocked(taskId: String) {
+        val task = database.downloadTasks().getById(taskId) ?: return
+        val status = TaskTransitions.parse(task.status) ?: return
+        if (status !in TaskTransitions.pausable) return
+        retryJobs.remove(taskId)?.cancel()
+        desiredTerminalStatus[taskId] = TaskStatus.PAUSED
+        // Queued/scheduled tasks pause immediately; the conditional update
+        // loses cleanly if the queue claimed the task in the meantime, in
+        // which case destroying the process and joining the job below is
+        // what lands the pause.
+        stateStore.updateIfStatus(
+            taskId,
+            setOf(TaskStatus.QUEUED, TaskStatus.SCHEDULED),
+        ) {
+            it.copy(
+                status = TaskStatus.PAUSED.name,
+                phase = DownloadPhase.QUEUED.name,
+                processId = "",
+                speedBytesPerSecond = 0,
+                etaSeconds = 0,
+            )
+        }
+        destroyActiveProcesses(taskId, task.processId)
+        jobs[taskId]?.takeIf { it.isActive }?.join()
+        stateStore.updateIfStatus(
+            taskId,
+            setOf(
+                TaskStatus.RUNNING,
+                TaskStatus.PROBING,
+                TaskStatus.QUEUED,
+                TaskStatus.SCHEDULED,
+            ),
+        ) {
+            it.copy(
+                status = TaskStatus.PAUSED.name,
+                phase = DownloadPhase.QUEUED.name,
+                processId = "",
+                speedBytesPerSecond = 0,
+                etaSeconds = 0,
+            )
+        }
+        desiredTerminalStatus.remove(taskId, TaskStatus.PAUSED)
+        notifyQueueChanged()
     }
 
     fun resume(taskId: String) {
-        scope.launch {
-            val task = database.downloadTasks().getById(taskId) ?: return@launch
-            if (task.incognito && task.url.isBlank()) return@launch
-            desiredTerminalStatus.remove(taskId)
-            updateTask(taskId) {
-                it.copy(
-                    status = TaskStatus.QUEUED.name,
-                    phase = DownloadPhase.QUEUED.name,
-                    scheduledAtMillis = 0,
-                    errorKind = ErrorKind.NONE.name,
-                    errorMessage = "",
-                    attemptCount = if (it.status == TaskStatus.FAILED.name) 0 else it.attemptCount,
-                )
-            }
+        scope.launch { resumeNow(taskId) }
+    }
+
+    internal suspend fun resumeNow(taskId: String) {
+        ensureRecovered()
+        controlLocks.withLock(taskId) { resumeLocked(taskId) }
+    }
+
+    private suspend fun resumeLocked(taskId: String) {
+        val task = database.downloadTasks().getById(taskId) ?: return
+        if (task.incognito && task.url.isBlank()) return
+        val status = TaskTransitions.parse(task.status) ?: return
+        if (status == TaskStatus.QUEUED) {
             startService()
+            return
         }
+        if (status !in TaskTransitions.resumable) return
+        desiredTerminalStatus.remove(taskId)
+        deletePartialRequests.remove(taskId)
+        retryJobs.remove(taskId)?.cancel()
+        val updated = stateStore.updateIfStatus(taskId, TaskTransitions.resumable) {
+            it.copy(
+                status = TaskStatus.QUEUED.name,
+                phase = DownloadPhase.QUEUED.name,
+                scheduledAtMillis = 0,
+                errorKind = ErrorKind.NONE.name,
+                errorMessage = "",
+                attemptCount = if (it.status == TaskStatus.FAILED.name) 0 else it.attemptCount,
+            )
+        }
+        if (updated != null) startService()
     }
 
     fun cancel(taskId: String, deletePartialFiles: Boolean = false) {
-        scope.launch {
-            val task = database.downloadTasks().getById(taskId) ?: return@launch
-            desiredTerminalStatus[taskId] = TaskStatus.CANCELED
-            updateTask(taskId) { it.copy(status = TaskStatus.CANCELING.name) }
-            if (task.processId.isNotBlank()) engine.cancel(task.processId)
-            if (!jobs.containsKey(taskId)) {
-                finishCanceled(taskId, deletePartialFiles)
-            }
+        scope.launch { cancelNow(taskId, deletePartialFiles) }
+    }
+
+    internal suspend fun cancelNow(taskId: String, deletePartialFiles: Boolean = false) {
+        ensureRecovered()
+        controlLocks.withLock(taskId) { cancelLocked(taskId, deletePartialFiles) }
+    }
+
+    private suspend fun cancelLocked(taskId: String, deletePartialFiles: Boolean) {
+        val task = database.downloadTasks().getById(taskId) ?: return
+        val status = TaskTransitions.parse(task.status) ?: return
+        if (status !in TaskTransitions.cancelable) return
+        retryJobs.remove(taskId)?.cancel()
+        desiredTerminalStatus[taskId] = TaskStatus.CANCELED
+        deletePartialRequests.merge(taskId, deletePartialFiles) { current, next ->
+            current || next
         }
+        stateStore.updateIfStatus(
+            taskId,
+            TaskTransitions.cancelable - TaskStatus.CANCELING,
+        ) {
+            it.copy(status = TaskStatus.CANCELING.name)
+        }
+        destroyActiveProcesses(taskId, task.processId)
+        jobs[taskId]?.takeIf { it.isActive }?.join()
+        finishCanceled(taskId, deletePartialFiles)
+        desiredTerminalStatus.remove(taskId, TaskStatus.CANCELED)
+        notifyQueueChanged()
     }
 
     fun retry(taskId: String) = resume(taskId)
@@ -271,21 +527,37 @@ class DownloadManager(
     }
 
     fun remove(taskId: String, deleteDownloadedFile: Boolean) {
-        scope.launch {
-            val task = database.downloadTasks().getById(taskId) ?: return@launch
-            if (task.status == TaskStatus.RUNNING.name) {
-                cancel(taskId, deletePartialFiles = true)
-                delay(500)
-            }
-            if (deleteDownloadedFile && task.outputUri.isNotBlank()) {
-                runCatching {
-                    appContext.contentResolver.delete(android.net.Uri.parse(task.outputUri), null, null)
-                }
-            }
-            storagePublisher.deleteTaskFiles(taskId)
-            database.taskLogs().deleteForTask(taskId)
-            database.downloadTasks().deleteById(taskId)
+        scope.launch { removeNow(taskId, deleteDownloadedFile) }
+    }
+
+    internal suspend fun removeNow(taskId: String, deleteDownloadedFile: Boolean) {
+        ensureRecovered()
+        controlLocks.withLock(taskId) { removeLocked(taskId, deleteDownloadedFile) }
+    }
+
+    private suspend fun removeLocked(taskId: String, deleteDownloadedFile: Boolean) {
+        val task = database.downloadTasks().getById(taskId) ?: return
+        retryJobs.remove(taskId)?.cancel()
+        val status = TaskTransitions.parse(task.status)
+        if (status != null && status in TaskTransitions.cancelable) {
+            // Cancels the engine process and joins the job and its
+            // progress/log writers before any file or row is deleted.
+            cancelLocked(taskId, deletePartialFiles = true)
+        } else {
+            jobs[taskId]?.takeIf { it.isActive }?.join()
         }
+        val fresh = database.downloadTasks().getById(taskId) ?: return
+        if (deleteDownloadedFile && fresh.outputUri.isNotBlank()) {
+            runCatching {
+                appContext.contentResolver.delete(android.net.Uri.parse(fresh.outputUri), null, null)
+            }
+        }
+        storagePublisher.deleteTaskFiles(taskId)
+        stateStore.deleteTask(taskId)
+        desiredTerminalStatus.remove(taskId)
+        deletePartialRequests.remove(taskId)
+        activeProcessIds.remove(taskId)
+        notifyQueueChanged()
     }
 
     fun reorder(taskId: String, direction: Int) {
@@ -297,14 +569,78 @@ class DownloadManager(
             if (index < 0 || targetIndex !in tasks.indices) return@launch
             val current = tasks[index]
             val target = tasks[targetIndex]
-            database.downloadTasks().update(current.copy(sortOrder = target.sortOrder))
-            database.downloadTasks().update(target.copy(sortOrder = current.sortOrder))
+            stateStore.update(current.id) { it.copy(sortOrder = target.sortOrder) }
+            stateStore.update(target.id) { it.copy(sortOrder = current.sortOrder) }
+        }
+    }
+
+    /**
+     * Recovery runs exactly once before the manager accepts work (enqueue,
+     * queue ownership, and control operations all wait for it), and repeat
+     * calls only interrupt tasks that no live job in this process owns, so
+     * a live task's process id is never cleared by recovery.
+     */
+    suspend fun ensureRecovered() {
+        if (recoveryDone.get()) return
+        recoveryMutex.withLock {
+            if (recoveryDone.get()) return
+            recoverInterruptedLocked()
+            recoveryDone.set(true)
         }
     }
 
     suspend fun recoverInterrupted() {
-        database.downloadTasks().markActiveInterrupted(System.currentTimeMillis())
+        recoveryMutex.withLock {
+            recoverInterruptedLocked()
+            recoveryDone.set(true)
+        }
+    }
+
+    private suspend fun recoverInterruptedLocked() {
+        val liveTaskIds = jobs.filterValues { it.isActive }.keys.toList()
+        val now = System.currentTimeMillis()
+        if (liveTaskIds.isEmpty()) {
+            database.downloadTasks().markActiveInterrupted(now)
+        } else {
+            database.downloadTasks().markActiveInterruptedExcluding(now, liveTaskIds)
+        }
         database.downloadTasks().clearFinishedIncognito()
+    }
+
+    /**
+     * Foreground-service timeout: halt the queue, destroy engine processes,
+     * cancel and join the task jobs, and only then mark the still-running
+     * tasks interrupted. Idempotent; tasks that completed during the join
+     * keep their terminal state.
+     */
+    suspend fun stopActiveTasksForTimeout() {
+        val snapshot = synchronized(queueStateLock) {
+            queueHalted.set(true)
+            jobs.filterValues { it.isActive }
+        }
+        snapshot.keys.forEach { taskId ->
+            val processId = database.downloadTasks().getById(taskId)?.processId.orEmpty()
+            destroyActiveProcesses(taskId, processId)
+        }
+        snapshot.values.forEach { it.cancel() }
+        withContext(NonCancellable) {
+            snapshot.values.joinAll()
+            snapshot.keys.forEach { taskId ->
+                stateStore.updateIfStatus(
+                    taskId,
+                    setOf(TaskStatus.RUNNING, TaskStatus.PROBING, TaskStatus.CANCELING),
+                ) {
+                    it.copy(
+                        status = TaskStatus.INTERRUPTED.name,
+                        phase = DownloadPhase.QUEUED.name,
+                        processId = "",
+                        speedBytesPerSecond = 0,
+                        etaSeconds = 0,
+                    )
+                }
+            }
+        }
+        notifyQueueChanged()
     }
 
     suspend fun runningCount(): Int {
@@ -324,6 +660,7 @@ class DownloadManager(
         ).size
     }
 
+
     private suspend fun runTask(taskId: String) {
         val initialTask = database.downloadTasks().getById(taskId) ?: return
         if (initialTask.status != TaskStatus.QUEUED.name) return
@@ -333,16 +670,16 @@ class DownloadManager(
                 return
             }
         val spec = decodedSpec.copy(incognito = initialTask.incognito || decodedSpec.incognito)
-        val settings = settingsStore.current()
+        val settings = currentSettings()
         val attempt = initialTask.attemptCount + 1
         val processId = "$taskId-$attempt-${System.currentTimeMillis()}"
         val tempDirectory = storagePublisher.taskDirectory(taskId)
         var cookieFile: File? = null
         var cookieProfileId: String? = null
-        var lastProgressWrite = 0L
-        var lastNotificationWrite = 0L
 
-        updateTask(taskId) {
+        // Claim the task atomically; a pause/cancel that landed first wins
+        // and this job exits without touching the row.
+        val claimed = stateStore.updateIfStatus(taskId, setOf(TaskStatus.QUEUED)) {
             it.copy(
                 status = TaskStatus.RUNNING.name,
                 phase = DownloadPhase.DOWNLOADING.name,
@@ -353,332 +690,455 @@ class DownloadManager(
                 errorKind = ErrorKind.NONE.name,
                 errorMessage = "",
             )
-        }
+        } ?: return
         try {
-            ensureEngineFresh(taskId, settings, spec.incognito)
-        } catch (error: kotlinx.coroutines.CancellationException) {
-            throw error
-        } catch (error: EngineCanceledException) {
-            throw error
-        } catch (error: Throwable) {
-            log(
-                taskId,
-                "warning",
-                "Download engine update check failed: ${error.message ?: error.javaClass.simpleName}",
-                spec.incognito,
-            )
-        }
-        if (desiredTerminalStatus[taskId] != null) {
-            // Paused or canceled while the engine update was running.
-            val desired = desiredTerminalStatus.remove(taskId)
-            updateTask(taskId) {
-                it.copy(
-                    status = (desired ?: TaskStatus.PAUSED).name,
-                    phase = DownloadPhase.QUEUED.name,
-                    processId = "",
-                    speedBytesPerSecond = 0,
-                    etaSeconds = 0,
+            try {
+                ensureEngineFresh(taskId, settings, spec.incognito)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: EngineCanceledException) {
+                throw error
+            } catch (error: Throwable) {
+                log(
+                    taskId,
+                    "warning",
+                    "Download engine update check failed: ${error.message ?: error.javaClass.simpleName}",
+                    spec.incognito,
                 )
             }
-            return
-        }
-        log(taskId, "info", "Download started.", spec.incognito)
+            if (desiredTerminalStatus[taskId] != null) {
+                // Paused or canceled while the engine update was running.
+                finishDesired(taskId)
+                return
+            }
+            log(taskId, "info", "Download started.", spec.incognito)
 
-        try {
             cookieProfileId = cookieVault.resolveProfileId(spec.options.cookieProfileId, spec.url)
             if (cookieProfileId != null) {
                 cookieFile = cookieVault.materialize(cookieProfileId, taskId)
             }
             val outputTemplate = storagePublisher.outputTemplate(taskId, spec.options.filenameTemplate)
-            var currentSpec = spec
-            var freshRetries = 0
-            var engineUpdateRetried = false
-            val result = run {
+            val (result, currentSpec) = downloadWithRetries(
+                taskId = taskId,
+                spec = spec,
+                processId = processId,
+                outputTemplate = outputTemplate,
+                cookieFile = cookieFile,
+                settings = settings,
+            )
+            if (desiredTerminalStatus[taskId] != null) {
+                // Pause/cancel landed after the download finished but
+                // before publishing; honor it and keep partial files for
+                // pause, delete them for cancel when requested.
+                finishDesired(taskId)
+                return
+            }
+            val published = publishResult(taskId, currentSpec, result, settings)
+            if (!published) {
+                finishDesired(taskId)
+            }
+        } catch (error: EngineCanceledException) {
+            handleEngineCanceled(taskId, spec.incognito)
+        } catch (error: CancellationException) {
+            // Owner/timeout cancellation: state is settled by the caller
+            // that canceled and joins this job, never recorded as failure.
+            throw error
+        } catch (error: Throwable) {
+            handleFailure(taskId, claimed, spec, settings, attempt, cookieProfileId, error)
+        } finally {
+            withContext(NonCancellable) {
+                try {
+                    if (cookieProfileId != null && cookieFile != null) {
+                        cookieVault.readBackAndDelete(cookieProfileId, cookieFile)
+                    } else {
+                        cookieFile?.delete()
+                    }
+                } catch (error: Throwable) {
+                    log(
+                        taskId,
+                        "warning",
+                        "Cookie cleanup failed: ${error.message ?: error.javaClass.simpleName}",
+                        spec.incognito,
+                    )
+                }
+            }
+            activeProcessIds.remove(taskId)
+            desiredTerminalStatus.remove(taskId)
+        }
+    }
+
+    private suspend fun downloadWithRetries(
+        taskId: String,
+        spec: DownloadSpec,
+        processId: String,
+        outputTemplate: String,
+        cookieFile: File?,
+        settings: AppSettings,
+    ): Pair<EngineResult, DownloadSpec> {
+        var currentSpec = spec
+        var freshRetries = 0
+        var engineUpdateRetried = false
+        var lastNotificationWrite = 0L
+        val reporter = TaskProgressReporter(
+            applyProgress = { progress ->
+                val updated = stateStore.updateIfStatus(taskId, setOf(TaskStatus.RUNNING)) { task ->
+                    task.copy(
+                        phase = progress.phase.name,
+                        progressPercent = progress.percent,
+                        downloadedBytes = progress.downloadedBytes,
+                        totalBytes = progress.totalBytes,
+                        speedBytesPerSecond = progress.speedBytesPerSecond,
+                        etaSeconds = progress.etaSeconds,
+                    )
+                }
+                val now = System.currentTimeMillis()
+                if (updated != null && now - lastNotificationWrite >= 1000 &&
+                    settings.notificationsEnabled
+                ) {
+                    lastNotificationWrite = now
+                    notifications.showActive(database.downloadTasks().observeAll().first())
+                }
+            },
+            applyLog = { line ->
+                if (!line.startsWith(CommandBuilder.PROGRESS_PREFIX)) {
+                    log(taskId, "engine", line, spec.incognito)
+                }
+            },
+        )
+        // Writers are supervised so a progress/log write failure cannot
+        // cancel the download itself. A manually created SupervisorJob
+        // scope must not be used here: it never completes on its own and
+        // would hang the enclosing scope after a successful download.
+        return supervisorScope {
+            reporter.start(this)
+            try {
                 while (true) {
+                    val attemptProcessId = when {
+                        freshRetries > 0 -> "$processId-fresh$freshRetries"
+                        engineUpdateRetried -> "$processId-engine"
+                        else -> processId
+                    }
                     try {
-                        return@run engine.download(
-                            spec = currentSpec,
-                            processId = when {
-                                freshRetries > 0 -> "$processId-fresh$freshRetries"
-                                engineUpdateRetried -> "$processId-engine"
-                                else -> processId
-                            },
-                            context = CommandContext(
-                                outputTemplate = outputTemplate,
-                                cookieFile = cookieFile,
-                                archiveFile = if (currentSpec.options.downloadArchive && !currentSpec.incognito) {
-                                    storagePublisher.archiveFile()
-                                } else {
-                                    null
-                                },
-                            ),
-                            onProgress = { progress ->
-                                val now = System.currentTimeMillis()
-                                if (now - lastProgressWrite >= 500) {
-                                    lastProgressWrite = now
-                                    scope.launch {
-                                        updateTask(taskId) { task ->
-                                            if (task.status != TaskStatus.RUNNING.name) {
-                                                task
-                                            } else {
-                                                task.copy(
-                                                    phase = progress.phase.name,
-                                                    progressPercent = progress.percent,
-                                                    downloadedBytes = progress.downloadedBytes,
-                                                    totalBytes = progress.totalBytes,
-                                                    speedBytesPerSecond = progress.speedBytesPerSecond,
-                                                    etaSeconds = progress.etaSeconds,
-                                                )
-                                            }
-                                        }
-                                        if (now - lastNotificationWrite >= 1000 && settings.notificationsEnabled) {
-                                            lastNotificationWrite = now
-                                            notifications.showActive(database.downloadTasks().observeAll().first())
-                                        }
-                                    }
-                                }
-                            },
-                            onLog = { line ->
-                                if (!line.startsWith(CommandBuilder.PROGRESS_PREFIX)) {
-                                    scope.launch { log(taskId, "engine", line, spec.incognito) }
-                                }
-                            },
-                        )
+                        val result = withActiveProcess(taskId, attemptProcessId) {
+                            engine.download(
+                                spec = currentSpec,
+                                processId = attemptProcessId,
+                                context = CommandContext(
+                                    outputTemplate = outputTemplate,
+                                    cookieFile = cookieFile,
+                                    archiveFile = if (currentSpec.options.downloadArchive &&
+                                        !currentSpec.incognito
+                                    ) {
+                                        storagePublisher.archiveFile()
+                                    } else {
+                                        null
+                                    },
+                                ),
+                                onProgress = reporter::onProgress,
+                                onLog = reporter::onLog,
+                            )
+                        }
+                        return@supervisorScope result to currentSpec
+                    } catch (error: CancellationException) {
+                        throw error
                     } catch (error: EngineCanceledException) {
                         throw error
                     } catch (error: Throwable) {
-                        val output = (error as? EngineExecutionException)?.output ?: error.message.orEmpty()
+                        val output = (error as? EngineExecutionException)?.output
+                            ?: error.message.orEmpty()
                         val classified = ErrorClassifier.classify(output, 1)
-                        if (ErrorClassifier.shouldEngineUpdateRetry(
-                                classified.kind,
-                                engineUpdateRetried,
-                            ) && desiredTerminalStatus[taskId] == null
-                        ) {
-                            engineUpdateRetried = true
-                            if (activeCount() > 1) throw error
-                            log(
-                                taskId,
-                                "warning",
-                                "Updating the download engine and retrying once.",
-                                spec.incognito,
+                        when (
+                            val decision = DownloadRetryPolicy.decide(
+                                classified = classified,
+                                freshRetries = freshRetries,
+                                engineUpdateRetried = engineUpdateRetried,
+                                stopRequested = desiredTerminalStatus[taskId] != null,
                             )
-                            val freshness = engine.ensureFresh(
-                                settings.updateChannel,
-                                force = true,
-                            )
-                            persistEngineVersion(freshness)
-                            if (!freshness.canRetryAfterEngineUpdate) {
-                                log(taskId, "error", freshness.message, spec.incognito)
-                                throw error
-                            }
-                            log(taskId, "info", freshness.message, spec.incognito)
-                            continue
-                        }
-                        if (!ErrorClassifier.shouldFreshRetry(classified.kind, freshRetries) ||
-                            desiredTerminalStatus[taskId] != null
                         ) {
-                            throw error
-                        }
-                        freshRetries += 1
-                        val finalFreshRetry = freshRetries >= ErrorClassifier.MAX_FRESH_RETRIES
-                        log(
-                            taskId,
-                            "warning",
-                            if (finalFreshRetry) {
-                                "Media URL rejected. Re-analyzing and trying a compatible format " +
-                                    "(attempt $freshRetries of ${ErrorClassifier.MAX_FRESH_RETRIES})."
-                            } else {
-                                "Media URL rejected. Re-analyzing for fresh formats " +
-                                    "(attempt $freshRetries of ${ErrorClassifier.MAX_FRESH_RETRIES})."
-                            },
-                            spec.incognito,
-                        )
-                        val fresh = engine.probe(
-                            url = currentSpec.url,
-                            flatPlaylist = false,
-                            options = currentSpec.options,
-                            cookieFile = cookieFile,
-                            processId = "$processId-probe$freshRetries",
-                        )
-                        val selector = currentSpec.options.formatSelector
-                        val selectorStillValid = selector.isBlank() ||
-                            fresh.formats.any { it.formatId == selector } ||
-                            selector.split('+').all { part ->
-                                fresh.formats.any { it.formatId == part.trim() }
-                            }
-                        currentSpec = currentSpec.copy(
-                            url = fresh.webpageUrl.ifBlank { currentSpec.url },
-                            title = fresh.title.ifBlank { currentSpec.title },
-                            thumbnailUrl = fresh.thumbnailUrl.ifBlank { currentSpec.thumbnailUrl },
-                            extractor = fresh.extractor.ifBlank { currentSpec.extractor },
-                            mediaId = fresh.id.ifBlank { currentSpec.mediaId },
-                            uploader = fresh.uploader.ifBlank { currentSpec.uploader },
-                            durationSeconds = if (fresh.durationSeconds > 0) {
-                                fresh.durationSeconds
-                            } else {
-                                currentSpec.durationSeconds
-                            },
-                            options = when {
-                                finalFreshRetry -> ErrorClassifier.saferFallback(currentSpec.options)
-                                selectorStillValid -> currentSpec.options
-                                else -> currentSpec.options.copy(formatSelector = "")
-                            },
-                        )
-                        val refreshed = currentSpec.scrubbedForIncognito()
-                        updateTask(taskId) {
-                            it.withIncognitoScrub(json.encodeToString(refreshed), terminal = false)
-                                .copy(
-                                    title = if (refreshed.incognito) {
-                                        ""
-                                    } else {
-                                        refreshed.title.ifBlank { it.title }
-                                    },
-                                    thumbnailUrl = if (refreshed.incognito) {
-                                        ""
-                                    } else {
-                                        refreshed.thumbnailUrl.ifBlank { it.thumbnailUrl }
-                                    },
+                            DownloadRetryPolicy.Decision.EngineUpdate -> {
+                                engineUpdateRetried = true
+                                if (activeCount() > 1) throw error
+                                log(
+                                    taskId,
+                                    "warning",
+                                    "Updating the download engine and retrying once.",
+                                    spec.incognito,
                                 )
+                                val freshness = engine.ensureFresh(
+                                    settings.updateChannel,
+                                    force = true,
+                                )
+                                persistEngineVersion(freshness)
+                                if (!freshness.canRetryAfterEngineUpdate) {
+                                    log(taskId, "error", freshness.message, spec.incognito)
+                                    throw error
+                                }
+                                log(taskId, "info", freshness.message, spec.incognito)
+                            }
+                            is DownloadRetryPolicy.Decision.Fresh -> {
+                                freshRetries = decision.retryNumber
+                                log(
+                                    taskId,
+                                    "warning",
+                                    if (decision.finalRetry) {
+                                        "Media URL rejected. Re-analyzing and trying a compatible format " +
+                                            "(attempt $freshRetries of ${ErrorClassifier.MAX_FRESH_RETRIES})."
+                                    } else {
+                                        "Media URL rejected. Re-analyzing for fresh formats " +
+                                            "(attempt $freshRetries of ${ErrorClassifier.MAX_FRESH_RETRIES})."
+                                    },
+                                    spec.incognito,
+                                )
+                                val probeProcessId = "$processId-probe$freshRetries"
+                                val fresh = withActiveProcess(taskId, probeProcessId) {
+                                    engine.probe(
+                                        url = currentSpec.url,
+                                        flatPlaylist = false,
+                                        options = currentSpec.options,
+                                        cookieFile = cookieFile,
+                                        processId = probeProcessId,
+                                    )
+                                }
+                                currentSpec = DownloadRetryPolicy.refreshedSpec(
+                                    current = currentSpec,
+                                    fresh = fresh,
+                                    finalRetry = decision.finalRetry,
+                                )
+                                val refreshed = currentSpec.scrubbedForIncognito()
+                                stateStore.updateIfStatus(
+                                    taskId,
+                                    setOf(TaskStatus.RUNNING, TaskStatus.PROBING),
+                                ) {
+                                    it.withIncognitoScrub(
+                                        json.encodeToString(refreshed),
+                                        terminal = false,
+                                    ).copy(
+                                        title = if (refreshed.incognito) {
+                                            ""
+                                        } else {
+                                            refreshed.title.ifBlank { it.title }
+                                        },
+                                        thumbnailUrl = if (refreshed.incognito) {
+                                            ""
+                                        } else {
+                                            refreshed.thumbnailUrl.ifBlank { it.thumbnailUrl }
+                                        },
+                                    )
+                                }
+                            }
+                            DownloadRetryPolicy.Decision.Fail -> throw error
                         }
                     }
                 }
                 @Suppress("UNREACHABLE_CODE")
                 throw IllegalStateException("Download loop ended without a result.")
+            } finally {
+                withContext(NonCancellable) { reporter.closeAndJoin() }
             }
-            updateTask(taskId) {
+        }
+    }
+
+    /** Returns false when pause/cancel/remove won the race during publish. */
+    private suspend fun publishResult(
+        taskId: String,
+        currentSpec: DownloadSpec,
+        result: EngineResult,
+        settings: AppSettings,
+    ): Boolean {
+        stateStore.updateIfStatus(taskId, setOf(TaskStatus.RUNNING, TaskStatus.PROBING)) {
+            it.copy(
+                phase = DownloadPhase.PUBLISHING.name,
+                progressPercent = 100f,
+                speedBytesPerSecond = 0,
+                etaSeconds = 0,
+            )
+        }
+        val primary = publisher.publish(taskId, currentSpec, result)
+        val now = System.currentTimeMillis()
+        val completed = stateStore.updateIfStatus(
+            taskId,
+            setOf(TaskStatus.RUNNING, TaskStatus.PROBING),
+        ) {
+            terminalScrubbed(
                 it.copy(
-                    phase = DownloadPhase.PUBLISHING.name,
+                    status = TaskStatus.COMPLETED.name,
+                    phase = DownloadPhase.COMPLETED.name,
                     progressPercent = 100f,
+                    downloadedBytes = primary.sizeBytes,
+                    totalBytes = primary.sizeBytes,
                     speedBytesPerSecond = 0,
                     etaSeconds = 0,
-                )
-            }
-            val published = storagePublisher.publish(taskId, result.outputPaths, currentSpec.destinationUri)
-            val primary = published.first()
-            val now = System.currentTimeMillis()
-            updateTask(taskId) {
-                terminalScrubbed(
-                    it.copy(
-                        status = TaskStatus.COMPLETED.name,
-                        phase = DownloadPhase.COMPLETED.name,
-                        progressPercent = 100f,
-                        downloadedBytes = primary.sizeBytes,
-                        totalBytes = primary.sizeBytes,
-                        speedBytesPerSecond = 0,
-                        etaSeconds = 0,
-                        processId = "",
-                        outputUri = primary.uri.toString(),
-                        outputName = primary.name,
-                        outputMimeType = primary.mimeType,
-                        outputSizeBytes = primary.sizeBytes,
-                        completedAtMillis = now,
+                    processId = "",
+                    outputUri = primary.uri.toString(),
+                    outputName = primary.name,
+                    outputMimeType = primary.mimeType,
+                    outputSizeBytes = primary.sizeBytes,
+                    completedAtMillis = now,
+                ),
+            )
+        } ?: return false
+        publisher.recordAndCleanUp(taskId, currentSpec, now)
+        log(
+            taskId,
+            "info",
+            "Saved ${primary.name} (${primary.sizeBytes} bytes).",
+            currentSpec.incognito,
+        )
+        if (settings.notificationsEnabled) {
+            notifications.showCompleted(completed)
+        }
+        return true
+    }
+
+    private suspend fun handleEngineCanceled(taskId: String, incognito: Boolean) {
+        when (desiredTerminalStatus.remove(taskId)) {
+            TaskStatus.PAUSED -> {
+                stateStore.updateIfStatus(
+                    taskId,
+                    setOf(
+                        TaskStatus.RUNNING,
+                        TaskStatus.PROBING,
+                        TaskStatus.QUEUED,
+                        TaskStatus.SCHEDULED,
                     ),
-                )
-            }
-            if (!currentSpec.incognito && currentSpec.extractor.isNotBlank() &&
-                currentSpec.mediaId.isNotBlank()
-            ) {
-                database.downloadArchive().insert(
-                    DownloadArchiveEntity(
-                        extractor = currentSpec.extractor,
-                        mediaId = currentSpec.mediaId,
-                        title = currentSpec.title,
-                        downloadedAtMillis = now,
-                    ),
-                )
-            }
-            log(taskId, "info", "Saved ${primary.name} (${primary.sizeBytes} bytes).", spec.incognito)
-            storagePublisher.deleteTaskFiles(taskId)
-            database.downloadTasks().getById(taskId)?.let { completed ->
-                if (settings.notificationsEnabled) notifications.showCompleted(completed)
-            }
-        } catch (error: EngineCanceledException) {
-            when (desiredTerminalStatus.remove(taskId)) {
-                TaskStatus.PAUSED -> {
-                    updateTask(taskId) {
-                        it.copy(
-                            status = TaskStatus.PAUSED.name,
-                            phase = DownloadPhase.QUEUED.name,
-                            processId = "",
-                            speedBytesPerSecond = 0,
-                            etaSeconds = 0,
-                        )
-                    }
-                    log(taskId, "info", "Download paused. Partial files were kept.", spec.incognito)
-                }
-                TaskStatus.CANCELED -> finishCanceled(taskId, deletePartialFiles = false)
-                else -> {
-                    updateTask(taskId) {
-                        it.copy(
-                            status = TaskStatus.INTERRUPTED.name,
-                            phase = DownloadPhase.QUEUED.name,
-                            processId = "",
-                            speedBytesPerSecond = 0,
-                            etaSeconds = 0,
-                        )
-                    }
-                }
-            }
-        } catch (error: Throwable) {
-            val output = (error as? EngineExecutionException)?.output ?: error.message.orEmpty()
-            val classified = ErrorClassifier.classify(output, 1)
-            if (classified.kind == ErrorKind.COOKIE_INVALID && cookieProfileId != null) {
-                cookieVault.markStatus(cookieProfileId, "needs-login")
-            }
-            val shouldRetry = settings.autoRetry &&
-                ErrorClassifier.shouldAutoRetry(
-                    kind = classified.kind,
-                    retryable = classified.retryable,
-                    attempt = attempt,
-                    maxAutoRetries = settings.maxAutoRetries,
-                ) &&
-                desiredTerminalStatus[taskId] == null
-            if (shouldRetry) {
-                val delayMillis = (15_000 * 2.0.pow((attempt - 1).coerceAtLeast(0))).toLong()
-                    .coerceAtMost(15 * 60 * 1000)
-                updateTask(taskId) {
+                ) {
                     it.copy(
-                        status = TaskStatus.SCHEDULED.name,
+                        status = TaskStatus.PAUSED.name,
                         phase = DownloadPhase.QUEUED.name,
                         processId = "",
                         speedBytesPerSecond = 0,
                         etaSeconds = 0,
-                        errorKind = classified.kind.name,
-                        errorMessage = classified.message,
-                        scheduledAtMillis = System.currentTimeMillis() + delayMillis,
                     )
                 }
+                log(taskId, "info", "Download paused. Partial files were kept.", incognito)
+            }
+            TaskStatus.CANCELED -> finishCanceled(taskId)
+            else -> {
+                stateStore.updateIfStatus(
+                    taskId,
+                    setOf(TaskStatus.RUNNING, TaskStatus.PROBING, TaskStatus.CANCELING),
+                ) {
+                    it.copy(
+                        status = TaskStatus.INTERRUPTED.name,
+                        phase = DownloadPhase.QUEUED.name,
+                        processId = "",
+                        speedBytesPerSecond = 0,
+                        etaSeconds = 0,
+                    )
+                }
+            }
+        }
+    }
+
+    /** Settles a pause/cancel request that arrived outside engine execution. */
+    private suspend fun finishDesired(taskId: String) {
+        when (desiredTerminalStatus.remove(taskId)) {
+            TaskStatus.PAUSED -> {
+                stateStore.updateIfStatus(
+                    taskId,
+                    setOf(
+                        TaskStatus.RUNNING,
+                        TaskStatus.PROBING,
+                        TaskStatus.QUEUED,
+                        TaskStatus.SCHEDULED,
+                    ),
+                ) {
+                    it.copy(
+                        status = TaskStatus.PAUSED.name,
+                        phase = DownloadPhase.QUEUED.name,
+                        processId = "",
+                        speedBytesPerSecond = 0,
+                        etaSeconds = 0,
+                    )
+                }
+            }
+            TaskStatus.CANCELED -> finishCanceled(taskId)
+            else -> Unit
+        }
+    }
+
+    private suspend fun handleFailure(
+        taskId: String,
+        claimed: DownloadTaskEntity,
+        spec: DownloadSpec,
+        settings: AppSettings,
+        attempt: Int,
+        cookieProfileId: String?,
+        error: Throwable,
+    ) {
+        if (desiredTerminalStatus[taskId] != null) {
+            finishDesired(taskId)
+            return
+        }
+        val output = (error as? EngineExecutionException)?.output ?: error.message.orEmpty()
+        val classified = ErrorClassifier.classify(output, 1)
+        if (classified.kind == ErrorKind.COOKIE_INVALID && cookieProfileId != null) {
+            cookieVault.markStatus(cookieProfileId, "needs-login")
+        }
+        val shouldRetry = DownloadRetryPolicy.shouldAutoRetry(
+            classified = classified,
+            attempt = attempt,
+            autoRetryEnabled = settings.autoRetry,
+            maxAutoRetries = settings.maxAutoRetries,
+            stopRequested = desiredTerminalStatus[taskId] != null,
+        )
+        if (shouldRetry) {
+            val delayMillis = DownloadRetryPolicy.autoRetryDelayMillis(attempt)
+            val scheduled = stateStore.updateIfStatus(
+                taskId,
+                setOf(TaskStatus.RUNNING, TaskStatus.PROBING),
+            ) {
+                it.copy(
+                    status = TaskStatus.SCHEDULED.name,
+                    phase = DownloadPhase.QUEUED.name,
+                    processId = "",
+                    speedBytesPerSecond = 0,
+                    etaSeconds = 0,
+                    errorKind = classified.kind.name,
+                    errorMessage = classified.message,
+                    scheduledAtMillis = System.currentTimeMillis() + delayMillis,
+                )
+            }
+            if (scheduled != null) {
                 log(
                     taskId,
                     "warning",
                     "${classified.message} Automatic retry scheduled.",
                     spec.incognito,
                 )
-                scope.launch {
+                lateinit var retryJob: Job
+                retryJob = scope.launch {
                     delay(delayMillis)
+                    retryJobs.remove(taskId, retryJob)
                     database.downloadTasks().releaseDueScheduled(System.currentTimeMillis())
                     startService()
                 }
-            } else {
-                val latest = database.downloadTasks().getById(taskId) ?: initialTask
-                failTask(latest, classified)
-                if (settings.notificationsEnabled) {
-                    database.downloadTasks().getById(taskId)?.let(notifications::showFailed)
-                }
+                retryJobs[taskId]?.cancel()
+                retryJobs[taskId] = retryJob
             }
-        } finally {
-            if (cookieProfileId != null && cookieFile != null) {
-                cookieVault.readBackAndDelete(cookieProfileId, cookieFile)
-            } else {
-                cookieFile?.delete()
-            }
-            desiredTerminalStatus.remove(taskId)
+            return
+        }
+        val latest = database.downloadTasks().getById(taskId) ?: claimed
+        val latestStatus = TaskTransitions.parse(latest.status)
+        if (latestStatus != null && latestStatus in TaskTransitions.terminal) {
+            // Failure after the completed commit point (archive, log, or
+            // notification) must not overwrite the terminal state.
+            log(
+                taskId,
+                "warning",
+                "Post-download step failed: ${error.message ?: error.javaClass.simpleName}",
+                spec.incognito,
+            )
+            return
+        }
+        if (failTask(latest, classified) && settings.notificationsEnabled) {
+            database.downloadTasks().getById(taskId)?.let(notifications::showFailed)
         }
     }
 
     private suspend fun ensureEngineFresh(
         taskId: String,
-        settings: com.wyzro.cassandra.core.settings.AppSettings,
+        settings: AppSettings,
         incognito: Boolean,
     ) {
         val version = engine.version()
@@ -693,7 +1153,9 @@ class DownloadManager(
             )
             return
         }
-        updateTask(taskId) { it.copy(phase = DownloadPhase.PROBING.name) }
+        stateStore.updateIfStatus(taskId, setOf(TaskStatus.RUNNING)) {
+            it.copy(phase = DownloadPhase.PROBING.name)
+        }
         log(taskId, "info", "Updating download engine ($version) before downloading.", incognito)
         val freshness = engine.ensureFresh(settings.updateChannel)
         persistEngineVersion(freshness)
@@ -703,17 +1165,13 @@ class DownloadManager(
             freshness.message,
             incognito,
         )
-        updateTask(taskId) {
-            if (it.status == TaskStatus.RUNNING.name) {
-                it.copy(phase = DownloadPhase.DOWNLOADING.name)
-            } else {
-                it
-            }
+        stateStore.updateIfStatus(taskId, setOf(TaskStatus.RUNNING)) {
+            it.copy(phase = DownloadPhase.DOWNLOADING.name)
         }
     }
 
     private suspend fun persistEngineVersion(freshness: EngineFreshnessResult) {
-        settingsStore.update {
+        updateSettings {
             it.copy(
                 engineVersion = freshness.versionAfter,
                 engineLastCheckedMillis = System.currentTimeMillis(),
@@ -728,8 +1186,13 @@ class DownloadManager(
         }
     }
 
-    private suspend fun finishCanceled(taskId: String, deletePartialFiles: Boolean) {
-        updateTask(taskId) {
+    private suspend fun finishCanceled(
+        taskId: String,
+        deletePartialFiles: Boolean? = null,
+    ) {
+        val deletePartial = (deletePartialRequests.remove(taskId) ?: false) ||
+            (deletePartialFiles ?: false)
+        val updated = stateStore.updateIfStatus(taskId, TaskTransitions.cancelable) {
             terminalScrubbed(
                 it.copy(
                     status = TaskStatus.CANCELED.name,
@@ -741,15 +1204,23 @@ class DownloadManager(
                 ),
             )
         }
-        if (deletePartialFiles) storagePublisher.deleteTaskFiles(taskId)
-        desiredTerminalStatus.remove(taskId)
+        if (deletePartial) {
+            val status = updated?.status
+                ?: database.downloadTasks().getById(taskId)?.status
+            if (status == TaskStatus.CANCELED.name) {
+                storagePublisher.deleteTaskFiles(taskId)
+            }
+        }
     }
 
     private suspend fun failTask(
         task: DownloadTaskEntity,
-        classified: com.wyzro.cassandra.core.model.ClassifiedError,
-    ) {
-        updateTask(task.id) {
+        classified: ClassifiedError,
+    ): Boolean {
+        val updated = stateStore.updateIfStatus(
+            task.id,
+            setOf(TaskStatus.RUNNING, TaskStatus.PROBING, TaskStatus.QUEUED),
+        ) {
             terminalScrubbed(
                 it.copy(
                     status = TaskStatus.FAILED.name,
@@ -763,9 +1234,10 @@ class DownloadManager(
                 ),
             )
         }
-        if (classified.technicalDetail.isNotBlank()) {
+        if (updated != null && classified.technicalDetail.isNotBlank()) {
             log(task.id, "error", classified.technicalDetail, task.incognito)
         }
+        return updated != null
     }
 
     /**
@@ -782,21 +1254,11 @@ class DownloadManager(
         return task.withIncognitoScrub(json.encodeToString(scrubbedSpec), terminal = true)
     }
 
-    private suspend fun updateTask(
-        taskId: String,
-        transform: (DownloadTaskEntity) -> DownloadTaskEntity,
-    ) {
-        val current = database.downloadTasks().getById(taskId) ?: return
-        database.downloadTasks().update(
-            transform(current).copy(updatedAtMillis = System.currentTimeMillis()),
-        )
-    }
-
     private suspend fun log(taskId: String, level: String, message: String, incognito: Boolean) {
         if (incognito) return
         val clean = Redaction.redact(message.trim()).take(4000)
         if (clean.isBlank()) return
-        database.taskLogs().insert(
+        stateStore.insertLogIfTaskExists(
             TaskLogEntity(
                 taskId = taskId,
                 level = level,
@@ -806,8 +1268,32 @@ class DownloadManager(
         )
     }
 
+    private suspend fun <T> withActiveProcess(
+        taskId: String,
+        processId: String,
+        block: suspend () -> T,
+    ): T {
+        val processes = activeProcessIds.computeIfAbsent(taskId) {
+            Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
+        }
+        processes.add(processId)
+        try {
+            return block()
+        } finally {
+            processes.remove(processId)
+        }
+    }
+
+    private fun destroyActiveProcesses(taskId: String, databaseProcessId: String) {
+        val processIds = activeProcessIds[taskId]?.toList().orEmpty().toMutableSet()
+        if (databaseProcessId.isNotBlank()) processIds += databaseProcessId
+        processIds.forEach { engine.cancel(it) }
+    }
+
     private fun canRun(task: DownloadTaskEntity, meteredAllowed: Boolean): Boolean {
+        canRunCheck?.let { return it(task, meteredAllowed) }
         val connectivity = appContext.getSystemService(ConnectivityManager::class.java)
+            ?: return false
         val network = connectivity.activeNetwork ?: return false
         val capabilities = connectivity.getNetworkCapabilities(network) ?: return false
         if (!capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) return false
@@ -825,5 +1311,30 @@ class DownloadManager(
     private fun sha256(value: String): String {
         val digest = MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8))
         return digest.joinToString("") { "%02x".format(it) }
+    }
+
+    /** Per-key mutexes with reference counting so the map cannot leak. */
+    private class RefCountedMutexMap {
+        private class Entry {
+            val mutex = Mutex()
+            var references = 0
+        }
+
+        private val guard = Any()
+        private val entries = mutableMapOf<String, Entry>()
+
+        suspend fun <T> withLock(key: String, block: suspend () -> T): T {
+            val entry = synchronized(guard) {
+                entries.getOrPut(key) { Entry() }.also { it.references += 1 }
+            }
+            try {
+                return entry.mutex.withLock { block() }
+            } finally {
+                synchronized(guard) {
+                    entry.references -= 1
+                    if (entry.references <= 0) entries.remove(key, entry)
+                }
+            }
+        }
     }
 }
