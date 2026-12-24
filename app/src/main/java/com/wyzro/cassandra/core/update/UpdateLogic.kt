@@ -1,0 +1,226 @@
+package com.wyzro.cassandra.core.update
+
+import java.io.File
+import java.io.InputStream
+import java.net.URI
+import java.security.MessageDigest
+
+data class UpdateInfo(
+    val version: String,
+    val notes: String,
+    val apkUrl: String,
+    val apkName: String,
+    val checksumUrl: String? = null,
+    val expectedSha256: String? = null,
+)
+
+data class ReleaseAsset(
+    val name: String,
+    val url: String,
+    val digest: String? = null,
+)
+
+enum class UpdateErrorKind {
+    NETWORK,
+    HTTP,
+    INVALID_ASSET,
+    NO_ASSET,
+    CHECKSUM,
+    PACKAGE,
+    BUSY,
+}
+
+class UpdateException(
+    val kind: UpdateErrorKind,
+    message: String,
+    cause: Throwable? = null,
+) : Exception(message, cause)
+
+/** Pure update rules: version ordering, asset choice, and download validation. */
+object UpdateLogic {
+    private const val RELEASE_PATH_PREFIX = "/wyzro/Cassandra/releases/download/"
+    private val redirectHosts = setOf(
+        "github.com",
+        "objects.githubusercontent.com",
+        "release-assets.githubusercontent.com",
+    )
+    private val apkNamePattern = Regex("""[A-Za-z0-9][A-Za-z0-9._-]*\.apk""")
+    private val sha256Pattern = Regex("""[0-9a-fA-F]{64}""")
+
+    fun isNewer(latest: String, current: String): Boolean {
+        val comparison = compareVersions(latest, current) ?: return false
+        return comparison > 0
+    }
+
+    /** Semantic-version ordering; null when either core version is malformed. */
+    fun compareVersions(first: String, second: String): Int? {
+        val a = parseVersion(first) ?: return null
+        val b = parseVersion(second) ?: return null
+        for (index in 0 until maxOf(a.core.size, b.core.size)) {
+            val left = a.core.getOrElse(index) { 0 }
+            val right = b.core.getOrElse(index) { 0 }
+            if (left != right) return left.compareTo(right)
+        }
+        if (a.preRelease.isEmpty() && b.preRelease.isEmpty()) return 0
+        if (a.preRelease.isEmpty()) return 1
+        if (b.preRelease.isEmpty()) return -1
+        for (index in 0 until maxOf(a.preRelease.size, b.preRelease.size)) {
+            val left = a.preRelease.getOrNull(index) ?: return -1
+            val right = b.preRelease.getOrNull(index) ?: return 1
+            val leftNumber = left.toLongOrNull()
+            val rightNumber = right.toLongOrNull()
+            val comparison = when {
+                leftNumber != null && rightNumber != null ->
+                    leftNumber.compareTo(rightNumber)
+                leftNumber != null -> -1
+                rightNumber != null -> 1
+                else -> left.compareTo(right)
+            }
+            if (comparison != 0) return comparison
+        }
+        return 0
+    }
+
+    private data class ParsedVersion(val core: List<Int>, val preRelease: List<String>)
+
+    private fun parseVersion(raw: String): ParsedVersion? {
+        val cleaned = raw.trim().removePrefix("v").removePrefix("V")
+            .substringBefore("+")
+        if (cleaned.isBlank()) return null
+        val coreText = cleaned.substringBefore("-")
+        val core = coreText.split(".").map { part ->
+            if (part.isEmpty() || !part.all(Char::isDigit)) return null
+            part.toIntOrNull() ?: return null
+        }
+        val preRelease = cleaned.substringAfter("-", "")
+            .split(".")
+            .filter { it.isNotEmpty() }
+        return ParsedVersion(core, preRelease)
+    }
+
+    /**
+     * Picks the release APK for the first supported ABI that has one.
+     * Never falls back to another ABI; a universal APK is the only fallback.
+     */
+    fun selectApkAsset(assets: List<ReleaseAsset>, supportedAbis: List<String>): ReleaseAsset? {
+        val candidates = assets.filter { asset ->
+            sanitizeApkName(asset.name) != null && !hasToken(asset.name, "debug")
+        }
+        for (abi in supportedAbis) {
+            candidates.firstOrNull { hasToken(it.name, abi) }?.let { return it }
+        }
+        return candidates.firstOrNull { hasToken(it.name, "universal") }
+    }
+
+    fun selectChecksumAsset(assets: List<ReleaseAsset>): ReleaseAsset? =
+        assets.firstOrNull { it.name.equals("SHA256SUMS.txt", ignoreCase = true) }
+
+    /** Token match so "x86" never matches an "x86_64" asset name. */
+    private fun hasToken(name: String, token: String): Boolean {
+        if (token.isBlank()) return false
+        val lowerName = name.lowercase()
+        val lowerToken = token.lowercase()
+        var index = lowerName.indexOf(lowerToken)
+        while (index >= 0) {
+            val beforeOk = index == 0 || lowerName[index - 1] in "-_."
+            val end = index + lowerToken.length
+            val afterOk = end == lowerName.length || lowerName[end] in "-."
+            if (beforeOk && afterOk) return true
+            index = lowerName.indexOf(lowerToken, index + 1)
+        }
+        return false
+    }
+
+    /** Basename-only APK names; rejects traversal, separators, and odd characters. */
+    fun sanitizeApkName(name: String): String? {
+        val trimmed = name.trim()
+        if (trimmed.contains('/') || trimmed.contains('\\') || trimmed.contains("..")) {
+            return null
+        }
+        return trimmed.takeIf { apkNamePattern.matches(it) }
+    }
+
+    /** Release asset URLs must start at this repository over HTTPS. */
+    fun isAllowedAssetUrl(url: String): Boolean {
+        val uri = parseHttpsUri(url) ?: return false
+        return uri.host.equals("github.com", ignoreCase = true) &&
+            uri.path.startsWith(RELEASE_PATH_PREFIX) &&
+            uri.path.length > RELEASE_PATH_PREFIX.length
+    }
+
+    /** GitHub serves release downloads from these hosts after redirecting. */
+    fun isAllowedRedirectUrl(url: String): Boolean {
+        val uri = parseHttpsUri(url) ?: return false
+        return uri.host.lowercase() in redirectHosts
+    }
+
+    private fun parseHttpsUri(url: String): URI? {
+        val uri = runCatching { URI(url.trim()) }.getOrNull() ?: return null
+        if (!uri.scheme.equals("https", ignoreCase = true)) return null
+        if (uri.host.isNullOrBlank() || uri.userInfo != null) return null
+        if (uri.port != -1 && uri.port != 443) return null
+        return uri
+    }
+
+    /** Parses `sha256sum` output into lowercase hash by file basename. */
+    fun parseSha256Sums(text: String): Map<String, String> {
+        val result = mutableMapOf<String, String>()
+        text.lineSequence().forEach { line ->
+            val parts = line.trim().split(Regex("""\s+"""), limit = 2)
+            if (parts.size != 2) return@forEach
+            val hash = parts[0].lowercase()
+            if (!sha256Pattern.matches(hash)) return@forEach
+            val name = parts[1].trim().removePrefix("*")
+                .substringAfterLast('/')
+                .substringAfterLast('\\')
+            if (name.isNotBlank()) result[name] = hash
+        }
+        return result
+    }
+
+    /** GitHub asset digests look like `sha256:<hex>`. */
+    fun parseDigest(digest: String?): String? {
+        val hex = digest?.trim()?.substringAfter("sha256:", "")?.lowercase().orEmpty()
+        return hex.takeIf { sha256Pattern.matches(it) }
+    }
+
+    fun sha256Hex(input: InputStream): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        val buffer = ByteArray(64 * 1024)
+        while (true) {
+            val read = input.read(buffer)
+            if (read <= 0) break
+            digest.update(buffer, 0, read)
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    fun sha256Hex(file: File): String = file.inputStream().use { sha256Hex(it) }
+
+    fun verifyChecksum(file: File, expectedSha256: String): Boolean {
+        val expected = expectedSha256.trim().lowercase()
+        if (!sha256Pattern.matches(expected) || !file.isFile) return false
+        return MessageDigest.isEqual(
+            sha256Hex(file).toByteArray(Charsets.US_ASCII),
+            expected.toByteArray(Charsets.US_ASCII),
+        )
+    }
+
+    /** Short plain-text release notes for the About screen. */
+    fun notesSummary(notes: String, maxChars: Int = 600): String {
+        val cleaned = notes.lineSequence()
+            .map { line ->
+                line.trim()
+                    .removePrefix("#").trim()
+                    .replace(Regex("""!\[([^\]]*)]\([^)]*\)"""), "$1")
+                    .replace(Regex("""\[([^\]]+)]\([^)]*\)"""), "$1")
+                    .replace("**", "")
+                    .replace("`", "")
+            }
+            .filter { it.isNotBlank() }
+            .joinToString("\n")
+            .trim()
+        if (cleaned.length <= maxChars) return cleaned
+        return cleaned.take(maxChars).trimEnd() + "…"
+    }
+}
