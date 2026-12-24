@@ -2,6 +2,8 @@ package com.wyzro.cassandra.feature.downloads
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -32,6 +34,10 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -74,6 +80,7 @@ import com.wyzro.cassandra.ui.AdaptiveLayout
 import com.wyzro.cassandra.ui.AdaptivePage
 import com.wyzro.cassandra.ui.PageTopBar
 import com.wyzro.cassandra.ui.MediaThumbnail
+import com.wyzro.cassandra.ui.FloatingActionSurface
 
 private enum class DownloadTab {
     QUEUE,
@@ -249,6 +256,15 @@ fun DownloadsScreen(
                             index = index,
                             count = DownloadTab.entries.size,
                         ),
+                        icon = {},
+                        colors = SegmentedButtonDefaults.colors(
+                            activeContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            activeContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            activeBorderColor = MaterialTheme.colorScheme.primary,
+                            inactiveContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            inactiveContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            inactiveBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                        ),
                     ) {
                         Text(
                             text = stringResource(
@@ -291,6 +307,13 @@ fun DownloadsScreen(
                             }
                         },
                         singleLine = true,
+                        shape = MaterialTheme.shapes.medium,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            focusedBorderColor = MaterialTheme.colorScheme.primary,
+                            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                        ),
                     )
                 }
             }
@@ -455,10 +478,12 @@ private fun SelectionBar(
     onClearHistory: () -> Unit,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
+    FloatingActionSurface(modifier = Modifier.fillMaxWidth()) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 48.dp),
+            .heightIn(min = 56.dp)
+            .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = onClose) {
@@ -589,6 +614,7 @@ private fun SelectionBar(
             }
         }
     }
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -608,6 +634,20 @@ private fun TaskCard(
     val context = LocalContext.current
     val statusLabel = downloadStatusLabel(task.status)
     Card(
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(
+            containerColor = if (selected) {
+                MaterialTheme.colorScheme.primaryContainer
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerLow
+            },
+            contentColor = if (selected) {
+                MaterialTheme.colorScheme.onPrimaryContainer
+            } else {
+                MaterialTheme.colorScheme.onSurface
+            },
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
         modifier = Modifier
             .fillMaxWidth()
             .combinedClickable(
@@ -668,7 +708,7 @@ private fun TaskCard(
                 }
                 if (!selectionMode) {
                     when (task.status) {
-                        "RUNNING", "QUEUED", "PROBING" -> IconButton(
+                        "RUNNING", "QUEUED", "PROBING" -> FilledTonalIconButton(
                             onClick = { viewModel.pause(task.id) },
                         ) {
                             Icon(
@@ -676,7 +716,7 @@ private fun TaskCard(
                                 contentDescription = stringResource(R.string.ui_pause_download),
                             )
                         }
-                        "PAUSED", "INTERRUPTED", "SCHEDULED" -> IconButton(
+                        "PAUSED", "INTERRUPTED", "SCHEDULED" -> FilledTonalIconButton(
                             onClick = { viewModel.resume(task.id) },
                         ) {
                             Icon(
@@ -684,7 +724,7 @@ private fun TaskCard(
                                 contentDescription = stringResource(R.string.ui_resume_download),
                             )
                         }
-                        "FAILED", "CANCELED" -> IconButton(
+                        "FAILED", "CANCELED" -> FilledTonalIconButton(
                             onClick = { viewModel.retry(task.id) },
                         ) {
                             Icon(
@@ -693,7 +733,7 @@ private fun TaskCard(
                             )
                         }
                         "COMPLETED" -> if (task.outputUri.isNotBlank()) {
-                            IconButton(
+                            FilledTonalIconButton(
                                 onClick = {
                                     val intent = Intent(Intent.ACTION_VIEW).apply {
                                         setDataAndType(
@@ -722,9 +762,21 @@ private fun TaskCard(
                     (task.progressPercent > 0f || task.downloadedBytes > 0))
             ) {
                 Spacer(Modifier.height(12.dp))
+                val animatedProgress by animateFloatAsState(
+                    targetValue = task.progressPercent.coerceIn(0f, 100f) / 100f,
+                    animationSpec = tween(durationMillis = 250),
+                    label = "downloadProgress",
+                )
                 LinearProgressIndicator(
-                    progress = { task.progressPercent.coerceIn(0f, 100f) / 100f },
-                    modifier = Modifier.fillMaxWidth(),
+                    progress = { animatedProgress },
+                    modifier = Modifier.fillMaxWidth().height(8.dp),
+                    color = if (task.status == "RUNNING") {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    drawStopIndicator = {},
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(
@@ -747,10 +799,14 @@ private fun TaskCard(
                             .takeIf { it.isNotBlank() }
                             ?.let(::add)
                     }.joinToString(" · "),
-                    style = MaterialTheme.typography.bodyMedium.copy(
+                    style = MaterialTheme.typography.labelMedium.copy(
                         fontFeatureSettings = "tnum",
                     ),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (task.status == "RUNNING") {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

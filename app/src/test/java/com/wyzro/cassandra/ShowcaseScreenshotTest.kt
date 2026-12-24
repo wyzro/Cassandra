@@ -60,13 +60,17 @@ class ShowcaseScreenshotTest {
     private val application: CassandraApplication
         get() = ApplicationProvider.getApplicationContext()
 
-    private fun viewModel(): CassandraViewModel {
+    private fun viewModel(
+        themeMode: ThemeMode = ThemeMode.DARK,
+        seedColorArgb: Long = 0xFF6750A4,
+    ): CassandraViewModel {
         runBlocking {
             application.container.settingsStore.update {
                 it.copy(
                     firstRunComplete = true,
                     dynamicColor = false,
-                    themeMode = ThemeMode.DARK,
+                    themeMode = themeMode,
+                    seedColorArgb = seedColorArgb,
                 )
             }
         }
@@ -79,9 +83,17 @@ class ShowcaseScreenshotTest {
     }
 
     @Composable
-    private fun ShowcaseSurface(content: @Composable () -> Unit) {
+    private fun ShowcaseSurface(
+        themeMode: ThemeMode = ThemeMode.DARK,
+        seedColorArgb: Long = 0xFF6750A4,
+        content: @Composable () -> Unit,
+    ) {
         CassandraTheme(
-            settings = AppSettings(dynamicColor = false, themeMode = ThemeMode.DARK),
+            settings = AppSettings(
+                dynamicColor = false,
+                themeMode = themeMode,
+                seedColorArgb = seedColorArgb,
+            ),
         ) {
             Surface(modifier = Modifier.fillMaxSize()) {
                 content()
@@ -356,5 +368,108 @@ class ShowcaseScreenshotTest {
             }
         }
         capture("showcase-settings")
+    }
+    @Test
+    fun modernHomeLightBlue() {
+        val viewModel = viewModel(ThemeMode.LIGHT, 0xFF0B57D0)
+        composeTestRule.setContent {
+            ShowcaseSurface(ThemeMode.LIGHT, 0xFF0B57D0) {
+                HomeScreen(viewModel = viewModel, onOpenDownloads = {}, onOpenTask = {})
+            }
+        }
+        composeTestRule.onNodeWithText("Link or search")
+            .performTextInput("https://www.youtube.com/watch?v=showcase")
+        capture("modern-home-light-blue")
+    }
+
+    @Test
+    fun modernDownloadsDarkTeal() {
+        val viewModel = viewModel(ThemeMode.DARK, 0xFF006A63)
+        runBlocking {
+            application.container.database.downloadTasks().insertAll(
+                listOf(
+                    com.wyzro.cassandra.core.data.DownloadTaskEntity(
+                        id = "modern-running",
+                        url = "https://www.youtube.com/watch?v=modern",
+                        title = "Touch-Tone Telephone",
+                        extractor = "youtube",
+                        specJson = "{}",
+                        specHash = "modern-running",
+                        status = "RUNNING",
+                        phase = "DOWNLOADING",
+                        progressPercent = 42f,
+                        downloadedBytes = 5_400_000,
+                        totalBytes = 12_800_000,
+                        speedBytesPerSecond = 1_900_000,
+                        etaSeconds = 4,
+                        createdAtMillis = 2,
+                        updatedAtMillis = 2,
+                    ),
+                    com.wyzro.cassandra.core.data.DownloadTaskEntity(
+                        id = "modern-paused",
+                        url = "https://www.youtube.com/watch?v=paused",
+                        title = "Fine",
+                        extractor = "youtube",
+                        specJson = "{}",
+                        specHash = "modern-paused",
+                        status = "PAUSED",
+                        phase = "PAUSED",
+                        progressPercent = 18f,
+                        downloadedBytes = 900_000,
+                        totalBytes = 5_000_000,
+                        createdAtMillis = 1,
+                        updatedAtMillis = 1,
+                    ),
+                ),
+            )
+        }
+        composeTestRule.setContent {
+            ShowcaseSurface(ThemeMode.DARK, 0xFF006A63) {
+                DownloadsScreen(viewModel = viewModel, onOpenTask = {})
+            }
+        }
+        composeTestRule.waitUntil(timeoutMillis = 5_000) {
+            composeTestRule.onAllNodesWithText("Touch-Tone Telephone")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        capture("modern-downloads-dark-teal")
+    }
+
+    @Test
+    fun modernSettingsAppearanceLightRose() {
+        val viewModel = viewModel(ThemeMode.LIGHT, 0xFF9C4368)
+        composeTestRule.setContent {
+            ShowcaseSurface(ThemeMode.LIGHT, 0xFF9C4368) {
+                SettingsScreen(viewModel = viewModel, onOpenCookieProfiles = {})
+            }
+        }
+        composeTestRule.onNodeWithText("Appearance").performClick()
+        capture("modern-settings-appearance-light-rose")
+    }
+
+    @Test
+    fun modernPreviewAudioDarkAmber() {
+        viewModel(ThemeMode.DARK, 0xFF8A5A00)
+        composeTestRule.setContent {
+            ShowcaseSurface(ThemeMode.DARK, 0xFF8A5A00) {
+                var options by remember {
+                    mutableStateOf(DownloadOptions(mode = DownloadMode.AUDIO))
+                }
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp, vertical = 4.dp),
+                ) {
+                    DownloadOptionsEditor(
+                        options = options,
+                        onOptionsChange = { options = it },
+                        summaryFirst = true,
+                    )
+                }
+            }
+        }
+        composeTestRule.onNodeWithText("Change").performClick()
+        capture("modern-preview-audio-dark-amber")
     }
 }

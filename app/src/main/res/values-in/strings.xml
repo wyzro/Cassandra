@@ -394,7 +394,7 @@
     <string name="ui_scheduled_for">Dijadwalkan untuk</string>
     <string name="ui_secrets_and_signed_links_are_redacted">Rahasia dan bertanda tangan link disamarkan.</string>
     <string name="ui_secure_screen">Layar aman</string>
-    <string name="ui_seed_color">Warna dasar</string>
+    <string name="ui_seed_color">Warna aksen</string>
     <string name="ui_select_all_visible">Pilih semua yang terlihat</string>
     <string name="ui_select_at_least_one_item_to_download">Pilih di setidaknya satu item untuk unduhan.</string>
     <string name="ui_separate_multiple_sections_with_semicolons">Pisahkan beberapa bagian dengan titik koma.</string>

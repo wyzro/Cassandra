@@ -8,6 +8,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -79,6 +80,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
@@ -105,6 +107,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.documentfile.provider.DocumentFile
 import com.wyzro.cassandra.R
+import com.wyzro.cassandra.ui.theme.AccentChoices
+import com.wyzro.cassandra.ui.theme.cassandraColorScheme
 import com.wyzro.cassandra.core.data.CommandTemplateEntity
 import com.wyzro.cassandra.core.data.ObservedSourceEntity
 import com.wyzro.cassandra.core.engine.EngineState
@@ -158,19 +162,6 @@ private enum class ClearAction {
     TEMPORARY,
 }
 
-private data class SeedColorChoice(
-    val name: String,
-    val argb: Long,
-    val color: Color,
-)
-
-private val seedColors = listOf(
-    SeedColorChoice("Violet", 0xFF6750A4, Color(0xFF6750A4)),
-    SeedColorChoice("Teal", 0xFF006A63, Color(0xFF006A63)),
-    SeedColorChoice("Blue", 0xFF315FA8, Color(0xFF315FA8)),
-    SeedColorChoice("Rose", 0xFF9C4368, Color(0xFF9C4368)),
-    SeedColorChoice("Amber", 0xFF8A5A00, Color(0xFF8A5A00)),
-)
 
 
 @Composable
@@ -348,7 +339,15 @@ private val settingsSearchEntries = listOf(
 
 @Composable
 private fun StorageStat(label: String, value: String, modifier: Modifier = Modifier) {
-    Card(modifier = modifier.height(76.dp)) {
+    Card(
+        modifier = modifier.height(84.dp),
+        shape = MaterialTheme.shapes.large,
+        colors = androidx.compose.material3.CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+        ),
+        elevation = androidx.compose.material3.CardDefaults.cardElevation(defaultElevation = 1.dp),
+    ) {
         Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
             Text(
                 value,
@@ -547,6 +546,14 @@ fun SettingsScreen(
                         }
                     },
                     singleLine = true,
+                    shape = MaterialTheme.shapes.medium,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        focusedBorderColor = MaterialTheme.colorScheme.primary,
+                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                        focusedLeadingIconColor = MaterialTheme.colorScheme.primary,
+                    ),
                 )
             }
 
@@ -944,8 +951,7 @@ fun SettingsScreen(
                         },
                         enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
                     )
-                    if (!settings.dynamicColor || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
-                        Column(
+                    Column(
                             modifier = Modifier.padding(
                                 horizontal = 18.dp,
                                 vertical = 14.dp,
@@ -960,36 +966,56 @@ fun SettingsScreen(
                                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
-                                seedColors.forEach { choice ->
+                                AccentChoices.forEach { choice ->
                                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                         Box(
                                             modifier = Modifier
-                                                .size(48.dp)
+                                                .size(52.dp)
                                                 .clip(CircleShape)
-                                                .background(choice.color)
+                                                .background(cassandraColorScheme(Color(choice.argb), darkTheme = false).primaryContainer)
+                                                .border(
+                                                    width = if (!settings.dynamicColor && settings.seedColorArgb == choice.argb) 3.dp else 0.dp,
+                                                    color = cassandraColorScheme(Color(choice.argb), darkTheme = false).primary,
+                                                    shape = CircleShape,
+                                                )
                                                 .clickable {
                                                     viewModel.updateSettings {
-                                                        it.copy(seedColorArgb = choice.argb)
+                                                        it.copy(seedColorArgb = choice.argb, dynamicColor = false)
                                                     }
                                                 },
                                             contentAlignment = Alignment.Center,
                                         ) {
-                                            if (settings.seedColorArgb == choice.argb) {
-                                                Text(
-                                                    "✓",
-                                                    color = MaterialTheme.colorScheme.surface,
-                                                )
+                                            val preview = cassandraColorScheme(Color(choice.argb), darkTheme = false)
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(30.dp)
+                                                    .clip(CircleShape)
+                                                    .background(preview.primary),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                if (!settings.dynamicColor && settings.seedColorArgb == choice.argb) {
+                                                    Text("✓", color = preview.onPrimary)
+                                                }
                                             }
                                         }
                                         Spacer(Modifier.height(6.dp))
                                         Text(
                                             choice.name,
                                             style = MaterialTheme.typography.labelMedium,
+                                            color = if (!settings.dynamicColor && settings.seedColorArgb == choice.argb) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            },
+                                            fontWeight = if (!settings.dynamicColor && settings.seedColorArgb == choice.argb) {
+                                                androidx.compose.ui.text.font.FontWeight.Bold
+                                            } else {
+                                                androidx.compose.ui.text.font.FontWeight.Normal
+                                            },
                                         )
                                     }
                                 }
                             }
-                        }
                     }
                     SettingSwitch(
                         icon = Icons.Filled.DarkMode,
@@ -1479,6 +1505,8 @@ fun SettingsScreen(
                                 LinearProgressIndicator(
                                     progress = { progress },
                                     modifier = Modifier.fillMaxWidth(),
+                                color = MaterialTheme.colorScheme.primary,
+                                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                                 )
                                 Spacer(Modifier.height(12.dp))
                             }
@@ -1582,6 +1610,8 @@ fun SettingsScreen(
                                 (downloaded.toFloat() / budgetBytes.toFloat()).coerceIn(0f, 1f)
                             },
                             modifier = Modifier.fillMaxWidth(),
+                                color = MaterialTheme.colorScheme.primary,
+                                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                         )
                     }
                     if (duplicateGroups.isNotEmpty()) {

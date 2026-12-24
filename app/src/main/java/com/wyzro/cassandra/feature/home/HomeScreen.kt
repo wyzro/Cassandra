@@ -38,6 +38,9 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Checkbox
@@ -278,7 +281,15 @@ fun HomeScreen(
     ) {
         if (!settings.firstRunComplete) {
             item {
-                Card(modifier = Modifier.fillMaxWidth()) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.large,
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                    ),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                ) {
                     Column(modifier = Modifier.padding(if (layout.isCompact) 16.dp else 20.dp)) {
                         Text(stringResource(R.string.home_finish_setup), style = MaterialTheme.typography.titleLarge)
                         Spacer(Modifier.height(6.dp))
@@ -366,6 +377,18 @@ fun HomeScreen(
                             }
                         }
                     },
+                    shape = MaterialTheme.shapes.medium,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        focusedBorderColor = MaterialTheme.colorScheme.primary,
+                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                        focusedLabelColor = MaterialTheme.colorScheme.primary,
+                        unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        focusedLeadingIconColor = MaterialTheme.colorScheme.primary,
+                        unfocusedLeadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        cursorColor = MaterialTheme.colorScheme.primary,
+                    ),
                     minLines = if (isBulk) 3 else 1,
                     maxLines = if (isBulk) 8 else 3,
                     supportingText = {
@@ -516,7 +539,8 @@ fun HomeScreen(
                             (isBulk || isSingleLink).let { linkAction ->
                                 !linkAction || probeState !is ProbeState.Analyzing
                             },
-                        modifier = Modifier.weight(1f),
+                        shape = MaterialTheme.shapes.extraLarge,
+                        modifier = Modifier.weight(1f).heightIn(min = 56.dp),
                     ) {
                         Icon(
                             if (isSingleLink || isBulk) {
@@ -544,7 +568,13 @@ fun HomeScreen(
                         )
                     }
                     if (isSingleLink) {
-                        TextButton(
+                        FilledTonalButton(
+                            colors = androidx.compose.material3.ButtonDefaults.filledTonalButtonColors(
+                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            ),
+                            shape = MaterialTheme.shapes.extraLarge,
+                            modifier = Modifier.heightIn(min = 56.dp),
                             onClick = {
                                 viewModel.analyze(
                                     detectedUrls.firstOrNull() ?: trimmedInput,
@@ -593,7 +623,15 @@ fun HomeScreen(
                 }
             }
             is ProbeState.Failed -> if (state.previewEntry == null) item {
-                Card(modifier = Modifier.fillMaxWidth()) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.large,
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                    ),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                ) {
                     Column(modifier = Modifier.padding(if (layout.isCompact) 16.dp else 22.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Filled.ErrorOutline, contentDescription = null)
@@ -759,8 +797,11 @@ fun HomeScreen(
                     }
                     Spacer(Modifier.height(10.dp))
                     LinearProgressIndicator(
-                        progress = { task.progressPercent / 100f },
-                        modifier = Modifier.fillMaxWidth(),
+                        progress = { task.progressPercent.coerceIn(0f, 100f) / 100f },
+                        modifier = Modifier.fillMaxWidth().height(8.dp),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        drawStopIndicator = {},
                     )
                 }
                 HorizontalDivider()
@@ -820,7 +861,15 @@ fun HomeScreen(
         modifier = Modifier
             .align(Alignment.BottomCenter)
             .padding(horizontal = 16.dp, vertical = 16.dp),
-    )
+    ) { data ->
+        androidx.compose.material3.Snackbar(
+            snackbarData = data,
+            shape = MaterialTheme.shapes.large,
+            containerColor = MaterialTheme.colorScheme.inverseSurface,
+            contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+            actionColor = MaterialTheme.colorScheme.inversePrimary,
+        )
+    }
     }
     }
 
@@ -832,6 +881,16 @@ fun HomeScreen(
         ModalBottomSheet(
             onDismissRequest = viewModel::clearProbe,
             sheetState = sheetState,
+            shape = MaterialTheme.shapes.extraLarge,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            dragHandle = {
+                Surface(
+                    modifier = Modifier.padding(top = 12.dp, bottom = 8.dp).size(width = 44.dp, height = 5.dp),
+                    shape = MaterialTheme.shapes.extraLarge,
+                    color = MaterialTheme.colorScheme.outlineVariant,
+                ) {}
+            },
         ) {
           if (readyState == null) {
             val entry = analyzingEntry ?: failedEntryState!!.previewEntry!!
@@ -1008,7 +1067,7 @@ private fun PreviewContent(
         modifier = Modifier
             .widthIn(max = 880.dp)
             .fillMaxWidth()
-            .heightIn(max = 900.dp),
+            .heightIn(max = 780.dp),
     ) {
     Column(
         modifier = Modifier
@@ -1085,6 +1144,13 @@ private fun PreviewContent(
                 label = { Text(stringResource(R.string.preview_search_playlist)) },
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                 singleLine = true,
+                shape = MaterialTheme.shapes.medium,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    focusedBorderColor = MaterialTheme.colorScheme.primary,
+                    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                ),
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilledTonalButton(
@@ -1252,15 +1318,20 @@ private fun PreviewContent(
         )
         Spacer(Modifier.height(8.dp))
     }
-    HorizontalDivider()
     Button(
         onClick = {
             onDownload(selectedEntries, options, scheduledAt, wifiOnly, chargingOnly)
         },
         enabled = !metadata.isPlaylist || selectedEntries.isNotEmpty(),
+        shape = MaterialTheme.shapes.extraLarge,
+        elevation = androidx.compose.material3.ButtonDefaults.buttonElevation(
+            defaultElevation = 6.dp,
+            pressedElevation = 2.dp,
+        ),
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp)
+            .heightIn(min = 56.dp),
     ) {
         Icon(Icons.Filled.Download, contentDescription = null)
         Spacer(Modifier.width(8.dp))

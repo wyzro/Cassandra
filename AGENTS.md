@@ -43,8 +43,8 @@ Use Conventional Commits in English, for example `feat: add playlist download qu
 - Chips and action rows use equal-width, equal-height grid cells. Do not use wrap-flow rows that leave ragged edges.
 - Choice sets with many options use full-width exposed dropdown fields, not chip or card grids.
 - Keep icon seats consistent (same size, same padding) and metadata aligned in one line where possible.
-- Use Material 3 patterns only: colorScheme, typography, and shapes tokens plus standard Material 3 components with default styling. No hardcoded colors, custom shapes, glass, blur, or translucency outside the theme definition and brand icon assets.
-- Full Google Material defaults only: default Typography() and Shapes(), default component colors, elevations, and shapes, standard Material 3 components. No custom visual styling, custom cards, icon seats, or indicators. Custom layout spacing and alignment for symmetry is fine.
+- Material 3 expressive floating design: one generated color scheme drives every component role. Dynamic color and accent seeds derive the full scheme (primary, secondary, tertiary, containers, surfaces, outlines) from one hue family; never recolor only the primary roles. No hardcoded colors outside the theme definition, accent choices, and brand assets.
+- Standard full-width bottom navigation and navigation rail, floating toolbars and primary action surfaces, tonal surfaces, one radius scale (8/14/20/28/36dp), subtle shadow, and one primary action per screen. No glass, blur, or translucency. Keep the surface simple: rare options stay behind advanced disclosure.
 - Prefer flat sections separated by spacing and dividers over nested cards. A surface should not contain another card unless it is a distinct selectable object.
 - Bulk toolbars use symmetric rows with a fixed number of cells; disabled cells stay in place instead of collapsing the row.
 - Loading states use skeletons that match the final row layout. Empty states use the shared EmptyState component.
