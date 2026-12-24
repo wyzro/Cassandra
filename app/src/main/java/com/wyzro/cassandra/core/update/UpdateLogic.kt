@@ -211,7 +211,7 @@ object UpdateLogic {
         val cleaned = notes.lineSequence()
             .map { line ->
                 line.trim()
-                    .removePrefix("#").trim()
+                    .trimStart('#').trim()
                     .replace(Regex("""!\[([^\]]*)]\([^)]*\)"""), "$1")
                     .replace(Regex("""\[([^\]]+)]\([^)]*\)"""), "$1")
                     .replace("**", "")
