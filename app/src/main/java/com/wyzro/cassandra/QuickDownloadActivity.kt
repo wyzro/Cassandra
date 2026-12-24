@@ -32,7 +32,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material3.Button
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -60,6 +59,7 @@ import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.util.AppLanguage
 import com.wyzro.cassandra.core.model.DownloadSpec
 import com.wyzro.cassandra.core.model.QualityPreset
+import com.wyzro.cassandra.core.util.SharedLinkIntake
 import com.wyzro.cassandra.core.util.Urls
 import com.wyzro.cassandra.feature.CassandraViewModel
 import com.wyzro.cassandra.feature.options.DownloadOptionsEditor
@@ -74,11 +74,13 @@ class QuickDownloadActivity : ComponentActivity() {
     }
 
     private var sharedText by mutableStateOf("")
+    private var smsIntake by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         sharedText = extractSharedText(intent)
+        smsIntake = SharedLinkIntake.isSmsScheme(intent?.data?.scheme)
         setContent {
             val viewModel: CassandraViewModel = viewModel()
             val settings by viewModel.settings.collectAsState()
@@ -86,6 +88,7 @@ class QuickDownloadActivity : ComponentActivity() {
                 QuickDownloadSheet(
                     viewModel = viewModel,
                     sharedText = sharedText,
+                    smsIntake = smsIntake,
                     onDismiss = ::finish,
                     onOpenApp = {
                         startActivity(
@@ -106,16 +109,27 @@ class QuickDownloadActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         sharedText = extractSharedText(intent)
+        smsIntake = SharedLinkIntake.isSmsScheme(intent.data?.scheme)
     }
 
     private fun extractSharedText(intent: Intent?): String {
         if (intent == null) return ""
-        return listOf(
+        val sms = SharedLinkIntake.isSmsScheme(intent.data?.scheme)
+        val texts = listOf(
+            intent.getStringExtra("sms_body"),
+            intent.getStringExtra("body"),
+            intent.data?.getQueryParameter("body"),
+            intent.data?.getQueryParameter("sms_body"),
             intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.toString(),
             intent.getStringExtra(Intent.EXTRA_TEXT),
             intent.getStringExtra(Intent.EXTRA_SUBJECT),
-            intent.dataString,
-        ).firstOrNull { !it.isNullOrBlank() }.orEmpty().trim()
+            if (sms) null else intent.dataString,
+        )
+        return if (sms) {
+            SharedLinkIntake.extractUrls(texts).joinToString("\n")
+        } else {
+            texts.firstOrNull { !it.isNullOrBlank() }.orEmpty().trim()
+        }
     }
 
     companion object {
@@ -128,6 +142,7 @@ class QuickDownloadActivity : ComponentActivity() {
 private fun QuickDownloadSheet(
     viewModel: CassandraViewModel,
     sharedText: String,
+    smsIntake: Boolean = false,
     onDismiss: () -> Unit,
     onOpenApp: () -> Unit,
 ) {
@@ -140,6 +155,7 @@ private fun QuickDownloadSheet(
     var options by remember { mutableStateOf(DownloadOptions()) }
     var loaded by remember { mutableStateOf(false) }
     var askBeforeDownload by remember { mutableStateOf(true) }
+    var autoDownloadSharedLinks by remember { mutableStateOf(true) }
     var submitting by remember { mutableStateOf(false) }
     var autoSubmitted by remember(sharedText) { mutableStateOf(false) }
 
@@ -184,7 +200,7 @@ private fun QuickDownloadSheet(
                     url = url,
                     title = Urls.displayHost(url).ifBlank { sharedText.take(120) },
                     options = options,
-                    destinationUri = settings.destinationUri,
+                    destinationUri = settings.destinationFor(options.mode),
                     incognito = settings.incognito,
                 )
             }
@@ -217,11 +233,23 @@ private fun QuickDownloadSheet(
         }.getOrDefault(QualityPreset.BEST)
         options = settings.defaultOptions.copy(preset = preset, formatSelector = "")
         askBeforeDownload = settings.askBeforeQuickDownload
+        autoDownloadSharedLinks = settings.autoDownloadSharedLinks
         loaded = true
     }
 
-    LaunchedEffect(loaded, askBeforeDownload, urls) {
-        if (loaded && !askBeforeDownload && urls.isNotEmpty() && !autoSubmitted) {
+    LaunchedEffect(loaded, askBeforeDownload, autoDownloadSharedLinks, smsIntake, urls) {
+        if (!loaded || autoSubmitted) return@LaunchedEffect
+        if (smsIntake && urls.isEmpty()) {
+            autoSubmitted = true
+            Toast.makeText(
+                context,
+                resources.getString(R.string.home_no_link_shared),
+                Toast.LENGTH_SHORT,
+            ).show()
+            onDismiss()
+        } else if (urls.isNotEmpty() &&
+            (!askBeforeDownload || (smsIntake && autoDownloadSharedLinks))
+        ) {
             autoSubmitted = true
             submit()
         }

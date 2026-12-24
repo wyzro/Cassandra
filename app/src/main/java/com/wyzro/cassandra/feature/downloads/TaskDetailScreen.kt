@@ -47,7 +47,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -460,7 +460,7 @@ fun TaskDetailScreen(
                     )
                 ) {
                     item {
-                        OutlinedButton(
+                        FilledTonalButton(
                             onClick = onOpenCookieProfiles,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -492,7 +492,7 @@ fun TaskDetailScreen(
                                 Spacer(Modifier.height(8.dp))
                                 val provenanceExportLabel =
                                     stringResource(R.string.provenance_export)
-                                OutlinedButton(
+                                FilledTonalButton(
                                     onClick = {
                                         scope.launch {
                                             val json = viewModel.provenanceJson(currentTask.id)

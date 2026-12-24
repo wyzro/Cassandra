@@ -19,6 +19,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -471,5 +472,18 @@ class ShowcaseScreenshotTest {
         }
         composeTestRule.onNodeWithText("Change").performClick()
         capture("modern-preview-audio-dark-amber")
+    }
+
+    @Test
+    fun settingsAutoDownloadSharedLinks() {
+        val viewModel = viewModel()
+        composeTestRule.setContent {
+            ShowcaseSurface {
+                SettingsScreen(viewModel = viewModel, onOpenCookieProfiles = {})
+            }
+        }
+        composeTestRule.onNodeWithText("Downloads").performClick()
+        composeTestRule.onNodeWithText("Auto-download shared links").performScrollTo()
+        capture("settings-auto-download-shared-links")
     }
 }

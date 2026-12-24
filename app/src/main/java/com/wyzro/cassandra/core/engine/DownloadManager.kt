@@ -339,12 +339,17 @@ class DownloadManager(
             val outputTemplate = storagePublisher.outputTemplate(taskId, spec.options.filenameTemplate)
             var currentSpec = spec
             var freshRetries = 0
+            var engineUpdateRetried = false
             val result = run {
                 while (true) {
                     try {
                         return@run engine.download(
                             spec = currentSpec,
-                            processId = if (freshRetries == 0) processId else "$processId-fresh$freshRetries",
+                            processId = when {
+                                freshRetries > 0 -> "$processId-fresh$freshRetries"
+                                engineUpdateRetried -> "$processId-engine"
+                                else -> processId
+                            },
                             context = CommandContext(
                                 outputTemplate = outputTemplate,
                                 cookieFile = cookieFile,
@@ -387,6 +392,32 @@ class DownloadManager(
                     } catch (error: Throwable) {
                         val output = (error as? EngineExecutionException)?.output ?: error.message.orEmpty()
                         val classified = ErrorClassifier.classify(output, 1)
+                        if (ErrorClassifier.shouldEngineUpdateRetry(
+                                classified.kind,
+                                engineUpdateRetried,
+                            ) && desiredTerminalStatus[taskId] == null
+                        ) {
+                            engineUpdateRetried = true
+                            if (activeCount() > 1) throw error
+                            log(
+                                taskId,
+                                "warning",
+                                "Updating the download engine and retrying once.",
+                                spec.incognito,
+                            )
+                            val updated = runCatching {
+                                engine.update(settings.updateChannel)
+                            }
+                            if (updated.isFailure) throw error
+                            settingsStore.update {
+                                it.copy(
+                                    engineVersion = engine.version(),
+                                    engineLastCheckedMillis = System.currentTimeMillis(),
+                                    engineLastUpdatedMillis = System.currentTimeMillis(),
+                                )
+                            }
+                            continue
+                        }
                         if (!ErrorClassifier.shouldFreshRetry(classified.kind, freshRetries) ||
                             desiredTerminalStatus[taskId] != null
                         ) {

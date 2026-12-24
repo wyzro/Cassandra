@@ -49,6 +49,7 @@ import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -58,8 +59,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -387,7 +388,7 @@ fun CookieProfilesScreen(
                     Text(stringResource(R.string.cookies_add_account))
                 }
                 Spacer(Modifier.height(12.dp))
-                OutlinedButton(
+                FilledTonalButton(
                     onClick = {
                         importLauncher.launch(
                             arrayOf("text/plain", "text/*", "application/octet-stream"),
@@ -614,7 +615,7 @@ private fun SiteListDialog(
         title = { Text(stringResource(R.string.cookies_add_account)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(
+                TextField(
                     value = query,
                     onValueChange = { query = it },
                     modifier = Modifier.fillMaxWidth(),
@@ -635,6 +636,13 @@ private fun SiteListDialog(
                         }
                     },
                     singleLine = true,
+                    shape = MaterialTheme.shapes.medium,
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
+                        unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
+                    ),
                 )
                 if (filtered.isEmpty()) {
                     Text(
@@ -703,6 +711,11 @@ private fun CookieProfileCard(
     onDelete: () -> Unit,
 ) {
     Card(
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+        ),
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.Top) {
@@ -857,6 +870,14 @@ private fun LoginSetupDialog(
                                 shape = SegmentedButtonDefaults.itemShape(
                                     index = index,
                                     count = 2,
+                                ),
+                                colors = SegmentedButtonDefaults.colors(
+                                    activeContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    activeContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    activeBorderColor = androidx.compose.ui.graphics.Color.Transparent,
+                                    inactiveContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                    inactiveContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    inactiveBorderColor = androidx.compose.ui.graphics.Color.Transparent,
                                 ),
                                 label = { Text(option.second) },
                             )
@@ -1054,7 +1075,14 @@ private fun CookieLoginScreen(
             )
         },
         bottomBar = {
-            Card(modifier = Modifier.fillMaxWidth()) {
+            Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.large,
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+            ),
+        ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     if (pageMessage.isNotBlank()) {
                         Row(verticalAlignment = Alignment.Top) {
@@ -1078,7 +1106,7 @@ private fun CookieLoginScreen(
                     )
                     Spacer(Modifier.height(12.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        OutlinedButton(
+                        FilledTonalButton(
                             onClick = {
                                 clearWebViewData(context)
                                 webView.clearHistory()

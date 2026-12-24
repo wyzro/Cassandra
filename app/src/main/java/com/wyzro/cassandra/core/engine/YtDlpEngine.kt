@@ -43,6 +43,7 @@ class YtDlpEngine(
 ) {
     private val appContext = context.applicationContext
     private val initMutex = Mutex()
+    private val updateMutex = Mutex()
     private val _state = MutableStateFlow(EngineState.NOT_INITIALIZED)
     val state: StateFlow<EngineState> = _state.asStateFlow()
 
@@ -127,7 +128,8 @@ class YtDlpEngine(
 
     suspend fun update(channel: UpdateChannel): String {
         initialize()
-        return withContext(Dispatchers.IO) {
+        return updateMutex.withLock {
+            withContext(Dispatchers.IO) {
             val libraryChannel = when (channel) {
                 UpdateChannel.STABLE -> YoutubeDL.UpdateChannel.STABLE
                 UpdateChannel.NIGHTLY -> YoutubeDL.UpdateChannel.NIGHTLY
@@ -138,6 +140,7 @@ class YtDlpEngine(
                 YoutubeDL.UpdateStatus.ALREADY_UP_TO_DATE -> "yt-dlp is already up to date (${version()})"
                 null -> "yt-dlp update finished (${version()})"
                 else -> "yt-dlp update finished (${version()})"
+            }
             }
         }
     }
@@ -207,5 +210,16 @@ class YtDlpEngine(
 
     companion object {
         const val BUNDLED_YTDLP_VERSION = "2025.11.12"
+        private const val STALE_AFTER_MILLIS = 60L * 24 * 60 * 60 * 1000
+
+        fun isStale(version: String, nowMillis: Long = System.currentTimeMillis()): Boolean {
+            val parts = version.trim().split('.').mapNotNull { it.takeWhile(Char::isDigit).toIntOrNull() }
+            if (parts.size < 3) return false
+            val calendar = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")).apply {
+                clear()
+                set(parts[0], parts[1] - 1, parts[2])
+            }
+            return nowMillis - calendar.timeInMillis > STALE_AFTER_MILLIS
+        }
     }
 }
