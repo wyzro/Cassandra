@@ -237,6 +237,7 @@ fun DownloadsScreen(
 
             DownloadsTaskGrid(
                 settings = settings,
+                queueEnvironment = queueEnvironment,
                 selectedTab = selectedTab,
                 search = search,
                 selectionModeState = selectionModeState,
@@ -448,6 +449,7 @@ internal fun DownloadsTabsAndSearch(
 @Composable
 internal fun ColumnScope.DownloadsTaskGrid(
     settings: AppSettings,
+    queueEnvironment: com.wyzro.cassandra.ui.QueueEnvironment,
     selectedTab: DownloadTab,
     search: String,
     selectionModeState: MutableState<Boolean>,

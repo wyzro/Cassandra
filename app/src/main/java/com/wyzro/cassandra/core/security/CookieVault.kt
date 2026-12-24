@@ -7,6 +7,7 @@ import com.wyzro.cassandra.core.data.CookieProfileEntity
 import com.wyzro.cassandra.core.util.Urls
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -328,10 +329,24 @@ class CookieVault(
 
     suspend fun clearAll() {
         vaultMutex.withLock {
+            // Serialize against in-flight per-profile work: profile
+            // operations hold exactly one profile lock, so acquiring them
+            // in sorted order here cannot deadlock.
+            val profileIds = dao.observeAll().first().map { it.id }.sorted()
+            clearAllLocked(profileIds)
+        }
+    }
+
+    private suspend fun clearAllLocked(profileIds: List<String>) {
+        if (profileIds.isEmpty()) {
             dao.clearAll()
             withContext(Dispatchers.IO) {
                 File(appContext.noBackupFilesDir, "cookie-jobs").deleteRecursively()
             }
+            return
+        }
+        withProfileLock(profileIds.first()) {
+            clearAllLocked(profileIds.drop(1))
         }
     }
 

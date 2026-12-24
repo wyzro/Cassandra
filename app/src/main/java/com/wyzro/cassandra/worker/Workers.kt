@@ -280,20 +280,6 @@ class EngineUpdateWorker(
 ) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result {
         val container = (applicationContext as CassandraApplication).container
-        return try {
-            cleanup(container)
-            Result.success()
-        } catch (error: CancellationException) {
-            throw error
-        } catch (error: Exception) {
-            when (error.errorCategory()) {
-                ErrorCategory.TRANSIENT -> Result.retry()
-                else -> Result.failure()
-            }
-        }
-    }
-
-    private suspend fun cleanup(container: com.wyzro.cassandra.AppContainer) {
         val settings = container.settingsStore.current()
         return try {
             val version = container.engine.version()
@@ -356,17 +342,27 @@ class CleanupWorker(
 ) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result {
         val container = (applicationContext as CassandraApplication).container
-        val settings = container.settingsStore.current()
-        val cutoff = System.currentTimeMillis() -
-            settings.logRetentionDays.coerceIn(1, 365) * 24L * 60L * 60L * 1000L
-        container.database.taskLogs().deleteOlderThan(cutoff)
-        container.database.downloadTasks().clearFinishedIncognito()
-        if (settings.keepHistory) {
-            container.database.downloadTasks().trimHistory(
-                settings.historyLimit.coerceIn(1, 10_000),
-            )
-        } else {
-            container.database.downloadTasks().clearHistory()
+        return try {
+            val settings = container.settingsStore.current()
+            val cutoff = System.currentTimeMillis() -
+                settings.logRetentionDays.coerceIn(1, 365) * 24L * 60L * 60L * 1000L
+            container.database.taskLogs().deleteOlderThan(cutoff)
+            container.database.downloadTasks().clearFinishedIncognito()
+            if (settings.keepHistory) {
+                container.database.downloadTasks().trimHistory(
+                    settings.historyLimit.coerceIn(1, 10_000),
+                )
+            } else {
+                container.database.downloadTasks().clearHistory()
+            }
+            Result.success()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            when (error.errorCategory()) {
+                ErrorCategory.TRANSIENT -> Result.retry()
+                else -> Result.failure()
+            }
         }
     }
 }

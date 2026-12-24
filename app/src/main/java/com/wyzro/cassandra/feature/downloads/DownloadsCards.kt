@@ -371,6 +371,7 @@ internal fun TaskCard(
                                 )
                             }
                         }
+                        TaskStatus.DRAFT, TaskStatus.READY, TaskStatus.CANCELING -> Unit
                     }
                 }
             }
@@ -450,7 +451,7 @@ internal fun taskComparator(): Comparator<TaskSummary> {
         .thenByDescending { it.updatedAtMillis }
 }
 
-internal fun statusOrder(status: String): Int {
+internal fun statusOrder(status: TaskStatus): Int {
     return when (status) {
         TaskStatus.RUNNING, TaskStatus.PROBING -> 0
         TaskStatus.QUEUED -> 1

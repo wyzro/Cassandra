@@ -281,7 +281,7 @@ internal fun collectPublishFiles(root: File, outputPaths: List<String>): List<Fi
     val discovered = canonicalRoot.walkTopDown()
         .filter { it.isFile && it.length() > 0 }
         .filterNot { file ->
-            file.name == PUBLISH_MANIFEST_NAME ||
+            file.name.startsWith(PUBLISH_MANIFEST_NAME) ||
                 partialSuffixes.any { file.name.endsWith(it) }
         }
         .map { it.canonicalFile }

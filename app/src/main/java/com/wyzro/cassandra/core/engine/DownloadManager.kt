@@ -703,6 +703,7 @@ class DownloadManager(
         deletePartialRequests.remove(taskId)
         activeProcessIds.remove(taskId)
         notifyQueueChanged()
+        refreshQueueWakeup()
     }
 
     fun reorder(taskId: String, direction: Int) {
@@ -713,8 +714,11 @@ class DownloadManager(
             if (index < 0 || targetIndex !in tasks.indices) return@launch
             val current = tasks[index]
             val target = tasks[targetIndex]
-            stateStore.update(current.id) { it.copy(sortOrder = target.sortOrder) }
-            stateStore.update(target.id) { it.copy(sortOrder = current.sortOrder) }
+            database.withTransaction {
+                stateStore.update(current.id) { it.copy(sortOrder = target.sortOrder) }
+                stateStore.update(target.id) { it.copy(sortOrder = current.sortOrder) }
+            }
+            notifyQueueChanged()
         }
     }
 

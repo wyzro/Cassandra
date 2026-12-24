@@ -582,6 +582,7 @@ internal fun TaskDetailActionsRow(
                     Text(stringResource(R.string.ui_remove))
                 }
             }
+            TaskStatus.DRAFT, TaskStatus.READY, TaskStatus.CANCELING -> Unit
         }
     }
 }
