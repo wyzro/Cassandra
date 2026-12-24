@@ -138,7 +138,74 @@ object CookieCapture {
         return 0
     }
 
-    fun clearWebViewData(context: Context) {
+    /**
+     * Sites whose login commonly completes through a separate auth
+     * domain (for example YouTube through accounts.google.com) need
+     * third-party cookies during sign-in. Everywhere else they stay
+     * off, so an ordinary login page cannot set cross-site cookies.
+     */
+    fun needsThirdPartyCookies(siteKey: String, startUrl: String): Boolean {
+        val site = siteKey.ifBlank { Urls.registrableDomain(startUrl) }
+            .removePrefix(".").lowercase()
+        return site in THIRD_PARTY_COOKIE_SITES
+    }
+
+    /** Origins that belong to one login site, for per-site clearing. */
+    fun siteOrigins(siteKey: String, vararg urls: String): List<String> {
+        val hosts = linkedSetOf<String>()
+        val site = siteKey.removePrefix(".").lowercase()
+        if (site.isNotBlank()) {
+            hosts += site
+            hosts += "www.$site"
+        }
+        urls.forEach { url ->
+            val host = Urls.host(url).lowercase()
+            if (host.isNotBlank() &&
+                (site.isBlank() || host == site || host.endsWith(".$site"))
+            ) {
+                hosts += host
+            }
+        }
+        return hosts.map { "https://$it" }
+    }
+
+    /** Expired Set-Cookie values that delete every cookie in [header]. */
+    fun expiredCookieHeaders(header: String?, host: String): List<String> {
+        val names = header.orEmpty().split(';')
+            .map { it.substringBefore('=').trim() }
+            .filter { it.isNotBlank() }
+            .distinct()
+        return names.flatMap { name ->
+            listOf(
+                "$name=; Expires=$EXPIRED; Path=/",
+                "$name=; Expires=$EXPIRED; Path=/; Domain=$host",
+                "$name=; Expires=$EXPIRED; Path=/; Domain=.$host",
+            )
+        }
+    }
+
+    /**
+     * Clears one site's login data without touching other sites.
+     * CookieManager has no per-origin delete API, so cookies visible
+     * for the site's origins are expired individually (host-only and
+     * domain variants) and WebStorage is deleted per origin. Cookies
+     * a site set only on unrelated auth subdomains cannot be
+     * enumerated through the platform API; the explicit
+     * [clearAllWebViewData] action covers those.
+     */
+    fun clearSiteData(siteKey: String, vararg urls: String) {
+        val cookieManager = CookieManager.getInstance()
+        siteOrigins(siteKey, *urls).forEach { origin ->
+            val host = Urls.host(origin)
+            expiredCookieHeaders(cookieManager.getCookie(origin), host)
+                .forEach { header -> cookieManager.setCookie(origin, header) }
+            WebStorage.getInstance().deleteOrigin(origin)
+        }
+        cookieManager.flush()
+    }
+
+    /** Explicit user action: clears every site's login browser data. */
+    fun clearAllWebViewData(context: Context) {
         CookieManager.getInstance().removeAllCookies(null)
         CookieManager.getInstance().flush()
         WebStorage.getInstance().deleteAllData()
@@ -151,4 +218,16 @@ object CookieCapture {
             }
         }
     }
+
+    private const val EXPIRED = "Thu, 01 Jan 1970 00:00:00 GMT"
+
+    private val THIRD_PARTY_COOKIE_SITES = setOf(
+        "youtube.com",
+        "google.com",
+        "facebook.com",
+        "instagram.com",
+        "x.com",
+        "twitter.com",
+        "tiktok.com",
+    )
 }

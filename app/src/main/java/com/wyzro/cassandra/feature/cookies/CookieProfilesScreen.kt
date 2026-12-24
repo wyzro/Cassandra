@@ -478,7 +478,7 @@ internal fun CookieProfilesTopBar(
                             },
                             onClick = {
                                 menuExpanded = false
-                                CookieCapture.clearWebViewData(context)
+                                CookieCapture.clearAllWebViewData(context)
                                 actions.showMessage(
                                     resources.getString(
                                         R.string.ui_login_browser_data_cleared,

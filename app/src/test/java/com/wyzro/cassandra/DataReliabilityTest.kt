@@ -674,7 +674,6 @@ class DataReliabilityTest {
         val gateway = object : EngineGateway {
             override fun initialize() = Unit
             override fun version(): String = "2026.01.01"
-            override fun versionName(): String = "2026.01.01"
             override fun update(channel: UpdateChannel) = Unit
             override fun execute(
                 url: String,
@@ -776,7 +775,6 @@ class DataReliabilityTest {
         val gateway = object : EngineGateway {
             override fun initialize() = Unit
             override fun version(): String = "2026.01.01"
-            override fun versionName(): String = "2026.01.01"
             override fun update(channel: UpdateChannel) = Unit
             override fun execute(
                 url: String,

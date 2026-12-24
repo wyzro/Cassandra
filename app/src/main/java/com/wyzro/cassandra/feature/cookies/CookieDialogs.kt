@@ -360,13 +360,13 @@ internal fun LoginSetupDialog(
                         }
                 }
                 Text(
-                    if (captureMode == "snapshot") {
-                        "Recommended. Cassandra clears the login browser before and after " +
-                            "saving. This reduces cookie rotation, especially on YouTube."
-                    } else {
-                        "Keeps the login browser session for easier refresh. A live session " +
-                            "and exported cookies can invalidate each other."
-                    },
+                    stringResource(
+                        if (captureMode == "snapshot") {
+                            R.string.cookies_snapshot_description
+                        } else {
+                            R.string.cookies_persistent_description
+                        },
+                    ),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

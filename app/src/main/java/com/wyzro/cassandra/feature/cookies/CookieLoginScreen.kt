@@ -95,7 +95,7 @@ internal fun CookieLoginScreen(
 
     val webView = remember(request) {
         if (request.captureMode == "snapshot") {
-            CookieCapture.clearWebViewData(context)
+            CookieCapture.clearSiteData(request.siteKey, request.startUrl)
         }
         WebView(context).apply {
             settings.javaScriptEnabled = true
@@ -110,7 +110,10 @@ internal fun CookieLoginScreen(
             settings.loadsImagesAutomatically = true
             settings.mediaPlaybackRequiresUserGesture = true
             CookieManager.getInstance().setAcceptCookie(true)
-            CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+            CookieManager.getInstance().setAcceptThirdPartyCookies(
+                this,
+                CookieCapture.needsThirdPartyCookies(request.siteKey, request.startUrl),
+            )
             webViewClient = loginWebViewClient(
                 onUrlChanged = { currentUrl = it },
                 onProgressChanged = { progress = it },
@@ -188,7 +191,11 @@ internal fun CookieLoginScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         FilledTonalButton(
                             onClick = {
-                                CookieCapture.clearWebViewData(context)
+                                CookieCapture.clearSiteData(
+                                    request.siteKey,
+                                    request.startUrl,
+                                    currentUrl,
+                                )
                                 webView.clearHistory()
                                 webView.loadUrl(request.startUrl)
                             },
@@ -290,7 +297,11 @@ internal fun CookieLoginScreen(
                             if (success) {
                                 pendingRecords = null
                                 if (request.captureMode == "snapshot") {
-                                    CookieCapture.clearWebViewData(context)
+                                    CookieCapture.clearSiteData(
+                                        request.siteKey,
+                                        request.startUrl,
+                                        currentUrl,
+                                    )
                                     webView.clearHistory()
                                 }
                             }

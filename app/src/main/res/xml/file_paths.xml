@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
-    <files-path name="internal_files" path="." />
-    <cache-path name="cache_files" path="." />
-    <external-files-path name="external_files" path="." />
+    <!-- App update APKs downloaded to cacheDir/updates. -->
+    <cache-path name="updates" path="updates/" />
+    <!-- Legacy (pre-Android 10) published downloads in
+         getExternalFilesDir(DIRECTORY_DOWNLOADS)/Cassandra. -->
+    <external-files-path name="legacy_downloads" path="Download/Cassandra/" />
 </paths>

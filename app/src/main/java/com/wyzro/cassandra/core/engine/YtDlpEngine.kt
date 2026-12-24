@@ -77,7 +77,6 @@ class EngineExecutionException(
 internal interface EngineGateway {
     fun initialize()
     fun version(): String?
-    fun versionName(): String?
     fun update(channel: UpdateChannel)
     fun execute(
         url: String,
@@ -105,8 +104,6 @@ private class YoutubeDlGateway(context: Context) : EngineGateway {
 
     override fun version(): String? = runCatching { YoutubeDL.version(appContext) }.getOrNull()
 
-    override fun versionName(): String? =
-        runCatching { YoutubeDL.versionName(appContext) }.getOrNull()
 
     override fun update(channel: UpdateChannel) {
         val libraryChannel = when (channel) {
@@ -415,11 +412,6 @@ class YtDlpEngine internal constructor(
             ?: BUNDLED_YTDLP_VERSION
     }
 
-    fun versionName(): String {
-        return gateway.versionName()
-            ?.takeIf { it.isNotBlank() }
-            ?: BUNDLED_YTDLP_VERSION
-    }
 
     private suspend fun execute(
         url: String,

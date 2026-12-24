@@ -13,13 +13,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.test.onRoot
-import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.github.takahirom.roborazzi.captureRoboImage
-import com.wyzro.cassandra.core.data.DownloadTaskEntity
-import com.wyzro.cassandra.core.data.TaskLogEntity
-import com.wyzro.cassandra.core.model.DownloadSpec
 import com.wyzro.cassandra.core.model.ThemeMode
 import com.wyzro.cassandra.core.settings.AppSettings
 import com.wyzro.cassandra.feature.CassandraViewModel
@@ -29,8 +23,7 @@ import com.wyzro.cassandra.feature.downloads.TaskDetailScreen
 import com.wyzro.cassandra.feature.home.HomeScreen
 import com.wyzro.cassandra.feature.settings.SettingsScreen
 import com.wyzro.cassandra.ui.theme.CassandraTheme
-import kotlinx.coroutines.runBlocking
-import kotlinx.serialization.encodeToString
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -44,27 +37,28 @@ class CassandraScreenshotTest {
     @get:Rule
     val composeTestRule = createAndroidComposeRule<ComponentActivity>()
 
-    private val application: CassandraApplication
-        get() = ApplicationProvider.getApplicationContext()
-
-    private fun viewModel(dynamicColor: Boolean = false): CassandraViewModel {
-        runBlocking {
-            application.container.settingsStore.update {
-                it.copy(
-                    firstRunComplete = true,
-                    dynamicColor = dynamicColor,
-                    themeMode = ThemeMode.LIGHT,
-                )
-            }
-        }
-        return CassandraViewModel(application.container.viewModelDependencies)
+    @Before
+    fun pinLocaleAndZone() {
+        ScreenshotFixture.pinLocaleAndZone()
     }
 
+    private fun viewModel(
+        dynamicColor: Boolean = false,
+        themeMode: ThemeMode = ThemeMode.LIGHT,
+    ): CassandraViewModel = ScreenshotFixture.viewModel(
+        settings = AppSettings(
+            firstRunComplete = true,
+            dynamicColor = dynamicColor,
+            themeMode = themeMode,
+            engineVersion = "2025.11.12",
+        ),
+        tasks = ScreenshotFixture.standardTasks(),
+        details = ScreenshotFixture.completedDetail(),
+        logs = ScreenshotFixture.completedLogs(),
+    )
+
     private fun capture(name: String) {
-        composeTestRule.waitForIdle()
-        composeTestRule.onRoot().captureRoboImage(
-            "build/outputs/roborazzi/$name.png",
-        )
+        ScreenshotFixture.capture(composeTestRule, name)
     }
 
     @Test
@@ -86,12 +80,7 @@ class CassandraScreenshotTest {
 
     @Test
     fun homeDark() {
-        val viewModel = viewModel()
-        runBlocking {
-            application.container.settingsStore.update {
-                it.copy(themeMode = ThemeMode.DARK, dynamicColor = false)
-            }
-        }
+        val viewModel = viewModel(themeMode = ThemeMode.DARK)
         composeTestRule.setContent {
             CassandraTheme(
                 settings = AppSettings(
@@ -113,7 +102,6 @@ class CassandraScreenshotTest {
 
     @Test
     fun downloads() {
-        seedTasks()
         val viewModel = viewModel()
         composeTestRule.setContent {
             CassandraTheme(settings = AppSettings(dynamicColor = false)) {
@@ -136,7 +124,6 @@ class CassandraScreenshotTest {
 
     @Test
     fun taskDetail() {
-        seedTasks()
         val viewModel = viewModel()
         composeTestRule.setContent {
             CassandraTheme(settings = AppSettings(dynamicColor = false)) {
@@ -178,11 +165,6 @@ class CassandraScreenshotTest {
     @Test
     fun aboutLight() {
         val viewModel = viewModel()
-        runBlocking {
-            application.container.settingsStore.update {
-                it.copy(engineVersion = "2025.11.12", dynamicColor = false)
-            }
-        }
         composeTestRule.setContent {
             CassandraTheme(settings = AppSettings(dynamicColor = false)) {
                 Surface(modifier = Modifier.fillMaxSize()) {
@@ -206,15 +188,6 @@ class CassandraScreenshotTest {
     @Test
     fun aboutDark() {
         val viewModel = viewModel()
-        runBlocking {
-            application.container.settingsStore.update {
-                it.copy(
-                    engineVersion = "2025.11.12",
-                    dynamicColor = false,
-                    themeMode = ThemeMode.DARK,
-                )
-            }
-        }
         composeTestRule.setContent {
             CassandraTheme(
                 settings = AppSettings(
@@ -366,7 +339,6 @@ class CassandraScreenshotTest {
     @Test
     @Config(qualifiers = "w1280dp-h800dp-xhdpi")
     fun appShellExpandedRail() {
-        seedTasks()
         val viewModel = viewModel(dynamicColor = true)
         composeTestRule.setContent {
             CassandraTheme(settings = AppSettings(dynamicColor = true)) {
@@ -392,7 +364,6 @@ class CassandraScreenshotTest {
     @Test
     @Config(qualifiers = "w840dp-h1200dp-xhdpi")
     fun downloadsTabletBulkSelection() {
-        seedTasks()
         val viewModel = viewModel(dynamicColor = true)
         composeTestRule.setContent {
             CassandraTheme(settings = AppSettings(dynamicColor = true)) {
@@ -428,95 +399,4 @@ class CassandraScreenshotTest {
         capture("settings-dynamic-color")
     }
 
-    private fun seedTasks() {
-        val container = application.container
-        val now = System.currentTimeMillis()
-        val spec = DownloadSpec(
-            url = "https://www.youtube.com/watch?v=cassandra",
-            title = "Cassandra design walkthrough",
-            extractor = "youtube",
-            mediaId = "cassandra",
-            uploader = "Cassandra",
-            durationSeconds = 754,
-        )
-        val specJson = container.json.encodeToString(spec)
-        runBlocking {
-            container.database.downloadTasks().insertAll(
-                listOf(
-                    DownloadTaskEntity(
-                        id = "screenshot-running",
-                        url = spec.url,
-                        title = spec.title,
-                        extractor = spec.extractor,
-                        mediaId = spec.mediaId,
-                        specJson = specJson,
-                        specHash = "running",
-                        status = "RUNNING",
-                        phase = "DOWNLOADING_VIDEO",
-                        progressPercent = 64f,
-                        downloadedBytes = 84_000_000,
-                        totalBytes = 131_000_000,
-                        speedBytesPerSecond = 4_200_000,
-                        etaSeconds = 11,
-                        attemptCount = 1,
-                        sortOrder = 1000,
-                        createdAtMillis = now - 60_000,
-                        updatedAtMillis = now,
-                        startedAtMillis = now - 30_000,
-                    ),
-                    DownloadTaskEntity(
-                        id = "screenshot-completed",
-                        url = "https://example.com/media/cassandra",
-                        title = "Material 3 media session",
-                        extractor = "example",
-                        mediaId = "material",
-                        specJson = specJson,
-                        specHash = "completed",
-                        status = "COMPLETED",
-                        phase = "COMPLETED",
-                        progressPercent = 100f,
-                        downloadedBytes = 48_000_000,
-                        totalBytes = 48_000_000,
-                        attemptCount = 1,
-                        outputUri = "content://media/external/downloads/1",
-                        outputName = "Material 3 media session.mp4",
-                        outputMimeType = "video/mp4",
-                        outputSizeBytes = 48_000_000,
-                        sortOrder = 2000,
-                        createdAtMillis = now - 3_600_000,
-                        updatedAtMillis = now - 3_000_000,
-                        startedAtMillis = now - 3_500_000,
-                        completedAtMillis = now - 3_000_000,
-                    ),
-                ),
-            )
-            container.database.downloadTasks().insertAll(
-                (1..6).map { index ->
-                    DownloadTaskEntity(
-                        id = "screenshot-queue-$index",
-                        url = "https://example.com/media/$index",
-                        title = "Bulk media item $index",
-                        extractor = "example",
-                        mediaId = "bulk-$index",
-                        specJson = specJson,
-                        specHash = "bulk-$index",
-                        status = if (index % 3 == 0) "PAUSED" else "QUEUED",
-                        phase = if (index % 3 == 0) "PAUSED" else "QUEUED",
-                        progressPercent = index * 9f,
-                        sortOrder = 3000L + index,
-                        createdAtMillis = now - index * 10_000,
-                        updatedAtMillis = now - index * 1_000,
-                    )
-                },
-            )
-            container.database.taskLogs().insert(
-                TaskLogEntity(
-                    taskId = "screenshot-completed",
-                    level = "info",
-                    message = "Saved Material 3 media session.mp4.",
-                    createdAtMillis = now - 3_000_000,
-                ),
-            )
-        }
-    }
 }

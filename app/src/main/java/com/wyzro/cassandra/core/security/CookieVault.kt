@@ -127,6 +127,9 @@ class CookieVault(
     context: Context,
     private val dao: CookieProfileDao,
     private val json: Json,
+    // Key seam so unit tests can inject a generated key; production
+    // keys never leave the Android Keystore.
+    private val keyProvider: () -> SecretKey = { keystoreSecretKey(KEY_ALIAS) },
 ) {
     private val appContext = context.applicationContext
 
@@ -378,7 +381,7 @@ class CookieVault(
         return json.decodeFromString(decrypted.toString(Charsets.UTF_8))
     }
 
-    private fun secretKey(): SecretKey = keystoreSecretKey(KEY_ALIAS)
+    private fun secretKey(): SecretKey = keyProvider()
 
 
 }

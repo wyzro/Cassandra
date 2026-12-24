@@ -102,10 +102,6 @@ class StoragePublisher(private val context: Context) {
         taskDirectory(taskId).deleteRecursively()
     }
 
-    fun availableBytes(): Long {
-        val directory = appContext.getExternalFilesDir(null) ?: appContext.filesDir
-        return directory.usableSpace
-    }
 
     private fun publishToDownloads(file: File, relativePath: String): PublishedFile {
         val mimeType = mimeType(file)
