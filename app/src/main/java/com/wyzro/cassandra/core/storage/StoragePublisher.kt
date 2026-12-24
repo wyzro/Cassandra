@@ -14,7 +14,6 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileInputStream
 import java.io.IOException
-import java.util.Base64
 
 data class PublishedFile(
     val uri: Uri,
@@ -355,11 +354,16 @@ internal object PublishManifest {
     }
 
     private fun encode(value: String): String =
-        Base64.getUrlEncoder().withoutPadding()
-            .encodeToString(value.toByteArray(Charsets.UTF_8))
+        android.util.Base64.encodeToString(
+            value.toByteArray(Charsets.UTF_8),
+            android.util.Base64.URL_SAFE or
+                android.util.Base64.NO_WRAP or
+                android.util.Base64.NO_PADDING,
+        )
 
     private fun decode(value: String): String =
-        Base64.getUrlDecoder().decode(value).toString(Charsets.UTF_8)
+        android.util.Base64.decode(value, android.util.Base64.URL_SAFE)
+            .toString(Charsets.UTF_8)
 }
 
 /**
