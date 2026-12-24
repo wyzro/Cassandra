@@ -998,6 +998,7 @@ fun HomeScreen(
                 templates = templates,
                 reduceMotion = settings.reduceMotion,
                 onDismiss = viewModel::clearProbe,
+                onMessage = viewModel::showMessage,
                 onDownload = { selectedEntries, selectedOptions, scheduledAt, wifiOnly, chargingOnly ->
                     options = selectedOptions
                     viewModel.enqueueMetadata(
@@ -1027,6 +1028,7 @@ private fun PreviewContent(
     templates: List<com.wyzro.cassandra.core.data.CommandTemplateEntity>,
     reduceMotion: Boolean = false,
     onDismiss: () -> Unit,
+    onMessage: (String) -> Unit,
     onDownload: (
         List<PlaylistEntry>,
         DownloadOptions,
@@ -1253,7 +1255,7 @@ private fun PreviewContent(
                 )
                 val error = Arguments.validateOptions(candidate)
                 if (error != null) {
-                    viewModel.showMessage(error)
+                    onMessage(error)
                 } else {
                     options = candidate
                 }

@@ -270,7 +270,7 @@ object Arguments {
                 (value.length <= MAX_VALUE_LENGTH && value.matches(regex))
         }
 
-    private val size = pattern(
+    private val sizeValue = pattern(
         "a size such as 50K, 44.6M, or 10M",
         Regex("\\d+(\\.\\d+)?[KMGT]?(i?B)?", RegexOption.IGNORE_CASE),
     )
@@ -455,8 +455,8 @@ object Arguments {
         )
         put("--force-ipv4", flag())
         put("--force-ipv6", flag())
-        put("--limit-rate", option(size))
-        put("--throttled-rate", option(size))
+        put("--limit-rate", option(sizeValue))
+        put("--throttled-rate", option(sizeValue))
         put("--socket-timeout", option(intRange(1, 300)))
         put(
             "--source-address",
@@ -486,8 +486,8 @@ object Arguments {
             "--impersonate",
             option(pattern("a target such as chrome", Regex("[A-Za-z0-9._-]+(:[A-Za-z0-9._-]+)?"))),
         )
-        put("--http-chunk-size", option(size))
-        put("--buffer-size", option(size))
+        put("--http-chunk-size", option(sizeValue))
+        put("--buffer-size", option(sizeValue))
         put("--resize-buffer", flag())
         put("--no-resize-buffer", flag())
         put("--concurrent-fragments", option(intRange(1, 32)))
@@ -539,8 +539,8 @@ object Arguments {
         put("--trim-filenames", option(intRange(0, 255)))
         put("--no-mtime", flag())
         put("--keep-fragments", flag())
-        put("--min-filesize", option(size))
-        put("--max-filesize", option(size))
+        put("--min-filesize", option(sizeValue))
+        put("--max-filesize", option(sizeValue))
 
         // Reporting and error handling that cannot redirect output.
         put("--quiet", flag())
