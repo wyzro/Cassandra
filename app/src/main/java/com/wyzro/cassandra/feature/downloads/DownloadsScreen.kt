@@ -54,7 +54,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -72,7 +72,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.wyzro.cassandra.R
-import com.wyzro.cassandra.core.data.DownloadTaskEntity
+import com.wyzro.cassandra.core.data.TaskSummary
 import com.wyzro.cassandra.core.util.Formatting
 import com.wyzro.cassandra.feature.CassandraViewModel
 import com.wyzro.cassandra.ui.AdaptiveLayout
@@ -94,8 +94,9 @@ fun DownloadsScreen(
     viewModel: CassandraViewModel,
     onOpenTask: (String) -> Unit,
 ) {
-    val tasks by viewModel.tasks.collectAsState()
-    val settings by viewModel.settings.collectAsState()
+    val queueTasksRaw by viewModel.queueTasks.collectAsStateWithLifecycle()
+    val historyTasksRaw by viewModel.historyTasks.collectAsStateWithLifecycle()
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
     var selectedTab by rememberSaveable { mutableStateOf(DownloadTab.QUEUE) }
     var search by rememberSaveable { mutableStateOf("") }
     var searchExpanded by rememberSaveable { mutableStateOf(false) }
@@ -106,36 +107,28 @@ fun DownloadsScreen(
             restore = { mutableStateListOf<String>().apply { addAll(it) } },
         ),
     ) { mutableStateListOf<String>() }
-    var showClearHistory by remember { mutableStateOf(false) }
-    var showRemoveSelected by remember { mutableStateOf(false) }
-    var showCancelAll by remember { mutableStateOf(false) }
+    var showClearHistory by rememberSaveable { mutableStateOf(false) }
+    var showRemoveSelected by rememberSaveable { mutableStateOf(false) }
+    var showCancelAll by rememberSaveable { mutableStateOf(false) }
     val searchFocusRequester = remember { FocusRequester() }
 
-    val queueTasks = tasks
-        .filter {
-            it.status in setOf(
-                "QUEUED",
-                "RUNNING",
-                "PROBING",
-                "SCHEDULED",
-                "PAUSED",
-                "INTERRUPTED",
-                "CANCELING",
-            )
-        }
-        .sortedWith(taskComparator())
-    val historyTasks = tasks
-        .filter { it.status in setOf("COMPLETED", "FAILED", "CANCELED") && !it.incognito }
-        .sortedWith(taskComparator())
+    val queueTasks = remember(queueTasksRaw) {
+        queueTasksRaw.sortedWith(taskComparator())
+    }
+    val historyTasks = remember(historyTasksRaw) {
+        historyTasksRaw.sortedWith(taskComparator())
+    }
     val tabTasks = when (selectedTab) {
         DownloadTab.QUEUE -> queueTasks
         DownloadTab.HISTORY -> historyTasks
     }
-    val visibleTasks = tabTasks.filter {
-        search.isBlank() ||
-            it.title.contains(search, ignoreCase = true) ||
-            it.url.contains(search, ignoreCase = true) ||
-            it.extractor.contains(search, ignoreCase = true)
+    val visibleTasks = remember(tabTasks, search) {
+        tabTasks.filter {
+            search.isBlank() ||
+                it.title.contains(search, ignoreCase = true) ||
+                it.url.contains(search, ignoreCase = true) ||
+                it.extractor.contains(search, ignoreCase = true)
+        }
     }
     val showSearch = tabTasks.size >= SEARCH_ITEM_THRESHOLD || search.isNotBlank()
 
@@ -152,8 +145,8 @@ fun DownloadsScreen(
             runCatching { searchFocusRequester.requestFocus() }
         }
     }
-    LaunchedEffect(tasks) {
-        val taskIds = tasks.mapTo(mutableSetOf()) { it.id }
+    LaunchedEffect(queueTasksRaw, historyTasksRaw) {
+        val taskIds = (queueTasksRaw + historyTasksRaw).mapTo(mutableSetOf()) { it.id }
         if (selectedIds.any { it !in taskIds }) {
             selectedIds.retainAll(taskIds)
         }
@@ -617,7 +610,7 @@ private fun SelectionBar(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun TaskCard(
-    task: DownloadTaskEntity,
+    task: TaskSummary,
     selectionMode: Boolean,
     selected: Boolean,
     onSelectionChange: (Boolean) -> Unit,
@@ -847,8 +840,8 @@ internal fun downloadStatusLabel(status: String): String {
     )
 }
 
-private fun taskComparator(): Comparator<DownloadTaskEntity> {
-    return compareBy<DownloadTaskEntity> { statusOrder(it.status) }
+private fun taskComparator(): Comparator<TaskSummary> {
+    return compareBy<TaskSummary> { statusOrder(it.status) }
         .thenBy { it.sortOrder }
         .thenByDescending { it.updatedAtMillis }
 }

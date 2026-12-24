@@ -9,7 +9,7 @@ import androidx.lifecycle.viewModelScope
 import com.wyzro.cassandra.CassandraApplication
 import com.wyzro.cassandra.core.data.CommandTemplateEntity
 import com.wyzro.cassandra.core.data.CookieProfileEntity
-import com.wyzro.cassandra.core.data.DownloadTaskEntity
+import com.wyzro.cassandra.core.data.TaskSummary
 import com.wyzro.cassandra.core.data.ObservedSourceEntity
 import com.wyzro.cassandra.core.engine.EngineCanceledException
 import com.wyzro.cassandra.core.engine.EngineExecutionException
@@ -28,7 +28,6 @@ import com.wyzro.cassandra.core.security.hasSecrets
 import com.wyzro.cassandra.core.security.withoutSecrets
 import com.wyzro.cassandra.core.settings.AppSettings
 import com.wyzro.cassandra.core.util.Arguments
-import com.wyzro.cassandra.core.util.LibraryInsights
 import com.wyzro.cassandra.core.util.Redaction
 import com.wyzro.cassandra.core.util.SearchSource
 import com.wyzro.cassandra.core.util.Urls
@@ -39,6 +38,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -144,14 +145,54 @@ internal fun CassandraBackup.containsSecrets(json: Json): Boolean {
         observedSources.any { optionsHaveSecrets(it.optionsJson) }
 }
 
+sealed interface SettingsState {
+    data object Loading : SettingsState
+    data class Loaded(val settings: AppSettings) : SettingsState
+}
+
 class CassandraViewModel(application: Application) : AndroidViewModel(application) {
     private val container = (application as CassandraApplication).container
+
+    /** Survives Quick Download recreation so one share enqueues once. */
+    val quickSubmitGate = SubmitGate()
+
+    /**
+     * UI settings state. [SettingsState.Loading] until DataStore first
+     * emits; domain operations never read this flow, they load
+     * [currentSettings] or query the DAO directly.
+     */
+    val settingsState: StateFlow<SettingsState> = container.settingsStore.settings
+        .map<AppSettings, SettingsState> { SettingsState.Loaded(it) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsState.Loading)
 
     val settings: StateFlow<AppSettings> = container.settingsStore.settings
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppSettings())
 
-    val tasks: StateFlow<List<DownloadTaskEntity>> = container.database.downloadTasks().observeAll()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    /** Projection flows: no specJson ever reaches list UI. */
+    val queueTasks: StateFlow<List<TaskSummary>> =
+        container.database.downloadTasks().observeQueueSummaries()
+            .distinctUntilChanged()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val historyTasks: StateFlow<List<TaskSummary>> =
+        container.database.downloadTasks().observeHistorySummaries()
+            .distinctUntilChanged()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val recentTasks: StateFlow<List<TaskSummary>> =
+        container.database.downloadTasks().observeRecentSummaries()
+            .distinctUntilChanged()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val storageTasks: StateFlow<List<TaskSummary>> =
+        container.database.downloadTasks().observeStorageSummaries()
+            .distinctUntilChanged()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val activeCount: StateFlow<Int> =
+        container.database.downloadTasks().observeActiveCount()
+            .distinctUntilChanged()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
     val cookieProfiles: StateFlow<List<CookieProfileEntity>> = container.cookieVault.observeProfiles()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -169,22 +210,21 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
     private val _probeState = MutableStateFlow<ProbeState>(ProbeState.Idle)
     val probeState: StateFlow<ProbeState> = _probeState.asStateFlow()
 
-    private val _message = MutableStateFlow<String?>(null)
-    val message: StateFlow<String?> = _message.asStateFlow()
+    private val messageEvents = OneShotEvents<UiMessage>()
+    val messages = messageEvents.flow
 
-    private val _queuedEvent = MutableStateFlow<QueuedEvent?>(null)
-    val queuedEvent: StateFlow<QueuedEvent?> = _queuedEvent.asStateFlow()
+    private val queuedEvents = OneShotEvents<QueuedEvent>()
+    val queuedEvent = queuedEvents.flow
 
     private val _searchState = MutableStateFlow<SearchState>(SearchState.Idle)
     val searchState: StateFlow<SearchState> = _searchState.asStateFlow()
 
     private var searchJob: Job? = null
-    private var searchProcessId: String = ""
 
     fun refreshEngineVersion() {
         viewModelScope.launch {
             val actual = container.engine.version()
-            if (settings.value.engineVersion != actual) {
+            if (container.settingsStore.current().engineVersion != actual) {
                 container.settingsStore.update { it.copy(engineVersion = actual) }
             }
         }
@@ -219,31 +259,45 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    fun search(source: SearchSource, rawQuery: String, options: DownloadOptions = settings.value.defaultOptions) {
+    private val searchRegistry = ProcessRegistry("search")
+
+    fun search(source: SearchSource, rawQuery: String, options: DownloadOptions? = null) {
         val query = rawQuery.trim()
         if (query.isBlank()) return
         updateSettings { it.copy(lastSearchSource = source.name) }
         cancelProbe()
         searchJob?.cancel()
-        if (searchProcessId.isNotBlank()) container.engine.cancel(searchProcessId)
+        searchRegistry.cancelAll(container.engine::cancel)
+        val run = searchRegistry.begin(stageCount = 1)
         searchJob = viewModelScope.launch {
             _searchState.value = SearchState.Searching(source, query)
             try {
                 ensureEngineFresh()
-                searchProcessId = "search-${UUID.randomUUID()}"
+                val effectiveOptions = options ?: container.settingsStore.current().defaultOptions
                 val metadata = container.engine.probe(
                     url = source.query(query),
                     flatPlaylist = true,
-                    options = options,
-                    processId = searchProcessId,
+                    options = effectiveOptions,
+                    processId = run.stage(0),
                 )
-                _searchState.value = SearchState.Results(source, query, metadata.playlistEntries)
+                if (searchRegistry.isCurrent(run)) {
+                    _searchState.value = SearchState.Results(source, query, metadata.playlistEntries)
+                }
             } catch (_: EngineCanceledException) {
-                _searchState.value = SearchState.Idle
+                if (searchRegistry.isCurrent(run)) {
+                    _searchState.value = SearchState.Idle
+                }
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
             } catch (error: Throwable) {
-                val output = (error as? EngineExecutionException)?.output ?: error.message.orEmpty()
-                val classified = ErrorClassifier.classify(output, 1)
-                _searchState.value = SearchState.Failed(source, query, classified.message)
+                if (searchRegistry.isCurrent(run)) {
+                    val output = (error as? EngineExecutionException)?.output
+                        ?: error.message.orEmpty()
+                    val classified = ErrorClassifier.classify(output, 1)
+                    _searchState.value = SearchState.Failed(source, query, classified.message)
+                }
+            } finally {
+                searchRegistry.finish(run)
             }
         }
     }
@@ -255,43 +309,55 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun cancelSearch() {
-        if (searchProcessId.isNotBlank()) container.engine.cancel(searchProcessId)
+        searchRegistry.cancelAll(container.engine::cancel)
         searchJob?.cancel()
         _searchState.value = SearchState.Idle
     }
 
     private var probeJob: Job? = null
-    private var probeProcessId: String = ""
+    private val probeRegistry = ProcessRegistry("probe")
 
     fun analyze(
         rawInput: String,
-        options: DownloadOptions = settings.value.defaultOptions,
+        options: DownloadOptions? = null,
         previewEntry: PlaylistEntry? = null,
     ) {
         val url = Urls.first(rawInput) ?: rawInput.trim()
         if (!Urls.isSupportedInput(url)) {
-            _probeState.value = ProbeState.Failed(url, "Enter a valid media link or search query.", previewEntry = previewEntry)
+            _probeState.value = ProbeState.Failed(
+                url,
+                getApplication<Application>().getString(R.string.msg_enter_valid_link),
+                previewEntry = previewEntry,
+            )
             return
         }
         probeJob?.cancel()
-        if (probeProcessId.isNotBlank()) container.engine.cancel(probeProcessId)
+        probeRegistry.cancelAll(container.engine::cancel)
+        val run = probeRegistry.begin(stageCount = 3)
         probeJob = viewModelScope.launch {
             _probeState.value = ProbeState.Analyzing(url, previewEntry)
             var cookieFile: File? = null
             var cookieProfileId: String? = null
             try {
                 ensureEngineFresh()
-                cookieProfileId = container.cookieVault.resolveProfileId(options.cookieProfileId, url)
+                val effectiveOptions = options
+                    ?: container.settingsStore.current().defaultOptions
+                cookieProfileId = container.cookieVault.resolveProfileId(
+                    effectiveOptions.cookieProfileId,
+                    url,
+                )
                 if (cookieProfileId != null) {
-                    cookieFile = container.cookieVault.materialize(cookieProfileId, "probe-${UUID.randomUUID()}")
+                    cookieFile = container.cookieVault.materialize(
+                        cookieProfileId,
+                        run.stage(0),
+                    )
                 }
-                probeProcessId = "probe-${UUID.randomUUID()}"
                 val flat = container.engine.probe(
                     url = url,
                     flatPlaylist = true,
-                    options = options,
+                    options = effectiveOptions,
                     cookieFile = cookieFile,
-                    processId = probeProcessId,
+                    processId = run.stage(0),
                 )
                 val metadata = if (flat.playlistEntries.size == 1 && flat.formats.isEmpty()) {
                     val entry = flat.playlistEntries.first()
@@ -299,40 +365,56 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
                         container.engine.probe(
                             url = entry.url.ifBlank { url },
                             flatPlaylist = false,
-                            options = options,
+                            options = effectiveOptions,
                             cookieFile = cookieFile,
-                            processId = "probe-${UUID.randomUUID()}",
+                            processId = run.stage(1),
                         )
-                    }.getOrDefault(flat)
+                    }.getOrElse { error ->
+                        if (error is kotlinx.coroutines.CancellationException) throw error
+                        flat
+                    }
                 } else if (flat.playlistEntries.isEmpty() && flat.formats.isEmpty()) {
                     runCatching {
                         container.engine.probe(
                             url = url,
                             flatPlaylist = false,
-                            options = options,
+                            options = effectiveOptions,
                             cookieFile = cookieFile,
-                            processId = "probe-${UUID.randomUUID()}",
+                            processId = run.stage(2),
                         )
-                    }.getOrDefault(flat)
+                    }.getOrElse { error ->
+                        if (error is kotlinx.coroutines.CancellationException) throw error
+                        flat
+                    }
                 } else {
                     flat
                 }
-                _probeState.value = ProbeState.Ready(url, metadata)
-            } catch (_: EngineCanceledException) {
-                _probeState.value = ProbeState.Idle
-            } catch (error: Throwable) {
-                val output = (error as? EngineExecutionException)?.output ?: error.message.orEmpty()
-                val classified = ErrorClassifier.classify(output, 1)
-                if (classified.kind.name == "COOKIE_INVALID" && cookieProfileId != null) {
-                    container.cookieVault.markStatus(cookieProfileId, "needs-login")
+                if (probeRegistry.isCurrent(run)) {
+                    _probeState.value = ProbeState.Ready(url, metadata)
                 }
-                _probeState.value = ProbeState.Failed(
-                    url = url,
-                    message = classified.message,
-                    technicalDetail = classified.technicalDetail,
-                    previewEntry = previewEntry,
-                )
+            } catch (_: EngineCanceledException) {
+                if (probeRegistry.isCurrent(run)) {
+                    _probeState.value = ProbeState.Idle
+                }
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (error: Throwable) {
+                if (probeRegistry.isCurrent(run)) {
+                    val output = (error as? EngineExecutionException)?.output
+                        ?: error.message.orEmpty()
+                    val classified = ErrorClassifier.classify(output, 1)
+                    if (classified.kind.name == "COOKIE_INVALID" && cookieProfileId != null) {
+                        container.cookieVault.markStatus(cookieProfileId, "needs-login")
+                    }
+                    _probeState.value = ProbeState.Failed(
+                        url = url,
+                        message = classified.message,
+                        technicalDetail = classified.technicalDetail,
+                        previewEntry = previewEntry,
+                    )
+                }
             } finally {
+                probeRegistry.finish(run)
                 if (cookieProfileId != null && cookieFile != null) {
                     container.cookieVault.readBackAndDelete(cookieProfileId, cookieFile)
                 } else {
@@ -343,7 +425,7 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun cancelProbe() {
-        if (probeProcessId.isNotBlank()) container.engine.cancel(probeProcessId)
+        probeRegistry.cancelAll(container.engine::cancel)
         probeJob?.cancel()
         _probeState.value = ProbeState.Idle
     }
@@ -372,10 +454,6 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    fun consumeQueuedEvent() {
-        _queuedEvent.value = null
-    }
-
     fun cancelQueued(taskIds: List<String>) {
         taskIds.forEach { remove(it, deleteFile = false) }
     }
@@ -389,86 +467,117 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
         wifiOnly: Boolean? = null,
         chargingOnly: Boolean? = null,
     ) {
-        val effectiveOptions = applyAccessibilityDefaults(options)
-        rememberLastChoices(options)
-        val effectiveWifiOnly = wifiOnly ?: if (
-            settings.value.autoWifiForHeavy &&
-            LibraryInsights.estimatePresetBytes(metadata.formats, effectiveOptions.preset) >
-            settings.value.heavyThresholdMb * 1024L * 1024L
-        ) {
-            true
-        } else {
-            null
-        }
-        val specs = if (metadata.isPlaylist) {
-            selectedEntries.map { entry ->
-                DownloadSpec(
-                    url = entry.url,
-                    title = entry.title,
-                    thumbnailUrl = entry.thumbnailUrl,
-                    extractor = metadata.extractor,
-                    mediaId = entry.id,
-                    uploader = entry.uploader,
-                    durationSeconds = entry.durationSeconds,
-                    playlistId = metadata.playlistId,
-                    playlistTitle = metadata.playlistTitle,
-                    playlistIndex = entry.index,
-                    options = effectiveOptions,
-                    destinationUri = settings.value.destinationUri,
-                    incognito = settings.value.incognito,
+        viewModelScope.launch {
+            runCatching {
+                enqueueMetadataNow(
+                    url = url,
+                    metadata = metadata,
+                    selectedEntries = selectedEntries,
+                    options = options,
+                    scheduledAtMillis = scheduledAtMillis,
+                    wifiOnly = wifiOnly,
+                    chargingOnly = chargingOnly,
+                    notify = true,
                 )
-            }
-        } else {
-            listOf(
-                DownloadSpec(
-                    url = metadata.webpageUrl.ifBlank { url },
-                    title = metadata.title,
-                    thumbnailUrl = metadata.thumbnailUrl,
-                    extractor = metadata.extractor,
-                    mediaId = metadata.id,
-                    uploader = metadata.uploader.ifBlank { metadata.channel },
-                    durationSeconds = metadata.durationSeconds,
-                    options = effectiveOptions,
-                    destinationUri = settings.value.destinationUri,
-                    incognito = settings.value.incognito,
-                ),
-            )
+            }.onFailure { error -> reportEnqueueError(error) }
         }
-        enqueueSpecs(specs, scheduledAtMillis, effectiveWifiOnly, chargingOnly)
+    }
+
+    suspend fun enqueueMetadataNow(
+        url: String,
+        metadata: MediaMetadata,
+        selectedEntries: List<PlaylistEntry>,
+        options: DownloadOptions,
+        scheduledAtMillis: Long = 0,
+        wifiOnly: Boolean? = null,
+        chargingOnly: Boolean? = null,
+        notify: Boolean = true,
+    ): QueuedEvent? {
+        val settings = container.settingsStore.current()
+        val plan = EnqueueDownloads.planMetadata(
+            settings = settings,
+            url = url,
+            metadata = metadata,
+            selectedEntries = selectedEntries,
+            options = options,
+            wifiOnlyOverride = wifiOnly,
+        )
+        rememberLastChoices(options)
+        return enqueuePlanNow(
+            plan = plan,
+            scheduledAtMillis = scheduledAtMillis,
+            chargingOnly = chargingOnly,
+            notify = notify,
+        )
     }
 
     fun enqueueUrls(
         rawInput: String,
-        options: DownloadOptions = settings.value.defaultOptions,
+        options: DownloadOptions? = null,
         scheduledAtMillis: Long = 0,
         rememberChoices: Boolean = true,
         notify: Boolean = true,
     ) {
-        val urls = Urls.extract(rawInput).ifEmpty { listOf(rawInput.trim()) }
+        viewModelScope.launch {
+            runCatching {
+                enqueueUrlsNow(
+                    rawInput = rawInput,
+                    options = options,
+                    scheduledAtMillis = scheduledAtMillis,
+                    rememberChoices = rememberChoices,
+                    notify = notify,
+                )
+            }.onFailure { error -> reportEnqueueError(error) }
+        }
+    }
+
+    /**
+     * The shared Home/Quick enqueue path. Settings are loaded fresh, the
+     * plan comes from [EnqueueDownloads], and failures propagate to the
+     * caller instead of escaping an uncaught launch.
+     */
+    suspend fun enqueueUrlsNow(
+        rawInput: String,
+        urls: List<String>? = null,
+        options: DownloadOptions? = null,
+        scheduledAtMillis: Long = 0,
+        rememberChoices: Boolean = true,
+        notify: Boolean = true,
+        titleFallback: (String) -> String = { it },
+        rememberQuickPreset: Boolean = false,
+    ): QueuedEvent? {
+        val resolvedUrls = urls ?: Urls.extract(rawInput)
+            .ifEmpty { listOf(rawInput.trim()) }
             .filter { Urls.isSupportedInput(it) }
-        if (urls.isEmpty()) {
-            showMessage(getApplication<Application>().getString(R.string.ui_no_supported_links_were_found))
-            return
+        if (resolvedUrls.isEmpty()) {
+            showMessageRes(R.string.ui_no_supported_links_were_found)
+            return null
         }
-        val effectiveOptions = applyAccessibilityDefaults(options)
-        if (rememberChoices) rememberLastChoices(options)
-        val specs = urls.map { url ->
-            DownloadSpec(
-                url = url,
-                title = Urls.displayHost(url).ifBlank { url },
-                options = effectiveOptions,
-                destinationUri = settings.value.destinationUri,
-                incognito = settings.value.incognito,
-            )
-        }
-        enqueueSpecs(
-            specs,
-            scheduledAtMillis,
-            wifiOnly = if (settings.value.autoWifiForHeavy && isMeteredNetwork()) true else null,
+        val settings = container.settingsStore.current()
+        val effectiveInputOptions = options ?: settings.defaultOptions
+        val plan = EnqueueDownloads.planUrls(
+            settings = settings,
+            urls = resolvedUrls,
+            options = effectiveInputOptions,
+            meteredNetwork = isMeteredNetwork(),
+            titleFallback = titleFallback,
+        )
+        if (rememberChoices) rememberLastChoices(effectiveInputOptions)
+        val event = enqueuePlanNow(
+            plan = plan,
+            scheduledAtMillis = scheduledAtMillis,
             notify = notify,
-            changeUrl = urls.singleOrNull(),
+            changeUrl = resolvedUrls.singleOrNull(),
             restoreInput = rawInput,
         )
+        if (rememberQuickPreset &&
+            effectiveInputOptions.preset != QualityPreset.CUSTOM_FORMAT
+        ) {
+            updateSettings {
+                it.copy(quickDownloadPreset = effectiveInputOptions.preset.name)
+            }
+        }
+        return event
     }
 
     fun enqueueSpecs(
@@ -480,47 +589,114 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
         changeUrl: String? = null,
         restoreInput: String = "",
     ) {
-        if (specs.isEmpty()) {
-            showMessage(getApplication<Application>().getString(R.string.ui_select_at_least_one_item_to_download))
-            return
-        }
         viewModelScope.launch {
-            try {
-                val taskIds = container.downloadManager.enqueueNow(
+            runCatching {
+                enqueueSpecsNow(
                     specs = specs,
                     scheduledAtMillis = scheduledAtMillis,
                     wifiOnly = wifiOnly,
                     chargingOnly = chargingOnly,
+                    notify = notify,
+                    changeUrl = changeUrl,
+                    restoreInput = restoreInput,
                 )
-                if (scheduledAtMillis > System.currentTimeMillis()) {
-                    WorkScheduler.scheduleDownload(
-                        context = getApplication(),
-                        scheduledAtMillis = scheduledAtMillis,
-                        wifiOnly = wifiOnly ?: settings.value.wifiOnly,
-                        chargingOnly = chargingOnly ?: settings.value.chargingOnly,
-                    )
-                    showMessage(getApplication<Application>().getString(R.string.ui_download_scheduled))
+            }.onFailure { error -> reportEnqueueError(error) }
+        }
+    }
+
+    suspend fun enqueueSpecsNow(
+        specs: List<DownloadSpec>,
+        scheduledAtMillis: Long = 0,
+        wifiOnly: Boolean? = null,
+        chargingOnly: Boolean? = null,
+        notify: Boolean = true,
+        changeUrl: String? = null,
+        restoreInput: String = "",
+    ): QueuedEvent? {
+        if (specs.isEmpty()) {
+            showMessageRes(R.string.ui_select_at_least_one_item_to_download)
+            return null
+        }
+        val settings = container.settingsStore.current()
+        val plan = EnqueueDownloads.Plan(
+            specs = specs.map { spec ->
+                spec.copy(
+                    options = EnqueueDownloads.effectiveOptions(settings, spec.options),
+                    destinationUri = spec.destinationUri.ifBlank {
+                        settings.destinationFor(spec.options.mode)
+                    },
+                    incognito = spec.incognito || settings.incognito,
+                )
+            },
+            wifiOnly = wifiOnly,
+            effectiveOptions = specs.first().options,
+        )
+        return enqueuePlanNow(
+            plan = plan,
+            scheduledAtMillis = scheduledAtMillis,
+            chargingOnly = chargingOnly,
+            notify = notify,
+            changeUrl = changeUrl,
+            restoreInput = restoreInput,
+        )
+    }
+
+    private suspend fun enqueuePlanNow(
+        plan: EnqueueDownloads.Plan,
+        scheduledAtMillis: Long = 0,
+        chargingOnly: Boolean? = null,
+        notify: Boolean = true,
+        changeUrl: String? = null,
+        restoreInput: String = "",
+    ): QueuedEvent? {
+        if (plan.specs.isEmpty()) {
+            showMessageRes(R.string.ui_select_at_least_one_item_to_download)
+            return null
+        }
+        val settings = container.settingsStore.current()
+        val taskIds = container.downloadManager.enqueueNow(
+            specs = plan.specs,
+            scheduledAtMillis = scheduledAtMillis,
+            wifiOnly = plan.wifiOnly,
+            chargingOnly = chargingOnly,
+        )
+        val event = QueuedEvent(
+            taskIds = taskIds,
+            count = plan.specs.size,
+            changeUrl = changeUrl,
+            restoreInput = restoreInput,
+        )
+        if (scheduledAtMillis > System.currentTimeMillis()) {
+            WorkScheduler.scheduleDownload(
+                context = getApplication(),
+                scheduledAtMillis = scheduledAtMillis,
+                wifiOnly = plan.wifiOnly ?: settings.wifiOnly,
+                chargingOnly = chargingOnly ?: settings.chargingOnly,
+            )
+            showMessageRes(R.string.ui_download_scheduled)
+        } else {
+            container.downloadManager.startService()
+            if (notify) {
+                if (plan.specs.size == 1) {
+                    showMessageRes(R.string.msg_added_to_queue)
                 } else {
-                    container.downloadManager.startService()
-                    if (notify) {
-                        showMessage(if (specs.size == 1) "Added to download queue." else "Added ${specs.size} items to the queue.")
-                    } else {
-                        _queuedEvent.value = QueuedEvent(
-                            taskIds = taskIds,
-                            count = specs.size,
-                            changeUrl = changeUrl,
-                            restoreInput = restoreInput,
-                        )
-                    }
+                    showMessageRes(R.string.msg_added_items_to_queue, plan.specs.size)
                 }
-                _probeState.value = ProbeState.Idle
-            } catch (error: IllegalArgumentException) {
-                showMessage(error.message ?: "These download options are not supported.")
-            } catch (error: kotlinx.coroutines.CancellationException) {
-                throw error
-            } catch (_: Exception) {
-                showMessage("Could not queue the download securely.")
+            } else {
+                queuedEvents.emit(event)
             }
+        }
+        _probeState.value = ProbeState.Idle
+        return event
+    }
+
+    private fun reportEnqueueError(error: Throwable) {
+        when (error) {
+            is kotlinx.coroutines.CancellationException -> throw error
+            is IllegalArgumentException ->
+                showMessage(error.message ?: getApplication<Application>()
+                    .getString(R.string.msg_options_not_supported))
+            else -> showMessageRes(R.string.msg_could_not_queue)
         }
     }
 
@@ -528,18 +704,6 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
         val connectivity = getApplication<Application>()
             .getSystemService(ConnectivityManager::class.java)
         return connectivity?.isActiveNetworkMetered == true
-    }
-
-    private fun applyAccessibilityDefaults(options: DownloadOptions): DownloadOptions {
-        return if (settings.value.captionFirst) {
-            options.copy(
-                writeSubtitles = true,
-                writeAutoSubtitles = true,
-                embedSubtitles = true,
-            )
-        } else {
-            options
-        }
     }
 
     suspend fun provenanceJson(taskId: String): String {
@@ -616,18 +780,20 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
     fun cancelAll() = container.downloadManager.cancelAll()
 
     fun updateSettings(transform: (AppSettings) -> AppSettings) {
-        val current = settings.value
-        val preview = transform(current)
-        val error = Arguments.validateOptions(preview.defaultOptions)
-        if (error != null && argumentFieldsChanged(current.defaultOptions, preview.defaultOptions)) {
-            showMessage(error)
-            return
-        }
         viewModelScope.launch {
+            val current = container.settingsStore.current()
+            val preview = transform(current)
+            val error = Arguments.validateOptions(preview.defaultOptions)
+            if (error != null &&
+                argumentFieldsChanged(current.defaultOptions, preview.defaultOptions)
+            ) {
+                showMessage(error)
+                return@launch
+            }
             runCatching { container.settingsStore.update(transform) }
-                .onFailure { error ->
-                    if (error is kotlinx.coroutines.CancellationException) throw error
-                    showMessage("Could not save settings securely.")
+                .onFailure { failure ->
+                    if (failure is kotlinx.coroutines.CancellationException) throw failure
+                    showMessageRes(R.string.msg_could_not_save_settings)
                 }
         }
     }
@@ -661,10 +827,10 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
                     isDefaultForSite = isDefaultForSite,
                 )
             }.onSuccess {
-                showMessage(getApplication<Application>().getString(R.string.ui_cookie_profile_saved))
+                showMessageRes(R.string.ui_cookie_profile_saved)
                 onComplete(true)
             }.onFailure { error ->
-                showMessage(error.message ?: "Could not save cookie profile.")
+                showMessage(error.message ?: getApplication<Application>().getString(R.string.msg_could_not_save_cookie_profile))
                 onComplete(false)
             }
         }
@@ -686,7 +852,9 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
                         it.domain.removePrefix(".").endsWith(domainFilter.removePrefix("."), ignoreCase = true)
                     }
                 }
-                require(records.isNotEmpty()) { "No cookies matched the selected domain." }
+                require(records.isNotEmpty()) {
+                    getApplication<Application>().getString(R.string.msg_no_cookies_matched)
+                }
                 val siteKey = Urls.registrableDomain(
                     "https://${records.first().domain.removePrefix(".")}",
                 )
@@ -699,9 +867,9 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
                     isDefaultForSite = isDefaultForSite,
                 )
             }.onSuccess {
-                showMessage(getApplication<Application>().getString(R.string.ui_cookie_profile_imported))
+                showMessageRes(R.string.ui_cookie_profile_imported)
             }.onFailure { error ->
-                showMessage(error.message ?: "Could not import cookies.")
+                showMessage(error.message ?: getApplication<Application>().getString(R.string.msg_could_not_import_cookies))
             }
         }
     }
@@ -711,7 +879,7 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
     fun deleteCookieProfile(profileId: String) {
         viewModelScope.launch {
             container.cookieVault.delete(profileId)
-            showMessage(getApplication<Application>().getString(R.string.ui_cookie_profile_deleted))
+            showMessageRes(R.string.ui_cookie_profile_deleted)
         }
     }
 
@@ -720,10 +888,14 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun testCookieProfile(profileId: String) {
-        val profile = cookieProfiles.value.firstOrNull { it.id == profileId } ?: return
-        val url = "https://${profile.siteKey}"
-        analyze(url, settings.value.defaultOptions.copy(cookieProfileId = profileId))
-        showMessage("Testing ${profile.label} by analyzing ${profile.siteKey}.")
+        viewModelScope.launch {
+            val profile = container.cookieVault.profile(profileId) ?: return@launch
+            val url = "https://${profile.siteKey}"
+            val options = container.settingsStore.current().defaultOptions
+                .copy(cookieProfileId = profileId)
+            analyze(url, options)
+            showMessageRes(R.string.msg_testing_cookie_profile, profile.label, profile.siteKey)
+        }
     }
 
     fun saveTemplate(id: String?, name: String, arguments: String, options: DownloadOptions?) {
@@ -740,7 +912,9 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
                 container.database.commandTemplates().insert(
                     CommandTemplateEntity(
                         id = id ?: UUID.randomUUID().toString(),
-                        name = name.trim().ifBlank { "Custom template" },
+                        name = name.trim().ifBlank {
+                            getApplication<Application>().getString(R.string.msg_custom_template)
+                        },
                         arguments = SecretVault.protect(
                             SecretVault.TEMPLATE_ARGUMENTS_FIELD,
                             arguments.trim(),
@@ -753,10 +927,10 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
                     ),
                 )
             }.onSuccess {
-                showMessage(getApplication<Application>().getString(R.string.ui_template_saved))
+                showMessageRes(R.string.ui_template_saved)
             }.onFailure { error ->
                 if (error is kotlinx.coroutines.CancellationException) throw error
-                showMessage("Could not save the template securely.")
+                showMessageRes(R.string.msg_could_not_save_template)
             }
         }
     }
@@ -786,10 +960,15 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
             container.database.observedSources().insert(
                 ObservedSourceEntity(
                     id = id ?: UUID.randomUUID().toString(),
-                    label = label.trim().ifBlank { Urls.displayHost(url).ifBlank { "Observed source" } },
+                    label = label.trim().ifBlank {
+                    Urls.displayHost(url).ifBlank {
+                        getApplication<Application>()
+                            .getString(R.string.msg_observed_source_default)
+                    }
+                },
                     url = url.trim(),
                     optionsJson = container.json.encodeToString(options),
-                    destinationUri = settings.value.destinationUri,
+                    destinationUri = container.settingsStore.current().destinationUri,
                     enabled = enabled,
                     intervalMinutes = intervalMinutes.coerceAtLeast(15),
                     wifiOnly = wifiOnly,
@@ -803,12 +982,10 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
             )
             WorkScheduler.schedulePeriodic(getApplication())
             }.onSuccess {
-                showMessage(
-                    getApplication<Application>().getString(R.string.ui_observed_source_saved),
-                )
+showMessageRes(R.string.ui_observed_source_saved)
             }.onFailure { error ->
                 if (error is kotlinx.coroutines.CancellationException) throw error
-                showMessage("Could not save the observed source securely.")
+                showMessageRes(R.string.msg_could_not_save_observed_source)
             }
         }
     }
@@ -819,16 +996,21 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun checkObservedSourcesNow() {
         WorkScheduler.checkObservedSourcesNow(getApplication())
-        showMessage(getApplication<Application>().getString(R.string.ui_checking_observed_sources))
+        showMessageRes(R.string.ui_checking_observed_sources)
     }
 
     fun updateEngine() {
         viewModelScope.launch {
             runCatching {
                 if (container.downloadManager.runningCount() > 0) {
-                    throw IllegalStateException("Pause or finish running downloads before updating yt-dlp.")
+                    throw IllegalStateException(
+                        getApplication<Application>()
+                            .getString(R.string.msg_pause_before_engine_update),
+                    )
                 }
-                val result = container.engine.update(settings.value.updateChannel)
+                val result = container.engine.update(
+                    container.settingsStore.current().updateChannel,
+                )
                 container.settingsStore.update {
                     it.copy(
                         engineVersion = container.engine.version(),
@@ -838,7 +1020,12 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
                 }
                 result
             }.onSuccess(::showMessage)
-                .onFailure { showMessage(it.message ?: "Engine update failed.") }
+                .onFailure {
+                    showMessage(
+                        it.message ?: getApplication<Application>()
+                            .getString(R.string.msg_engine_update_failed),
+                    )
+                }
         }
     }
 
@@ -849,53 +1036,49 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
                     container.settingsStore.update {
                         it.copy(engineVersion = container.engine.version())
                     }
-                    showMessage("Download engine is ready (${container.engine.version()}).")
+                    showMessageRes(R.string.msg_engine_ready, container.engine.version())
                 }
-                .onFailure { showMessage(it.message ?: "Download engine failed to initialize.") }
+                .onFailure {
+                    showMessage(
+                        it.message ?: getApplication<Application>()
+                            .getString(R.string.msg_engine_init_failed),
+                    )
+                }
         }
     }
 
     fun clearHistory() {
         viewModelScope.launch {
             container.database.downloadTasks().clearHistory()
-            showMessage(getApplication<Application>().getString(R.string.ui_download_history_cleared))
+            showMessageRes(R.string.ui_download_history_cleared)
         }
     }
 
     fun clearLogs() {
         viewModelScope.launch {
             container.database.taskLogs().clearAll()
-            showMessage(getApplication<Application>().getString(R.string.ui_logs_cleared))
+            showMessageRes(R.string.ui_logs_cleared)
         }
     }
 
     fun clearTaskLogs(taskId: String) {
         viewModelScope.launch {
             container.database.taskLogs().deleteForTask(taskId)
-            showMessage(getApplication<Application>().getString(R.string.ui_task_log_cleared))
+            showMessageRes(R.string.ui_task_log_cleared)
         }
     }
 
     fun clearTemporaryFiles() {
         viewModelScope.launch {
+            // Protected ids come from the DAO before any deletion, never
+            // from a possibly-unloaded UI flow.
+            val protectedTaskIds = container.database.downloadTasks()
+                .getProtectedTaskIds()
+                .toSet()
             withContext(Dispatchers.IO) {
                 val application = getApplication<Application>()
                 application.cacheDir.listFiles()?.forEach { it.deleteRecursively() }
                 application.externalCacheDir?.listFiles()?.forEach { it.deleteRecursively() }
-                val protectedTaskIds = tasks.value
-                    .filter {
-                        it.status in setOf(
-                            "QUEUED",
-                            "RUNNING",
-                            "PROBING",
-                            "SCHEDULED",
-                            "PAUSED",
-                            "INTERRUPTED",
-                            "CANCELING",
-                        )
-                    }
-                    .map { it.id }
-                    .toSet()
                 val downloadsRoot = File(
                     application.getExternalFilesDir(null) ?: application.filesDir,
                     "downloads",
@@ -909,14 +1092,14 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
                         ?.forEach { it.delete() }
                 }
             }
-            showMessage(getApplication<Application>().getString(R.string.ui_cache_and_finished_temporary_files_cleared))
+            showMessageRes(R.string.ui_cache_and_finished_temporary_files_cleared)
         }
     }
 
     fun clearCookieProfiles() {
         viewModelScope.launch {
             container.cookieVault.clearAll()
-            showMessage(getApplication<Application>().getString(R.string.ui_all_cookie_profiles_deleted))
+            showMessageRes(R.string.ui_all_cookie_profiles_deleted)
         }
     }
 
@@ -924,18 +1107,18 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch {
             container.database.downloadArchive().clearAll()
             container.storagePublisher.archiveFile().writeText("")
-            showMessage(getApplication<Application>().getString(R.string.ui_download_archive_cleared))
+            showMessageRes(R.string.ui_download_archive_cleared)
         }
     }
 
     suspend fun exportBackup(): String {
         val backup = CassandraBackup(
             exportedAtMillis = System.currentTimeMillis(),
-            settings = settings.value,
-            templates = templates.value.map {
+            settings = container.settingsStore.current(),
+            templates = container.database.commandTemplates().getAll().map {
                 BackupTemplate(it.name, it.arguments, it.optionsJson)
             },
-            observedSources = observedSources.value.map {
+            observedSources = container.database.observedSources().getAll().map {
                 BackupObservedSource(
                     label = it.label,
                     url = it.url,
@@ -991,7 +1174,9 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
                         (templateOptions == null ||
                             Arguments.validateOptions(templateOptions) == null)
                     if (!valid) {
-                        skipped += template.name.ifBlank { "Template" }
+                        skipped += template.name.ifBlank {
+                            getApplication<Application>().getString(R.string.msg_custom_template)
+                        }
                         return@forEach
                     }
                     container.database.commandTemplates().insert(
@@ -1017,7 +1202,10 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
                     if (sourceOptions == null ||
                         Arguments.validateOptions(sourceOptions) != null
                     ) {
-                        skipped += source.label.ifBlank { "Observed source" }
+                        skipped += source.label.ifBlank {
+                            getApplication<Application>()
+                                .getString(R.string.msg_observed_source_default)
+                        }
                         return@forEach
                     }
                     container.database.observedSources().insert(
@@ -1042,21 +1230,30 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
                 val restored = getApplication<Application>()
                     .getString(R.string.ui_backup_restored_cookie_profiles_were_not_include)
                 val notes = buildList {
+                    val app = getApplication<Application>()
                     if (migratedSecrets) {
-                        add(
-                            "Sensitive options from the backup were moved to " +
-                                "encrypted storage on this device.",
-                        )
+                        add(app.getString(R.string.msg_backup_secrets_moved))
                     }
                     if (adjustedSettings) {
-                        add("Unsupported custom arguments in the restored defaults were cleared.")
+                        add(app.getString(R.string.msg_backup_defaults_cleared))
                     }
                     if (skipped.isNotEmpty()) {
-                        val names = skipped.take(3).joinToString(", ") +
-                            if (skipped.size > 3) ", and ${skipped.size - 3} more" else ""
+                        val joined = skipped.take(3).joinToString(", ")
+                        val names = if (skipped.size > 3) {
+                            app.getString(
+                                R.string.msg_backup_skipped_more,
+                                joined,
+                                skipped.size - 3,
+                            )
+                        } else {
+                            joined
+                        }
                         add(
-                            "Skipped ${skipped.size} item(s) with unsupported " +
-                                "custom arguments: $names.",
+                            app.getString(
+                                R.string.msg_backup_skipped_items,
+                                skipped.size,
+                                names,
+                            ),
                         )
                     }
                 }
@@ -1064,17 +1261,20 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
             }.onFailure { error ->
                 if (error is kotlinx.coroutines.CancellationException) throw error
                 showMessage(
-                    Redaction.redact(error.message ?: "Could not restore backup."),
+                    Redaction.redact(
+                        error.message ?: getApplication<Application>()
+                            .getString(R.string.msg_could_not_restore_backup),
+                    ),
                 )
             }
         }
     }
 
     fun showMessage(message: String) {
-        _message.value = message
+        messageEvents.emit(UiMessage.Text(message))
     }
 
-    fun consumeMessage() {
-        _message.value = null
+    fun showMessageRes(@androidx.annotation.StringRes resId: Int, vararg args: Any) {
+        messageEvents.emit(UiMessage.Resource(resId, args.toList()))
     }
 }

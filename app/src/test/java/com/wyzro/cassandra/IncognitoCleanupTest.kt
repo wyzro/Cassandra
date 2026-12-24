@@ -123,7 +123,7 @@ class IncognitoCleanupTest {
 
         database.downloadTasks().clearFinishedIncognito()
 
-        val remaining = database.downloadTasks().observeAll().first().map { it.id }.toSet()
+        val remaining = database.downloadTasks().getAll().map { it.id }.toSet()
         resumable.forEach { status ->
             assertTrue("$status must survive cleanup", "incognito-$status" in remaining)
         }

@@ -216,6 +216,30 @@ internal class TaskStateStore(
             }
         }
 
+    /**
+     * Inserts a batch of log rows while the task exists, then trims the
+     * task's log to the newest [cap] rows so a verbose extractor cannot
+     * grow the table without bound during one run.
+     */
+    suspend fun insertLogsIfTaskExists(
+        logs: List<TaskLogEntity>,
+        cap: Int,
+    ): Boolean {
+        if (logs.isEmpty()) return false
+        val taskId = logs.first().taskId
+        return withTaskLock(taskId) {
+            if (taskDao.getById(taskId) == null) {
+                false
+            } else {
+                logDao.insertAll(logs)
+                if (logDao.countForTask(taskId) > cap) {
+                    logDao.trimForTask(taskId, cap)
+                }
+                true
+            }
+        }
+    }
+
     /** Deletes logs and the task row atomically with respect to writers. */
     suspend fun deleteTask(taskId: String) {
         withTaskLock(taskId) {

@@ -1,7 +1,5 @@
 package com.wyzro.cassandra.feature.home
 
-import android.Manifest
-import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -69,7 +67,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -85,8 +83,11 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
-import com.wyzro.cassandra.core.security.decryptedArguments
+import com.wyzro.cassandra.feature.SettingsState
+import com.wyzro.cassandra.feature.applyTemplate
+import com.wyzro.cassandra.feature.options.CommonOptions
+import com.wyzro.cassandra.feature.options.DownloadOptionsSaver
+import com.wyzro.cassandra.ui.rememberNotificationPermissionRequester
 import com.wyzro.cassandra.R
 import com.wyzro.cassandra.core.model.DownloadMode
 import com.wyzro.cassandra.core.model.QualityPreset
@@ -111,7 +112,6 @@ import com.wyzro.cassandra.ui.StatusChip
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
 import java.util.Calendar
 import androidx.compose.runtime.setValue
 
@@ -124,12 +124,14 @@ fun HomeScreen(
     onOpenDownloads: () -> Unit,
     onOpenTask: (String) -> Unit,
 ) {
-    val settings by viewModel.settings.collectAsState()
-    val tasks by viewModel.tasks.collectAsState()
-    val probeState by viewModel.probeState.collectAsState()
-    val searchState by viewModel.searchState.collectAsState()
-    val cookieProfiles by viewModel.cookieProfiles.collectAsState()
-    val templates by viewModel.templates.collectAsState()
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val queueTasks by viewModel.queueTasks.collectAsStateWithLifecycle()
+    val recentTasks by viewModel.recentTasks.collectAsStateWithLifecycle()
+    val settingsState by viewModel.settingsState.collectAsStateWithLifecycle()
+    val probeState by viewModel.probeState.collectAsStateWithLifecycle()
+    val searchState by viewModel.searchState.collectAsStateWithLifecycle()
+    val cookieProfiles by viewModel.cookieProfiles.collectAsStateWithLifecycle()
+    val templates by viewModel.templates.collectAsStateWithLifecycle()
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -140,8 +142,17 @@ fun HomeScreen(
     val searchSource = SearchSource.entries
         .firstOrNull { it.name == settings.lastSearchSource } ?: SearchSource.YOUTUBE
     val snackbarHostState = remember { SnackbarHostState() }
-    val queuedEvent by viewModel.queuedEvent.collectAsState()
-    var options by remember(settings.defaultOptions) { mutableStateOf(settings.defaultOptions) }
+    var options by rememberSaveable(saver = DownloadOptionsSaver) {
+        mutableStateOf(DownloadOptions())
+    }
+    var optionsLoaded by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(settingsState) {
+        val loaded = settingsState as? SettingsState.Loaded ?: return@LaunchedEffect
+        if (!optionsLoaded) {
+            options = loaded.settings.defaultOptions
+            optionsLoaded = true
+        }
+    }
 
     LaunchedEffect(initialInput) {
         val value = initialInput.trim()
@@ -149,6 +160,7 @@ fun HomeScreen(
             input = value
             val currentSettings = viewModel.currentSettings()
             options = currentSettings.defaultOptions
+            optionsLoaded = true
             if (Urls.extract(value).size <= 1) {
                 val query = if (Urls.first(value) == null && !SearchSource.isSearchInput(value)) {
                     "ytsearch5:$value"
@@ -161,9 +173,7 @@ fun HomeScreen(
         }
     }
 
-    val notificationPermissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { }
+    val requestNotificationPermission = rememberNotificationPermissionRequester()
 
     val batchImportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
@@ -186,28 +196,29 @@ fun HomeScreen(
         }
     }
 
-    val activeTasks = tasks.filter { it.status in setOf("QUEUED", "RUNNING", "PROBING", "SCHEDULED") }
-    val recentTasks = tasks.filter { it.status in setOf("COMPLETED", "FAILED", "PAUSED", "INTERRUPTED") }
-        .sortedByDescending { it.updatedAtMillis }
-        .take(3)
+    val activeTasks = remember(queueTasks) {
+        queueTasks.filter {
+            it.status in setOf("QUEUED", "RUNNING", "PROBING", "SCHEDULED")
+        }
+    }
     val detectedUrls = remember(input) { Urls.extract(input) }
 
-    LaunchedEffect(queuedEvent) {
-        val event = queuedEvent ?: return@LaunchedEffect
-        val result = snackbarHostState.showSnackbar(
-            message = if (event.count == 1) {
-                resources.getString(R.string.home_queued)
-            } else {
-                resources.getString(R.string.home_queued_count, event.count)
-            },
-            actionLabel = resources.getString(R.string.home_change),
-            duration = SnackbarDuration.Long,
-        )
-        viewModel.consumeQueuedEvent()
-        if (result == SnackbarResult.ActionPerformed) {
-            viewModel.cancelQueued(event.taskIds)
-            input = event.restoreInput
-            event.changeUrl?.let { viewModel.analyze(it, options) }
+    LaunchedEffect(viewModel) {
+        viewModel.queuedEvent.collect { event ->
+            val result = snackbarHostState.showSnackbar(
+                message = if (event.count == 1) {
+                    resources.getString(R.string.home_queued)
+                } else {
+                    resources.getString(R.string.home_queued_count, event.count)
+                },
+                actionLabel = resources.getString(R.string.home_change),
+                duration = SnackbarDuration.Long,
+            )
+            if (result == SnackbarResult.ActionPerformed) {
+                viewModel.cancelQueued(event.taskIds)
+                input = event.restoreInput
+                event.changeUrl?.let { viewModel.analyze(it, options) }
+            }
         }
     }
 
@@ -300,14 +311,7 @@ fun HomeScreen(
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Button(
                                 onClick = {
-                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                                        ContextCompat.checkSelfPermission(
-                                            context,
-                                            Manifest.permission.POST_NOTIFICATIONS,
-                                        ) != PackageManager.PERMISSION_GRANTED
-                                    ) {
-                                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                    }
+                                    requestNotificationPermission()
                                     viewModel.updateSettings { it.copy(firstRunComplete = true) }
                                     viewModel.initializeEngine()
                                 },
@@ -439,54 +443,13 @@ fun HomeScreen(
                     )
                     if (bulkFlow == "manual") {
                         Spacer(Modifier.height(12.dp))
-                        val modeLabels = mapOf(
-                            DownloadMode.VIDEO to stringResource(R.string.mode_video),
-                            DownloadMode.AUDIO to stringResource(R.string.mode_audio),
-                            DownloadMode.SUBTITLES to stringResource(R.string.mode_subtitles),
-                            DownloadMode.CUSTOM to stringResource(R.string.mode_custom),
+                        CommonOptions(
+                            options = options,
+                            onOptionsChange = { options = it },
+                            metadata = null,
+                            showModeAndPreset = true,
+                            showEstimate = false,
                         )
-                        DropdownField(
-                            label = stringResource(R.string.download_mode),
-                            value = options.mode,
-                            options = DownloadMode.entries,
-                            optionLabel = { modeLabels.getValue(it) },
-                            onValueChange = { mode -> options = options.copy(mode = mode) },
-                        )
-                        if (options.mode == DownloadMode.VIDEO) {
-                            Spacer(Modifier.height(12.dp))
-                            val presetLabels = mapOf(
-                                QualityPreset.BEST to stringResource(R.string.quality_best),
-                                QualityPreset.P2160 to "2160p",
-                                QualityPreset.P1440 to "1440p",
-                                QualityPreset.P1080 to "1080p",
-                                QualityPreset.P720 to "720p",
-                                QualityPreset.P480 to "480p",
-                                QualityPreset.P360 to "360p",
-                                QualityPreset.DATA_SAVER to stringResource(R.string.quality_data_saver),
-                                QualityPreset.COMPATIBILITY to stringResource(R.string.quality_compatible),
-                            )
-                            DropdownField(
-                                label = stringResource(R.string.quality),
-                                value = options.preset,
-                                options = presetLabels.keys.toList(),
-                                optionLabel = { presetLabels.getValue(it) },
-                                onValueChange = { preset ->
-                                    options = options.copy(preset = preset, formatSelector = "")
-                                },
-                            )
-                        }
-                        if (options.mode == DownloadMode.AUDIO) {
-                            Spacer(Modifier.height(12.dp))
-                            DropdownField(
-                                label = stringResource(R.string.audio_format),
-                                value = options.audioFormat,
-                                options = listOf("m4a", "mp3", "opus", "ogg", "flac", "wav"),
-                                optionLabel = { it.uppercase() },
-                                onValueChange = { format ->
-                                    options = options.copy(audioFormat = format)
-                                },
-                            )
-                        }
                     }
                 }
                 if (trimmedInput.isNotBlank()) {
@@ -1046,25 +1009,40 @@ private fun PreviewContent(
         Boolean?,
     ) -> Unit,
 ) {
-    var options by remember(metadata.id, url) { mutableStateOf(initialOptions) }
-    val selectedIds = remember(metadata.id, url) {
+    var options by rememberSaveable(metadata.id, url, saver = DownloadOptionsSaver) {
+        mutableStateOf(initialOptions)
+    }
+    val selectedIds = rememberSaveable(
+        metadata.id,
+        url,
+        saver = androidx.compose.runtime.saveable.listSaver(
+            save = { it.toList() },
+            restore = { mutableStateListOf<String>().apply { addAll(it) } },
+        ),
+    ) {
         mutableStateListOf<String>().apply {
             addAll(metadata.playlistEntries.map { it.id.ifBlank { it.url } })
         }
     }
-    var playlistSearch by remember { mutableStateOf("") }
-    var scheduledAt by remember { mutableStateOf(0L) }
-    var wifiOnly by remember { mutableStateOf<Boolean?>(null) }
-    var chargingOnly by remember { mutableStateOf<Boolean?>(null) }
-    var showDatePicker by remember { mutableStateOf(false) }
-    var showTimePicker by remember { mutableStateOf(false) }
-    var pendingDateMillis by remember { mutableStateOf(0L) }
+    var playlistSearch by rememberSaveable(metadata.id, url) { mutableStateOf("") }
+    var scheduledAt by rememberSaveable(metadata.id, url) { mutableStateOf(0L) }
+    var wifiChoice by rememberSaveable(metadata.id, url) { mutableStateOf("") }
+    var chargingChoice by rememberSaveable(metadata.id, url) { mutableStateOf("") }
+    val wifiOnly: Boolean? = wifiChoice.toBooleanStrictOrNull()
+    val chargingOnly: Boolean? = chargingChoice.toBooleanStrictOrNull()
+    var showDatePicker by rememberSaveable(metadata.id, url) { mutableStateOf(false) }
+    var showTimePicker by rememberSaveable(metadata.id, url) { mutableStateOf(false) }
+    var pendingDateMillis by rememberSaveable(metadata.id, url) { mutableStateOf(0L) }
 
-    val visibleEntries = metadata.playlistEntries.filter {
-        playlistSearch.isBlank() || it.title.contains(playlistSearch, ignoreCase = true)
+    val visibleEntries = remember(metadata.playlistEntries, playlistSearch) {
+        metadata.playlistEntries.filter {
+            playlistSearch.isBlank() || it.title.contains(playlistSearch, ignoreCase = true)
+        }
     }
     val selectedIdSet = selectedIds.toSet()
-    val entriesByKey = metadata.playlistEntries.associateBy { it.id.ifBlank { it.url } }
+    val entriesByKey = remember(metadata.playlistEntries) {
+        metadata.playlistEntries.associateBy { it.id.ifBlank { it.url } }
+    }
     val selectedEntries = selectedIds.mapNotNull { entriesByKey[it] }
 
     Column(
@@ -1246,7 +1224,7 @@ private fun PreviewContent(
             )
         }
 
-        var scheduleChoice by remember { mutableStateOf("now") }
+        var scheduleChoice by rememberSaveable(metadata.id, url) { mutableStateOf("now") }
         DownloadOptionsEditor(
             options = options,
             onOptionsChange = { options = it },
@@ -1256,12 +1234,7 @@ private fun PreviewContent(
             summaryFirst = true,
             reduceMotion = reduceMotion,
             onApplyTemplate = { template ->
-                val templateOptions = template.optionsJson.takeIf { it.isNotBlank() }?.let {
-                    runCatching { Json.decodeFromString<DownloadOptions>(it) }.getOrNull()
-                }
-                val candidate = (templateOptions ?: options).copy(
-                    customArguments = template.decryptedArguments(),
-                )
+                val candidate = options.applyTemplate(template)
                 val error = Arguments.validateOptions(candidate)
                 if (error != null) {
                     onMessage(error)
@@ -1307,7 +1280,7 @@ private fun PreviewContent(
                     }
                     Switch(
                         checked = wifiOnly == true,
-                        onCheckedChange = { wifiOnly = it },
+                        onCheckedChange = { wifiChoice = it.toString() },
                     )
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1321,7 +1294,7 @@ private fun PreviewContent(
                     }
                     Switch(
                         checked = chargingOnly == true,
-                        onCheckedChange = { chargingOnly = it },
+                        onCheckedChange = { chargingChoice = it.toString() },
                     )
                 }
             },

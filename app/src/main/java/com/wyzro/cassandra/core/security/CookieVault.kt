@@ -133,6 +133,8 @@ class CookieVault(
 
     fun observeProfiles(): Flow<List<CookieProfileEntity>> = dao.observeAll()
 
+    suspend fun profile(profileId: String): CookieProfileEntity? = dao.getById(profileId)
+
     suspend fun saveProfile(
         existingId: String?,
         label: String,

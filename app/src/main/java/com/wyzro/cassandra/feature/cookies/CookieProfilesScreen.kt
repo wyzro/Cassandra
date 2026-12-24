@@ -71,7 +71,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -127,6 +127,38 @@ private data class LoginRequest(
     val captureMode: String,
     val isDefaultForSite: Boolean,
 )
+
+private val LoginRequestSaver =
+    androidx.compose.runtime.saveable.Saver<LoginRequest?, List<String>>(
+        save = { request ->
+            if (request == null) {
+                emptyList()
+            } else {
+                listOf(
+                    request.existingId.orEmpty(),
+                    request.label,
+                    request.startUrl,
+                    request.siteKey,
+                    request.captureMode,
+                    request.isDefaultForSite.toString(),
+                )
+            }
+        },
+        restore = { saved ->
+            if (saved.size < 6) {
+                null
+            } else {
+                LoginRequest(
+                    existingId = saved[0].ifBlank { null },
+                    label = saved[1],
+                    startUrl = saved[2],
+                    siteKey = saved[3],
+                    captureMode = saved[4],
+                    isDefaultForSite = saved[5].toBoolean(),
+                )
+            }
+        },
+    )
 
 private open class LoginWebViewClient(
     private val onUrlChanged: (String) -> Unit,
@@ -219,19 +251,27 @@ fun CookieProfilesScreen(
     showBack: Boolean = true,
     onOpenHome: () -> Unit,
 ) {
-    val profiles by viewModel.cookieProfiles.collectAsState()
+    val profiles by viewModel.cookieProfiles.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
-    var loginSetup by remember { mutableStateOf<LoginPreset?>(null) }
-    var existingLoginSetup by remember { mutableStateOf<CookieProfileEntity?>(null) }
-    var activeLogin by remember { mutableStateOf<LoginRequest?>(null) }
+    var loginSetupLabel by rememberSaveable { mutableStateOf<String?>(null) }
+    val loginSetup = loginPresets.firstOrNull { it.label == loginSetupLabel }
+    var existingLoginSetupId by rememberSaveable { mutableStateOf<String?>(null) }
+    val existingLoginSetup = profiles.firstOrNull { it.id == existingLoginSetupId }
+    var activeLogin by rememberSaveable(saver = LoginRequestSaver) {
+        mutableStateOf<LoginRequest?>(null)
+    }
+    // Cookie text is a credential: it stays in memory only, never in
+    // saved instance state.
     var importText by remember { mutableStateOf("") }
     var importPreview by remember { mutableStateOf<CookieImportPreview?>(null) }
-    var pendingExport by remember { mutableStateOf<CookieProfileEntity?>(null) }
-    var pendingExportId by remember { mutableStateOf<String?>(null) }
-    var pendingDelete by remember { mutableStateOf<CookieProfileEntity?>(null) }
-    var showClearAll by remember { mutableStateOf(false) }
+    var pendingExportDialogId by rememberSaveable { mutableStateOf<String?>(null) }
+    val pendingExport = profiles.firstOrNull { it.id == pendingExportDialogId }
+    var pendingExportId by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingDeleteId by rememberSaveable { mutableStateOf<String?>(null) }
+    val pendingDelete = profiles.firstOrNull { it.id == pendingDeleteId }
+    var showClearAll by rememberSaveable { mutableStateOf(false) }
     var showSiteList by rememberSaveable { mutableStateOf(false) }
 
     val importLauncher = rememberLauncherForActivityResult(
@@ -422,12 +462,12 @@ SectionTitle(title = stringResource(R.string.cookies_saved_profiles))
                             viewModel.testCookieProfile(profile.id)
                             onOpenHome()
                         },
-                        onSignInAgain = { existingLoginSetup = profile },
+                        onSignInAgain = { existingLoginSetupId = profile.id },
                         onDefaultChange = { isDefault ->
                             viewModel.setDefaultCookieProfile(profile.id, isDefault)
                         },
-                        onExport = { pendingExport = profile },
-                        onDelete = { pendingDelete = profile },
+                        onExport = { pendingExportDialogId = profile.id },
+                        onDelete = { pendingDeleteId = profile.id },
                     )
                 }
             }
@@ -441,7 +481,7 @@ SectionTitle(title = stringResource(R.string.cookies_saved_profiles))
             onDismiss = { showSiteList = false },
             onSelect = { preset ->
                 showSiteList = false
-                loginSetup = preset
+                loginSetupLabel = preset.label
             },
         )
     }
@@ -451,9 +491,9 @@ SectionTitle(title = stringResource(R.string.cookies_saved_profiles))
             initialLabel = preset.label,
             initialUrl = preset.startUrl,
             initialSiteKey = preset.siteKey,
-            onDismiss = { loginSetup = null },
+            onDismiss = { loginSetupLabel = null },
             onStart = { label, url, siteKey, captureMode, isDefault ->
-                loginSetup = null
+                loginSetupLabel = null
                 activeLogin = LoginRequest(
                     existingId = null,
                     label = label,
@@ -471,9 +511,9 @@ SectionTitle(title = stringResource(R.string.cookies_saved_profiles))
             initialLabel = profile.label,
             initialUrl = "https://${profile.siteKey}",
             initialSiteKey = profile.siteKey,
-            onDismiss = { existingLoginSetup = null },
+            onDismiss = { existingLoginSetupId = null },
             onStart = { label, url, siteKey, captureMode, isDefault ->
-                existingLoginSetup = null
+                existingLoginSetupId = null
                 activeLogin = LoginRequest(
                     existingId = profile.id,
                     label = label,
@@ -508,7 +548,7 @@ SectionTitle(title = stringResource(R.string.cookies_saved_profiles))
 
     pendingExport?.let { profile ->
         AlertDialog(
-            onDismissRequest = { pendingExport = null },
+            onDismissRequest = { pendingExportDialogId = null },
             icon = { Icon(Icons.Filled.WarningAmber, contentDescription = null) },
             title = { Text(stringResource(R.string.ui_export_session_cookies)) },
             text = {
@@ -521,7 +561,7 @@ SectionTitle(title = stringResource(R.string.cookies_saved_profiles))
                 TextButton(
                     onClick = {
                         pendingExportId = profile.id
-                        pendingExport = null
+                        pendingExportDialogId = null
                         exportLauncher.launch(
                             "cassandra-${profile.siteKey}-cookies.txt",
                         )
@@ -531,7 +571,7 @@ SectionTitle(title = stringResource(R.string.cookies_saved_profiles))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { pendingExport = null }) {
+                TextButton(onClick = { pendingExportDialogId = null }) {
                     Text(stringResource(R.string.cancel))
                 }
             },
@@ -540,7 +580,7 @@ SectionTitle(title = stringResource(R.string.cookies_saved_profiles))
 
     pendingDelete?.let { profile ->
         AlertDialog(
-            onDismissRequest = { pendingDelete = null },
+            onDismissRequest = { pendingDeleteId = null },
             title = { Text(stringResource(R.string.audit_delete_profile, profile.label)) },
             text = {
                 Text(stringResource(R.string.audit_delete_profile_text, profile.siteKey))
@@ -549,14 +589,14 @@ SectionTitle(title = stringResource(R.string.cookies_saved_profiles))
                 TextButton(
                     onClick = {
                         viewModel.deleteCookieProfile(profile.id)
-                        pendingDelete = null
+                        pendingDeleteId = null
                     },
                 ) {
                     Text(stringResource(R.string.ui_delete))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { pendingDelete = null }) {
+                TextButton(onClick = { pendingDeleteId = null }) {
                     Text(stringResource(R.string.cancel))
                 }
             },
@@ -827,10 +867,14 @@ private fun LoginSetupDialog(
         isDefault: Boolean,
     ) -> Unit,
 ) {
-    var label by remember(initialLabel) { mutableStateOf(initialLabel) }
-    var url by remember(initialUrl) { mutableStateOf(initialUrl) }
-    var captureMode by remember { mutableStateOf("snapshot") }
-    var isDefault by remember { mutableStateOf(true) }
+    var label by rememberSaveable(initialLabel, initialUrl) {
+        mutableStateOf(initialLabel)
+    }
+    var url by rememberSaveable(initialLabel, initialUrl) { mutableStateOf(initialUrl) }
+    var captureMode by rememberSaveable(initialLabel, initialUrl) {
+        mutableStateOf("snapshot")
+    }
+    var isDefault by rememberSaveable(initialLabel, initialUrl) { mutableStateOf(true) }
     val normalizedUrl = Urls.normalize(url.trim())
     val siteKey = initialSiteKey.ifBlank { Urls.siteKey(normalizedUrl) }
     val valid = label.isNotBlank() &&
@@ -928,10 +972,10 @@ private fun ImportCookiesDialog(
     onDismiss: () -> Unit,
     onImport: (label: String, domainFilter: String, isDefault: Boolean) -> Unit,
 ) {
-    var label by remember(preview) {
+    var label by rememberSaveable(preview.domains) {
         mutableStateOf(preview.domains.firstOrNull().orEmpty())
     }
-    var domainFilter by remember(preview) {
+    var domainFilter by rememberSaveable(preview.domains) {
         mutableStateOf(
             preview.domains.firstOrNull()?.let { Urls.registrableDomain("https://$it") }
                 .orEmpty(),
@@ -1007,11 +1051,20 @@ private fun CookieLoginScreen(
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
-    var currentUrl by remember(request) { mutableStateOf(request.startUrl) }
-    var progress by remember(request) { mutableIntStateOf(0) }
-    var pageMessage by remember(request) { mutableStateOf("") }
+    var currentUrl by rememberSaveable(request.startUrl, request.siteKey) {
+        mutableStateOf(request.startUrl)
+    }
+    var progress by rememberSaveable(request.startUrl, request.siteKey) {
+        mutableIntStateOf(0)
+    }
+    var pageMessage by rememberSaveable(request.startUrl, request.siteKey) {
+        mutableStateOf("")
+    }
+    // Captured cookie records are credentials: memory only.
     var pendingRecords by remember(request) { mutableStateOf<List<CookieRecord>?>(null) }
-    var saving by remember(request) { mutableStateOf(false) }
+    var saving by rememberSaveable(request.startUrl, request.siteKey) {
+        mutableStateOf(false)
+    }
 
     val webView = remember(request) {
         if (request.captureMode == "snapshot") {

@@ -91,7 +91,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -136,7 +136,10 @@ import com.wyzro.cassandra.core.util.Formatting
 import com.wyzro.cassandra.core.util.LibraryInsights
 import com.wyzro.cassandra.core.util.Urls
 import com.wyzro.cassandra.feature.CassandraViewModel
+import com.wyzro.cassandra.feature.SettingsState
+import com.wyzro.cassandra.feature.applyTemplate
 import com.wyzro.cassandra.feature.options.DownloadOptionsEditor
+import com.wyzro.cassandra.feature.options.DownloadOptionsSaver
 import com.wyzro.cassandra.ui.DropdownField
 import com.wyzro.cassandra.ui.AdaptivePage
 import com.wyzro.cassandra.ui.EmptyState
@@ -386,29 +389,38 @@ fun SettingsScreen(
     viewModel: CassandraViewModel,
     onOpenCookieProfiles: () -> Unit,
 ) {
-    val settings by viewModel.settings.collectAsState()
-    val tasks by viewModel.tasks.collectAsState()
-    val cookieProfiles by viewModel.cookieProfiles.collectAsState()
-    val templates by viewModel.templates.collectAsState()
-    val observedSources by viewModel.observedSources.collectAsState()
-    val engineState by viewModel.engineState.collectAsState()
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val settingsState by viewModel.settingsState.collectAsStateWithLifecycle()
+    val cookieProfiles by viewModel.cookieProfiles.collectAsStateWithLifecycle()
+    val templates by viewModel.templates.collectAsStateWithLifecycle()
+    val observedSources by viewModel.observedSources.collectAsStateWithLifecycle()
+    val engineState by viewModel.engineState.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { viewModel.refreshEngineVersion() }
     val context = LocalContext.current
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
 
-    var defaultOptions by remember(settings.defaultOptions) {
-        mutableStateOf(settings.defaultOptions)
+    var defaultOptions by rememberSaveable(saver = DownloadOptionsSaver) {
+        mutableStateOf(DownloadOptions())
     }
-    var showDefaultOptions by remember { mutableStateOf(false) }
-    var templateEditor by remember { mutableStateOf<CommandTemplateEntity?>(null) }
-    var creatingTemplate by remember { mutableStateOf(false) }
-    var observedEditor by remember { mutableStateOf<ObservedSourceEntity?>(null) }
-    var creatingObserved by remember { mutableStateOf(false) }
-    var clearAction by remember { mutableStateOf<ClearAction?>(null) }
-    var showDeleteDuplicates by remember { mutableStateOf(false) }
-    var showLicense by remember { mutableStateOf(false) }
-    var showNotices by remember { mutableStateOf(false) }
+    var defaultOptionsLoaded by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(settingsState) {
+        val loaded = settingsState as? SettingsState.Loaded ?: return@LaunchedEffect
+        if (!defaultOptionsLoaded) {
+            defaultOptions = loaded.settings.defaultOptions
+            defaultOptionsLoaded = true
+        }
+    }
+    var showDefaultOptions by rememberSaveable { mutableStateOf(false) }
+    var templateEditorId by rememberSaveable { mutableStateOf<String?>(null) }
+    var creatingTemplate by rememberSaveable { mutableStateOf(false) }
+    var observedEditorId by rememberSaveable { mutableStateOf<String?>(null) }
+    var creatingObserved by rememberSaveable { mutableStateOf(false) }
+    var clearActionName by rememberSaveable { mutableStateOf<String?>(null) }
+    val clearAction = ClearAction.entries.firstOrNull { it.name == clearActionName }
+    var showDeleteDuplicates by rememberSaveable { mutableStateOf(false) }
+    var showLicense by rememberSaveable { mutableStateOf(false) }
+    var showNotices by rememberSaveable { mutableStateOf(false) }
     var updatePhase by rememberSaveable { mutableStateOf("idle") }
     var updateVersion by rememberSaveable { mutableStateOf("") }
     var updateNotes by rememberSaveable { mutableStateOf("") }
@@ -436,16 +448,23 @@ fun SettingsScreen(
             updateProgress = -1f
         }
     }
-    var pendingBackupText by remember { mutableStateOf<String?>(null) }
+    var pendingBackupText by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedCategoryName by rememberSaveable { mutableStateOf<String?>(null) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var advancedExpanded by rememberSaveable { mutableStateOf(false) }
     val selectedCategory = SettingsCategory.entries.firstOrNull { it.name == selectedCategoryName }
+    // Storage aggregates are only collected in the category that shows
+    // them (or its delete-duplicates dialog), never for every category.
+    val tasks = if (selectedCategory == SettingsCategory.ABOUT || showDeleteDuplicates) {
+        viewModel.storageTasks.collectAsStateWithLifecycle().value
+    } else {
+        emptyList()
+    }
     val showDownloadsAdvanced =
         selectedCategory == SettingsCategory.DOWNLOADS && advancedExpanded
     BackHandler(enabled = selectedCategory != null) { selectedCategoryName = null }
 
-    var destinationTarget by remember { mutableStateOf("default") }
+    var destinationTarget by rememberSaveable { mutableStateOf("default") }
     val destinationLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocumentTree(),
     ) { uri ->
@@ -665,65 +684,71 @@ fun SettingsScreen(
             if (selectedCategory == SettingsCategory.DOWNLOADS) item {
                 SectionTitle(stringResource(R.string.nav_downloads))
                 SettingsGroup {
-                    SettingRow(
+                    DestinationRow(
                         icon = Icons.Filled.FolderOpen,
                         title = stringResource(R.string.ui_download_folder),
                         subtitle = settings.destinationLabel,
-                        onClick = { destinationTarget = "default"; destinationLauncher.launch(null) },
+                        resetTitle = if (settings.destinationUri.isNotBlank()) {
+                            stringResource(R.string.ui_use_download_cassandra)
+                        } else {
+                            null
+                        },
+                        onPick = {
+                            destinationTarget = "default"
+                            destinationLauncher.launch(null)
+                        },
+                        onReset = {
+                            viewModel.updateSettings {
+                                it.copy(
+                                    destinationUri = "",
+                                    destinationLabel = "Download/Cassandra",
+                                    firstRunComplete = true,
+                                )
+                            }
+                        },
                     )
-                    if (settings.destinationUri.isNotBlank()) {
-                        SettingRow(
-                            icon = Icons.Filled.Refresh,
-                            title = stringResource(R.string.ui_use_download_cassandra),
-                            onClick = {
-                                viewModel.updateSettings {
-                                    it.copy(
-                                        destinationUri = "",
-                                        destinationLabel = "Download/Cassandra",
-                                        firstRunComplete = true,
-                                    )
-                                }
-                            },
-                        )
-                    }
-                    SettingRow(
+                    DestinationRow(
                         icon = Icons.Filled.Movie,
                         title = stringResource(R.string.ui_video_folder),
                         subtitle = settings.videoDestinationLabel.ifBlank {
                             stringResource(R.string.ui_same_as_download_folder)
                         },
-                        onClick = { destinationTarget = "video"; destinationLauncher.launch(null) },
+                        resetTitle = if (settings.videoDestinationUri.isNotBlank()) {
+                            stringResource(R.string.ui_use_download_folder_for_video)
+                        } else {
+                            null
+                        },
+                        onPick = {
+                            destinationTarget = "video"
+                            destinationLauncher.launch(null)
+                        },
+                        onReset = {
+                            viewModel.updateSettings {
+                                it.copy(videoDestinationUri = "", videoDestinationLabel = "")
+                            }
+                        },
                     )
-                    if (settings.videoDestinationUri.isNotBlank()) {
-                        SettingRow(
-                            icon = Icons.Filled.Refresh,
-                            title = stringResource(R.string.ui_use_download_folder_for_video),
-                            onClick = {
-                                viewModel.updateSettings {
-                                    it.copy(videoDestinationUri = "", videoDestinationLabel = "")
-                                }
-                            },
-                        )
-                    }
-                    SettingRow(
+                    DestinationRow(
                         icon = Icons.Filled.MusicNote,
                         title = stringResource(R.string.ui_audio_folder),
                         subtitle = settings.audioDestinationLabel.ifBlank {
                             stringResource(R.string.ui_same_as_download_folder)
                         },
-                        onClick = { destinationTarget = "audio"; destinationLauncher.launch(null) },
+                        resetTitle = if (settings.audioDestinationUri.isNotBlank()) {
+                            stringResource(R.string.ui_use_download_folder_for_audio)
+                        } else {
+                            null
+                        },
+                        onPick = {
+                            destinationTarget = "audio"
+                            destinationLauncher.launch(null)
+                        },
+                        onReset = {
+                            viewModel.updateSettings {
+                                it.copy(audioDestinationUri = "", audioDestinationLabel = "")
+                            }
+                        },
                     )
-                    if (settings.audioDestinationUri.isNotBlank()) {
-                        SettingRow(
-                            icon = Icons.Filled.Refresh,
-                            title = stringResource(R.string.ui_use_download_folder_for_audio),
-                            onClick = {
-                                viewModel.updateSettings {
-                                    it.copy(audioDestinationUri = "", audioDestinationLabel = "")
-                                }
-                            },
-                        )
-                    }
                     SettingRow(
                         icon = Icons.Filled.Download,
                         title = stringResource(R.string.ui_default_download_options),
@@ -751,16 +776,7 @@ fun SettingsScreen(
                                 cookieProfiles = cookieProfiles,
                                 templates = templates,
                                 onApplyTemplate = { template ->
-                                    val templateOptions = template.optionsJson
-                                        .takeIf { it.isNotBlank() }
-                                        ?.let {
-                                            runCatching {
-                                                Json.decodeFromString<DownloadOptions>(it)
-                                            }.getOrNull()
-                                        }
-                                    val candidate = (templateOptions ?: defaultOptions).copy(
-                                        customArguments = template.decryptedArguments(),
-                                    )
+                                    val candidate = defaultOptions.applyTemplate(template)
                                     val error = Arguments.validateOptions(candidate)
                                     if (error != null) {
                                         viewModel.showMessage(error)
@@ -1397,7 +1413,7 @@ fun SettingsScreen(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
-                            IconButton(onClick = { templateEditor = template }) {
+                            IconButton(onClick = { templateEditorId = template.id }) {
                                 Icon(Icons.Filled.Edit, contentDescription = stringResource(R.string.ui_edit_template))
                             }
                             IconButton(onClick = { viewModel.deleteTemplate(template.id) }) {
@@ -1500,7 +1516,7 @@ fun SettingsScreen(
                                 )
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                FilledTonalButton(onClick = { observedEditor = source }) {
+                                FilledTonalButton(onClick = { observedEditorId = source.id }) {
                                     Icon(Icons.Filled.Edit, contentDescription = null)
                                     Spacer(Modifier.width(8.dp))
                                     Text(stringResource(R.string.ui_edit))
@@ -1860,15 +1876,25 @@ fun SettingsScreen(
             }
 
             if (selectedCategory == SettingsCategory.ABOUT) item {
-                val duplicateGroups = LibraryInsights.duplicateGroups(tasks)
-                val downloaded = LibraryInsights.downloadedBytes(tasks)
-                val queueEstimate = LibraryInsights.queuedEstimateBytes(tasks)
-                val reclaimable = duplicateGroups.sumOf { it.reclaimableBytes }
-                val retention = LibraryInsights.retentionCandidates(
-                    tasks,
-                    settings.retentionDays,
-                    System.currentTimeMillis(),
-                )
+                val duplicateGroups = remember(tasks) {
+                    LibraryInsights.duplicateGroups(tasks)
+                }
+                val downloaded = remember(tasks) {
+                    LibraryInsights.downloadedBytes(tasks)
+                }
+                val queueEstimate = remember(tasks) {
+                    LibraryInsights.queuedEstimateBytes(tasks)
+                }
+                val reclaimable = remember(duplicateGroups) {
+                    duplicateGroups.sumOf { it.reclaimableBytes }
+                }
+                val retention = remember(tasks, settings.retentionDays) {
+                    LibraryInsights.retentionCandidates(
+                        tasks,
+                        settings.retentionDays,
+                        System.currentTimeMillis(),
+                    )
+                }
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     SectionTitle(stringResource(R.string.storage_title))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -2013,24 +2039,24 @@ fun SettingsScreen(
                         icon = Icons.Filled.History,
                         title = stringResource(R.string.ui_clear_download_history),
                         subtitle = stringResource(R.string.ui_downloaded_files_are_not_deleted),
-                        onClick = { clearAction = ClearAction.HISTORY },
+                        onClick = { clearActionName = ClearAction.HISTORY.name },
                     )
                     SettingRow(
                         icon = Icons.Filled.Terminal,
                         title = stringResource(R.string.ui_clear_all_task_logs),
-                        onClick = { clearAction = ClearAction.LOGS },
+                        onClick = { clearActionName = ClearAction.LOGS.name },
                     )
                     SettingRow(
                         icon = Icons.Filled.Archive,
                         title = stringResource(R.string.ui_clear_download_archive),
                         subtitle = stringResource(R.string.ui_observed_and_archive_enabled_downloads_may_repea),
-                        onClick = { clearAction = ClearAction.ARCHIVE },
+                        onClick = { clearActionName = ClearAction.ARCHIVE.name },
                     )
                     SettingRow(
                         icon = Icons.Filled.CleaningServices,
                         title = stringResource(R.string.ui_clear_cache_and_finished_temporary_files),
                         subtitle = stringResource(R.string.ui_partial_files_for_paused_and_active_downloads_ar),
-                        onClick = { clearAction = ClearAction.TEMPORARY },
+                        onClick = { clearActionName = ClearAction.TEMPORARY.name },
                     )
                 }
             }
@@ -2039,6 +2065,7 @@ fun SettingsScreen(
         }
     }
 
+    val templateEditor = templates.firstOrNull { it.id == templateEditorId }
     if (creatingTemplate || templateEditor != null) {
         TemplateEditorDialog(
             template = templateEditor,
@@ -2046,7 +2073,7 @@ fun SettingsScreen(
             cookieProfiles = cookieProfiles,
             onDismiss = {
                 creatingTemplate = false
-                templateEditor = null
+                templateEditorId = null
             },
             onSave = { name, arguments, options ->
                 viewModel.saveTemplate(
@@ -2056,11 +2083,12 @@ fun SettingsScreen(
                     options = options,
                 )
                 creatingTemplate = false
-                templateEditor = null
+                templateEditorId = null
             },
         )
     }
 
+    val observedEditor = observedSources.firstOrNull { it.id == observedEditorId }
     if (creatingObserved || observedEditor != null) {
         ObservedSourceEditorDialog(
             source = observedEditor,
@@ -2069,7 +2097,7 @@ fun SettingsScreen(
             templates = templates,
             onDismiss = {
                 creatingObserved = false
-                observedEditor = null
+                observedEditorId = null
             },
             onSave = { label, url, options, interval, wifiOnly, chargingOnly, enabled ->
                 viewModel.saveObservedSource(
@@ -2083,7 +2111,7 @@ fun SettingsScreen(
                     enabled = enabled,
                 )
                 creatingObserved = false
-                observedEditor = null
+                observedEditorId = null
             },
         )
     }
@@ -2129,7 +2157,7 @@ fun SettingsScreen(
                     "partial downloads are kept."
         }
         AlertDialog(
-            onDismissRequest = { clearAction = null },
+            onDismissRequest = { clearActionName = null },
             title = { Text(title) },
             text = { Text(message) },
             confirmButton = {
@@ -2141,14 +2169,14 @@ fun SettingsScreen(
                             ClearAction.ARCHIVE -> viewModel.clearDownloadArchive()
                             ClearAction.TEMPORARY -> viewModel.clearTemporaryFiles()
                         }
-                        clearAction = null
+                        clearActionName = null
                     },
                 ) {
                     Text(stringResource(R.string.bulk_clear_selection))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { clearAction = null }) {
+                TextButton(onClick = { clearActionName = null }) {
                     Text(stringResource(R.string.cancel))
                 }
             },
@@ -2235,6 +2263,31 @@ fun SettingsScreen(
     }
 }
 
+/** One destination picker row plus its optional reset row. */
+@Composable
+private fun DestinationRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    subtitle: String,
+    resetTitle: String?,
+    onPick: () -> Unit,
+    onReset: () -> Unit,
+) {
+    SettingRow(
+        icon = icon,
+        title = title,
+        subtitle = subtitle,
+        onClick = onPick,
+    )
+    if (resetTitle != null) {
+        SettingRow(
+            icon = Icons.Filled.Refresh,
+            title = resetTitle,
+            onClick = onReset,
+        )
+    }
+}
+
 @Composable
 private fun TemplateEditorDialog(
     template: CommandTemplateEntity?,
@@ -2243,11 +2296,11 @@ private fun TemplateEditorDialog(
     onDismiss: () -> Unit,
     onSave: (name: String, arguments: String, options: DownloadOptions) -> Unit,
 ) {
-    var name by remember(template?.id) { mutableStateOf(template?.name.orEmpty()) }
+    var name by rememberSaveable(template?.id) { mutableStateOf(template?.name.orEmpty()) }
     var arguments by remember(template?.id) {
         mutableStateOf(template?.decryptedArguments().orEmpty())
     }
-    var options by remember(template?.id) {
+    var options by rememberSaveable(template?.id, saver = DownloadOptionsSaver) {
         mutableStateOf(
             template?.optionsJson
                 ?.takeIf { it.isNotBlank() }
@@ -2305,17 +2358,17 @@ private fun ObservedSourceEditorDialog(
         enabled: Boolean,
     ) -> Unit,
 ) {
-    var label by remember(source?.id) { mutableStateOf(source?.label.orEmpty()) }
-    var url by remember(source?.id) { mutableStateOf(source?.url.orEmpty()) }
-    var intervalMinutes by remember(source?.id) {
+    var label by rememberSaveable(source?.id) { mutableStateOf(source?.label.orEmpty()) }
+    var url by rememberSaveable(source?.id) { mutableStateOf(source?.url.orEmpty()) }
+    var intervalMinutes by rememberSaveable(source?.id) {
         mutableStateOf(source?.intervalMinutes ?: 360L)
     }
-    var wifiOnly by remember(source?.id) { mutableStateOf(source?.wifiOnly ?: true) }
-    var chargingOnly by remember(source?.id) {
+    var wifiOnly by rememberSaveable(source?.id) { mutableStateOf(source?.wifiOnly ?: true) }
+    var chargingOnly by rememberSaveable(source?.id) {
         mutableStateOf(source?.chargingOnly ?: false)
     }
-    var enabled by remember(source?.id) { mutableStateOf(source?.enabled ?: true) }
-    var options by remember(source?.id) {
+    var enabled by rememberSaveable(source?.id) { mutableStateOf(source?.enabled ?: true) }
+    var options by rememberSaveable(source?.id, saver = DownloadOptionsSaver) {
         mutableStateOf(
             source?.optionsJson
                 ?.takeIf { it.isNotBlank() }
@@ -2395,14 +2448,7 @@ private fun ObservedSourceEditorDialog(
             cookieProfiles = cookieProfiles,
             templates = templates,
             onApplyTemplate = { template ->
-                val templateOptions = template.optionsJson
-                    .takeIf { it.isNotBlank() }
-                    ?.let {
-                        runCatching { Json.decodeFromString<DownloadOptions>(it) }.getOrNull()
-                    }
-                options = (templateOptions ?: options).copy(
-                    customArguments = template.decryptedArguments(),
-                )
+                options = options.applyTemplate(template)
             },
         )
     }
