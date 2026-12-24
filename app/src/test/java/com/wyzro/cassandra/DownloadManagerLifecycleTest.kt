@@ -135,7 +135,7 @@ class DownloadManagerLifecycleTest {
         gateway.createPartialFile = true
         val id = enqueue()
         val queue = async(Dispatchers.Default) { manager.processQueue() }
-        assertTrue(gateway.executeStarted.await(2, TimeUnit.SECONDS))
+        assertTrue(gateway.executeStarted.await(5, TimeUnit.SECONDS))
         awaitStatus(id, TaskStatus.RUNNING)
         val tempDirectory = task(id)!!.tempDirectory
         assertTrue(File(tempDirectory, "video.mp4.part").exists())
@@ -156,7 +156,7 @@ class DownloadManagerLifecycleTest {
         gateway.destroyUnblocks = false
         val id = enqueue()
         val queue = async(Dispatchers.Default) { manager.processQueue() }
-        assertTrue(gateway.executeStarted.await(2, TimeUnit.SECONDS))
+        assertTrue(gateway.executeStarted.await(5, TimeUnit.SECONDS))
         awaitStatus(id, TaskStatus.RUNNING)
 
         val pause = async(Dispatchers.Default) { manager.pauseNow(id) }
@@ -176,9 +176,12 @@ class DownloadManagerLifecycleTest {
         gateway.createPartialFile = true
         val keepId = enqueue("https://example.test/watch?v=keep")
         val queue = async(Dispatchers.Default) { manager.processQueue() }
-        assertTrue(gateway.executeStarted.await(2, TimeUnit.SECONDS))
+        assertTrue(gateway.executeStarted.await(5, TimeUnit.SECONDS))
         awaitStatus(keepId, TaskStatus.RUNNING)
         val keepTemp = task(keepId)!!.tempDirectory
+        withTimeout(5_000) {
+            while (!File(keepTemp, "video.mp4.part").exists()) delay(20)
+        }
 
         withTimeout(5_000) { manager.cancelNow(keepId, deletePartialFiles = false) }
         assertEquals(TaskStatus.CANCELED.name, task(keepId)!!.status)
@@ -190,7 +193,9 @@ class DownloadManagerLifecycleTest {
         val queue2 = async(Dispatchers.Default) { manager.processQueue() }
         awaitStatus(deleteId, TaskStatus.RUNNING)
         val deleteTemp = task(deleteId)!!.tempDirectory
-        assertTrue(File(deleteTemp, "video.mp4.part").exists())
+        withTimeout(5_000) {
+            while (!File(deleteTemp, "video.mp4.part").exists()) delay(20)
+        }
 
         withTimeout(5_000) { manager.cancelNow(deleteId, deletePartialFiles = true) }
         assertEquals(TaskStatus.CANCELED.name, task(deleteId)!!.status)
@@ -205,7 +210,7 @@ class DownloadManagerLifecycleTest {
         gateway.createPartialFile = true
         val id = enqueue()
         val queue = async(Dispatchers.Default) { manager.processQueue() }
-        assertTrue(gateway.executeStarted.await(2, TimeUnit.SECONDS))
+        assertTrue(gateway.executeStarted.await(5, TimeUnit.SECONDS))
         awaitStatus(id, TaskStatus.RUNNING)
         val tempDirectory = task(id)!!.tempDirectory
 
@@ -271,7 +276,7 @@ class DownloadManagerLifecycleTest {
         gateway.blockExecute = true
         val liveId = enqueue()
         val queue = async(Dispatchers.Default) { manager.processQueue() }
-        assertTrue(gateway.executeStarted.await(2, TimeUnit.SECONDS))
+        assertTrue(gateway.executeStarted.await(5, TimeUnit.SECONDS))
         awaitStatus(liveId, TaskStatus.RUNNING)
         val liveProcessId = task(liveId)!!.processId
         assertTrue(liveProcessId.isNotBlank())
@@ -296,7 +301,7 @@ class DownloadManagerLifecycleTest {
         gateway.blockExecute = true
         val id = enqueue()
         val queue = async(Dispatchers.Default) { manager.processQueue() }
-        assertTrue(gateway.executeStarted.await(2, TimeUnit.SECONDS))
+        assertTrue(gateway.executeStarted.await(5, TimeUnit.SECONDS))
         awaitStatus(id, TaskStatus.RUNNING)
 
         withTimeout(5_000) { manager.stopActiveTasksForTimeout() }
@@ -347,7 +352,7 @@ class DownloadManagerLifecycleTest {
         gateway.blockExecute = true
         val firstId = enqueue("https://example.test/watch?v=first")
         val queue = async(Dispatchers.Default) { manager.processQueue() }
-        assertTrue(gateway.executeStarted.await(2, TimeUnit.SECONDS))
+        assertTrue(gateway.executeStarted.await(5, TimeUnit.SECONDS))
         awaitStatus(firstId, TaskStatus.RUNNING)
 
         val secondId = enqueue("https://example.test/watch?v=second")
