@@ -1,6 +1,6 @@
 package com.wyzro.cassandra.core.util
 
-import com.wyzro.cassandra.core.data.TaskSummary
+import com.wyzro.cassandra.core.model.TaskSummary
 import com.wyzro.cassandra.core.model.MediaFormat
 import com.wyzro.cassandra.core.model.QualityPreset
 import java.net.URI

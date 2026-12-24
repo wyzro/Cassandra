@@ -4,7 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.wyzro.cassandra.core.data.CassandraDatabase
-import com.wyzro.cassandra.core.data.CommandTemplateEntity
+import com.wyzro.cassandra.core.model.TemplateUi
 import com.wyzro.cassandra.core.data.DownloadTaskEntity
 import com.wyzro.cassandra.core.data.TaskLogEntity
 import com.wyzro.cassandra.core.engine.TaskProgressReporter
@@ -165,27 +165,24 @@ class StateHandlingTest {
             preset = QualityPreset.P720,
             writeSubtitles = true,
         )
-        val template = CommandTemplateEntity(
+        val template = TemplateUi(
             id = "t1",
             name = "Template",
-            arguments = SecretVault.protect(
-                SecretVault.TEMPLATE_ARGUMENTS_FIELD,
-                "--write-description",
-            ),
-            optionsJson = json.encodeToString(templateOptions),
+            arguments = "--write-description",
+            options = templateOptions,
             createdAtMillis = 1,
             updatedAtMillis = 1,
         )
-        val applied = DownloadOptions(mode = DownloadMode.VIDEO).applyTemplate(template, json)
+        val applied = DownloadOptions(mode = DownloadMode.VIDEO).applyTemplate(template)
         assertEquals(DownloadMode.AUDIO, applied.mode)
         assertEquals("flac", applied.audioFormat)
         assertEquals(QualityPreset.P720, applied.preset)
         assertTrue(applied.writeSubtitles)
         assertEquals("--write-description", applied.customArguments)
 
-        val argumentsOnly = template.copy(optionsJson = "")
+        val argumentsOnly = template.copy(options = null)
         val kept = DownloadOptions(mode = DownloadMode.VIDEO, audioFormat = "opus")
-            .applyTemplate(argumentsOnly, json)
+            .applyTemplate(argumentsOnly)
         assertEquals(DownloadMode.VIDEO, kept.mode)
         assertEquals("opus", kept.audioFormat)
         assertEquals("--write-description", kept.customArguments)

@@ -19,7 +19,8 @@ import com.wyzro.cassandra.CassandraApplication
 import com.wyzro.cassandra.MainActivity
 import com.wyzro.cassandra.R
 import com.wyzro.cassandra.core.data.DownloadTaskEntity
-import com.wyzro.cassandra.core.data.TaskSummary
+import com.wyzro.cassandra.core.engine.DownloadNotifier
+import com.wyzro.cassandra.core.model.TaskSummary
 import com.wyzro.cassandra.core.util.Formatting
 
 object NotificationActions {
@@ -29,7 +30,7 @@ object NotificationActions {
     const val EXTRA_TASK_ID = "task_id"
 }
 
-class NotificationHelper(private val context: Context) {
+class NotificationHelper(private val context: Context) : DownloadNotifier {
     private val appContext = context.applicationContext
     private val manager = NotificationManagerCompat.from(appContext)
     private var lastActiveKey: String = ""
@@ -110,7 +111,7 @@ class NotificationHelper(private val context: Context) {
     }
 
     @SuppressLint("MissingPermission")
-    fun showActive(tasks: List<TaskSummary>) {
+    override fun showActive(tasks: List<TaskSummary>) {
         if (!canPost()) return
         val content = contentFor(tasks, labels())
         val key = listOf(
@@ -134,7 +135,7 @@ class NotificationHelper(private val context: Context) {
     }
 
     @SuppressLint("MissingPermission")
-    fun showCompleted(task: DownloadTaskEntity) {
+    override fun showCompleted(task: DownloadTaskEntity) {
         if (!canPost()) return
         val builder = NotificationCompat.Builder(appContext, CHANNEL_COMPLETE)
             .setSmallIcon(R.drawable.ic_notification)
@@ -154,7 +155,7 @@ class NotificationHelper(private val context: Context) {
     }
 
     @SuppressLint("MissingPermission")
-    fun showFailed(task: DownloadTaskEntity) {
+    override fun showFailed(task: DownloadTaskEntity) {
         if (!canPost()) return
         val notification = NotificationCompat.Builder(appContext, CHANNEL_FAILURE)
             .setSmallIcon(R.drawable.ic_notification)

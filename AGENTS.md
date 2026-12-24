@@ -7,12 +7,13 @@ Cassandra is a native Android media downloader powered by yt-dlp. The applicatio
 ## Architecture
 
 - `core/model`: typed download specifications and shared domain models.
-- `core/data`: Room database, entities, and repositories.
+- `core/domain`: repository and gateway interfaces, backup use-case, and UI-model seams feature code depends on.
+- `core/data`: Room database, entities, and repository adapters behind the domain seams.
 - `core/engine`: yt-dlp probing, command construction, execution, progress, and error classification.
 - `core/security`: encrypted cookie profiles and credential handling.
 - `core/storage`: temporary download storage and publishing to MediaStore or SAF.
 - `core/settings`: DataStore-backed application settings.
-- `feature`: Compose screens and feature state.
+- `feature`: Compose screens and per-feature controllers (home, downloads, cookies, settings) behind a thin ViewModel facade; feature code uses UI models, not Room entities.
 - `service`: foreground download execution.
 - `worker`: deferred scheduling, observation, recovery, and update checks.
 

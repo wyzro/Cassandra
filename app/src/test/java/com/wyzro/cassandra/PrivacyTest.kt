@@ -11,11 +11,11 @@ import com.wyzro.cassandra.core.security.hasSecrets
 import com.wyzro.cassandra.core.security.withoutSecrets
 import com.wyzro.cassandra.core.settings.AppSettings
 import com.wyzro.cassandra.core.util.Redaction
-import com.wyzro.cassandra.feature.BackupObservedSource
-import com.wyzro.cassandra.feature.BackupTemplate
-import com.wyzro.cassandra.feature.CassandraBackup
-import com.wyzro.cassandra.feature.containsSecrets
-import com.wyzro.cassandra.feature.redactedForExport
+import com.wyzro.cassandra.core.domain.BackupObservedSource
+import com.wyzro.cassandra.core.domain.BackupTemplate
+import com.wyzro.cassandra.core.domain.CassandraBackup
+import com.wyzro.cassandra.core.domain.containsSecrets
+import com.wyzro.cassandra.core.domain.redactedForExport
 import com.wyzro.cassandra.notification.NotificationHelper
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString

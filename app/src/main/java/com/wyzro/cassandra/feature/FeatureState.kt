@@ -1,0 +1,41 @@
+package com.wyzro.cassandra.feature
+
+import com.wyzro.cassandra.core.model.MediaMetadata
+import com.wyzro.cassandra.core.model.PlaylistEntry
+import com.wyzro.cassandra.core.settings.AppSettings
+import com.wyzro.cassandra.core.util.SearchSource
+
+sealed interface SearchState {
+    data object Idle : SearchState
+    data class Searching(val source: SearchSource, val query: String) : SearchState
+    data class Results(
+        val source: SearchSource,
+        val query: String,
+        val entries: List<PlaylistEntry>,
+    ) : SearchState
+    data class Failed(val source: SearchSource, val query: String, val message: String) : SearchState
+}
+
+data class QueuedEvent(
+    val taskIds: List<String>,
+    val count: Int,
+    val changeUrl: String?,
+    val restoreInput: String,
+)
+
+sealed interface ProbeState {
+    data object Idle : ProbeState
+    data class Analyzing(val url: String, val previewEntry: PlaylistEntry? = null) : ProbeState
+    data class Ready(val url: String, val metadata: MediaMetadata) : ProbeState
+    data class Failed(
+        val url: String,
+        val message: String,
+        val technicalDetail: String = "",
+        val previewEntry: PlaylistEntry? = null,
+    ) : ProbeState
+}
+
+sealed interface SettingsState {
+    data object Loading : SettingsState
+    data class Loaded(val settings: AppSettings) : SettingsState
+}

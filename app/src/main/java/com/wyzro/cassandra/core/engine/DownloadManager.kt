@@ -27,8 +27,6 @@ import com.wyzro.cassandra.core.settings.SettingsStore
 import com.wyzro.cassandra.core.storage.StoragePublisher
 import com.wyzro.cassandra.core.util.Arguments
 import com.wyzro.cassandra.core.util.Redaction
-import com.wyzro.cassandra.notification.NotificationHelper
-import com.wyzro.cassandra.service.DownloadService
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -76,10 +74,10 @@ class DownloadManager(
     private val cookieVault: CookieVault,
     private val storagePublisher: StoragePublisher,
     private val engine: YtDlpEngine,
-    private val notifications: NotificationHelper,
+    private val notifications: DownloadNotifier,
     private val json: Json,
     private val canRunCheck: ((DownloadTaskEntity, Boolean) -> Boolean)? = null,
-    private val serviceStarter: (() -> Unit)? = null,
+    private val serviceStarter: () -> Unit,
     private val settingsProvider: (suspend () -> AppSettings)? = null,
     private val settingsUpdater: (suspend ((AppSettings) -> AppSettings) -> Unit)? = null,
 ) {
@@ -213,13 +211,7 @@ class DownloadManager(
 
     fun startService() {
         notifyQueueChanged()
-        val starter = serviceStarter
-        if (starter != null) {
-            starter()
-            return
-        }
-        val intent = Intent(appContext, DownloadService::class.java)
-        runCatching { ContextCompat.startForegroundService(appContext, intent) }
+        serviceStarter()
     }
 
     /**
