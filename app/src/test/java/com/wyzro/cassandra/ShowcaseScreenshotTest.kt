@@ -17,14 +17,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
-import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.github.takahirom.roborazzi.captureRoboImage
 import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.model.MediaFormat
 import com.wyzro.cassandra.core.model.MediaMetadata
@@ -44,7 +41,7 @@ import com.wyzro.cassandra.feature.options.DownloadOptionsEditor
 import com.wyzro.cassandra.feature.settings.SettingsScreen
 import com.wyzro.cassandra.ui.theme.CassandraTheme
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.runBlocking
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -58,29 +55,27 @@ class ShowcaseScreenshotTest {
     @get:Rule
     val composeTestRule = createAndroidComposeRule<ComponentActivity>()
 
-    private val application: CassandraApplication
-        get() = ApplicationProvider.getApplicationContext()
+    @Before
+    fun pinLocaleAndZone() {
+        ScreenshotFixture.pinLocaleAndZone()
+    }
 
     private fun viewModel(
         themeMode: ThemeMode = ThemeMode.DARK,
         seedColorArgb: Long = 0xFF6750A4,
-    ): CassandraViewModel {
-        runBlocking {
-            application.container.settingsStore.update {
-                it.copy(
-                    firstRunComplete = true,
-                    dynamicColor = false,
-                    themeMode = themeMode,
-                    seedColorArgb = seedColorArgb,
-                )
-            }
-        }
-        return CassandraViewModel(application.container.viewModelDependencies)
-    }
+    ): CassandraViewModel = ScreenshotFixture.viewModel(
+        settings = AppSettings(
+            firstRunComplete = true,
+            dynamicColor = false,
+            themeMode = themeMode,
+            seedColorArgb = seedColorArgb,
+            engineVersion = "2025.11.12",
+        ),
+        tasks = ScreenshotFixture.modernTasks(),
+    )
 
     private fun capture(name: String) {
-        composeTestRule.waitForIdle()
-        composeTestRule.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
+        ScreenshotFixture.capture(composeTestRule, name)
     }
 
     @Composable
@@ -378,44 +373,6 @@ class ShowcaseScreenshotTest {
     @Test
     fun modernDownloadsDarkTeal() {
         val viewModel = viewModel(ThemeMode.DARK, 0xFF006A63)
-        runBlocking {
-            application.container.database.downloadTasks().insertAll(
-                listOf(
-                    com.wyzro.cassandra.core.data.DownloadTaskEntity(
-                        id = "modern-running",
-                        url = "https://www.youtube.com/watch?v=modern",
-                        title = "Touch-Tone Telephone",
-                        extractor = "youtube",
-                        specJson = "{}",
-                        specHash = "modern-running",
-                        status = "RUNNING",
-                        phase = "DOWNLOADING",
-                        progressPercent = 42f,
-                        downloadedBytes = 5_400_000,
-                        totalBytes = 12_800_000,
-                        speedBytesPerSecond = 1_900_000,
-                        etaSeconds = 4,
-                        createdAtMillis = 2,
-                        updatedAtMillis = 2,
-                    ),
-                    com.wyzro.cassandra.core.data.DownloadTaskEntity(
-                        id = "modern-paused",
-                        url = "https://www.youtube.com/watch?v=paused",
-                        title = "Fine",
-                        extractor = "youtube",
-                        specJson = "{}",
-                        specHash = "modern-paused",
-                        status = "PAUSED",
-                        phase = "PAUSED",
-                        progressPercent = 18f,
-                        downloadedBytes = 900_000,
-                        totalBytes = 5_000_000,
-                        createdAtMillis = 1,
-                        updatedAtMillis = 1,
-                    ),
-                ),
-            )
-        }
         composeTestRule.setContent {
             ShowcaseSurface(ThemeMode.DARK, 0xFF006A63) {
                 DownloadsScreen(viewModel = viewModel, onOpenTask = {})

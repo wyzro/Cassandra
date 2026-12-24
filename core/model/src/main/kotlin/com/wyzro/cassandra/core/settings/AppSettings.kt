@@ -33,7 +33,6 @@ data class DestinationSettings(
 @Serializable
 data class QueueSettings(
     val maxConcurrentDownloads: Int = 2,
-    val maxConcurrentProbes: Int = 2,
     val wifiOnly: Boolean = false,
     val chargingOnly: Boolean = false,
     val meteredAllowed: Boolean = true,
@@ -81,7 +80,6 @@ data class GeneralSettings(
     val quickDownloadPreset: String = "BEST",
     val lastSearchSource: String = "YOUTUBE",
     val askBeforeQuickDownload: Boolean = true,
-    val clipboardSuggestions: Boolean = true,
     val firstRunComplete: Boolean = false,
     val captionFirst: Boolean = false,
 )
@@ -113,7 +111,6 @@ data class AppSettings(
         audioDestinationUri: String = "",
         audioDestinationLabel: String = "",
         maxConcurrentDownloads: Int = 2,
-        maxConcurrentProbes: Int = 2,
         wifiOnly: Boolean = false,
         chargingOnly: Boolean = false,
         meteredAllowed: Boolean = true,
@@ -135,7 +132,6 @@ data class AppSettings(
         quickDownloadPreset: String = "BEST",
         lastSearchSource: String = "YOUTUBE",
         askBeforeQuickDownload: Boolean = true,
-        clipboardSuggestions: Boolean = true,
         keepHistory: Boolean = true,
         historyLimit: Int = 500,
         logRetentionDays: Int = 14,
@@ -150,11 +146,11 @@ data class AppSettings(
         heavyThresholdMb: Int = 200,
     ) : this(
         destination = DestinationSettings(destinationUri = destinationUri, destinationLabel = destinationLabel, videoDestinationUri = videoDestinationUri, videoDestinationLabel = videoDestinationLabel, audioDestinationUri = audioDestinationUri, audioDestinationLabel = audioDestinationLabel),
-        queue = QueueSettings(maxConcurrentDownloads = maxConcurrentDownloads, maxConcurrentProbes = maxConcurrentProbes, wifiOnly = wifiOnly, chargingOnly = chargingOnly, meteredAllowed = meteredAllowed, autoRetry = autoRetry, maxAutoRetries = maxAutoRetries, notificationsEnabled = notificationsEnabled, autoWifiForHeavy = autoWifiForHeavy, heavyThresholdMb = heavyThresholdMb),
+        queue = QueueSettings(maxConcurrentDownloads = maxConcurrentDownloads, wifiOnly = wifiOnly, chargingOnly = chargingOnly, meteredAllowed = meteredAllowed, autoRetry = autoRetry, maxAutoRetries = maxAutoRetries, notificationsEnabled = notificationsEnabled, autoWifiForHeavy = autoWifiForHeavy, heavyThresholdMb = heavyThresholdMb),
         appearance = AppearanceSettings(dynamicColor = dynamicColor, themeMode = themeMode, seedColorArgb = seedColorArgb, compactCards = compactCards, showThumbnails = showThumbnails, highContrast = highContrast, reduceMotion = reduceMotion),
         engine = EngineSettings(updateChannel = updateChannel, autoCheckEngineUpdates = autoCheckEngineUpdates, autoUpdateEngine = autoUpdateEngine, engineVersion = engineVersion, engineLastCheckedMillis = engineLastCheckedMillis, engineLastUpdatedMillis = engineLastUpdatedMillis),
         privacy = PrivacySettings(incognito = incognito, keepHistory = keepHistory, historyLimit = historyLimit, logRetentionDays = logRetentionDays, secureScreen = secureScreen, storageBudgetGb = storageBudgetGb, retentionDays = retentionDays),
-        general = GeneralSettings(quickDownloadPreset = quickDownloadPreset, lastSearchSource = lastSearchSource, askBeforeQuickDownload = askBeforeQuickDownload, clipboardSuggestions = clipboardSuggestions, firstRunComplete = firstRunComplete, captionFirst = captionFirst),
+        general = GeneralSettings(quickDownloadPreset = quickDownloadPreset, lastSearchSource = lastSearchSource, askBeforeQuickDownload = askBeforeQuickDownload, firstRunComplete = firstRunComplete, captionFirst = captionFirst),
         defaultOptions = defaultOptions,
     )
 
@@ -165,7 +161,6 @@ data class AppSettings(
     val audioDestinationUri: String get() = destination.audioDestinationUri
     val audioDestinationLabel: String get() = destination.audioDestinationLabel
     val maxConcurrentDownloads: Int get() = queue.maxConcurrentDownloads
-    val maxConcurrentProbes: Int get() = queue.maxConcurrentProbes
     val wifiOnly: Boolean get() = queue.wifiOnly
     val chargingOnly: Boolean get() = queue.chargingOnly
     val meteredAllowed: Boolean get() = queue.meteredAllowed
@@ -197,7 +192,6 @@ data class AppSettings(
     val quickDownloadPreset: String get() = general.quickDownloadPreset
     val lastSearchSource: String get() = general.lastSearchSource
     val askBeforeQuickDownload: Boolean get() = general.askBeforeQuickDownload
-    val clipboardSuggestions: Boolean get() = general.clipboardSuggestions
     val firstRunComplete: Boolean get() = general.firstRunComplete
     val captionFirst: Boolean get() = general.captionFirst
 
@@ -216,7 +210,6 @@ data class AppSettings(
         audioDestinationUri: String = this.audioDestinationUri,
         audioDestinationLabel: String = this.audioDestinationLabel,
         maxConcurrentDownloads: Int = this.maxConcurrentDownloads,
-        maxConcurrentProbes: Int = this.maxConcurrentProbes,
         wifiOnly: Boolean = this.wifiOnly,
         chargingOnly: Boolean = this.chargingOnly,
         meteredAllowed: Boolean = this.meteredAllowed,
@@ -238,7 +231,6 @@ data class AppSettings(
         quickDownloadPreset: String = this.quickDownloadPreset,
         lastSearchSource: String = this.lastSearchSource,
         askBeforeQuickDownload: Boolean = this.askBeforeQuickDownload,
-        clipboardSuggestions: Boolean = this.clipboardSuggestions,
         keepHistory: Boolean = this.keepHistory,
         historyLimit: Int = this.historyLimit,
         logRetentionDays: Int = this.logRetentionDays,
@@ -253,11 +245,11 @@ data class AppSettings(
         heavyThresholdMb: Int = this.heavyThresholdMb,
     ): AppSettings = AppSettings(
         destination = DestinationSettings(destinationUri = destinationUri, destinationLabel = destinationLabel, videoDestinationUri = videoDestinationUri, videoDestinationLabel = videoDestinationLabel, audioDestinationUri = audioDestinationUri, audioDestinationLabel = audioDestinationLabel),
-        queue = QueueSettings(maxConcurrentDownloads = maxConcurrentDownloads, maxConcurrentProbes = maxConcurrentProbes, wifiOnly = wifiOnly, chargingOnly = chargingOnly, meteredAllowed = meteredAllowed, autoRetry = autoRetry, maxAutoRetries = maxAutoRetries, notificationsEnabled = notificationsEnabled, autoWifiForHeavy = autoWifiForHeavy, heavyThresholdMb = heavyThresholdMb),
+        queue = QueueSettings(maxConcurrentDownloads = maxConcurrentDownloads, wifiOnly = wifiOnly, chargingOnly = chargingOnly, meteredAllowed = meteredAllowed, autoRetry = autoRetry, maxAutoRetries = maxAutoRetries, notificationsEnabled = notificationsEnabled, autoWifiForHeavy = autoWifiForHeavy, heavyThresholdMb = heavyThresholdMb),
         appearance = AppearanceSettings(dynamicColor = dynamicColor, themeMode = themeMode, seedColorArgb = seedColorArgb, compactCards = compactCards, showThumbnails = showThumbnails, highContrast = highContrast, reduceMotion = reduceMotion),
         engine = EngineSettings(updateChannel = updateChannel, autoCheckEngineUpdates = autoCheckEngineUpdates, autoUpdateEngine = autoUpdateEngine, engineVersion = engineVersion, engineLastCheckedMillis = engineLastCheckedMillis, engineLastUpdatedMillis = engineLastUpdatedMillis),
         privacy = PrivacySettings(incognito = incognito, keepHistory = keepHistory, historyLimit = historyLimit, logRetentionDays = logRetentionDays, secureScreen = secureScreen, storageBudgetGb = storageBudgetGb, retentionDays = retentionDays),
-        general = GeneralSettings(quickDownloadPreset = quickDownloadPreset, lastSearchSource = lastSearchSource, askBeforeQuickDownload = askBeforeQuickDownload, clipboardSuggestions = clipboardSuggestions, firstRunComplete = firstRunComplete, captionFirst = captionFirst),
+        general = GeneralSettings(quickDownloadPreset = quickDownloadPreset, lastSearchSource = lastSearchSource, askBeforeQuickDownload = askBeforeQuickDownload, firstRunComplete = firstRunComplete, captionFirst = captionFirst),
         defaultOptions = defaultOptions,
     )
 }
@@ -310,7 +302,7 @@ object AppSettingsSerializer : KSerializer<AppSettings> {
                 JsonObject(flat.filterKeys { it in setOf("destinationUri", "destinationLabel", "videoDestinationUri", "videoDestinationLabel", "audioDestinationUri", "audioDestinationLabel") }),
             ),
             queue = json.decodeFromJsonElement(
-                JsonObject(flat.filterKeys { it in setOf("maxConcurrentDownloads", "maxConcurrentProbes", "wifiOnly", "chargingOnly", "meteredAllowed", "autoRetry", "maxAutoRetries", "notificationsEnabled", "autoWifiForHeavy", "heavyThresholdMb") }),
+                JsonObject(flat.filterKeys { it in setOf("maxConcurrentDownloads", "wifiOnly", "chargingOnly", "meteredAllowed", "autoRetry", "maxAutoRetries", "notificationsEnabled", "autoWifiForHeavy", "heavyThresholdMb") }),
             ),
             appearance = json.decodeFromJsonElement(
                 JsonObject(flat.filterKeys { it in setOf("dynamicColor", "themeMode", "seedColorArgb", "compactCards", "showThumbnails", "highContrast", "reduceMotion") }),
@@ -322,7 +314,7 @@ object AppSettingsSerializer : KSerializer<AppSettings> {
                 JsonObject(flat.filterKeys { it in setOf("incognito", "keepHistory", "historyLimit", "logRetentionDays", "secureScreen", "storageBudgetGb", "retentionDays") }),
             ),
             general = json.decodeFromJsonElement(
-                JsonObject(flat.filterKeys { it in setOf("quickDownloadPreset", "lastSearchSource", "askBeforeQuickDownload", "clipboardSuggestions", "firstRunComplete", "captionFirst") }),
+                JsonObject(flat.filterKeys { it in setOf("quickDownloadPreset", "lastSearchSource", "askBeforeQuickDownload", "firstRunComplete", "captionFirst") }),
             ),
             defaultOptions = root["defaultOptions"]
                 ?.let { json.decodeFromJsonElement<DownloadOptions>(it) }
@@ -332,10 +324,10 @@ object AppSettingsSerializer : KSerializer<AppSettings> {
 
     private val GROUP_KEYS: Map<String, Set<String>> = mapOf(
         "destination" to setOf("destinationUri", "destinationLabel", "videoDestinationUri", "videoDestinationLabel", "audioDestinationUri", "audioDestinationLabel"),
-        "queue" to setOf("maxConcurrentDownloads", "maxConcurrentProbes", "wifiOnly", "chargingOnly", "meteredAllowed", "autoRetry", "maxAutoRetries", "notificationsEnabled", "autoWifiForHeavy", "heavyThresholdMb"),
+        "queue" to setOf("maxConcurrentDownloads", "wifiOnly", "chargingOnly", "meteredAllowed", "autoRetry", "maxAutoRetries", "notificationsEnabled", "autoWifiForHeavy", "heavyThresholdMb"),
         "appearance" to setOf("dynamicColor", "themeMode", "seedColorArgb", "compactCards", "showThumbnails", "highContrast", "reduceMotion"),
         "engine" to setOf("updateChannel", "autoCheckEngineUpdates", "autoUpdateEngine", "engineVersion", "engineLastCheckedMillis", "engineLastUpdatedMillis"),
         "privacy" to setOf("incognito", "keepHistory", "historyLimit", "logRetentionDays", "secureScreen", "storageBudgetGb", "retentionDays"),
-        "general" to setOf("quickDownloadPreset", "lastSearchSource", "askBeforeQuickDownload", "clipboardSuggestions", "firstRunComplete", "captionFirst"),
+        "general" to setOf("quickDownloadPreset", "lastSearchSource", "askBeforeQuickDownload", "firstRunComplete", "captionFirst"),
     )
 }

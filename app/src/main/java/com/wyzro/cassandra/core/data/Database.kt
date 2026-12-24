@@ -419,8 +419,6 @@ interface DownloadTaskDao {
     @Query("DELETE FROM download_tasks WHERE id = :id")
     suspend fun deleteById(id: String)
 
-    @Query("DELETE FROM download_tasks WHERE id IN (:ids)")
-    suspend fun deleteByIds(ids: List<String>)
 
     @Query("DELETE FROM download_tasks WHERE status IN ('COMPLETED', 'CANCELED', 'FAILED') AND incognito = 0")
     suspend fun clearHistory()

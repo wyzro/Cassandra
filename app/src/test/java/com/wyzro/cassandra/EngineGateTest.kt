@@ -126,7 +126,6 @@ internal class FakeEngineGateway : EngineGateway {
 
     override fun initialize() = Unit
     override fun version(): String = currentVersion
-    override fun versionName(): String = currentVersion
 
     override fun update(channel: UpdateChannel) {
         updateStarted.countDown()

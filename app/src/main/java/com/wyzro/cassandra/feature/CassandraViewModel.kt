@@ -314,7 +314,6 @@ class CassandraViewModel(
 
     fun showMessage(message: String) = messageSink.show(message)
 
-    fun showMessageRes(resId: Int, vararg args: Any) = messageSink.showRes(resId, *args)
 
     companion object {
         fun factory(dependencies: Dependencies): ViewModelProvider.Factory =

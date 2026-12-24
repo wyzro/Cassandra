@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<lint>
+    <!-- Dead resources and missing translations fail lint instead of
+         accumulating translation and maintenance load. -->
+    <issue id="UnusedResources" severity="error" />
+    <issue id="MissingTranslation" severity="error" />
+</lint>
