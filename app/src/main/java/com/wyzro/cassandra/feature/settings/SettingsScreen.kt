@@ -976,7 +976,7 @@ fun SettingsScreen(
                                                     if (selectedAccent) {
                                                         preview.primaryContainer
                                                     } else {
-                                                        MaterialTheme.colorScheme.surfaceContainerHighest
+                                                        androidx.compose.ui.graphics.Color.Transparent
                                                     },
                                                 )
                                                 .clickable {
