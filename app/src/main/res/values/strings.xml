@@ -224,7 +224,7 @@
     <string name="ui_custom_arguments">Custom arguments</string>
     <string name="ui_custom_command_arguments">Custom command arguments</string>
     <string name="ui_custom_yt_dlp_arguments">Custom yt-dlp arguments</string>
-    <string name="ui_dangerous_execution_and_filesystem_options_are_b">Dangerous execution and filesystem options are blocked.</string>
+    <string name="ui_dangerous_execution_and_filesystem_options_are_b">Only supported yt-dlp options can be used here.</string>
     <string name="ui_default_download_options">Default download options</string>
     <string name="ui_default_for_site">Default for site</string>
     <string name="ui_default_options_saved">Default options saved.</string>

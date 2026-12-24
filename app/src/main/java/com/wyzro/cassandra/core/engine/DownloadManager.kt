@@ -17,6 +17,7 @@ import com.wyzro.cassandra.core.model.TaskStatus
 import com.wyzro.cassandra.core.security.CookieVault
 import com.wyzro.cassandra.core.settings.SettingsStore
 import com.wyzro.cassandra.core.storage.StoragePublisher
+import com.wyzro.cassandra.core.util.Arguments
 import com.wyzro.cassandra.core.util.Redaction
 import com.wyzro.cassandra.notification.NotificationHelper
 import com.wyzro.cassandra.service.DownloadService
@@ -72,6 +73,11 @@ class DownloadManager(
         wifiOnly: Boolean? = null,
         chargingOnly: Boolean? = null,
     ): List<String> {
+        specs.forEach { spec ->
+            Arguments.validateOptions(spec.options)?.let {
+                throw IllegalArgumentException(it)
+            }
+        }
         val settings = settingsStore.current()
         val now = System.currentTimeMillis()
         var sortOrder = database.downloadTasks().maxSortOrder()

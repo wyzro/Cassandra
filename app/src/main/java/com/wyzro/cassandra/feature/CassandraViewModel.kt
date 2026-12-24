@@ -24,6 +24,7 @@ import com.wyzro.cassandra.core.model.QualityPreset
 import com.wyzro.cassandra.core.security.CookieRecord
 import com.wyzro.cassandra.core.security.NetscapeCookies
 import com.wyzro.cassandra.core.settings.AppSettings
+import com.wyzro.cassandra.core.util.Arguments
 import com.wyzro.cassandra.core.util.LibraryInsights
 import com.wyzro.cassandra.core.util.SearchSource
 import com.wyzro.cassandra.core.util.Urls
@@ -441,34 +442,38 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
             return
         }
         viewModelScope.launch {
-            val taskIds = container.downloadManager.enqueueNow(
-                specs = specs,
-                scheduledAtMillis = scheduledAtMillis,
-                wifiOnly = wifiOnly,
-                chargingOnly = chargingOnly,
-            )
-            if (scheduledAtMillis > System.currentTimeMillis()) {
-                WorkScheduler.scheduleDownload(
-                    context = getApplication(),
+            try {
+                val taskIds = container.downloadManager.enqueueNow(
+                    specs = specs,
                     scheduledAtMillis = scheduledAtMillis,
-                    wifiOnly = wifiOnly ?: settings.value.wifiOnly,
-                    chargingOnly = chargingOnly ?: settings.value.chargingOnly,
+                    wifiOnly = wifiOnly,
+                    chargingOnly = chargingOnly,
                 )
-                showMessage(getApplication<Application>().getString(R.string.ui_download_scheduled))
-            } else {
-                container.downloadManager.startService()
-                if (notify) {
-                    showMessage(if (specs.size == 1) "Added to download queue." else "Added ${specs.size} items to the queue.")
-                } else {
-                    _queuedEvent.value = QueuedEvent(
-                        taskIds = taskIds,
-                        count = specs.size,
-                        changeUrl = changeUrl,
-                        restoreInput = restoreInput,
+                if (scheduledAtMillis > System.currentTimeMillis()) {
+                    WorkScheduler.scheduleDownload(
+                        context = getApplication(),
+                        scheduledAtMillis = scheduledAtMillis,
+                        wifiOnly = wifiOnly ?: settings.value.wifiOnly,
+                        chargingOnly = chargingOnly ?: settings.value.chargingOnly,
                     )
+                    showMessage(getApplication<Application>().getString(R.string.ui_download_scheduled))
+                } else {
+                    container.downloadManager.startService()
+                    if (notify) {
+                        showMessage(if (specs.size == 1) "Added to download queue." else "Added ${specs.size} items to the queue.")
+                    } else {
+                        _queuedEvent.value = QueuedEvent(
+                            taskIds = taskIds,
+                            count = specs.size,
+                            changeUrl = changeUrl,
+                            restoreInput = restoreInput,
+                        )
+                    }
                 }
+                _probeState.value = ProbeState.Idle
+            } catch (error: IllegalArgumentException) {
+                showMessage(error.message ?: "These download options are not supported.")
             }
-            _probeState.value = ProbeState.Idle
         }
     }
 
@@ -559,7 +564,23 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
     fun cancelAll() = container.downloadManager.cancelAll()
 
     fun updateSettings(transform: (AppSettings) -> AppSettings) {
+        val current = settings.value
+        val preview = transform(current)
+        val error = Arguments.validateOptions(preview.defaultOptions)
+        if (error != null && argumentFieldsChanged(current.defaultOptions, preview.defaultOptions)) {
+            showMessage(error)
+            return
+        }
         viewModelScope.launch { container.settingsStore.update(transform) }
+    }
+
+    private fun argumentFieldsChanged(before: DownloadOptions, after: DownloadOptions): Boolean {
+        return before.customArguments != after.customArguments ||
+            before.customCommand != after.customCommand ||
+            before.extractorArguments != after.extractorArguments ||
+            before.jsRuntime != after.jsRuntime ||
+            before.filenameTemplate != after.filenameTemplate ||
+            before.poToken != after.poToken
     }
 
     fun saveCookieProfile(
@@ -648,6 +669,12 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun saveTemplate(id: String?, name: String, arguments: String, options: DownloadOptions?) {
+        val error = Arguments.validateCustomArgumentText(arguments)
+            ?: options?.let { Arguments.validateOptions(it) }
+        if (error != null) {
+            showMessage(error)
+            return
+        }
         viewModelScope.launch {
             val now = System.currentTimeMillis()
             val existing = id?.let { container.database.commandTemplates().getById(it) }
@@ -679,6 +706,10 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
         chargingOnly: Boolean,
         enabled: Boolean,
     ) {
+        Arguments.validateOptions(options)?.let { error ->
+            showMessage(error)
+            return
+        }
         viewModelScope.launch {
             val now = System.currentTimeMillis()
             val existing = id?.let { container.database.observedSources().getById(it) }
@@ -848,9 +879,43 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
             runCatching {
                 val backup = container.json.decodeFromString<CassandraBackup>(text)
                 require(backup.schemaVersion == 1) { "Unsupported backup version." }
-                container.settingsStore.replace(backup.settings)
+                val skipped = mutableListOf<String>()
+                var adjustedSettings = false
+                val settings = if (
+                    Arguments.validateOptions(backup.settings.defaultOptions) == null
+                ) {
+                    backup.settings
+                } else {
+                    adjustedSettings = true
+                    backup.settings.copy(
+                        defaultOptions = backup.settings.defaultOptions.copy(
+                            customArguments = "",
+                            customCommand = "",
+                            extractorArguments = "",
+                            poToken = "",
+                            jsRuntime = "quickjs",
+                            filenameTemplate = DownloadOptions().filenameTemplate,
+                        ),
+                    )
+                }
+                container.settingsStore.replace(settings)
                 val now = System.currentTimeMillis()
                 backup.templates.forEach { template ->
+                    val templateOptions = template.optionsJson
+                        .takeIf { it.isNotBlank() }
+                        ?.let {
+                            runCatching {
+                                container.json.decodeFromString<DownloadOptions>(it)
+                            }.getOrNull()
+                        }
+                    val valid = Arguments.validateCustomArgumentText(template.arguments) == null &&
+                        (template.optionsJson.isBlank() || templateOptions != null) &&
+                        (templateOptions == null ||
+                            Arguments.validateOptions(templateOptions) == null)
+                    if (!valid) {
+                        skipped += template.name.ifBlank { "Template" }
+                        return@forEach
+                    }
                     container.database.commandTemplates().insert(
                         CommandTemplateEntity(
                             id = UUID.randomUUID().toString(),
@@ -863,6 +928,15 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
                     )
                 }
                 backup.observedSources.forEach { source ->
+                    val sourceOptions = runCatching {
+                        container.json.decodeFromString<DownloadOptions>(source.optionsJson)
+                    }.getOrNull()
+                    if (sourceOptions == null ||
+                        Arguments.validateOptions(sourceOptions) != null
+                    ) {
+                        skipped += source.label.ifBlank { "Observed source" }
+                        return@forEach
+                    }
                     container.database.observedSources().insert(
                         ObservedSourceEntity(
                             id = UUID.randomUUID().toString(),
@@ -880,8 +954,24 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
                         ),
                     )
                 }
-            }.onSuccess {
-                showMessage(getApplication<Application>().getString(R.string.ui_backup_restored_cookie_profiles_were_not_include))
+                skipped to adjustedSettings
+            }.onSuccess { (skipped, adjustedSettings) ->
+                val restored = getApplication<Application>()
+                    .getString(R.string.ui_backup_restored_cookie_profiles_were_not_include)
+                val notes = buildList {
+                    if (adjustedSettings) {
+                        add("Unsupported custom arguments in the restored defaults were cleared.")
+                    }
+                    if (skipped.isNotEmpty()) {
+                        val names = skipped.take(3).joinToString(", ") +
+                            if (skipped.size > 3) ", and ${skipped.size - 3} more" else ""
+                        add(
+                            "Skipped ${skipped.size} item(s) with unsupported " +
+                                "custom arguments: $names.",
+                        )
+                    }
+                }
+                showMessage((listOf(restored) + notes).joinToString(" "))
             }.onFailure { error ->
                 showMessage(error.message ?: "Could not restore backup.")
             }

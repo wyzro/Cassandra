@@ -53,6 +53,7 @@ import com.wyzro.cassandra.core.model.QualityPreset
 import com.wyzro.cassandra.core.model.MediaFormat
 import com.wyzro.cassandra.core.model.SponsorBlockMode
 import com.wyzro.cassandra.core.model.SubtitleTrack
+import com.wyzro.cassandra.core.util.Arguments
 import com.wyzro.cassandra.core.util.Formatting
 import com.wyzro.cassandra.core.util.LibraryInsights
 import com.wyzro.cassandra.ui.DropdownField
@@ -1176,11 +1177,14 @@ private fun AdvancedOptions(
             expanded = query.isNotBlank() || openGroup == "ui_files",
             onToggle = { openGroup = if (openGroup == "ui_files") null else "ui_files" },
         ) {
+            val filenameTemplateError = Arguments.validateFilenameTemplate(options.filenameTemplate)
             OptionTextField(
                 label = stringResource(R.string.ui_filename_template),
                 value = options.filenameTemplate,
                 onValueChange = { onOptionsChange(options.copy(filenameTemplate = it)) },
+                supportingText = filenameTemplateError.orEmpty(),
                 singleLine = false,
+                isError = filenameTemplateError != null,
             )
             SwitchOption(
                 title = stringResource(R.string.ui_restrict_filenames_to_ascii),
@@ -1425,12 +1429,16 @@ private fun AdvancedOptions(
                 value = options.breakMatchFilters,
                 onValueChange = { onOptionsChange(options.copy(breakMatchFilters = it)) },
             )
+            val extractorArgumentsError =
+                Arguments.validateExtractorArguments(options.extractorArguments)
             OptionTextField(
                 label = stringResource(R.string.ui_extractor_arguments),
                 value = options.extractorArguments,
                 onValueChange = { onOptionsChange(options.copy(extractorArguments = it)) },
                 placeholder = "youtube:player_client=default",
+                supportingText = extractorArgumentsError.orEmpty(),
                 singleLine = false,
+                isError = extractorArgumentsError != null,
             )
             OptionTextField(
                 label = stringResource(R.string.ui_po_token),
@@ -1439,11 +1447,14 @@ private fun AdvancedOptions(
                 supportingText = stringResource(R.string.ui_stored_with_this_task_tokens_are_short_lived_and),
                 singleLine = false,
             )
+            val jsRuntimeError = Arguments.validateJsRuntime(options.jsRuntime)
             OptionTextField(
                 label = stringResource(R.string.ui_javascript_runtime),
                 value = options.jsRuntime,
                 onValueChange = { onOptionsChange(options.copy(jsRuntime = it)) },
-                supportingText = stringResource(R.string.ui_quickjs_is_bundled_other_runtimes_require_a_comp),
+                supportingText = jsRuntimeError
+                    ?: stringResource(R.string.ui_quickjs_is_bundled_other_runtimes_require_a_comp),
+                isError = jsRuntimeError != null,
             )
             OptionTextField(
                 label = stringResource(R.string.ui_tls_impersonation_target),
@@ -1503,22 +1514,32 @@ private fun AdvancedOptions(
             expanded = query.isNotBlank() || openGroup == "ui_custom_arguments",
             onToggle = { openGroup = if (openGroup == "ui_custom_arguments") null else "ui_custom_arguments" },
         ) {
+            val customArgumentsError =
+                Arguments.validateCustomArgumentText(options.customArguments)
             OptionTextField(
                 label = stringResource(R.string.ui_additional_yt_dlp_arguments),
                 value = options.customArguments,
                 onValueChange = { onOptionsChange(options.copy(customArguments = it)) },
                 placeholder = "--no-mtime --write-comments",
-                supportingText = stringResource(R.string.ui_dangerous_execution_and_filesystem_options_are_b),
+                supportingText = customArgumentsError
+                    ?: stringResource(R.string.ui_dangerous_execution_and_filesystem_options_are_b),
                 singleLine = false,
+                isError = customArgumentsError != null,
             )
-            if (options.mode == DownloadMode.CUSTOM) {
+            if (options.mode == DownloadMode.CUSTOM || options.customCommand.isNotBlank()) {
+                val customCommandError = Arguments.validateCustomArgumentText(
+                    options.customCommand,
+                    allowUrlPlaceholder = true,
+                )
                 OptionTextField(
                     label = stringResource(R.string.ui_custom_command_arguments),
                     value = options.customCommand,
                     onValueChange = { onOptionsChange(options.copy(customCommand = it)) },
-                    placeholder = "-f bv*+ba/b -o %(title)s.%(ext)s {url}",
-                    supportingText = stringResource(R.string.ui_cassandra_appends_the_url_when_url_is_omitted),
+                    placeholder = "-f bv*+ba/b {url}",
+                    supportingText = customCommandError
+                        ?: stringResource(R.string.ui_cassandra_appends_the_url_when_url_is_omitted),
                     singleLine = false,
+                    isError = customCommandError != null,
                 )
             }
             Spacer(Modifier.height(8.dp))

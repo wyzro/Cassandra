@@ -118,6 +118,7 @@ import com.wyzro.cassandra.core.model.UpdateChannel
 import com.wyzro.cassandra.core.update.AppUpdater
 import com.wyzro.cassandra.core.update.UpdateInfo
 import com.wyzro.cassandra.core.util.AppLanguage
+import com.wyzro.cassandra.core.util.Arguments
 import com.wyzro.cassandra.core.util.Formatting
 import com.wyzro.cassandra.core.util.LibraryInsights
 import com.wyzro.cassandra.core.util.Urls
@@ -714,9 +715,15 @@ fun SettingsScreen(
                                                 Json.decodeFromString<DownloadOptions>(it)
                                             }.getOrNull()
                                         }
-                                    defaultOptions = (templateOptions ?: defaultOptions).copy(
+                                    val candidate = (templateOptions ?: defaultOptions).copy(
                                         customArguments = template.arguments,
                                     )
+                                    val error = Arguments.validateOptions(candidate)
+                                    if (error != null) {
+                                        viewModel.showMessage(error)
+                                    } else {
+                                        defaultOptions = candidate
+                                    }
                                 },
                             )
                             Spacer(Modifier.height(16.dp))
@@ -729,13 +736,18 @@ fun SettingsScreen(
                                 }
                                 Button(
                                     onClick = {
-                                        viewModel.updateSettings {
-                                            it.copy(
-                                                defaultOptions = defaultOptions,
-                                                firstRunComplete = true,
-                                            )
+                                        val error = Arguments.validateOptions(defaultOptions)
+                                        if (error != null) {
+                                            viewModel.showMessage(error)
+                                        } else {
+                                            viewModel.updateSettings {
+                                                it.copy(
+                                                    defaultOptions = defaultOptions,
+                                                    firstRunComplete = true,
+                                                )
+                                            }
+                                            viewModel.showMessage(resources.getString(R.string.ui_default_options_saved))
                                         }
-                                        viewModel.showMessage(resources.getString(R.string.ui_default_options_saved))
                                     },
                                     modifier = Modifier.weight(1f),
                                 ) {
@@ -1961,10 +1973,12 @@ private fun TemplateEditorDialog(
         )
     }
 
+    val argumentsError = Arguments.validateCustomArgumentText(arguments)
+        ?: Arguments.validateOptions(options)
     FullScreenEditorDialog(
         title = if (template == null) "New template" else "Edit template",
         onDismiss = onDismiss,
-        saveEnabled = name.isNotBlank(),
+        saveEnabled = name.isNotBlank() && argumentsError == null,
         onSave = { onSave(name.trim(), arguments.trim(), options) },
     ) {
         OptionTextField(
@@ -1976,9 +1990,10 @@ private fun TemplateEditorDialog(
             label = stringResource(R.string.ui_custom_yt_dlp_arguments),
             value = arguments,
             onValueChange = { arguments = it },
-            supportingText = "Dangerous options such as --exec and arbitrary downloader " +
-                "paths are blocked.",
+            supportingText = argumentsError
+                ?: "Only supported yt-dlp options can be used here.",
             singleLine = false,
+            isError = argumentsError != null,
         )
         DownloadOptionsEditor(
             options = options,
@@ -2025,7 +2040,8 @@ private fun ObservedSourceEditorDialog(
                 ?: initialOptions,
         )
     }
-    val valid = Urls.isSupportedInput(url.trim())
+    val valid = Urls.isSupportedInput(url.trim()) &&
+        Arguments.validateOptions(options) == null
 
     FullScreenEditorDialog(
         title = if (source == null) "Observe source" else "Edit observed source",

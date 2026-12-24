@@ -20,6 +20,7 @@ import androidx.work.workDataOf
 import com.wyzro.cassandra.CassandraApplication
 import com.wyzro.cassandra.core.engine.YtDlpEngine
 import com.wyzro.cassandra.core.model.DownloadOptions
+import com.wyzro.cassandra.core.util.Arguments
 import com.wyzro.cassandra.core.data.DownloadArchiveEntity
 import com.wyzro.cassandra.core.model.DownloadSpec
 import com.wyzro.cassandra.notification.NotificationHelper
@@ -85,6 +86,9 @@ class ObservedSourcesWorker(
                 val options = runCatching {
                     container.json.decodeFromString<DownloadOptions>(source.optionsJson)
                 }.getOrDefault(container.settingsStore.current().defaultOptions)
+                Arguments.validateOptions(options)?.let {
+                    throw IllegalArgumentException(it)
+                }
                 cookieProfileId = container.cookieVault.resolveProfileId(
                     options.cookieProfileId,
                     source.url,
