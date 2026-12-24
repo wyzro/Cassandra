@@ -6,7 +6,7 @@ Cassandra is a native Android media downloader powered by yt-dlp. The applicatio
 
 ## Architecture
 
-- `core/model`: typed download specifications and shared domain models.
+- `core/model`: typed download specifications and shared domain models, in the `:core:model` Gradle module (pure Kotlin, serialization only; the app installs the platform secret protector the model serializers delegate to).
 - `core/domain`: repository and gateway interfaces, backup use-case, and UI-model seams feature code depends on.
 - `core/data`: Room database, entities, and repository adapters behind the domain seams.
 - `core/engine`: yt-dlp probing, command construction, execution, progress, and error classification.

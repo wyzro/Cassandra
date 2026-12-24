@@ -26,7 +26,6 @@ import com.wyzro.cassandra.core.model.TemplateUi
 import com.wyzro.cassandra.core.security.CookieRecord
 import com.wyzro.cassandra.core.security.CookieVault
 import com.wyzro.cassandra.core.security.SecretVault
-import com.wyzro.cassandra.core.security.decryptedArguments
 import com.wyzro.cassandra.core.settings.AppSettings
 import com.wyzro.cassandra.core.settings.SettingsStore
 import com.wyzro.cassandra.core.storage.StoragePublisher
@@ -270,6 +269,12 @@ class TemplateRepositoryAdapter(
 
     override suspend fun delete(id: String) =
         database.commandTemplates().deleteById(id)
+}
+
+fun CommandTemplateEntity.decryptedArguments(): String {
+    return runCatching {
+        SecretVault.reveal(SecretVault.TEMPLATE_ARGUMENTS_FIELD, arguments)
+    }.getOrDefault("")
 }
 
 fun CommandTemplateEntity.toUi(json: Json): TemplateUi = TemplateUi(

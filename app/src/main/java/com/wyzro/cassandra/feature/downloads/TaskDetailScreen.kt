@@ -1,5 +1,27 @@
 package com.wyzro.cassandra.feature.downloads
 
+import kotlinx.coroutines.CoroutineScope
+
+import com.wyzro.cassandra.ui.AdaptiveLayout
+
+import com.wyzro.cassandra.core.settings.AppSettings
+
+import com.wyzro.cassandra.core.model.TaskLogUi
+
+import com.wyzro.cassandra.core.model.TaskDetailUi
+
+import androidx.compose.ui.platform.ClipboardManager
+
+import androidx.compose.runtime.MutableState
+
+import androidx.compose.foundation.lazy.LazyListScope
+
+import androidx.activity.compose.ManagedActivityResultLauncher
+
+import android.content.res.Resources
+
+import android.content.Context
+
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -88,6 +110,16 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 
+internal class TaskDetailActions(
+    val pause: (String) -> Unit,
+    val resume: (String) -> Unit,
+    val cancel: (String) -> Unit,
+    val retry: (String) -> Unit,
+    val remove: (String, Boolean) -> Unit,
+    val showMessage: (String) -> Unit,
+    val provenanceJson: suspend (String) -> String,
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TaskDetailScreen(
@@ -104,9 +136,23 @@ fun TaskDetailScreen(
     val resources = LocalResources.current
     val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
-    var showRemoveDialog by rememberSaveable { mutableStateOf(false) }
-    var detailsExpanded by rememberSaveable { mutableStateOf(false) }
-    var logExpanded by rememberSaveable { mutableStateOf(false) }
+    val actions = remember(viewModel) {
+        TaskDetailActions(
+            pause = viewModel::pause,
+            resume = viewModel::resume,
+            cancel = viewModel::cancel,
+            retry = viewModel::retry,
+            remove = viewModel::remove,
+            showMessage = viewModel::showMessage,
+            provenanceJson = viewModel::provenanceJson,
+        )
+    }
+    val showRemoveDialogState = rememberSaveable { mutableStateOf(false) }
+    var showRemoveDialog by showRemoveDialogState
+    val detailsExpandedState = rememberSaveable { mutableStateOf(false) }
+    var detailsExpanded by detailsExpandedState
+    val logExpandedState = rememberSaveable { mutableStateOf(false) }
+    var logExpanded by logExpandedState
 
     val exportLogLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("text/plain"),
@@ -248,204 +294,22 @@ fun TaskDetailScreen(
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 item {
-                    Column {
-                        Row(verticalAlignment = Alignment.Top) {
-                            MediaThumbnail(
-                                url = currentTask.thumbnailUrl,
-                                contentDescription = null,
-                                modifier = Modifier.size(
-                                    width = if (layout.width < 380.dp) 84.dp else 112.dp,
-                                    height = if (layout.width < 380.dp) 56.dp else 72.dp,
-                                ),
-                            )
-                            Spacer(Modifier.width(16.dp))
-                            Text(
-                                text = currentTask.title.ifBlank {
-                                    resources.getString(R.string.detail_untitled)
-                                },
-                                style = MaterialTheme.typography.titleLarge,
-                                maxLines = 3,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                        Spacer(Modifier.height(12.dp))
-                        if (
-                            currentTask.status in setOf("RUNNING", "QUEUED", "PROBING")
-                        ) {
-                            if (currentTask.progressPercent > 0f) {
-                                LinearProgressIndicator(
-                                    progress = {
-                                        (currentTask.progressPercent / 100f).coerceIn(0f, 1f)
-                                    },
-                                    modifier = Modifier.fillMaxWidth(),
-                                color = MaterialTheme.colorScheme.primary,
-                                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                )
-                            } else {
-                                LinearProgressIndicator(
-                                    modifier = Modifier.fillMaxWidth().height(8.dp),
-                                    color = MaterialTheme.colorScheme.primary,
-                                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                )
-                            }
-                            Spacer(Modifier.height(8.dp))
-                        }
-                        Text(
-                            text = buildList {
-                                add(statusLabel)
-                                if (
-                                    currentTask.phase.isNotBlank() &&
-                                    currentTask.phase != currentTask.status
-                                ) {
-                                    add(
-                                        currentTask.phase
-                                            .replace('_', ' ')
-                                            .lowercase()
-                                            .replaceFirstChar { it.uppercase() },
-                                    )
-                                }
-                                if (currentTask.progressPercent > 0f) {
-                                    add(Formatting.percent(currentTask.progressPercent))
-                                }
-                                Formatting.speed(currentTask.speedBytesPerSecond)
-                                    .takeIf { it.isNotBlank() }
-                                    ?.let(::add)
-                                Formatting.eta(currentTask.etaSeconds)
-                                    .takeIf { it.isNotBlank() }
-                                    ?.let(::add)
-                                if (currentTask.totalBytes > 0) {
-                                    add(
-                                        "${Formatting.bytes(currentTask.downloadedBytes)} / " +
-                                            Formatting.bytes(currentTask.totalBytes),
-                                    )
-                                }
-                            }.joinToString(" · "),
-                            style = MaterialTheme.typography.bodyMedium.copy(
-                                fontFeatureSettings = "tnum",
-                            ),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        if (currentTask.errorMessage.isNotBlank()) {
-                            Spacer(Modifier.height(12.dp))
-                            Row(verticalAlignment = Alignment.Top) {
-                                Icon(
-                                    Icons.Filled.ErrorOutline,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.error,
-                                )
-                                Spacer(Modifier.width(12.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = currentTask.errorMessage,
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        color = MaterialTheme.colorScheme.error,
-                                    )
-                                    if (currentTask.errorKind != "NONE") {
-                                        Text(
-                                            text = currentTask.errorKind
-                                                .replace('_', ' ')
-                                                .lowercase()
-                                                .replaceFirstChar { it.uppercase() },
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    TaskDetailHeader(
+                        currentTask = currentTask,
+                        statusLabel = statusLabel,
+                        layout = layout,
+                        resources = resources,
+                    )
                 }
 
                 if (currentTask.status != "CANCELING") {
                     item {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            when (currentTask.status) {
-                                "RUNNING", "QUEUED", "SCHEDULED", "PROBING" -> {
-                                    Button(
-                                        onClick = { viewModel.pause(currentTask.id) },
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .heightIn(min = 48.dp),
-                                    ) {
-                                        Icon(Icons.Filled.Pause, contentDescription = null)
-                                        Spacer(Modifier.width(8.dp))
-                                        Text(stringResource(R.string.bulk_pause))
-                                    }
-                                    TextButton(
-                                        onClick = { viewModel.cancel(currentTask.id) },
-                                        modifier = Modifier.heightIn(min = 48.dp),
-                                    ) {
-                                        Text(stringResource(R.string.cancel))
-                                    }
-                                }
-                                "PAUSED", "INTERRUPTED" -> {
-                                    Button(
-                                        onClick = { viewModel.resume(currentTask.id) },
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .heightIn(min = 48.dp),
-                                    ) {
-                                        Icon(Icons.Filled.PlayArrow, contentDescription = null)
-                                        Spacer(Modifier.width(8.dp))
-                                        Text(stringResource(R.string.bulk_resume))
-                                    }
-                                    TextButton(
-                                        onClick = { showRemoveDialog = true },
-                                        modifier = Modifier.heightIn(min = 48.dp),
-                                    ) {
-                                        Text(stringResource(R.string.ui_remove))
-                                    }
-                                }
-                                "FAILED", "CANCELED" -> {
-                                    Button(
-                                        onClick = { viewModel.retry(currentTask.id) },
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .heightIn(min = 48.dp),
-                                    ) {
-                                        Icon(Icons.Filled.Refresh, contentDescription = null)
-                                        Spacer(Modifier.width(8.dp))
-                                        Text(stringResource(R.string.retry))
-                                    }
-                                    TextButton(
-                                        onClick = { showRemoveDialog = true },
-                                        modifier = Modifier.heightIn(min = 48.dp),
-                                    ) {
-                                        Text(stringResource(R.string.ui_remove))
-                                    }
-                                }
-                                "COMPLETED" -> {
-                                    if (currentTask.outputUri.isNotBlank()) {
-                                        Button(
-                                            onClick = ::openDownload,
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .heightIn(min = 48.dp),
-                                        ) {
-                                            Icon(
-                                                Icons.Filled.OpenInNew,
-                                                contentDescription = null,
-                                            )
-                                            Spacer(Modifier.width(8.dp))
-                                            Text(stringResource(R.string.ui_open))
-                                        }
-                                    }
-                                    TextButton(
-                                        onClick = { showRemoveDialog = true },
-                                        modifier = Modifier.heightIn(min = 48.dp),
-                                    ) {
-                                        Icon(Icons.Filled.Delete, contentDescription = null)
-                                        Spacer(Modifier.width(8.dp))
-                                        Text(stringResource(R.string.ui_remove))
-                                    }
-                                }
-                            }
-                        }
+                        TaskDetailActionsRow(
+                            currentTask = currentTask,
+                            showRemoveDialogState = showRemoveDialogState,
+                            onOpenDownload = ::openDownload,
+                            actions = actions,
+                        )
                     }
                 }
 
@@ -458,328 +322,636 @@ fun TaskDetailScreen(
                     )
                 ) {
                     item {
-                        FilledTonalButton(
-                            onClick = onOpenCookieProfiles,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp),
-                        ) {
-                            Icon(Icons.Filled.Cookie, contentDescription = null)
-                            Spacer(Modifier.width(8.dp))
-                            Text(stringResource(R.string.ui_manage_cookie_profiles))
-                        }
-                    }
-                }
-
-                item {
-                    Column {
-                        CollapsibleHeader(
-                            title = stringResource(R.string.detail_details),
-                            expanded = detailsExpanded,
-                            reduceMotion = settings.reduceMotion,
-                            onToggle = { detailsExpanded = !detailsExpanded },
+                        TaskDetailCookieButton(
+                            onOpenCookieProfiles = onOpenCookieProfiles,
                         )
-                        if (detailsExpanded) {
-                            Column {
-                                SectionTitle(stringResource(R.string.provenance_title))
-                                Text(
-                                    text = stringResource(R.string.provenance_body),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                Spacer(Modifier.height(8.dp))
-                                val provenanceExportLabel =
-                                    stringResource(R.string.provenance_export)
-                                FilledTonalButton(
-                                    onClick = {
-                                        scope.launch {
-                                            val json = viewModel.provenanceJson(currentTask.id)
-                                            val intent = Intent(Intent.ACTION_SEND).apply {
-                                                type = "application/json"
-                                                putExtra(
-                                                    Intent.EXTRA_SUBJECT,
-                                                    currentTask.title.ifBlank {
-                                                        "media"
-                                                    } + ".info.json",
-                                                )
-                                                putExtra(Intent.EXTRA_TEXT, json)
-                                            }
-                                            context.startActivity(
-                                                Intent.createChooser(
-                                                    intent,
-                                                    provenanceExportLabel,
-                                                ),
-                                            )
-                                        }
-                                    },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .heightIn(min = 48.dp),
-                                ) {
-                                    Icon(Icons.Filled.Share, contentDescription = null)
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(stringResource(R.string.provenance_export))
-                                }
-
-                                SectionTitle(stringResource(R.string.search_source))
-                                SettingsGroup {
-                                    if (!currentTask.incognito) {
-                                        SettingRow(
-                                            icon = Icons.Filled.Link,
-                                            title = stringResource(R.string.ui_original_link),
-                                            subtitle = currentTask.url,
-                                            onClick = {
-                                                clipboard.setText(AnnotatedString(currentTask.url))
-                                                viewModel.showMessage(
-                                                    resources.getString(R.string.ui_link_copied),
-                                                )
-                                            },
-                                        )
-                                    }
-                                    if (currentTask.extractor.isNotBlank()) {
-                                        SettingRow(
-                                            icon = Icons.Filled.Info,
-                                            title = stringResource(R.string.ui_extractor),
-                                            subtitle = listOf(
-                                                currentTask.extractor,
-                                                currentTask.mediaId,
-                                            ).filter { it.isNotBlank() }
-                                                .joinToString(" · "),
-                                        )
-                                    }
-                                    if (!spec?.playlistTitle.isNullOrBlank()) {
-                                        SettingRow(
-                                            icon = Icons.Filled.Download,
-                                            title = stringResource(R.string.ui_playlist),
-                                            subtitle = buildString {
-                                                append(spec?.playlistTitle.orEmpty())
-                                                if (playlistItemLabel.isNotBlank()) {
-                                                    append(" · ")
-                                                    append(playlistItemLabel)
-                                                }
-                                            },
-                                        )
-                                    }
-                                    if (!spec?.uploader.isNullOrBlank()) {
-                                        SettingRow(
-                                            icon = Icons.Filled.Info,
-                                            title = stringResource(R.string.ui_creator),
-                                            subtitle = spec?.uploader.orEmpty(),
-                                        )
-                                    }
-                                    if ((spec?.durationSeconds ?: 0) > 0) {
-                                        SettingRow(
-                                            icon = Icons.Filled.Info,
-                                            title = stringResource(R.string.ui_duration),
-                                            subtitle = Formatting.duration(
-                                                spec?.durationSeconds ?: 0,
-                                            ),
-                                        )
-                                    }
-                                }
-
-                                SectionTitle(stringResource(R.string.download_action))
-                                SettingsGroup {
-                                    SettingRow(
-                                        icon = Icons.Filled.FileDownload,
-                                        title = stringResource(R.string.ui_mode_and_quality),
-                                        subtitle = modeQualityLabel,
-                                    )
-                                    SettingRow(
-                                        icon = Icons.Filled.FolderOpen,
-                                        title = stringResource(R.string.ui_destination),
-                                        subtitle = when {
-                                            currentTask.outputName.isNotBlank() ->
-                                                currentTask.outputName
-                                            !spec?.destinationUri.isNullOrBlank() ->
-                                                stringResource(R.string.detail_selected_folder)
-                                            else -> "Download/Cassandra"
-                                        },
-                                        value = if (currentTask.outputSizeBytes > 0) {
-                                            Formatting.bytes(currentTask.outputSizeBytes)
-                                        } else {
-                                            ""
-                                        },
-                                    )
-                                    SettingRow(
-                                        icon = Icons.Filled.Cookie,
-                                        title = stringResource(R.string.cookie_profile),
-                                        subtitle = cookieProfileName
-                                            ?: if (spec?.options?.cookieProfileId.isNullOrBlank()) {
-                                                stringResource(R.string.detail_cookie_default)
-                                            } else {
-                                                stringResource(R.string.detail_cookie_missing)
-                                            },
-                                        onClick = onOpenCookieProfiles,
-                                    )
-                                    SettingRow(
-                                        icon = Icons.Filled.Refresh,
-                                        title = stringResource(R.string.ui_attempts),
-                                        subtitle = currentTask.attemptCount.toString(),
-                                    )
-                                    if (
-                                        currentTask.scheduledAtMillis >
-                                        System.currentTimeMillis()
-                                    ) {
-                                        SettingRow(
-                                            icon = Icons.Filled.Info,
-                                            title = stringResource(R.string.ui_scheduled_for),
-                                            subtitle = Formatting.dateTime(
-                                                currentTask.scheduledAtMillis,
-                                            ),
-                                        )
-                                    }
-                                    SettingRow(
-                                        icon = Icons.Filled.Info,
-                                        title = stringResource(R.string.ui_created),
-                                        subtitle = Formatting.dateTime(
-                                            currentTask.createdAtMillis,
-                                        ),
-                                    )
-                                    if (currentTask.completedAtMillis > 0) {
-                                        SettingRow(
-                                            icon = Icons.Filled.Info,
-                                            title = stringResource(R.string.ui_finished),
-                                            subtitle = Formatting.dateTime(
-                                                currentTask.completedAtMillis,
-                                            ),
-                                        )
-                                    }
-                                    if (currentTask.incognito) {
-                                        SettingRow(
-                                            icon = Icons.Filled.Info,
-                                            title = stringResource(R.string.ui_incognito),
-                                            subtitle = stringResource(
-                                                R.string.ui_logs_and_history_details_are_suppressed,
-                                            ),
-                                        )
-                                    }
-                                }
-                            }
-                        }
                     }
                 }
 
                 item {
-                    CollapsibleHeader(
-                        title = stringResource(R.string.detail_log),
-                        expanded = logExpanded,
-                        reduceMotion = settings.reduceMotion,
-                        onToggle = { logExpanded = !logExpanded },
-                        trailing = {
-                            if (logExpanded) {
-                                IconButton(
-                                    onClick = {
-                                        val text = logs.joinToString("\n") { log ->
-                                            "${Formatting.dateTime(log.createdAtMillis)} " +
-                                                "[${log.level}] ${log.message}"
-                                        }
-                                        clipboard.setText(AnnotatedString(text))
-                                        viewModel.showMessage(
-                                            resources.getString(R.string.ui_task_log_copied),
-                                        )
-                                    },
-                                    enabled = logs.isNotEmpty(),
-                                ) {
-                                    Icon(
-                                        Icons.Filled.ContentCopy,
-                                        contentDescription = stringResource(R.string.ui_copy_log),
-                                    )
-                                }
-                                IconButton(
-                                    onClick = {
-                                        exportLogLauncher.launch(
-                                            "cassandra-${currentTask.id.take(8)}-log.txt",
-                                        )
-                                    },
-                                    enabled = logs.isNotEmpty(),
-                                ) {
-                                    Icon(
-                                        Icons.Filled.FileDownload,
-                                        contentDescription = stringResource(
-                                            R.string.ui_export_log,
-                                        ),
-                                    )
-                                }
-                            }
-                        },
+                    TaskDetailDetailsSection(
+                        settings = settings,
+                        context = context,
+                        resources = resources,
+                        clipboard = clipboard,
+                        scope = scope,
+                        detailsExpandedState = detailsExpandedState,
+                        currentTask = currentTask,
+                        spec = spec,
+                        cookieProfileName = cookieProfileName,
+                        modeQualityLabel = modeQualityLabel,
+                        playlistItemLabel = playlistItemLabel,
+                        actions = actions,
+                        onOpenCookieProfiles = onOpenCookieProfiles,
                     )
                 }
 
-                if (logExpanded) {
-                    if (logs.isEmpty()) {
-                        item {
-                            Text(
-                                text = stringResource(
-                                    if (currentTask.incognito) {
-                                        R.string.detail_log_empty_incognito
-                                    } else {
-                                        R.string.detail_log_empty
-                                    },
-                                ),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    } else {
-                        items(logs, key = { it.id }) { log ->
-                            SelectionContainer {
-                                Column(modifier = Modifier.fillMaxWidth()) {
-                                    Text(
-                                        text = "${Formatting.dateTime(log.createdAtMillis)}" +
-                                            " · ${log.level}",
-                                        style = MaterialTheme.typography.labelMedium.copy(
-                                            fontFeatureSettings = "tnum",
-                                        ),
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                    Spacer(Modifier.height(4.dp))
-                                    Text(
-                                        text = log.message,
-                                        style = MaterialTheme.typography.bodySmall,
-                                    )
-                                }
-                            }
-                        }
+                item {
+                    TaskDetailLogHeader(
+                        logs = logs,
+                        settings = settings,
+                        resources = resources,
+                        clipboard = clipboard,
+                        logExpandedState = logExpandedState,
+                        exportLogLauncher = exportLogLauncher,
+                        currentTask = currentTask,
+                        actions = actions,
+                    )
+                }
+
+                taskDetailLogSection(
+                    logs = logs,
+                    currentTask = currentTask,
+                    logExpandedState = logExpandedState,
+                )
+            }
+        }
+
+        TaskDetailRemoveDialog(
+            currentTask = currentTask,
+            showRemoveDialogState = showRemoveDialogState,
+            actions = actions,
+            onBack = onBack,
+        )
+    }
+}
+
+@Composable
+internal fun TaskDetailHeader(
+    currentTask: TaskDetailUi,
+    statusLabel: String,
+    layout: AdaptiveLayout,
+    resources: Resources,
+) {
+    Column {
+        Row(verticalAlignment = Alignment.Top) {
+            MediaThumbnail(
+                url = currentTask.thumbnailUrl,
+                contentDescription = null,
+                modifier = Modifier.size(
+                    width = if (layout.width < 380.dp) 84.dp else 112.dp,
+                    height = if (layout.width < 380.dp) 56.dp else 72.dp,
+                ),
+            )
+            Spacer(Modifier.width(16.dp))
+            Text(
+                text = currentTask.title.ifBlank {
+                    resources.getString(R.string.detail_untitled)
+                },
+                style = MaterialTheme.typography.titleLarge,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        if (
+            currentTask.status in setOf("RUNNING", "QUEUED", "PROBING")
+        ) {
+            if (currentTask.progressPercent > 0f) {
+                LinearProgressIndicator(
+                    progress = {
+                        (currentTask.progressPercent / 100f).coerceIn(0f, 1f)
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                color = MaterialTheme.colorScheme.primary,
+                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                )
+            } else {
+                LinearProgressIndicator(
+                    modifier = Modifier.fillMaxWidth().height(8.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+        Text(
+            text = buildList {
+                add(statusLabel)
+                if (
+                    currentTask.phase.isNotBlank() &&
+                    currentTask.phase != currentTask.status
+                ) {
+                    add(
+                        currentTask.phase
+                            .replace('_', ' ')
+                            .lowercase()
+                            .replaceFirstChar { it.uppercase() },
+                    )
+                }
+                if (currentTask.progressPercent > 0f) {
+                    add(Formatting.percent(currentTask.progressPercent))
+                }
+                Formatting.speed(currentTask.speedBytesPerSecond)
+                    .takeIf { it.isNotBlank() }
+                    ?.let(::add)
+                Formatting.eta(currentTask.etaSeconds)
+                    .takeIf { it.isNotBlank() }
+                    ?.let(::add)
+                if (currentTask.totalBytes > 0) {
+                    add(
+                        "${Formatting.bytes(currentTask.downloadedBytes)} / " +
+                            Formatting.bytes(currentTask.totalBytes),
+                    )
+                }
+            }.joinToString(" · "),
+            style = MaterialTheme.typography.bodyMedium.copy(
+                fontFeatureSettings = "tnum",
+            ),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (currentTask.errorMessage.isNotBlank()) {
+            Spacer(Modifier.height(12.dp))
+            Row(verticalAlignment = Alignment.Top) {
+                Icon(
+                    Icons.Filled.ErrorOutline,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error,
+                )
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = currentTask.errorMessage,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                    if (currentTask.errorKind != "NONE") {
+                        Text(
+                            text = currentTask.errorKind
+                                .replace('_', ' ')
+                                .lowercase()
+                                .replaceFirstChar { it.uppercase() },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
             }
         }
+    }
+}
 
-        if (showRemoveDialog) {
-            AlertDialog(
-                onDismissRequest = { showRemoveDialog = false },
-                title = { Text(stringResource(R.string.ui_remove_download)) },
-                text = { Text(stringResource(R.string.detail_remove_body)) },
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            viewModel.remove(currentTask.id, deleteFile = false)
-                            showRemoveDialog = false
-                            onBack()
-                        },
+@Composable
+internal fun TaskDetailActionsRow(
+    currentTask: TaskDetailUi,
+    showRemoveDialogState: MutableState<Boolean>,
+    onOpenDownload: () -> Unit,
+    actions: TaskDetailActions,
+) {
+    var showRemoveDialog by showRemoveDialogState
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        when (currentTask.status) {
+            "RUNNING", "QUEUED", "SCHEDULED", "PROBING" -> {
+                Button(
+                    onClick = { actions.pause(currentTask.id) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp),
+                ) {
+                    Icon(Icons.Filled.Pause, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.bulk_pause))
+                }
+                TextButton(
+                    onClick = { actions.cancel(currentTask.id) },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text(stringResource(R.string.cancel))
+                }
+            }
+            "PAUSED", "INTERRUPTED" -> {
+                Button(
+                    onClick = { actions.resume(currentTask.id) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp),
+                ) {
+                    Icon(Icons.Filled.PlayArrow, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.bulk_resume))
+                }
+                TextButton(
+                    onClick = { showRemoveDialog = true },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text(stringResource(R.string.ui_remove))
+                }
+            }
+            "FAILED", "CANCELED" -> {
+                Button(
+                    onClick = { actions.retry(currentTask.id) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp),
+                ) {
+                    Icon(Icons.Filled.Refresh, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.retry))
+                }
+                TextButton(
+                    onClick = { showRemoveDialog = true },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text(stringResource(R.string.ui_remove))
+                }
+            }
+            "COMPLETED" -> {
+                if (currentTask.outputUri.isNotBlank()) {
+                    Button(
+                        onClick = onOpenDownload,
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp),
                     ) {
-                        Text(stringResource(R.string.ui_remove_history))
+                        Icon(
+                            Icons.Filled.OpenInNew,
+                            contentDescription = null,
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.ui_open))
                     }
-                },
-                dismissButton = {
-                    Row {
-                        TextButton(onClick = { showRemoveDialog = false }) {
-                            Text(stringResource(R.string.cancel))
-                        }
-                        TextButton(
-                            onClick = {
-                                viewModel.remove(currentTask.id, deleteFile = true)
-                                showRemoveDialog = false
-                                onBack()
-                            },
-                        ) {
-                            Text(stringResource(R.string.ui_delete_file))
-                        }
-                    }
-                },
-            )
+                }
+                TextButton(
+                    onClick = { showRemoveDialog = true },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Icon(Icons.Filled.Delete, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.ui_remove))
+                }
+            }
         }
     }
 }
 
+@Composable
+internal fun TaskDetailCookieButton(
+    onOpenCookieProfiles: () -> Unit,
+) {
+    FilledTonalButton(
+        onClick = onOpenCookieProfiles,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp),
+    ) {
+        Icon(Icons.Filled.Cookie, contentDescription = null)
+        Spacer(Modifier.width(8.dp))
+        Text(stringResource(R.string.ui_manage_cookie_profiles))
+    }
+}
+
+@Composable
+internal fun TaskDetailDetailsSection(
+    settings: AppSettings,
+    context: Context,
+    resources: Resources,
+    clipboard: ClipboardManager,
+    scope: CoroutineScope,
+    detailsExpandedState: MutableState<Boolean>,
+    currentTask: TaskDetailUi,
+    spec: DownloadSpec?,
+    cookieProfileName: String?,
+    modeQualityLabel: String,
+    playlistItemLabel: String,
+    actions: TaskDetailActions,
+    onOpenCookieProfiles: () -> Unit,
+) {
+    var detailsExpanded by detailsExpandedState
+    Column {
+        CollapsibleHeader(
+            title = stringResource(R.string.detail_details),
+            expanded = detailsExpanded,
+            reduceMotion = settings.reduceMotion,
+            onToggle = { detailsExpanded = !detailsExpanded },
+        )
+        if (detailsExpanded) {
+            Column {
+                SectionTitle(stringResource(R.string.provenance_title))
+                Text(
+                    text = stringResource(R.string.provenance_body),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(8.dp))
+                val provenanceExportLabel =
+                    stringResource(R.string.provenance_export)
+                FilledTonalButton(
+                    onClick = {
+                        scope.launch {
+                            val json = actions.provenanceJson(currentTask.id)
+                            val intent = Intent(Intent.ACTION_SEND).apply {
+                                type = "application/json"
+                                putExtra(
+                                    Intent.EXTRA_SUBJECT,
+                                    currentTask.title.ifBlank {
+                                        "media"
+                                    } + ".info.json",
+                                )
+                                putExtra(Intent.EXTRA_TEXT, json)
+                            }
+                            context.startActivity(
+                                Intent.createChooser(
+                                    intent,
+                                    provenanceExportLabel,
+                                ),
+                            )
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp),
+                ) {
+                    Icon(Icons.Filled.Share, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.provenance_export))
+                }
+
+                SectionTitle(stringResource(R.string.search_source))
+                SettingsGroup {
+                    if (!currentTask.incognito) {
+                        SettingRow(
+                            icon = Icons.Filled.Link,
+                            title = stringResource(R.string.ui_original_link),
+                            subtitle = currentTask.url,
+                            onClick = {
+                                clipboard.setText(AnnotatedString(currentTask.url))
+                                actions.showMessage(
+                                    resources.getString(R.string.ui_link_copied),
+                                )
+                            },
+                        )
+                    }
+                    if (currentTask.extractor.isNotBlank()) {
+                        SettingRow(
+                            icon = Icons.Filled.Info,
+                            title = stringResource(R.string.ui_extractor),
+                            subtitle = listOf(
+                                currentTask.extractor,
+                                currentTask.mediaId,
+                            ).filter { it.isNotBlank() }
+                                .joinToString(" · "),
+                        )
+                    }
+                    if (!spec?.playlistTitle.isNullOrBlank()) {
+                        SettingRow(
+                            icon = Icons.Filled.Download,
+                            title = stringResource(R.string.ui_playlist),
+                            subtitle = buildString {
+                                append(spec?.playlistTitle.orEmpty())
+                                if (playlistItemLabel.isNotBlank()) {
+                                    append(" · ")
+                                    append(playlistItemLabel)
+                                }
+                            },
+                        )
+                    }
+                    if (!spec?.uploader.isNullOrBlank()) {
+                        SettingRow(
+                            icon = Icons.Filled.Info,
+                            title = stringResource(R.string.ui_creator),
+                            subtitle = spec?.uploader.orEmpty(),
+                        )
+                    }
+                    if ((spec?.durationSeconds ?: 0) > 0) {
+                        SettingRow(
+                            icon = Icons.Filled.Info,
+                            title = stringResource(R.string.ui_duration),
+                            subtitle = Formatting.duration(
+                                spec?.durationSeconds ?: 0,
+                            ),
+                        )
+                    }
+                }
+
+                SectionTitle(stringResource(R.string.download_action))
+                SettingsGroup {
+                    SettingRow(
+                        icon = Icons.Filled.FileDownload,
+                        title = stringResource(R.string.ui_mode_and_quality),
+                        subtitle = modeQualityLabel,
+                    )
+                    SettingRow(
+                        icon = Icons.Filled.FolderOpen,
+                        title = stringResource(R.string.ui_destination),
+                        subtitle = when {
+                            currentTask.outputName.isNotBlank() ->
+                                currentTask.outputName
+                            !spec?.destinationUri.isNullOrBlank() ->
+                                stringResource(R.string.detail_selected_folder)
+                            else -> "Download/Cassandra"
+                        },
+                        value = if (currentTask.outputSizeBytes > 0) {
+                            Formatting.bytes(currentTask.outputSizeBytes)
+                        } else {
+                            ""
+                        },
+                    )
+                    SettingRow(
+                        icon = Icons.Filled.Cookie,
+                        title = stringResource(R.string.cookie_profile),
+                        subtitle = cookieProfileName
+                            ?: if (spec?.options?.cookieProfileId.isNullOrBlank()) {
+                                stringResource(R.string.detail_cookie_default)
+                            } else {
+                                stringResource(R.string.detail_cookie_missing)
+                            },
+                        onClick = onOpenCookieProfiles,
+                    )
+                    SettingRow(
+                        icon = Icons.Filled.Refresh,
+                        title = stringResource(R.string.ui_attempts),
+                        subtitle = currentTask.attemptCount.toString(),
+                    )
+                    if (
+                        currentTask.scheduledAtMillis >
+                        System.currentTimeMillis()
+                    ) {
+                        SettingRow(
+                            icon = Icons.Filled.Info,
+                            title = stringResource(R.string.ui_scheduled_for),
+                            subtitle = Formatting.dateTime(
+                                currentTask.scheduledAtMillis,
+                            ),
+                        )
+                    }
+                    SettingRow(
+                        icon = Icons.Filled.Info,
+                        title = stringResource(R.string.ui_created),
+                        subtitle = Formatting.dateTime(
+                            currentTask.createdAtMillis,
+                        ),
+                    )
+                    if (currentTask.completedAtMillis > 0) {
+                        SettingRow(
+                            icon = Icons.Filled.Info,
+                            title = stringResource(R.string.ui_finished),
+                            subtitle = Formatting.dateTime(
+                                currentTask.completedAtMillis,
+                            ),
+                        )
+                    }
+                    if (currentTask.incognito) {
+                        SettingRow(
+                            icon = Icons.Filled.Info,
+                            title = stringResource(R.string.ui_incognito),
+                            subtitle = stringResource(
+                                R.string.ui_logs_and_history_details_are_suppressed,
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun TaskDetailLogHeader(
+    logs: List<TaskLogUi>,
+    settings: AppSettings,
+    resources: Resources,
+    clipboard: ClipboardManager,
+    logExpandedState: MutableState<Boolean>,
+    exportLogLauncher: ManagedActivityResultLauncher<String, Uri?>,
+    currentTask: TaskDetailUi,
+    actions: TaskDetailActions,
+) {
+    var logExpanded by logExpandedState
+    CollapsibleHeader(
+        title = stringResource(R.string.detail_log),
+        expanded = logExpanded,
+        reduceMotion = settings.reduceMotion,
+        onToggle = { logExpanded = !logExpanded },
+        trailing = {
+            if (logExpanded) {
+                IconButton(
+                    onClick = {
+                        val text = logs.joinToString("\n") { log ->
+                            "${Formatting.dateTime(log.createdAtMillis)} " +
+                                "[${log.level}] ${log.message}"
+                        }
+                        clipboard.setText(AnnotatedString(text))
+                        actions.showMessage(
+                            resources.getString(R.string.ui_task_log_copied),
+                        )
+                    },
+                    enabled = logs.isNotEmpty(),
+                ) {
+                    Icon(
+                        Icons.Filled.ContentCopy,
+                        contentDescription = stringResource(R.string.ui_copy_log),
+                    )
+                }
+                IconButton(
+                    onClick = {
+                        exportLogLauncher.launch(
+                            "cassandra-${currentTask.id.take(8)}-log.txt",
+                        )
+                    },
+                    enabled = logs.isNotEmpty(),
+                ) {
+                    Icon(
+                        Icons.Filled.FileDownload,
+                        contentDescription = stringResource(
+                            R.string.ui_export_log,
+                        ),
+                    )
+                }
+            }
+        },
+    )
+}
+
+internal fun LazyListScope.taskDetailLogSection(
+    logs: List<TaskLogUi>,
+    currentTask: TaskDetailUi,
+    logExpandedState: MutableState<Boolean>,
+) {
+    var logExpanded by logExpandedState
+    if (logExpanded) {
+        if (logs.isEmpty()) {
+            item {
+                Text(
+                    text = stringResource(
+                        if (currentTask.incognito) {
+                            R.string.detail_log_empty_incognito
+                        } else {
+                            R.string.detail_log_empty
+                        },
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        } else {
+            items(logs, key = { it.id }) { log ->
+                SelectionContainer {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            text = "${Formatting.dateTime(log.createdAtMillis)}" +
+                                " · ${log.level}",
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontFeatureSettings = "tnum",
+                            ),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = log.message,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun TaskDetailRemoveDialog(
+    currentTask: TaskDetailUi,
+    showRemoveDialogState: MutableState<Boolean>,
+    actions: TaskDetailActions,
+    onBack: () -> Unit,
+) {
+    var showRemoveDialog by showRemoveDialogState
+    if (showRemoveDialog) {
+        AlertDialog(
+            onDismissRequest = { showRemoveDialog = false },
+            title = { Text(stringResource(R.string.ui_remove_download)) },
+            text = { Text(stringResource(R.string.detail_remove_body)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        actions.remove(currentTask.id, false)
+                        showRemoveDialog = false
+                        onBack()
+                    },
+                ) {
+                    Text(stringResource(R.string.ui_remove_history))
+                }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = { showRemoveDialog = false }) {
+                        Text(stringResource(R.string.cancel))
+                    }
+                    TextButton(
+                        onClick = {
+                            actions.remove(currentTask.id, true)
+                            showRemoveDialog = false
+                            onBack()
+                        },
+                    ) {
+                        Text(stringResource(R.string.ui_delete_file))
+                    }
+                }
+            },
+        )
+    }
+}

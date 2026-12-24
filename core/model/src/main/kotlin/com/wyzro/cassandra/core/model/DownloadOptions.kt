@@ -1,14 +1,5 @@
 package com.wyzro.cassandra.core.model
 
-import com.wyzro.cassandra.core.security.CustomArgumentsSecretSerializer
-import com.wyzro.cassandra.core.security.CustomCommandSecretSerializer
-import com.wyzro.cassandra.core.security.ExtractorArgumentsSecretSerializer
-import com.wyzro.cassandra.core.security.HttpHeadersSecretSerializer
-import com.wyzro.cassandra.core.security.PoTokenSecretSerializer
-import com.wyzro.cassandra.core.security.ProxySecretSerializer
-import com.wyzro.cassandra.core.security.RefererSecretSerializer
-import com.wyzro.cassandra.core.security.SourceAddressSecretSerializer
-import com.wyzro.cassandra.core.security.SponsorBlockApiSecretSerializer
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException

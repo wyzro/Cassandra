@@ -2,14 +2,8 @@ package com.wyzro.cassandra.core.security
 
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
-import com.wyzro.cassandra.core.data.CommandTemplateEntity
-import com.wyzro.cassandra.core.model.DownloadOptions
-import kotlinx.serialization.KSerializer
-import kotlinx.serialization.descriptors.PrimitiveKind
-import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
-import kotlinx.serialization.descriptors.SerialDescriptor
-import kotlinx.serialization.encoding.Decoder
-import kotlinx.serialization.encoding.Encoder
+import com.wyzro.cassandra.core.model.SecretProtection
+import com.wyzro.cassandra.core.model.SecretProtector
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -83,8 +77,8 @@ private const val ANDROID_KEYSTORE = "AndroidKeyStore"
  * never leaves the Android Keystore. Legacy plaintext values decode as-is so
  * existing data keeps working, and the next write re-encrypts them.
  */
-object SecretVault {
-    const val PREFIX = "cassandra-secret:v1:"
+object SecretVault : SecretProtector {
+    const val PREFIX = SecretProtection.PREFIX
     const val TEMPLATE_ARGUMENTS_FIELD = "templateArguments"
 
     val secretOptionFields: Set<String> = setOf(
@@ -102,17 +96,21 @@ object SecretVault {
     @Volatile
     var cipher: SecretCipher = keystoreCipher()
 
+    init {
+        SecretProtection.protector = this
+    }
+
     fun keystoreCipher(): SecretCipher = AesGcmSecretCipher {
         keystoreSecretKey("cassandra_secret_vault_v1")
     }
 
-    fun protect(field: String, value: String): String {
+    override fun protect(field: String, value: String): String {
         if (value.isEmpty()) return ""
         val payload = cipher.encrypt(field, value.toByteArray(Charsets.UTF_8))
         return PREFIX + Base64.encode(payload)
     }
 
-    fun reveal(field: String, stored: String): String {
+    override fun reveal(field: String, stored: String): String {
         if (!isProtected(stored)) return stored
         return try {
             val payload = Base64.decode(stored.removePrefix(PREFIX))
@@ -143,57 +141,3 @@ object SecretVault {
     }
 }
 
-class SecretStringSerializer(
-    private val field: String,
-) : KSerializer<String> {
-    override val descriptor: SerialDescriptor =
-        PrimitiveSerialDescriptor("com.wyzro.cassandra.SecretString.$field", PrimitiveKind.STRING)
-
-    override fun serialize(encoder: Encoder, value: String) {
-        encoder.encodeString(SecretVault.protect(field, value))
-    }
-
-    override fun deserialize(decoder: Decoder): String {
-        return SecretVault.reveal(field, decoder.decodeString())
-    }
-}
-
-object SponsorBlockApiSecretSerializer : KSerializer<String> by SecretStringSerializer("sponsorBlockApi")
-object ProxySecretSerializer : KSerializer<String> by SecretStringSerializer("proxy")
-object CustomArgumentsSecretSerializer : KSerializer<String> by SecretStringSerializer("customArguments")
-object CustomCommandSecretSerializer : KSerializer<String> by SecretStringSerializer("customCommand")
-object ExtractorArgumentsSecretSerializer : KSerializer<String> by SecretStringSerializer("extractorArguments")
-object PoTokenSecretSerializer : KSerializer<String> by SecretStringSerializer("poToken")
-object RefererSecretSerializer : KSerializer<String> by SecretStringSerializer("referer")
-object HttpHeadersSecretSerializer : KSerializer<String> by SecretStringSerializer("httpHeaders")
-object SourceAddressSecretSerializer : KSerializer<String> by SecretStringSerializer("sourceAddress")
-
-fun DownloadOptions.withoutSecrets(): DownloadOptions = copy(
-    sponsorBlockApi = "",
-    proxy = "",
-    customArguments = "",
-    customCommand = "",
-    extractorArguments = "",
-    poToken = "",
-    referer = "",
-    httpHeaders = "",
-    sourceAddress = "",
-)
-
-fun DownloadOptions.hasSecrets(): Boolean = listOf(
-    sponsorBlockApi,
-    proxy,
-    customArguments,
-    customCommand,
-    extractorArguments,
-    poToken,
-    referer,
-    httpHeaders,
-    sourceAddress,
-).any { it.isNotEmpty() }
-
-fun CommandTemplateEntity.decryptedArguments(): String {
-    return runCatching {
-        SecretVault.reveal(SecretVault.TEMPLATE_ARGUMENTS_FIELD, arguments)
-    }.getOrDefault("")
-}
