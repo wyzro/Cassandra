@@ -39,7 +39,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
@@ -52,9 +52,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextField
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Scaffold
@@ -238,7 +236,6 @@ fun HomeScreen(
                                         batchImportLauncher.launch(arrayOf("text/plain", "text/*"))
                                     },
                                 )
-                                HorizontalDivider()
                                 Text(
                                     stringResource(R.string.home_search_source),
                                     style = MaterialTheme.typography.labelMedium,
@@ -317,7 +314,7 @@ fun HomeScreen(
                                 Spacer(Modifier.width(8.dp))
                                 Text(stringResource(R.string.home_ready))
                             }
-                            OutlinedButton(onClick = { viewModel.initializeEngine() }) {
+                            FilledTonalButton(onClick = { viewModel.initializeEngine() }) {
                                 Text(stringResource(R.string.home_prepare_engine))
                             }
                         }
@@ -332,7 +329,7 @@ fun HomeScreen(
             val isBulk = detectedUrls.size > 1
             val isSingleLink = detectedUrls.size == 1 || isSearchPrefix
             Column {
-                OutlinedTextField(
+                TextField(
                     value = input,
                     onValueChange = {
                         input = it
@@ -378,11 +375,11 @@ fun HomeScreen(
                         }
                     },
                     shape = MaterialTheme.shapes.medium,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                        focusedBorderColor = MaterialTheme.colorScheme.primary,
-                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
+                        unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
                         focusedLabelColor = MaterialTheme.colorScheme.primary,
                         unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
                         focusedLeadingIconColor = MaterialTheme.colorScheme.primary,
@@ -645,7 +642,7 @@ fun HomeScreen(
                             Button(onClick = { viewModel.analyze(state.url, options) }) {
                                 Text(stringResource(R.string.retry))
                             }
-                            OutlinedButton(onClick = viewModel::clearProbe) {
+                            FilledTonalButton(onClick = viewModel::clearProbe) {
                                 Text(stringResource(R.string.dismiss))
                             }
                         }
@@ -744,9 +741,6 @@ fun HomeScreen(
                                     )
                                 }
                             }
-                            HorizontalDivider(
-                                color = MaterialTheme.colorScheme.outlineVariant,
-                            )
                         }
                     }
                 }
@@ -804,10 +798,9 @@ fun HomeScreen(
                         drawStopIndicator = {},
                     )
                 }
-                HorizontalDivider()
             }
             item {
-                OutlinedButton(onClick = onOpenDownloads, modifier = Modifier.fillMaxWidth()) {
+                FilledTonalButton(onClick = onOpenDownloads, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.view_queue))
                 }
             }
@@ -849,7 +842,6 @@ fun HomeScreen(
                             )
                         }
                     }
-                    HorizontalDivider()
             }
         }
 
@@ -888,7 +880,7 @@ fun HomeScreen(
                 Surface(
                     modifier = Modifier.padding(top = 12.dp, bottom = 8.dp).size(width = 44.dp, height = 5.dp),
                     shape = MaterialTheme.shapes.extraLarge,
-                    color = MaterialTheme.colorScheme.outlineVariant,
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
                 ) {}
             },
         ) {
@@ -970,7 +962,7 @@ fun HomeScreen(
                         ) {
                             Text(stringResource(R.string.retry))
                         }
-                        OutlinedButton(onClick = viewModel::clearProbe) {
+                        FilledTonalButton(onClick = viewModel::clearProbe) {
                             Text(stringResource(R.string.dismiss))
                         }
                     }
@@ -1137,7 +1129,7 @@ private fun PreviewContent(
                     metadata.playlistEntries.size,
                 ),
             )
-            OutlinedTextField(
+            TextField(
                 value = playlistSearch,
                 onValueChange = { playlistSearch = it },
                 modifier = Modifier.fillMaxWidth(),
@@ -1145,11 +1137,11 @@ private fun PreviewContent(
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                 singleLine = true,
                 shape = MaterialTheme.shapes.medium,
-                colors = OutlinedTextFieldDefaults.colors(
+                colors = TextFieldDefaults.colors(
                     focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
                     unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                    focusedBorderColor = MaterialTheme.colorScheme.primary,
-                    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                    focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
+                    unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
                 ),
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

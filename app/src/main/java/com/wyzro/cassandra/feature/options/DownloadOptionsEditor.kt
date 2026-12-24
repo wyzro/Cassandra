@@ -24,13 +24,12 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.ListItem
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.ui.draw.clip
@@ -402,6 +401,11 @@ private fun AccountAndTemplates(
                         selected = false,
                         onClick = { onApplyTemplate(template) },
                         label = { Text(template.name) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                            labelColor = MaterialTheme.colorScheme.onSurface,
+                        ),
+                        border = null,
                     )
                 }
             }
@@ -481,7 +485,7 @@ private fun SubtitleLanguagePicker(
     val selectedLanguages = selectedSubtitleLanguages(options)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SectionTitle(stringResource(R.string.subtitles))
-        OutlinedButton(
+        FilledTonalButton(
             onClick = { dialogOpen = true },
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -502,6 +506,7 @@ private fun SubtitleLanguagePicker(
                         ?: tracks.firstOrNull { it.language == language }
                     InputChip(
                         selected = true,
+                        border = null,
                         onClick = {
                             onOptionsChange(
                                 options.copy(
@@ -588,7 +593,7 @@ private fun SubtitleLanguageDialog(
         title = { Text(stringResource(R.string.subtitles)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(
+                TextField(
                     value = query,
                     onValueChange = { query = it },
                     label = { Text(stringResource(R.string.search_languages)) },
@@ -597,11 +602,11 @@ private fun SubtitleLanguageDialog(
                     },
                     singleLine = true,
                     shape = MaterialTheme.shapes.medium,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                        focusedBorderColor = MaterialTheme.colorScheme.primary,
-                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
+                        unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
                         focusedLeadingIconColor = MaterialTheme.colorScheme.primary,
                     ),
                     modifier = Modifier.fillMaxWidth(),
@@ -717,7 +722,6 @@ private fun AdvancedGroup(
                 content()
             }
         }
-        HorizontalDivider()
     }
 }
 

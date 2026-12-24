@@ -8,7 +8,6 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -72,16 +71,15 @@ import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
@@ -525,7 +523,7 @@ fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (selectedCategory == null) item {
-                OutlinedTextField(
+                TextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
                     modifier = Modifier.fillMaxWidth(),
@@ -547,11 +545,11 @@ fun SettingsScreen(
                     },
                     singleLine = true,
                     shape = MaterialTheme.shapes.medium,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                        focusedBorderColor = MaterialTheme.colorScheme.primary,
-                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
+                        unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
                         focusedLeadingIconColor = MaterialTheme.colorScheme.primary,
                     ),
                 )
@@ -559,7 +557,7 @@ fun SettingsScreen(
 
             if (selectedCategory == null && normalizedQuery.isBlank()) item {
                 SettingsGroup {
-                    SettingsCategory.entries.forEachIndexed { index, category ->
+                    SettingsCategory.entries.forEach { category ->
                         SettingRow(
                             icon = when (category) {
                                 SettingsCategory.DOWNLOADS -> Icons.Filled.Download
@@ -574,9 +572,6 @@ fun SettingsScreen(
                                 selectedCategoryName = category.name
                             },
                         )
-                        if (index < SettingsCategory.entries.lastIndex) {
-                            HorizontalDivider(modifier = Modifier.padding(start = 56.dp))
-                        }
                     }
                 }
             }
@@ -591,7 +586,7 @@ fun SettingsScreen(
                     )
                 } else {
                     SettingsGroup {
-                        matchingEntries.forEachIndexed { index, (entry, title) ->
+                        matchingEntries.forEach { (entry, title) ->
                             SettingRow(
                                 icon = when (entry.category) {
                                     SettingsCategory.DOWNLOADS -> Icons.Filled.Download
@@ -616,9 +611,6 @@ fun SettingsScreen(
                                     }
                                 },
                             )
-                            if (index < matchingEntries.lastIndex) {
-                                HorizontalDivider(modifier = Modifier.padding(start = 56.dp))
-                            }
                         }
                     }
                 }
@@ -700,6 +692,11 @@ fun SettingsScreen(
                 if (showDefaultOptions) {
                     Spacer(Modifier.height(12.dp))
                     Card(
+                        shape = MaterialTheme.shapes.large,
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                        ),
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
                             DownloadOptionsEditor(
@@ -722,7 +719,7 @@ fun SettingsScreen(
                             )
                             Spacer(Modifier.height(16.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                OutlinedButton(
+                                FilledTonalButton(
                                     onClick = { defaultOptions = DownloadOptions() },
                                     modifier = Modifier.weight(1f),
                                 ) {
@@ -967,16 +964,20 @@ fun SettingsScreen(
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
                                 AccentChoices.forEach { choice ->
+                                    val preview = cassandraColorScheme(Color(choice.argb), darkTheme = false)
+                                    val selectedAccent = !settings.dynamicColor &&
+                                        settings.seedColorArgb == choice.argb
                                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                         Box(
                                             modifier = Modifier
                                                 .size(52.dp)
                                                 .clip(CircleShape)
-                                                .background(cassandraColorScheme(Color(choice.argb), darkTheme = false).primaryContainer)
-                                                .border(
-                                                    width = if (!settings.dynamicColor && settings.seedColorArgb == choice.argb) 3.dp else 0.dp,
-                                                    color = cassandraColorScheme(Color(choice.argb), darkTheme = false).primary,
-                                                    shape = CircleShape,
+                                                .background(
+                                                    if (selectedAccent) {
+                                                        preview.primaryContainer
+                                                    } else {
+                                                        MaterialTheme.colorScheme.surfaceContainerHighest
+                                                    },
                                                 )
                                                 .clickable {
                                                     viewModel.updateSettings {
@@ -985,7 +986,6 @@ fun SettingsScreen(
                                                 },
                                             contentAlignment = Alignment.Center,
                                         ) {
-                                            val preview = cassandraColorScheme(Color(choice.argb), darkTheme = false)
                                             Box(
                                                 modifier = Modifier
                                                     .size(30.dp)
@@ -993,7 +993,7 @@ fun SettingsScreen(
                                                     .background(preview.primary),
                                                 contentAlignment = Alignment.Center,
                                             ) {
-                                                if (!settings.dynamicColor && settings.seedColorArgb == choice.argb) {
+                                                if (selectedAccent) {
                                                     Text("✓", color = preview.onPrimary)
                                                 }
                                             }
@@ -1002,12 +1002,12 @@ fun SettingsScreen(
                                         Text(
                                             choice.name,
                                             style = MaterialTheme.typography.labelMedium,
-                                            color = if (!settings.dynamicColor && settings.seedColorArgb == choice.argb) {
+                                            color = if (selectedAccent) {
                                                 MaterialTheme.colorScheme.primary
                                             } else {
                                                 MaterialTheme.colorScheme.onSurfaceVariant
                                             },
-                                            fontWeight = if (!settings.dynamicColor && settings.seedColorArgb == choice.argb) {
+                                            fontWeight = if (selectedAccent) {
                                                 androidx.compose.ui.text.font.FontWeight.Bold
                                             } else {
                                                 androidx.compose.ui.text.font.FontWeight.Normal
@@ -1179,7 +1179,7 @@ fun SettingsScreen(
             }
 
             if (selectedCategory == SettingsCategory.DOWNLOADS) item {
-                OutlinedButton(
+                FilledTonalButton(
                     onClick = { advancedExpanded = !advancedExpanded },
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -1270,7 +1270,7 @@ fun SettingsScreen(
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        OutlinedButton(
+                        FilledTonalButton(
                             onClick = viewModel::initializeEngine,
                             modifier = Modifier.weight(1f),
                         ) {
@@ -1312,6 +1312,11 @@ fun SettingsScreen(
             } else if (showDownloadsAdvanced) {
                 items(templates, key = { it.id }) { template ->
                     Card(
+                        shape = MaterialTheme.shapes.large,
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                        ),
                     ) {
                         Row(
                             modifier = Modifier.padding(16.dp),
@@ -1359,7 +1364,7 @@ fun SettingsScreen(
                         Text(stringResource(R.string.ui_add))
                     }
                 }
-                OutlinedButton(
+                FilledTonalButton(
                     onClick = viewModel::checkObservedSourcesNow,
                     enabled = observedSources.any { it.enabled },
                     modifier = Modifier.fillMaxWidth(),
@@ -1381,6 +1386,11 @@ fun SettingsScreen(
             } else if (showDownloadsAdvanced) {
                 items(observedSources, key = { it.id }) { source ->
                     Card(
+                        shape = MaterialTheme.shapes.large,
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                        ),
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
                             Row(verticalAlignment = Alignment.Top) {
@@ -1432,12 +1442,12 @@ fun SettingsScreen(
                                 )
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedButton(onClick = { observedEditor = source }) {
+                                FilledTonalButton(onClick = { observedEditor = source }) {
                                     Icon(Icons.Filled.Edit, contentDescription = null)
                                     Spacer(Modifier.width(8.dp))
                                     Text(stringResource(R.string.ui_edit))
                                 }
-                                OutlinedButton(
+                                FilledTonalButton(
                                     onClick = { viewModel.deleteObservedSource(source.id) },
                                 ) {
                                     Icon(Icons.Filled.Delete, contentDescription = null)
@@ -1511,7 +1521,7 @@ fun SettingsScreen(
                                 Spacer(Modifier.height(12.dp))
                             }
                             if (!AppUpdater.canInstall(context)) {
-                                OutlinedButton(
+                                FilledTonalButton(
                                     onClick = {
                                         context.startActivity(
                                             AppUpdater.installPermissionIntent(context),
@@ -1642,12 +1652,9 @@ fun SettingsScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
-                            HorizontalDivider(
-                                color = MaterialTheme.colorScheme.outlineVariant,
-                            )
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(
+                            FilledTonalButton(
                                 onClick = {
                                     duplicateGroups.forEach { group ->
                                         group.removable.forEach {
@@ -1659,7 +1666,7 @@ fun SettingsScreen(
                             ) {
                                 Text(stringResource(R.string.duplicates_keep_best), maxLines = 1)
                             }
-                            OutlinedButton(
+                            FilledTonalButton(
                                 onClick = { showDeleteDuplicates = true },
                                 modifier = Modifier.weight(1f).height(48.dp),
                             ) {
@@ -1668,7 +1675,7 @@ fun SettingsScreen(
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(
+                        FilledTonalButton(
                             onClick = {
                                 tasks
                                     .filter { it.status in setOf("FAILED", "CANCELED") }
@@ -1678,7 +1685,7 @@ fun SettingsScreen(
                         ) {
                             Text(stringResource(R.string.storage_cleanup_failed), maxLines = 1)
                         }
-                        OutlinedButton(
+                        FilledTonalButton(
                             onClick = {
                                 retention.forEach { viewModel.remove(it.id, deleteFile = false) }
                             },

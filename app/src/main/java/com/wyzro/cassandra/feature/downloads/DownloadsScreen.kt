@@ -37,16 +37,15 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -260,10 +259,10 @@ fun DownloadsScreen(
                         colors = SegmentedButtonDefaults.colors(
                             activeContainerColor = MaterialTheme.colorScheme.primaryContainer,
                             activeContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                            activeBorderColor = MaterialTheme.colorScheme.primary,
-                            inactiveContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            activeBorderColor = androidx.compose.ui.graphics.Color.Transparent,
+                            inactiveContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                             inactiveContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            inactiveBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                            inactiveBorderColor = androidx.compose.ui.graphics.Color.Transparent,
                         ),
                     ) {
                         Text(
@@ -283,7 +282,7 @@ fun DownloadsScreen(
             if (searchExpanded && showSearch) {
                 Column {
                     Spacer(Modifier.height(12.dp))
-                    OutlinedTextField(
+                    TextField(
                         value = search,
                         onValueChange = { search = it },
                         modifier = Modifier
@@ -308,11 +307,11 @@ fun DownloadsScreen(
                         },
                         singleLine = true,
                         shape = MaterialTheme.shapes.medium,
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                            focusedBorderColor = MaterialTheme.colorScheme.primary,
-                            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                        colors = TextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                            focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
+                            unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
                         ),
                     )
                 }
@@ -544,7 +543,6 @@ private fun SelectionBar(
                         onClearSelection()
                     },
                 )
-                HorizontalDivider()
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.ui_retry_selected)) },
                     enabled = selectedCount > 0,
@@ -579,7 +577,6 @@ private fun SelectionBar(
                         },
                     )
                 }
-                HorizontalDivider()
                 if (isQueueTab) {
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.downloads_pause_all)) },
