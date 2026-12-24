@@ -394,7 +394,7 @@
     <string name="ui_scheduled_for">Scheduled for</string>
     <string name="ui_secrets_and_signed_links_are_redacted">Secrets and signed links are redacted.</string>
     <string name="ui_secure_screen">Secure screen</string>
-    <string name="ui_seed_color">Seed color</string>
+    <string name="ui_seed_color">Accent color</string>
     <string name="ui_select_all_visible">Select all visible</string>
     <string name="ui_select_at_least_one_item_to_download">Select at least one item to download.</string>
     <string name="ui_separate_multiple_sections_with_semicolons">Separate multiple sections with semicolons.</string>

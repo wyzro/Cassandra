@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Download
@@ -33,10 +34,13 @@ import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.foundation.layout.size
@@ -258,10 +262,25 @@ fun CassandraApp(
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val useRail = maxWidth >= 600.dp && maxHeight >= 480.dp
         Scaffold(
-            snackbarHost = { SnackbarHost(snackbarHostState) },
+            snackbarHost = {
+                SnackbarHost(
+                    hostState = snackbarHostState,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                ) { data ->
+                    Snackbar(
+                        snackbarData = data,
+                        shape = MaterialTheme.shapes.large,
+                        containerColor = MaterialTheme.colorScheme.inverseSurface,
+                        contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+                        actionColor = MaterialTheme.colorScheme.inversePrimary,
+                    )
+                }
+            },
             bottomBar = {
                 if (!useRail) {
                     NavigationBar(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
                     ) {
                         TopLevelDestination.entries.forEach { destination ->
                             NavigationBarItem(
@@ -282,6 +301,13 @@ fun CassandraApp(
                                     )
                                 },
                                 alwaysShowLabel = true,
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                                    indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
+                                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                ),
                             )
                         }
                     }
@@ -295,6 +321,8 @@ fun CassandraApp(
             ) {
                 if (useRail) {
                     NavigationRail(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
                         header = {
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -303,7 +331,7 @@ fun CassandraApp(
                                 Icon(
                                     Icons.Filled.Download,
                                     contentDescription = null,
-                                    modifier = Modifier.padding(10.dp).size(22.dp),
+                                    modifier = Modifier.padding(10.dp).size(24.dp),
                                 )
                             }
                         },
@@ -322,6 +350,13 @@ fun CassandraApp(
                                 },
                                 label = { Text(stringResource(destination.labelRes)) },
                                 alwaysShowLabel = true,
+                                colors = NavigationRailItemDefaults.colors(
+                                    selectedIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                                    indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
+                                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                ),
                             )
                         }
                     }
@@ -398,14 +433,18 @@ private fun DestinationIcon(
     if (destination == TopLevelDestination.DOWNLOADS && activeCount > 0) {
         BadgedBox(
             badge = {
-                Badge {
+                Badge(
+                    modifier = Modifier.offset(x = 8.dp, y = (-6).dp),
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                ) {
                     Text(activeCount.coerceAtMost(99).toString())
                 }
             },
         ) {
-            Icon(icon, contentDescription = stringResource(destination.labelRes))
+            Icon(icon, contentDescription = stringResource(destination.labelRes), modifier = Modifier.size(24.dp))
         }
     } else {
-        Icon(icon, contentDescription = stringResource(destination.labelRes))
+        Icon(icon, contentDescription = stringResource(destination.labelRes), modifier = Modifier.size(24.dp))
     }
 }

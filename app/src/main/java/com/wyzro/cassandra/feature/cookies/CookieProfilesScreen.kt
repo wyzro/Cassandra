@@ -1123,6 +1123,8 @@ private fun CookieLoginScreen(
                 LinearProgressIndicator(
                     progress = { progress / 100f },
                     modifier = Modifier.fillMaxWidth(),
+                                color = MaterialTheme.colorScheme.primary,
+                                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                 )
             }
             Box(modifier = Modifier.fillMaxSize()) {

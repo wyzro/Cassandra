@@ -230,6 +230,9 @@ private fun QuickDownloadSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        shape = MaterialTheme.shapes.extraLarge,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
             Column(modifier = Modifier.heightIn(max = 900.dp)) {
             Column(
@@ -292,11 +295,10 @@ private fun QuickDownloadSheet(
                     )
                 }
             }
-            HorizontalDivider()
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -308,7 +310,8 @@ private fun QuickDownloadSheet(
                 Button(
                     onClick = ::submit,
                     enabled = loaded && urls.isNotEmpty() && !submitting,
-                    modifier = Modifier.weight(1f),
+                    shape = MaterialTheme.shapes.extraLarge,
+                    modifier = Modifier.weight(1f).heightIn(min = 56.dp),
                 ) {
                     if (submitting) {
                         CircularProgressIndicator(

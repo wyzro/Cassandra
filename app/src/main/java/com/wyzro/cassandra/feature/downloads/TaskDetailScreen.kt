@@ -281,9 +281,15 @@ fun TaskDetailScreen(
                                         (currentTask.progressPercent / 100f).coerceIn(0f, 1f)
                                     },
                                     modifier = Modifier.fillMaxWidth(),
+                                color = MaterialTheme.colorScheme.primary,
+                                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                                 )
                             } else {
-                                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                                LinearProgressIndicator(
+                                    modifier = Modifier.fillMaxWidth().height(8.dp),
+                                    color = MaterialTheme.colorScheme.primary,
+                                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                )
                             }
                             Spacer(Modifier.height(8.dp))
                         }
