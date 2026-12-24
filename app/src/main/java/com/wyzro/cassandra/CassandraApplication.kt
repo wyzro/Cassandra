@@ -24,6 +24,7 @@ class CassandraApplication : Application(), Configuration.Provider {
         container = AppContainer(this)
         container.notifications.createChannels()
         WorkScheduler.schedulePeriodic(this)
+        WorkScheduler.enqueueEngineCheck(this)
         applicationScope.launch {
             container.downloadManager.recoverInterrupted()
             container.database.downloadTasks().releaseDueScheduled(System.currentTimeMillis())

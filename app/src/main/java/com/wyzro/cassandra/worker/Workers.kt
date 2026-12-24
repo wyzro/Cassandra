@@ -18,6 +18,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.wyzro.cassandra.CassandraApplication
+import com.wyzro.cassandra.core.engine.YtDlpEngine
 import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.data.DownloadArchiveEntity
 import com.wyzro.cassandra.core.model.DownloadSpec
@@ -205,7 +206,10 @@ class EngineUpdateWorker(
                     engineLastCheckedMillis = System.currentTimeMillis(),
                 )
             }
-            if (settings.autoUpdateEngine && container.downloadManager.activeCount() == 0) {
+            val stale = YtDlpEngine.isStale(version)
+            if ((settings.autoUpdateEngine || stale) &&
+                container.downloadManager.activeCount() == 0
+            ) {
                 container.engine.update(settings.updateChannel)
                 container.settingsStore.update {
                     it.copy(
@@ -287,6 +291,20 @@ object WorkScheduler {
             CLEANUP_WORK,
             ExistingPeriodicWorkPolicy.UPDATE,
             PeriodicWorkRequestBuilder<CleanupWorker>(1, TimeUnit.DAYS)
+                .build(),
+        )
+    }
+
+    fun enqueueEngineCheck(context: Context) {
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            ENGINE_UPDATE_WORK + "_once",
+            ExistingWorkPolicy.KEEP,
+            OneTimeWorkRequestBuilder<EngineUpdateWorker>()
+                .setConstraints(
+                    Constraints.Builder()
+                        .setRequiredNetworkType(NetworkType.CONNECTED)
+                        .build(),
+                )
                 .build(),
         )
     }

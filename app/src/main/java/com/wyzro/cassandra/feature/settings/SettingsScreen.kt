@@ -779,6 +779,17 @@ fun SettingsScreen(
                             }
                         },
                     )
+                    SettingSwitch(
+                        icon = Icons.Filled.Bolt,
+                        title = stringResource(R.string.ui_auto_download_shared_links),
+                        subtitle = stringResource(R.string.ui_auto_download_shared_links_subtitle),
+                        checked = settings.autoDownloadSharedLinks,
+                        onCheckedChange = { checked ->
+                            viewModel.updateSettings {
+                                it.copy(autoDownloadSharedLinks = checked)
+                            }
+                        },
+                    )
                     Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                         Text(
                             stringResource(

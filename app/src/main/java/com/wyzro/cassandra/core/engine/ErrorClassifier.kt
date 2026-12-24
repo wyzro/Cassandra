@@ -14,6 +14,10 @@ object ErrorClassifier {
         (kind == ErrorKind.FORBIDDEN || kind == ErrorKind.FORMAT_UNAVAILABLE) &&
             freshRetries < MAX_FRESH_RETRIES
 
+    fun shouldEngineUpdateRetry(kind: ErrorKind, alreadyRetried: Boolean): Boolean =
+        !alreadyRetried &&
+            (kind == ErrorKind.JS_RUNTIME || kind == ErrorKind.EXTRACTOR)
+
     fun shouldAutoRetry(
         kind: ErrorKind,
         retryable: Boolean,
@@ -23,6 +27,10 @@ object ErrorClassifier {
         retryable &&
             kind != ErrorKind.FORBIDDEN &&
             kind != ErrorKind.FORMAT_UNAVAILABLE &&
+            kind != ErrorKind.JS_RUNTIME &&
+            kind != ErrorKind.EXTRACTOR &&
+            kind != ErrorKind.UNSUPPORTED &&
+            kind != ErrorKind.PO_TOKEN_REQUIRED &&
             attempt <= maxAutoRetries
 
     fun saferFallback(options: DownloadOptions): DownloadOptions {
@@ -106,7 +114,6 @@ object ErrorClassifier {
                 kind = ErrorKind.JS_RUNTIME,
                 message = "The JavaScript challenge solver failed. Update the download engine and retry.",
                 technicalDetail = detail,
-                retryable = true,
                 needsEngineUpdate = true,
             )
             "http error 429" in lower || "too many requests" in lower || "rate limit" in lower -> ClassifiedError(
@@ -151,7 +158,6 @@ object ErrorClassifier {
                 kind = ErrorKind.EXTRACTOR,
                 message = "The site extractor failed. Updating the download engine may fix it.",
                 technicalDetail = detail,
-                retryable = true,
                 needsEngineUpdate = true,
             )
             "ffmpeg" in lower && ("error" in lower || "failed" in lower) ||

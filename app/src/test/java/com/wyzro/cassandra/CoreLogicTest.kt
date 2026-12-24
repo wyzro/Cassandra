@@ -22,6 +22,8 @@ import com.wyzro.cassandra.core.util.LibraryInsights
 import com.wyzro.cassandra.core.util.Formatting
 import com.wyzro.cassandra.core.util.Redaction
 import com.wyzro.cassandra.core.util.SearchSource
+import com.wyzro.cassandra.core.util.SharedLinkIntake
+import com.wyzro.cassandra.core.engine.YtDlpEngine
 import com.wyzro.cassandra.core.util.Urls
 import com.wyzro.cassandra.feature.CassandraBackup
 import kotlinx.serialization.decodeFromString
@@ -547,6 +549,56 @@ class CoreLogicTest {
         assertEquals(0, genericRetries)
         assertFalse(ErrorClassifier.shouldAutoRetry(ErrorKind.FORBIDDEN, true, 1, 3))
         assertFalse(ErrorClassifier.shouldAutoRetry(ErrorKind.FORMAT_UNAVAILABLE, true, 1, 3))
+    }
+
+    @Test
+    fun jsChallengeUpdatesEngineOnceAndNeverGenericRetries() {
+        val classified = ErrorClassifier.classify(
+            "ERROR: [youtube] JavaScript challenge solver failed",
+            1,
+        )
+        assertEquals(ErrorKind.JS_RUNTIME, classified.kind)
+        assertFalse(classified.retryable)
+        assertTrue(ErrorClassifier.shouldEngineUpdateRetry(classified.kind, false))
+        assertFalse(ErrorClassifier.shouldEngineUpdateRetry(classified.kind, true))
+        assertFalse(ErrorClassifier.shouldAutoRetry(classified.kind, true, 1, 3))
+        assertFalse(ErrorClassifier.shouldAutoRetry(ErrorKind.EXTRACTOR, true, 1, 3))
+    }
+
+    @Test
+    fun staleEngineVersionDetection() {
+        val december2026 = 1798761600000L
+        assertTrue(YtDlpEngine.isStale("2025.11.12", december2026))
+        assertFalse(YtDlpEngine.isStale("2026.12.12", december2026))
+        assertFalse(YtDlpEngine.isStale("unknown", december2026))
+    }
+
+    @Test
+    fun smsShareIntakeExtractsSocialLinks() {
+        assertTrue(SharedLinkIntake.isSmsScheme("sms"))
+        assertTrue(SharedLinkIntake.isSmsScheme("smsto"))
+        assertTrue(SharedLinkIntake.isSmsScheme("mms"))
+        assertTrue(SharedLinkIntake.isSmsScheme("mmsto"))
+        assertFalse(SharedLinkIntake.isSmsScheme("https"))
+        val urls = SharedLinkIntake.extractUrls(
+            listOf(
+                "Check this https://www.instagram.com/reel/ABC123/ ",
+                "https://youtube.com/shorts/xyz789?si=share",
+                "https://www.tiktok.com/@user/video/123456",
+                "again https://www.instagram.com/reel/ABC123/",
+                null,
+                "no link here",
+            ),
+        )
+        assertEquals(
+            listOf(
+                "https://www.instagram.com/reel/ABC123/",
+                "https://youtube.com/shorts/xyz789?si=share",
+                "https://www.tiktok.com/@user/video/123456",
+            ),
+            urls,
+        )
+        assertTrue(SharedLinkIntake.extractUrls(listOf("hello", null)).isEmpty())
     }
 
     @Test
