@@ -16,6 +16,7 @@ import com.wyzro.cassandra.core.security.CookieRecord
 import com.wyzro.cassandra.core.security.NetscapeCookies
 import com.wyzro.cassandra.core.settings.AppSettings
 import com.wyzro.cassandra.core.data.DownloadTaskEntity
+import com.wyzro.cassandra.core.data.toSummary
 import com.wyzro.cassandra.core.model.MediaFormat
 import com.wyzro.cassandra.core.util.Arguments
 import com.wyzro.cassandra.core.util.LibraryInsights
@@ -88,11 +89,11 @@ class CoreLogicTest {
         )
         val now = 100L * 24 * 60 * 60 * 1000
         val tasks = listOf(task("a", 100, now - 40L * 24 * 60 * 60 * 1000), task("b", 300, now))
-        val groups = LibraryInsights.duplicateGroups(tasks)
+        val groups = LibraryInsights.duplicateGroups(tasks.map { it.toSummary() })
         assertEquals(1, groups.size)
         assertEquals("b", groups.first().keep.id)
         assertEquals(100L, groups.first().reclaimableBytes)
-        assertEquals(1, LibraryInsights.retentionCandidates(tasks, 30, now).size)
+        assertEquals(1, LibraryInsights.retentionCandidates(tasks.map { it.toSummary() }, 30, now).size)
         val formats = listOf(
             MediaFormat(
                 formatId = "136",
@@ -398,7 +399,7 @@ class CoreLogicTest {
             updatedAtMillis = 1,
         )
         val single = com.wyzro.cassandra.notification.NotificationHelper.contentFor(
-            listOf(task("a", "RUNNING", downloaded = 250, total = 1000, speed = 2048, eta = 65)),
+            listOf(task("a", "RUNNING", downloaded = 250, total = 1000, speed = 2048, eta = 65).toSummary()),
         )
         assertEquals("Video a", single.title)
         assertEquals(25, single.percent)
@@ -406,15 +407,15 @@ class CoreLogicTest {
         assertFalse(single.primaryPaused)
 
         val unknown = com.wyzro.cassandra.notification.NotificationHelper.contentFor(
-            listOf(task("b", "PROBING")),
+            listOf(task("b", "PROBING").toSummary()),
         )
         assertNull(unknown.percent)
 
         val aggregate = com.wyzro.cassandra.notification.NotificationHelper.contentFor(
             listOf(
-                task("c", "RUNNING", downloaded = 500, total = 1000, speed = 1024),
-                task("d", "RUNNING", downloaded = 1000, total = 3000, speed = 1024),
-                task("e", "QUEUED"),
+                task("c", "RUNNING", downloaded = 500, total = 1000, speed = 1024).toSummary(),
+                task("d", "RUNNING", downloaded = 1000, total = 3000, speed = 1024).toSummary(),
+                task("e", "QUEUED").toSummary(),
             ),
         )
         assertEquals("Downloading 3 items", aggregate.title)
@@ -422,13 +423,13 @@ class CoreLogicTest {
         assertTrue(aggregate.text.contains("1 queued"))
 
         val paused = com.wyzro.cassandra.notification.NotificationHelper.contentFor(
-            listOf(task("f", "PAUSED", downloaded = 10, total = 100)),
+            listOf(task("f", "PAUSED", downloaded = 10, total = 100).toSummary()),
         )
         assertTrue(paused.primaryPaused)
         assertEquals(10, paused.percent)
 
         val incognito = com.wyzro.cassandra.notification.NotificationHelper.contentFor(
-            listOf(task("g", "RUNNING", downloaded = 1, total = 2, incognito = true)),
+            listOf(task("g", "RUNNING", downloaded = 1, total = 2, incognito = true).toSummary()),
         )
         assertEquals("Downloading media", incognito.title)
     }

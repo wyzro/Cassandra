@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.Network
+import android.content.BroadcastReceiver
+import android.content.IntentFilter
 import android.net.NetworkCapabilities
 import android.os.BatteryManager
 import androidx.core.content.ContextCompat
@@ -38,13 +40,13 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
@@ -103,7 +105,6 @@ class DownloadManager(
 
     private val recoveryMutex = Mutex()
     private val recoveryDone = AtomicBoolean(false)
-    private val networkWakeupRegistered = AtomicBoolean(false)
 
     private suspend fun currentSettings(): AppSettings =
         settingsProvider?.invoke() ?: settingsStore.current()
@@ -230,6 +231,7 @@ class DownloadManager(
      */
     suspend fun processQueue(): QueueOutcome {
         ensureRecovered()
+        registerConstraintWakeups()
         queueOwners.incrementAndGet()
         var acquired = false
         try {
@@ -250,7 +252,7 @@ class DownloadManager(
 
                 if (queueHalted.get()) {
                     if (activeJobs == 0) return QueueOutcome.HALTED
-                    waitForWakeup(500, generationAtCheck)
+                    waitForWakeup(generationAtCheck)
                     continue
                 }
                 if (availableSlots > 0 && queued.isNotEmpty()) {
@@ -261,17 +263,17 @@ class DownloadManager(
                         if (launchTask(task.id)) launched += 1
                     }
                     if (launched > 0) {
-                        waitForWakeup(300, generationAtCheck)
+                        waitForWakeup(generationAtCheck)
                         continue
                     }
                     if (runnable.isNotEmpty()) {
                         // Runnable tasks already have jobs starting.
-                        waitForWakeup(300, generationAtCheck)
+                        waitForWakeup(generationAtCheck)
                         continue
                     }
                 }
                 if (activeJobs > 0) {
-                    waitForWakeup(500, generationAtCheck)
+                    waitForWakeup(generationAtCheck)
                     continue
                 }
                 if (_queueGeneration.value != generationAtCheck) {
@@ -280,7 +282,6 @@ class DownloadManager(
                     continue
                 }
                 if (queued.isEmpty()) return QueueOutcome.DRAINED
-                registerNetworkWakeup()
                 return QueueOutcome.BLOCKED
             }
         } finally {
@@ -291,10 +292,16 @@ class DownloadManager(
         }
     }
 
-    private suspend fun waitForWakeup(timeoutMillis: Long, generation: Long) {
-        withTimeoutOrNull(timeoutMillis) {
-            _queueGeneration.first { it > generation }
-        }
+    /**
+     * Event-driven queue wait: the owner sleeps until something actually
+     * changes (enqueue/resume/pause/cancel, a task job finishing, a network
+     * or charging constraint change, or a settings change) instead of
+     * polling the database on a fixed interval. Every state-changing path
+     * bumps [queueGeneration]; constraint callbacks are registered by
+     * [registerConstraintWakeups] when ownership starts.
+     */
+    private suspend fun waitForWakeup(generation: Long) {
+        _queueGeneration.first { it > generation }
     }
 
     private fun launchTask(taskId: String): Boolean = synchronized(queueStateLock) {
@@ -353,27 +360,74 @@ class DownloadManager(
         }
     }
 
-    private fun registerNetworkWakeup() {
-        if (!networkWakeupRegistered.compareAndSet(false, true)) return
-        val connectivity = appContext.getSystemService(ConnectivityManager::class.java)
-            ?: return
-        val callback = object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: Network) = wakeIfQueued()
-            override fun onCapabilitiesChanged(
-                network: Network,
-                capabilities: NetworkCapabilities,
-            ) = wakeIfQueued()
+    private val constraintWakeupsRegistered = AtomicBoolean(false)
 
-            private fun wakeIfQueued() {
-                scope.launch {
+    /**
+     * One-time constraint listeners: network availability/capability,
+     * charging state, and settings changes wake the queue owner (and
+     * restart the service when queued work is waiting without an owner).
+     * Callbacks only bump the generation or launch one bounded check;
+     * they never spawn work per event beyond that.
+     */
+    private fun registerConstraintWakeups() {
+        if (!constraintWakeupsRegistered.compareAndSet(false, true)) return
+        val connectivity = appContext.getSystemService(ConnectivityManager::class.java)
+        if (connectivity != null) {
+            val callback = object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) = wakeIfQueued()
+                override fun onLost(network: Network) = notifyQueueChanged()
+                override fun onCapabilitiesChanged(
+                    network: Network,
+                    capabilities: NetworkCapabilities,
+                ) = wakeIfQueued()
+            }
+            runCatching { connectivity.registerDefaultNetworkCallback(callback) }
+        }
+        val chargingReceiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                wakeIfQueued()
+            }
+        }
+        runCatching {
+            val filter = IntentFilter().apply {
+                addAction(Intent.ACTION_POWER_CONNECTED)
+                addAction(Intent.ACTION_POWER_DISCONNECTED)
+            }
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                appContext.registerReceiver(
+                    chargingReceiver,
+                    filter,
+                    Context.RECEIVER_NOT_EXPORTED,
+                )
+            } else {
+                @Suppress("UnspecifiedRegisterReceiverFlag")
+                appContext.registerReceiver(chargingReceiver, filter)
+            }
+        }
+        scope.launch {
+            settingsStore.settings
+                .distinctUntilChanged()
+                .collect { notifyQueueChanged() }
+        }
+    }
+
+    private val wakeCheckInFlight = AtomicBoolean(false)
+
+    private fun wakeIfQueued() {
+        notifyQueueChanged()
+        if (queueOwners.get() == 0 &&
+            wakeCheckInFlight.compareAndSet(false, true)
+        ) {
+            scope.launch {
+                try {
                     if (database.downloadTasks().getQueued(limit = 1).isNotEmpty()) {
                         startService()
                     }
+                } finally {
+                    wakeCheckInFlight.set(false)
                 }
             }
         }
-        runCatching { connectivity.registerDefaultNetworkCallback(callback) }
-            .onFailure { networkWakeupRegistered.set(false) }
     }
 
     fun pause(taskId: String) {
@@ -562,8 +616,7 @@ class DownloadManager(
 
     fun reorder(taskId: String, direction: Int) {
         scope.launch {
-            val tasks = database.downloadTasks().observeAll().first()
-                .filter { it.status in setOf(TaskStatus.QUEUED.name, TaskStatus.SCHEDULED.name, TaskStatus.PAUSED.name) }
+            val tasks = database.downloadTasks().getReorderCandidates()
             val index = tasks.indexOfFirst { it.id == taskId }
             val targetIndex = index + direction
             if (index < 0 || targetIndex !in tasks.indices) return@launch
@@ -796,13 +849,16 @@ class DownloadManager(
                     settings.notificationsEnabled
                 ) {
                     lastNotificationWrite = now
-                    notifications.showActive(database.downloadTasks().observeAll().first())
+                    notifications.showActive(database.downloadTasks().getNotificationSummaries())
                 }
             },
-            applyLog = { line ->
-                if (!line.startsWith(CommandBuilder.PROGRESS_PREFIX)) {
-                    log(taskId, "engine", line, spec.incognito)
-                }
+            applyLogs = { lines ->
+                logBatch(
+                    taskId,
+                    "engine",
+                    lines.filter { !it.startsWith(CommandBuilder.PROGRESS_PREFIX) },
+                    spec.incognito,
+                )
             },
         )
         // Writers are supervised so a progress/log write failure cannot
@@ -1255,17 +1311,32 @@ class DownloadManager(
     }
 
     private suspend fun log(taskId: String, level: String, message: String, incognito: Boolean) {
+        logBatch(taskId, level, listOf(message), incognito)
+    }
+
+    private suspend fun logBatch(
+        taskId: String,
+        level: String,
+        messages: List<String>,
+        incognito: Boolean,
+    ) {
         if (incognito) return
-        val clean = Redaction.redact(message.trim()).take(4000)
-        if (clean.isBlank()) return
-        stateStore.insertLogIfTaskExists(
-            TaskLogEntity(
-                taskId = taskId,
-                level = level,
-                message = clean,
-                createdAtMillis = System.currentTimeMillis(),
-            ),
-        )
+        val now = System.currentTimeMillis()
+        val logs = messages.mapNotNull { message ->
+            val clean = Redaction.redact(message.trim()).take(4000)
+            if (clean.isBlank()) {
+                null
+            } else {
+                TaskLogEntity(
+                    taskId = taskId,
+                    level = level,
+                    message = clean,
+                    createdAtMillis = now,
+                )
+            }
+        }
+        if (logs.isEmpty()) return
+        stateStore.insertLogsIfTaskExists(logs, TaskProgressReporter.LOG_CAP_PER_TASK)
     }
 
     private suspend fun <T> withActiveProcess(

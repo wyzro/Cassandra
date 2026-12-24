@@ -19,6 +19,7 @@ import com.wyzro.cassandra.CassandraApplication
 import com.wyzro.cassandra.MainActivity
 import com.wyzro.cassandra.R
 import com.wyzro.cassandra.core.data.DownloadTaskEntity
+import com.wyzro.cassandra.core.data.TaskSummary
 import com.wyzro.cassandra.core.util.Formatting
 
 object NotificationActions {
@@ -41,32 +42,32 @@ class NotificationHelper(private val context: Context) {
             listOf(
                 NotificationChannel(
                     CHANNEL_ACTIVE,
-                    "Active downloads",
+                    appContext.getString(R.string.notif_channel_active),
                     NotificationManager.IMPORTANCE_LOW,
                 ).apply {
-                    description = "Progress for downloads in progress"
+                    description = appContext.getString(R.string.notif_channel_active_desc)
                     setShowBadge(false)
                 },
                 NotificationChannel(
                     CHANNEL_COMPLETE,
-                    "Completed downloads",
+                    appContext.getString(R.string.notif_channel_complete),
                     NotificationManager.IMPORTANCE_DEFAULT,
                 ).apply {
-                    description = "Downloads that finished successfully"
+                    description = appContext.getString(R.string.notif_channel_complete_desc)
                 },
                 NotificationChannel(
                     CHANNEL_FAILURE,
-                    "Failed downloads",
+                    appContext.getString(R.string.notif_channel_failure),
                     NotificationManager.IMPORTANCE_DEFAULT,
                 ).apply {
-                    description = "Downloads that need attention"
+                    description = appContext.getString(R.string.notif_channel_failure_desc)
                 },
             ),
         )
     }
 
-    fun activeNotification(tasks: List<DownloadTaskEntity>): Notification {
-        val content = contentFor(tasks)
+    fun activeNotification(tasks: List<TaskSummary>): Notification {
+        val content = contentFor(tasks, labels())
         val builder = NotificationCompat.Builder(appContext, CHANNEL_ACTIVE)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(content.title)
@@ -87,20 +88,20 @@ class NotificationHelper(private val context: Context) {
             if (content.primaryPaused) {
                 builder.addAction(
                     0,
-                    "Resume",
+                    appContext.getString(R.string.notif_action_resume),
                     actionIntent(NotificationActions.ACTION_RESUME, content.primaryTaskId),
                 )
             } else if (!content.primaryCanceling) {
                 builder.addAction(
                     0,
-                    "Pause",
+                    appContext.getString(R.string.notif_action_pause),
                     actionIntent(NotificationActions.ACTION_PAUSE, content.primaryTaskId),
                 )
             }
             if (!content.primaryCanceling) {
                 builder.addAction(
                     0,
-                    "Cancel",
+                    appContext.getString(R.string.notif_action_cancel),
                     actionIntent(NotificationActions.ACTION_CANCEL, content.primaryTaskId),
                 )
             }
@@ -109,9 +110,9 @@ class NotificationHelper(private val context: Context) {
     }
 
     @SuppressLint("MissingPermission")
-    fun showActive(tasks: List<DownloadTaskEntity>) {
+    fun showActive(tasks: List<TaskSummary>) {
         if (!canPost()) return
-        val content = contentFor(tasks)
+        val content = contentFor(tasks, labels())
         val key = listOf(
             content.primaryTaskId,
             content.title,
@@ -137,13 +138,17 @@ class NotificationHelper(private val context: Context) {
         if (!canPost()) return
         val builder = NotificationCompat.Builder(appContext, CHANNEL_COMPLETE)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("Download complete")
-            .setContentText(completedText(task))
+            .setContentTitle(appContext.getString(R.string.notif_download_complete))
+            .setContentText(completedText(task, labels()))
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setContentIntent(openAppIntent(task.id))
         if (task.outputUri.isNotBlank()) {
-            builder.addAction(0, "Open", openFileIntent(task))
+            builder.addAction(
+                0,
+                appContext.getString(R.string.notif_action_open),
+                openFileIntent(task),
+            )
         }
         manager.notify(task.id.hashCode(), builder.build())
     }
@@ -153,16 +158,34 @@ class NotificationHelper(private val context: Context) {
         if (!canPost()) return
         val notification = NotificationCompat.Builder(appContext, CHANNEL_FAILURE)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("Download failed")
-            .setContentText(failureText(task))
-            .setStyle(NotificationCompat.BigTextStyle().bigText(failureText(task)))
+            .setContentTitle(appContext.getString(R.string.notif_download_failed))
+            .setContentText(failureText(task, labels()))
+            .setStyle(
+                NotificationCompat.BigTextStyle().bigText(failureText(task, labels())),
+            )
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setContentIntent(openAppIntent(task.id))
-            .addAction(0, "Retry", actionIntent(NotificationActions.ACTION_RESUME, task.id))
+            .addAction(
+                0,
+                appContext.getString(R.string.notif_action_retry),
+                actionIntent(NotificationActions.ACTION_RESUME, task.id),
+            )
             .build()
         manager.notify(task.id.hashCode(), notification)
     }
+
+    private fun labels(): Labels = Labels(
+        preparing = appContext.getString(R.string.notif_preparing),
+        downloadingMedia = appContext.getString(R.string.notif_downloading_media),
+        downloadingItems = { count ->
+            appContext.getString(R.string.notif_downloading_items, count)
+        },
+        queued = { count -> appContext.getString(R.string.notif_queued_count, count) },
+        paused = { count -> appContext.getString(R.string.notif_paused_count, count) },
+        mediaSaved = appContext.getString(R.string.notif_media_saved),
+        mediaNotSaved = appContext.getString(R.string.notif_media_not_saved),
+    )
 
     private fun canPost(): Boolean {
         return Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
@@ -220,26 +243,39 @@ class NotificationHelper(private val context: Context) {
         val primaryCanceling: Boolean,
     )
 
+    data class Labels(
+        val preparing: String = "Preparing downloads",
+        val downloadingMedia: String = "Downloading media",
+        val downloadingItems: (Int) -> String = { count -> "Downloading $count items" },
+        val queued: (Int) -> String = { count -> "$count queued" },
+        val paused: (Int) -> String = { count -> "$count paused" },
+        val mediaSaved: String = "Media saved",
+        val mediaNotSaved: String = "Media could not be saved",
+    )
+
     companion object {
         const val ACTIVE_UPDATE_INTERVAL_MS = 1000L
 
-        fun completedText(task: DownloadTaskEntity): String {
+        fun completedText(task: DownloadTaskEntity, labels: Labels = Labels()): String {
             return if (task.incognito) {
-                "Media saved"
+                labels.mediaSaved
             } else {
                 task.title.ifBlank { task.outputName }
             }
         }
 
-        fun failureText(task: DownloadTaskEntity): String {
+        fun failureText(task: DownloadTaskEntity, labels: Labels = Labels()): String {
             return if (task.incognito) {
-                "Media could not be saved"
+                labels.mediaNotSaved
             } else {
                 task.errorMessage.ifBlank { task.title }
             }
         }
 
-        fun contentFor(tasks: List<DownloadTaskEntity>): ActiveContent {
+        fun contentFor(
+            tasks: List<TaskSummary>,
+            labels: Labels = Labels(),
+        ): ActiveContent {
             val shown = tasks.filter { it.status in SHOWN_STATUSES }
             val primary = shown.firstOrNull { it.status == "RUNNING" }
                 ?: shown.firstOrNull { it.status != "PAUSED" }
@@ -247,7 +283,7 @@ class NotificationHelper(private val context: Context) {
             if (primary == null) {
                 return ActiveContent(
                     title = "Cassandra",
-                    text = "Preparing downloads",
+                    text = labels.preparing,
                     percent = null,
                     primaryTaskId = null,
                     primaryPaused = false,
@@ -257,8 +293,8 @@ class NotificationHelper(private val context: Context) {
             val title = when {
                 shown.size == 1 ->
                     primary.title.takeIf { it.isNotBlank() && !primary.incognito }
-                        ?: "Downloading media"
-                else -> "Downloading ${shown.size} items"
+                        ?: labels.downloadingMedia
+                else -> labels.downloadingItems(shown.size)
             }
             val percent = aggregatePercent(shown)
             val speed = shown.sumOf { it.speedBytesPerSecond }
@@ -281,14 +317,14 @@ class NotificationHelper(private val context: Context) {
                 Formatting.eta(eta).takeIf { it.isNotBlank() }?.let(::add)
                 if (shown.size > 1) {
                     val queued = shown.count { it.status == "QUEUED" }
-                    if (queued > 0) add("$queued queued")
+                    if (queued > 0) add(labels.queued(queued))
                     val paused = shown.count { it.status == "PAUSED" }
-                    if (paused > 0) add("$paused paused")
+                    if (paused > 0) add(labels.paused(paused))
                 }
             }.joinToString(" \u00b7 ")
             return ActiveContent(
                 title = title,
-                text = text.ifBlank { "Preparing downloads" },
+                text = text.ifBlank { labels.preparing },
                 percent = percent,
                 primaryTaskId = primary.id,
                 primaryPaused = primary.status == "PAUSED",
@@ -296,7 +332,7 @@ class NotificationHelper(private val context: Context) {
             )
         }
 
-        private fun aggregatePercent(shown: List<DownloadTaskEntity>): Int? {
+        private fun aggregatePercent(shown: List<TaskSummary>): Int? {
             val running = shown.filter { it.status in setOf("RUNNING", "PAUSED") }
             if (running.isEmpty()) return null
             if (running.all { it.totalBytes > 0 }) {

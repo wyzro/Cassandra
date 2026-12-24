@@ -40,6 +40,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
@@ -75,8 +76,8 @@ fun DownloadOptionsEditor(
     reduceMotion: Boolean = false,
     advancedContent: (@Composable () -> Unit)? = null,
 ) {
-    var changeExpanded by remember(metadata?.id) { mutableStateOf(false) }
-    var advancedExpanded by remember { mutableStateOf(false) }
+    var changeExpanded by rememberSaveable(metadata?.id) { mutableStateOf(false) }
+    var advancedExpanded by rememberSaveable { mutableStateOf(false) }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (summaryFirst) {
@@ -279,7 +280,7 @@ private fun SummaryRow(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CommonOptions(
+fun CommonOptions(
     options: DownloadOptions,
     onOptionsChange: (DownloadOptions) -> Unit,
     metadata: MediaMetadata?,

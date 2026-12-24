@@ -4,6 +4,7 @@ import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.model.DownloadSpec
 import com.wyzro.cassandra.core.model.scrubbedForIncognito
 import com.wyzro.cassandra.core.data.DownloadTaskEntity
+import com.wyzro.cassandra.core.data.toSummary
 import com.wyzro.cassandra.core.security.AesGcmSecretCipher
 import com.wyzro.cassandra.core.security.SecretVault
 import com.wyzro.cassandra.core.security.hasSecrets
@@ -261,7 +262,7 @@ class PrivacyTest {
         assertEquals("Secret title", NotificationHelper.completedText(task(false)))
 
         val active = NotificationHelper.contentFor(
-            listOf(task(true).copy(status = "RUNNING")),
+            listOf(task(true).copy(status = "RUNNING").toSummary()),
         )
         assertEquals("Downloading media", active.title)
         assertFalse(active.text.contains("Secret"))

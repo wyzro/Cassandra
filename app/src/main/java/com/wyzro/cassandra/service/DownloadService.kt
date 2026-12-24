@@ -21,7 +21,7 @@ class DownloadService : Service() {
     private var notificationJob: Job? = null
 
     @Volatile
-    private var lastTasks: List<com.wyzro.cassandra.core.data.DownloadTaskEntity> = emptyList()
+    private var lastTasks: List<com.wyzro.cassandra.core.data.TaskSummary> = emptyList()
 
     // Guarded by stateLock: a start command that arrives while the queue
     // owner is finishing must either relaunch the owner or be the startId
@@ -37,12 +37,12 @@ class DownloadService : Service() {
         container.notifications.createChannels()
         startForegroundWith(emptyList())
         notificationJob = scope.launch {
-            container.database.downloadTasks().observeAll().collectLatest { tasks ->
+            container.database.downloadTasks().observeNotificationSummaries().collectLatest { tasks ->
                 lastTasks = tasks
-                val active = tasks.filter {
-                    it.status in setOf("QUEUED", "RUNNING", "PROBING", "CANCELING")
-                }
-                if (active.isNotEmpty()) {
+                if (tasks.any {
+                        it.status in setOf("QUEUED", "RUNNING", "PROBING", "CANCELING")
+                    }
+                ) {
                     container.notifications.showActive(tasks)
                 }
             }
@@ -156,7 +156,7 @@ class DownloadService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
-    private fun startForegroundWith(tasks: List<com.wyzro.cassandra.core.data.DownloadTaskEntity>) {
+    private fun startForegroundWith(tasks: List<com.wyzro.cassandra.core.data.TaskSummary>) {
         val container = (application as CassandraApplication).container
         val notification = container.notifications.activeNotification(tasks)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {

@@ -3,18 +3,13 @@ import androidx.compose.ui.res.stringResource
 
 import com.wyzro.cassandra.R
 
-import android.Manifest
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -43,9 +38,10 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,12 +49,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.wyzro.cassandra.core.model.DownloadOptions
-import com.wyzro.cassandra.core.security.decryptedArguments
+import com.wyzro.cassandra.feature.applyTemplate
+import com.wyzro.cassandra.feature.options.DownloadOptionsSaver
+import com.wyzro.cassandra.ui.rememberNotificationPermissionRequester
 import com.wyzro.cassandra.core.util.AppLanguage
-import com.wyzro.cassandra.core.model.DownloadSpec
 import com.wyzro.cassandra.core.model.QualityPreset
 import com.wyzro.cassandra.core.util.Arguments
 import com.wyzro.cassandra.core.util.Urls
@@ -82,7 +78,7 @@ class QuickDownloadActivity : ComponentActivity() {
         sharedText = extractSharedText(intent)
         setContent {
             val viewModel: CassandraViewModel = viewModel()
-            val settings by viewModel.settings.collectAsState()
+            val settings by viewModel.settings.collectAsStateWithLifecycle()
             CassandraTheme(settings = settings) {
                 QuickDownloadSheet(
                     viewModel = viewModel,
@@ -135,14 +131,17 @@ private fun QuickDownloadSheet(
     val context = LocalContext.current
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
-    val settings by viewModel.settings.collectAsState()
-    val cookieProfiles by viewModel.cookieProfiles.collectAsState()
-    val templates by viewModel.templates.collectAsState()
-    var options by remember { mutableStateOf(DownloadOptions()) }
-    var loaded by remember { mutableStateOf(false) }
-    var askBeforeDownload by remember { mutableStateOf(true) }
-    var submitting by remember { mutableStateOf(false) }
-    var autoSubmitted by remember(sharedText) { mutableStateOf(false) }
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val cookieProfiles by viewModel.cookieProfiles.collectAsStateWithLifecycle()
+    val templates by viewModel.templates.collectAsStateWithLifecycle()
+    var options by rememberSaveable(stateSaver = DownloadOptionsSaver) {
+        mutableStateOf(DownloadOptions())
+    }
+    var loaded by rememberSaveable { mutableStateOf(false) }
+    var askBeforeDownload by rememberSaveable { mutableStateOf(true) }
+    var submitting by rememberSaveable { mutableStateOf(false) }
+    var autoSubmitted by rememberSaveable(sharedText) { mutableStateOf(false) }
+    val submitKey = remember(sharedText) { sharedText.hashCode().toString() }
 
     val urls = remember(sharedText) {
         Urls.extract(sharedText).ifEmpty {
@@ -157,21 +156,7 @@ private fun QuickDownloadSheet(
         }
     }
 
-    val notificationPermissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { }
-
-    fun requestNotificationPermissionIfNeeded() {
-        if (
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.POST_NOTIFICATIONS,
-            ) != PackageManager.PERMISSION_GRANTED
-        ) {
-            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-        }
-    }
+    val requestNotificationPermission = rememberNotificationPermissionRequester()
 
     fun submit() {
         if (submitting || urls.isEmpty()) return
@@ -179,44 +164,48 @@ private fun QuickDownloadSheet(
             Toast.makeText(context, error, Toast.LENGTH_LONG).show()
             return
         }
+        if (!viewModel.quickSubmitGate.tryBegin(submitKey)) return
         submitting = true
-        requestNotificationPermissionIfNeeded()
+        requestNotificationPermission()
         scope.launch {
             try {
-                val application = context.applicationContext as CassandraApplication
-                val settings = application.container.settingsStore.current()
-                val specs = urls.map { url ->
-                    DownloadSpec(
-                        url = url,
-                        title = Urls.displayHost(url).ifBlank { sharedText.take(120) },
-                        options = options,
-                        destinationUri = settings.destinationFor(options.mode),
-                        incognito = settings.incognito,
-                    )
-                }
-                application.container.downloadManager.enqueueNow(specs)
-                application.container.downloadManager.startService()
-                viewModel.rememberLastChoices(options)
-                if (options.preset != QualityPreset.CUSTOM_FORMAT) {
-                    viewModel.updateSettings {
-                        it.copy(quickDownloadPreset = options.preset.name)
-                    }
-                }
+                val event = viewModel.enqueueUrlsNow(
+                    rawInput = sharedText,
+                    urls = urls,
+                    options = options,
+                    notify = false,
+                    titleFallback = { sharedText.take(120) },
+                    rememberQuickPreset = true,
+                )
+                val count = event?.count ?: urls.size
                 Toast.makeText(
                     context,
-                    if (specs.size == 1) {
+                    if (count == 1) {
                         resources.getString(R.string.home_queued)
                     } else {
-                        resources.getString(R.string.home_queued_count, specs.size)
+                        resources.getString(R.string.home_queued_count, count)
                     },
                     Toast.LENGTH_SHORT,
                 ).show()
                 onDismiss()
             } catch (error: IllegalArgumentException) {
+                viewModel.quickSubmitGate.finish(submitKey)
                 submitting = false
                 Toast.makeText(
                     context,
-                    error.message ?: "These download options are not supported.",
+                    error.message ?: resources.getString(R.string.msg_options_not_supported),
+                    Toast.LENGTH_LONG,
+                ).show()
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                viewModel.quickSubmitGate.finish(submitKey)
+                submitting = false
+                throw error
+            } catch (_: Exception) {
+                viewModel.quickSubmitGate.finish(submitKey)
+                submitting = false
+                Toast.makeText(
+                    context,
+                    resources.getString(R.string.msg_could_not_queue),
                     Toast.LENGTH_LONG,
                 ).show()
             }
@@ -224,13 +213,13 @@ private fun QuickDownloadSheet(
     }
 
     LaunchedEffect(Unit) {
-        val application = context.applicationContext as CassandraApplication
-        val settings = application.container.settingsStore.current()
+        if (loaded) return@LaunchedEffect
+        val current = viewModel.currentSettings()
         val preset = runCatching {
-            QualityPreset.valueOf(settings.quickDownloadPreset)
+            QualityPreset.valueOf(current.quickDownloadPreset)
         }.getOrDefault(QualityPreset.BEST)
-        options = settings.defaultOptions.copy(preset = preset, formatSelector = "")
-        askBeforeDownload = settings.askBeforeQuickDownload
+        options = current.defaultOptions.copy(preset = preset, formatSelector = "")
+        askBeforeDownload = current.askBeforeQuickDownload
         loaded = true
     }
 
@@ -304,7 +293,7 @@ private fun QuickDownloadSheet(
                         summaryFirst = true,
                         reduceMotion = settings.reduceMotion,
                         onApplyTemplate = { template ->
-                            val candidate = options.copy(customArguments = template.decryptedArguments())
+                            val candidate = options.applyTemplate(template)
                             val error = Arguments.validateOptions(candidate)
                             if (error != null) {
                                 Toast.makeText(context, error, Toast.LENGTH_LONG).show()

@@ -133,10 +133,135 @@ data class DownloadArchiveEntity(
     val downloadedAtMillis: Long,
 )
 
+
+/**
+ * Lightweight task projection for lists, badges, and notifications. It
+ * deliberately excludes specJson (and process/temp internals) so progress
+ * ticks never drag every stored specification through the UI.
+ */
+data class TaskOrder(val id: String, val sortOrder: Long)
+
+data class TaskSummary(
+    val id: String,
+    val parentId: String? = null,
+    val url: String,
+    val title: String,
+    val thumbnailUrl: String = "",
+    val extractor: String = "",
+    val mediaId: String = "",
+    val status: String,
+    val phase: String,
+    val progressPercent: Float = 0f,
+    val downloadedBytes: Long = 0,
+    val totalBytes: Long = 0,
+    val speedBytesPerSecond: Long = 0,
+    val etaSeconds: Long = 0,
+    val outputUri: String = "",
+    val outputName: String = "",
+    val outputMimeType: String = "",
+    val outputSizeBytes: Long = 0,
+    val errorKind: String = "NONE",
+    val errorMessage: String = "",
+    val scheduledAtMillis: Long = 0,
+    val wifiOnly: Boolean = false,
+    val chargingOnly: Boolean = false,
+    val incognito: Boolean = false,
+    val sortOrder: Long = 0,
+    val createdAtMillis: Long,
+    val updatedAtMillis: Long,
+    val startedAtMillis: Long = 0,
+    val completedAtMillis: Long = 0,
+)
+
+fun DownloadTaskEntity.toSummary(): TaskSummary = TaskSummary(
+    id = id,
+    parentId = parentId,
+    url = url,
+    title = title,
+    thumbnailUrl = thumbnailUrl,
+    extractor = extractor,
+    mediaId = mediaId,
+    status = status,
+    phase = phase,
+    progressPercent = progressPercent,
+    downloadedBytes = downloadedBytes,
+    totalBytes = totalBytes,
+    speedBytesPerSecond = speedBytesPerSecond,
+    etaSeconds = etaSeconds,
+    outputUri = outputUri,
+    outputName = outputName,
+    outputMimeType = outputMimeType,
+    outputSizeBytes = outputSizeBytes,
+    errorKind = errorKind,
+    errorMessage = errorMessage,
+    scheduledAtMillis = scheduledAtMillis,
+    wifiOnly = wifiOnly,
+    chargingOnly = chargingOnly,
+    incognito = incognito,
+    sortOrder = sortOrder,
+    createdAtMillis = createdAtMillis,
+    updatedAtMillis = updatedAtMillis,
+    startedAtMillis = startedAtMillis,
+    completedAtMillis = completedAtMillis,
+)
+
 @Dao
 interface DownloadTaskDao {
-    @Query("SELECT * FROM download_tasks ORDER BY sortOrder ASC, createdAtMillis ASC")
-    fun observeAll(): Flow<List<DownloadTaskEntity>>
+
+    @Query(
+        "SELECT id, parentId, url, title, thumbnailUrl, extractor, mediaId, status, phase, progressPercent, downloadedBytes, totalBytes, speedBytesPerSecond, etaSeconds, outputUri, outputName, outputMimeType, outputSizeBytes, errorKind, errorMessage, scheduledAtMillis, wifiOnly, chargingOnly, incognito, sortOrder, createdAtMillis, updatedAtMillis, startedAtMillis, completedAtMillis FROM download_tasks " +
+            "WHERE status IN ('QUEUED', 'RUNNING', 'PROBING', 'SCHEDULED', 'PAUSED', " +
+            "'INTERRUPTED', 'CANCELING') ORDER BY sortOrder ASC, createdAtMillis ASC",
+    )
+    fun observeQueueSummaries(): Flow<List<TaskSummary>>
+
+    @Query(
+        "SELECT id, parentId, url, title, thumbnailUrl, extractor, mediaId, status, phase, progressPercent, downloadedBytes, totalBytes, speedBytesPerSecond, etaSeconds, outputUri, outputName, outputMimeType, outputSizeBytes, errorKind, errorMessage, scheduledAtMillis, wifiOnly, chargingOnly, incognito, sortOrder, createdAtMillis, updatedAtMillis, startedAtMillis, completedAtMillis FROM download_tasks " +
+            "WHERE status IN ('COMPLETED', 'FAILED', 'CANCELED') AND incognito = 0 " +
+            "ORDER BY updatedAtMillis DESC LIMIT :limit",
+    )
+    fun observeHistorySummaries(limit: Int = 1000): Flow<List<TaskSummary>>
+
+    @Query(
+        "SELECT id, parentId, url, title, thumbnailUrl, extractor, mediaId, status, phase, progressPercent, downloadedBytes, totalBytes, speedBytesPerSecond, etaSeconds, outputUri, outputName, outputMimeType, outputSizeBytes, errorKind, errorMessage, scheduledAtMillis, wifiOnly, chargingOnly, incognito, sortOrder, createdAtMillis, updatedAtMillis, startedAtMillis, completedAtMillis FROM download_tasks " +
+            "WHERE status IN ('COMPLETED', 'FAILED', 'PAUSED', 'INTERRUPTED') " +
+            "ORDER BY updatedAtMillis DESC LIMIT 3",
+    )
+    fun observeRecentSummaries(): Flow<List<TaskSummary>>
+
+    @Query(
+        "SELECT id, parentId, url, title, thumbnailUrl, extractor, mediaId, status, phase, progressPercent, downloadedBytes, totalBytes, speedBytesPerSecond, etaSeconds, outputUri, outputName, outputMimeType, outputSizeBytes, errorKind, errorMessage, scheduledAtMillis, wifiOnly, chargingOnly, incognito, sortOrder, createdAtMillis, updatedAtMillis, startedAtMillis, completedAtMillis FROM download_tasks " +
+            "WHERE status IN ('QUEUED', 'RUNNING', 'PROBING', 'CANCELING', 'PAUSED') " +
+            "ORDER BY sortOrder ASC, createdAtMillis ASC",
+    )
+    fun observeNotificationSummaries(): Flow<List<TaskSummary>>
+
+    @Query(
+        "SELECT id, parentId, url, title, thumbnailUrl, extractor, mediaId, status, phase, progressPercent, downloadedBytes, totalBytes, speedBytesPerSecond, etaSeconds, outputUri, outputName, outputMimeType, outputSizeBytes, errorKind, errorMessage, scheduledAtMillis, wifiOnly, chargingOnly, incognito, sortOrder, createdAtMillis, updatedAtMillis, startedAtMillis, completedAtMillis FROM download_tasks " +
+            "WHERE status IN ('QUEUED', 'RUNNING', 'PROBING', 'CANCELING', 'PAUSED') " +
+            "ORDER BY sortOrder ASC, createdAtMillis ASC",
+    )
+    suspend fun getNotificationSummaries(): List<TaskSummary>
+
+    @Query(
+        "SELECT id, parentId, url, title, thumbnailUrl, extractor, mediaId, status, phase, progressPercent, downloadedBytes, totalBytes, speedBytesPerSecond, etaSeconds, outputUri, outputName, outputMimeType, outputSizeBytes, errorKind, errorMessage, scheduledAtMillis, wifiOnly, chargingOnly, incognito, sortOrder, createdAtMillis, updatedAtMillis, startedAtMillis, completedAtMillis FROM download_tasks " +
+            "WHERE status IN ('COMPLETED', 'FAILED', 'CANCELED', 'QUEUED', 'RUNNING', " +
+            "'PROBING', 'SCHEDULED', 'PAUSED') ORDER BY sortOrder ASC, createdAtMillis ASC",
+    )
+    fun observeStorageSummaries(): Flow<List<TaskSummary>>
+
+    @Query(
+        "SELECT id FROM download_tasks WHERE status IN " +
+            "('QUEUED', 'RUNNING', 'PROBING', 'SCHEDULED', 'PAUSED', 'INTERRUPTED', 'CANCELING')",
+    )
+    suspend fun getProtectedTaskIds(): List<String>
+
+    @Query(
+        "SELECT id, sortOrder FROM download_tasks " +
+            "WHERE status IN ('QUEUED', 'SCHEDULED', 'PAUSED') " +
+            "ORDER BY sortOrder ASC, createdAtMillis ASC",
+    )
+    suspend fun getReorderCandidates(): List<TaskOrder>
 
     @Query("SELECT * FROM download_tasks WHERE id = :id")
     fun observeById(id: String): Flow<DownloadTaskEntity?>
@@ -157,7 +282,10 @@ interface DownloadTaskDao {
     )
     suspend fun getQueued(limit: Int): List<DownloadTaskEntity>
 
-    @Query("SELECT COUNT(*) FROM download_tasks WHERE status IN ('QUEUED', 'RUNNING', 'PROBING', 'CANCELING')")
+    @Query(
+        "SELECT COUNT(*) FROM download_tasks WHERE status IN " +
+            "('QUEUED', 'RUNNING', 'PROBING', 'SCHEDULED', 'CANCELING')",
+    )
     fun observeActiveCount(): Flow<Int>
 
     @Query("SELECT COUNT(*) FROM download_tasks WHERE status = 'RUNNING'")
@@ -307,7 +435,12 @@ interface DownloadTaskDao {
 
 @Dao
 interface TaskLogDao {
-    @Query("SELECT * FROM task_logs WHERE taskId = :taskId ORDER BY createdAtMillis ASC, id ASC")
+    @Query(
+        "SELECT * FROM (" +
+            "SELECT * FROM task_logs WHERE taskId = :taskId " +
+            "ORDER BY createdAtMillis DESC, id DESC LIMIT 2000" +
+            ") ORDER BY createdAtMillis ASC, id ASC",
+    )
     fun observeForTask(taskId: String): Flow<List<TaskLogEntity>>
 
     @Query("SELECT * FROM task_logs WHERE taskId = :taskId ORDER BY createdAtMillis ASC, id ASC")
@@ -318,6 +451,16 @@ interface TaskLogDao {
 
     @Insert
     suspend fun insertAll(logs: List<TaskLogEntity>)
+
+    @Query("SELECT COUNT(*) FROM task_logs WHERE taskId = :taskId")
+    suspend fun countForTask(taskId: String): Int
+
+    @Query(
+        "DELETE FROM task_logs WHERE taskId = :taskId AND id NOT IN (" +
+            "SELECT id FROM task_logs WHERE taskId = :taskId " +
+            "ORDER BY createdAtMillis DESC, id DESC LIMIT :limit)",
+    )
+    suspend fun trimForTask(taskId: String, limit: Int)
 
     @Query("DELETE FROM task_logs WHERE taskId = :taskId")
     suspend fun deleteForTask(taskId: String)

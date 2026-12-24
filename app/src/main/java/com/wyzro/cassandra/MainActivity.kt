@@ -10,10 +10,8 @@ import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -49,7 +47,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -118,7 +116,7 @@ class MainActivity : ComponentActivity() {
         requestedSharedText = intent.getStringExtra(QuickDownloadActivity.EXTRA_SHARED_TEXT)
         setContent {
             val viewModel: CassandraViewModel = viewModel()
-            val settings by viewModel.settings.collectAsState()
+            val settings by viewModel.settings.collectAsStateWithLifecycle()
             CassandraTheme(settings = settings) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
@@ -154,21 +152,16 @@ fun CassandraApp(
     onRequestedSharedTextHandled: () -> Unit,
     onExit: () -> Unit,
 ) {
-    val settings by viewModel.settings.collectAsState()
-    val tasks by viewModel.tasks.collectAsState()
-    val message by viewModel.message.collectAsState()
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val activeCount by viewModel.activeCount.collectAsStateWithLifecycle()
     val backStack = rememberNavBackStack(HomeRoute)
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
     val activity = context as? ComponentActivity
     var notificationPermissionRequested by rememberSaveable { mutableStateOf(false) }
-    val notificationPermissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { }
-
-    val activeCount = tasks.count {
-        it.status in setOf("QUEUED", "RUNNING", "PROBING", "SCHEDULED", "CANCELING")
-    }
+    val requestNotificationPermission =
+        com.wyzro.cassandra.ui.rememberNotificationPermissionRequester()
+    val resources = androidx.compose.ui.platform.LocalResources.current
     val currentRoute = backStack.lastOrNull() ?: HomeRoute
     val previousRoute = backStack.getOrNull(backStack.lastIndex - 1)
     val selectedDestination = when (currentRoute) {
@@ -206,10 +199,15 @@ fun CassandraApp(
         }
     }
 
-    LaunchedEffect(message) {
-        val text = message ?: return@LaunchedEffect
-        snackbarHostState.showSnackbar(text)
-        viewModel.consumeMessage()
+    LaunchedEffect(viewModel) {
+        viewModel.messages.collect { message ->
+            val text = when (message) {
+                is com.wyzro.cassandra.feature.UiMessage.Text -> message.text
+                is com.wyzro.cassandra.feature.UiMessage.Resource ->
+                    resources.getString(message.resId, *message.args.toTypedArray())
+            }
+            snackbarHostState.showSnackbar(text)
+        }
     }
 
     LaunchedEffect(activeCount, settings.notificationsEnabled) {
@@ -224,7 +222,7 @@ fun CassandraApp(
             ) != PackageManager.PERMISSION_GRANTED
         ) {
             notificationPermissionRequested = true
-            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            requestNotificationPermission()
         }
     }
 

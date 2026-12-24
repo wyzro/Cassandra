@@ -52,7 +52,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -96,15 +96,15 @@ fun TaskDetailScreen(
     onBack: () -> Unit,
     onOpenCookieProfiles: () -> Unit,
 ) {
-    val task by viewModel.task(taskId).collectAsState(initial = null)
-    val logs by viewModel.logs(taskId).collectAsState(initial = emptyList())
-    val cookieProfiles by viewModel.cookieProfiles.collectAsState()
-    val settings by viewModel.settings.collectAsState()
+    val task by viewModel.task(taskId).collectAsStateWithLifecycle(initialValue = null)
+    val logs by viewModel.logs(taskId).collectAsStateWithLifecycle(initialValue = emptyList())
+    val cookieProfiles by viewModel.cookieProfiles.collectAsStateWithLifecycle()
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val resources = LocalResources.current
     val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
-    var showRemoveDialog by remember { mutableStateOf(false) }
+    var showRemoveDialog by rememberSaveable { mutableStateOf(false) }
     var detailsExpanded by rememberSaveable { mutableStateOf(false) }
     var logExpanded by rememberSaveable { mutableStateOf(false) }
 
