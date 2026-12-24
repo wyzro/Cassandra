@@ -176,6 +176,71 @@ class CassandraScreenshotTest {
     }
 
     @Test
+    fun aboutLight() {
+        val viewModel = viewModel()
+        runBlocking {
+            application.container.settingsStore.update {
+                it.copy(engineVersion = "2025.11.12", dynamicColor = false)
+            }
+        }
+        composeTestRule.setContent {
+            CassandraTheme(settings = AppSettings(dynamicColor = false)) {
+                Surface(modifier = Modifier.fillMaxSize()) {
+                    SettingsScreen(
+                        viewModel = viewModel,
+                        onOpenCookieProfiles = {},
+                    )
+                }
+            }
+        }
+        composeTestRule.onNodeWithText("About").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 5_000) {
+            composeTestRule
+                .onAllNodesWithText("Isabella (wyzro)")
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
+        capture("about-light")
+    }
+
+    @Test
+    fun aboutDark() {
+        val viewModel = viewModel()
+        runBlocking {
+            application.container.settingsStore.update {
+                it.copy(
+                    engineVersion = "2025.11.12",
+                    dynamicColor = false,
+                    themeMode = ThemeMode.DARK,
+                )
+            }
+        }
+        composeTestRule.setContent {
+            CassandraTheme(
+                settings = AppSettings(
+                    dynamicColor = false,
+                    themeMode = ThemeMode.DARK,
+                ),
+            ) {
+                Surface(modifier = Modifier.fillMaxSize()) {
+                    SettingsScreen(
+                        viewModel = viewModel,
+                        onOpenCookieProfiles = {},
+                    )
+                }
+            }
+        }
+        composeTestRule.onNodeWithText("About").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 5_000) {
+            composeTestRule
+                .onAllNodesWithText("Isabella (wyzro)")
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
+        capture("about-dark")
+    }
+
+    @Test
     fun cookieProfiles() {
         val viewModel = viewModel()
         composeTestRule.setContent {

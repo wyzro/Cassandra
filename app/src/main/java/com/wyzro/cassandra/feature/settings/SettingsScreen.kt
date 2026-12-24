@@ -7,6 +7,7 @@ import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -28,6 +29,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -81,11 +83,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -94,17 +98,23 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.documentfile.provider.DocumentFile
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.wyzro.cassandra.core.security.decryptedArguments
 import com.wyzro.cassandra.R
 import com.wyzro.cassandra.ui.theme.AccentChoices
@@ -117,6 +127,8 @@ import com.wyzro.cassandra.core.model.QualityPreset
 import com.wyzro.cassandra.core.model.ThemeMode
 import com.wyzro.cassandra.core.model.UpdateChannel
 import com.wyzro.cassandra.core.update.AppUpdater
+import com.wyzro.cassandra.core.update.UpdateErrorKind
+import com.wyzro.cassandra.core.update.UpdateException
 import com.wyzro.cassandra.core.update.UpdateInfo
 import com.wyzro.cassandra.core.util.AppLanguage
 import com.wyzro.cassandra.core.util.Arguments
@@ -138,6 +150,7 @@ import com.wyzro.cassandra.ui.StatusChip
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import kotlinx.serialization.json.Json
 import androidx.compose.runtime.setValue
 
@@ -335,6 +348,8 @@ private val settingsSearchEntries = listOf(
         R.string.ui_clear_cache_and_finished_temporary_files,
         "clear cache temporary hapus sementara",
     ),
+    SettingsSearchEntry(SettingsCategory.ABOUT, R.string.about_creator, "creator author github isabella wyzro pembuat"),
+    SettingsSearchEntry(SettingsCategory.ABOUT, R.string.about_license, "license gpl lisensi"),
     SettingsSearchEntry(SettingsCategory.ABOUT, R.string.ui_third_party_notices, "notices license lisensi"),
 )
 
@@ -392,8 +407,35 @@ fun SettingsScreen(
     var creatingObserved by remember { mutableStateOf(false) }
     var clearAction by remember { mutableStateOf<ClearAction?>(null) }
     var showDeleteDuplicates by remember { mutableStateOf(false) }
-    var showAbout by remember { mutableStateOf(false) }
+    var showLicense by remember { mutableStateOf(false) }
     var showNotices by remember { mutableStateOf(false) }
+    var updatePhase by rememberSaveable { mutableStateOf("idle") }
+    var updateVersion by rememberSaveable { mutableStateOf("") }
+    var updateNotes by rememberSaveable { mutableStateOf("") }
+    var updateApkUrl by rememberSaveable { mutableStateOf("") }
+    var updateApkName by rememberSaveable { mutableStateOf("") }
+    var updateChecksumUrl by rememberSaveable { mutableStateOf("") }
+    var updateSha256 by rememberSaveable { mutableStateOf("") }
+    var updateErrorKind by rememberSaveable { mutableStateOf("") }
+    var updateProgress by rememberSaveable { mutableStateOf(-1f) }
+    var downloadedApkPath by rememberSaveable { mutableStateOf("") }
+    var resumeTick by remember { mutableStateOf(0) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) resumeTick++
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    LaunchedEffect(Unit) {
+        // A restored checking/downloading phase has no live job behind it.
+        if (updatePhase == "checking" || updatePhase == "downloading") {
+            updatePhase = "error"
+            updateErrorKind = UpdateErrorKind.NETWORK.name
+            updateProgress = -1f
+        }
+    }
     var pendingBackupText by remember { mutableStateOf<String?>(null) }
     var selectedCategoryName by rememberSaveable { mutableStateOf<String?>(null) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
@@ -1477,39 +1519,247 @@ fun SettingsScreen(
             }
 
             if (selectedCategory == SettingsCategory.ABOUT) item {
-                SectionTitle(stringResource(R.string.ui_about))
+                val canInstallNow = remember(resumeTick) { AppUpdater.canInstall(context) }
+                val updateInfo = if (updateVersion.isNotBlank() && updateApkUrl.isNotBlank()) {
+                    UpdateInfo(
+                        version = updateVersion,
+                        notes = updateNotes,
+                        apkUrl = updateApkUrl,
+                        apkName = updateApkName,
+                        checksumUrl = updateChecksumUrl.ifBlank { null },
+                        expectedSha256 = updateSha256.ifBlank { null },
+                    )
+                } else {
+                    null
+                }
+                val updateBusy = updatePhase == "checking" || updatePhase == "downloading"
+                fun openUrl(url: String) {
+                    runCatching {
+                        context.startActivity(
+                            Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                        )
+                    }
+                }
+                fun launchInstaller(apk: File) {
+                    runCatching {
+                        context.startActivity(AppUpdater.installIntent(context, apk))
+                    }.onFailure {
+                        updatePhase = "error"
+                        updateErrorKind = UpdateErrorKind.PACKAGE.name
+                    }
+                }
+                fun checkForUpdate() {
+                    if (updateBusy) return
+                    updatePhase = "checking"
+                    updateErrorKind = ""
+                    scope.launch {
+                        runCatching {
+                            withContext(Dispatchers.IO) {
+                                AppUpdater.checkForUpdate(appVersion)
+                            }
+                        }.onSuccess { info ->
+                            if (info == null) {
+                                updatePhase = "latest"
+                                updateVersion = ""
+                                updateApkUrl = ""
+                                downloadedApkPath = ""
+                            } else {
+                                updateVersion = info.version
+                                updateNotes = info.notes
+                                updateApkUrl = info.apkUrl
+                                updateApkName = info.apkName
+                                updateChecksumUrl = info.checksumUrl.orEmpty()
+                                updateSha256 = info.expectedSha256.orEmpty()
+                                downloadedApkPath = ""
+                                updatePhase = "available"
+                            }
+                        }.onFailure { error ->
+                            updatePhase = "error"
+                            updateErrorKind =
+                                (error as? UpdateException)?.kind?.name
+                                    ?: UpdateErrorKind.NETWORK.name
+                            updateVersion = ""
+                            updateApkUrl = ""
+                        }
+                    }
+                }
+                fun downloadUpdate(info: UpdateInfo) {
+                    if (updateBusy) return
+                    val existing = downloadedApkPath
+                        .takeIf { it.isNotBlank() }
+                        ?.let { File(it) }
+                        ?.takeIf { it.isFile }
+                    if (existing != null) {
+                        if (canInstallNow) {
+                            launchInstaller(existing)
+                        } else {
+                            runCatching {
+                                context.startActivity(
+                                    AppUpdater.installPermissionIntent(context),
+                                )
+                            }
+                        }
+                        return
+                    }
+                    updatePhase = "downloading"
+                    updateErrorKind = ""
+                    updateProgress = 0f
+                    scope.launch {
+                        runCatching {
+                            withContext(Dispatchers.IO) {
+                                AppUpdater.downloadApk(context, info) { progress ->
+                                    updateProgress = progress
+                                }
+                            }
+                        }.onSuccess { apk ->
+                            downloadedApkPath = apk.absolutePath
+                            updateProgress = -1f
+                            updatePhase = "ready"
+                            if (AppUpdater.canInstall(context)) launchInstaller(apk)
+                        }.onFailure { error ->
+                            updateProgress = -1f
+                            updatePhase = "error"
+                            updateErrorKind =
+                                (error as? UpdateException)?.kind?.name
+                                    ?: UpdateErrorKind.NETWORK.name
+                        }
+                    }
+                }
+
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.large,
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    tonalElevation = 1.dp,
+                    shadowElevation = 0.dp,
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 24.dp, vertical = 28.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(88.dp)
+                                .clip(RoundedCornerShape(24.dp))
+                                .background(Color.Black),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Image(
+                                painter = painterResource(R.mipmap.ic_launcher_foreground),
+                                contentDescription = null,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .scale(1.45f),
+                            )
+                        }
+                        Spacer(Modifier.height(16.dp))
+                        Text(
+                            stringResource(R.string.app_name),
+                            style = MaterialTheme.typography.titleLarge,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            stringResource(R.string.about_tagline),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            stringResource(R.string.about_version) + " " + appVersion,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
                 SettingsGroup {
                     SettingRow(
-                        icon = Icons.Filled.Info,
-                        title = "Cassandra $appVersion",
-                        subtitle = stringResource(R.string.ui_powered_by_yt_dlp_ffmpeg_quickjs),
-                        onClick = { showAbout = true },
+                        icon = Icons.Filled.Person,
+                        title = stringResource(R.string.about_creator),
+                        subtitle = stringResource(R.string.about_creator_value),
+                        value = stringResource(R.string.about_github),
+                        onClick = { openUrl("https://github.com/wyzro") },
                     )
-                    var updateInfo by remember { mutableStateOf<UpdateInfo?>(null) }
-                    var updateStatus by remember { mutableStateOf<String?>(null) }
-                    var updateProgress by remember { mutableStateOf<Float?>(null) }
-                    val latestMessage = stringResource(R.string.update_latest)
-                    val failedMessage = stringResource(R.string.update_failed)
+                    SettingRow(
+                        icon = Icons.Filled.Info,
+                        title = stringResource(R.string.about_license),
+                        subtitle = stringResource(R.string.about_license_value),
+                        onClick = { showLicense = true },
+                    )
+                    SettingRow(
+                        icon = Icons.Filled.Engineering,
+                        title = stringResource(R.string.about_engine),
+                        subtitle = settings.engineVersion.ifBlank {
+                            stringResource(R.string.about_engine_unknown)
+                        },
+                    )
+                    SettingRow(
+                        icon = Icons.Filled.Storage,
+                        title = stringResource(R.string.ui_available_storage),
+                        subtitle = Formatting.bytes(availableBytes),
+                    )
+                    SettingRow(
+                        icon = Icons.Filled.Settings,
+                        title = stringResource(R.string.ui_third_party_notices),
+                        onClick = { showNotices = true },
+                    )
+                }
+                Spacer(Modifier.height(16.dp))
+                SettingsGroup {
                     SettingRow(
                         icon = Icons.Filled.SystemUpdate,
                         title = stringResource(R.string.update_check),
-                        subtitle = updateStatus ?: "Cassandra $appVersion",
-                        onClick = {
-                            updateStatus = null
-                            scope.launch {
-                                runCatching {
-                                    withContext(Dispatchers.IO) {
-                                        AppUpdater.checkForUpdate(appVersion)
-                                    }
-                                }.onSuccess { info ->
-                                    updateInfo = info
-                                    if (info == null) updateStatus = latestMessage
-                                }.onFailure {
-                                    updateStatus = failedMessage
-                                }
-                            }
+                        subtitle = when (updatePhase) {
+                            "checking" -> stringResource(R.string.update_checking)
+                            "latest" -> stringResource(R.string.update_latest)
+                            "downloading" -> stringResource(R.string.update_downloading)
+                            else -> stringResource(R.string.about_version) + " " + appVersion
                         },
+                        onClick = if (updateBusy) null else ({ checkForUpdate() }),
                     )
+                    if (updatePhase == "checking") {
+                        LinearProgressIndicator(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            color = MaterialTheme.colorScheme.primary,
+                            trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        )
+                    }
+                    if (updatePhase == "error" && updateInfo == null) {
+                        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                            Text(
+                                stringResource(
+                                    when (updateErrorKind) {
+                                        UpdateErrorKind.HTTP.name -> R.string.update_error_http
+                                        UpdateErrorKind.INVALID_ASSET.name ->
+                                            R.string.update_error_invalid
+                                        UpdateErrorKind.NO_ASSET.name ->
+                                            R.string.update_error_no_asset
+                                        UpdateErrorKind.CHECKSUM.name ->
+                                            R.string.update_error_checksum
+                                        UpdateErrorKind.PACKAGE.name ->
+                                            R.string.update_error_package
+                                        UpdateErrorKind.BUSY.name -> R.string.update_error_busy
+                                        else -> R.string.update_error_network
+                                    },
+                                ),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                            Spacer(Modifier.height(12.dp))
+                            FilledTonalButton(
+                                onClick = { checkForUpdate() },
+                                modifier = Modifier.fillMaxWidth().height(48.dp),
+                            ) {
+                                Text(stringResource(R.string.update_retry))
+                            }
+                        }
+                    }
                     updateInfo?.let { info ->
                         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                             Text(
@@ -1526,22 +1776,55 @@ fun SettingsScreen(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
-                            Spacer(Modifier.height(12.dp))
-                            updateProgress?.let { progress ->
-                                LinearProgressIndicator(
-                                    progress = { progress },
-                                    modifier = Modifier.fillMaxWidth(),
-                                color = MaterialTheme.colorScheme.primary,
-                                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                )
+                            if (updatePhase == "downloading" && updateProgress >= 0f) {
                                 Spacer(Modifier.height(12.dp))
+                                LinearProgressIndicator(
+                                    progress = { updateProgress.coerceIn(0f, 1f) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    color = MaterialTheme.colorScheme.primary,
+                                    trackColor =
+                                        MaterialTheme.colorScheme.surfaceContainerHighest,
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    "${(updateProgress * 100).toInt()}%",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             }
-                            if (!AppUpdater.canInstall(context)) {
+                            if (updatePhase == "error") {
+                                Spacer(Modifier.height(12.dp))
+                                Text(
+                                    stringResource(
+                                        when (updateErrorKind) {
+                                            UpdateErrorKind.HTTP.name ->
+                                                R.string.update_error_http
+                                            UpdateErrorKind.INVALID_ASSET.name ->
+                                                R.string.update_error_invalid
+                                            UpdateErrorKind.NO_ASSET.name ->
+                                                R.string.update_error_no_asset
+                                            UpdateErrorKind.CHECKSUM.name ->
+                                                R.string.update_error_checksum
+                                            UpdateErrorKind.PACKAGE.name ->
+                                                R.string.update_error_package
+                                            UpdateErrorKind.BUSY.name ->
+                                                R.string.update_error_busy
+                                            else -> R.string.update_error_network
+                                        },
+                                    ),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            }
+                            Spacer(Modifier.height(12.dp))
+                            if (!canInstallNow) {
                                 FilledTonalButton(
                                     onClick = {
-                                        context.startActivity(
-                                            AppUpdater.installPermissionIntent(context),
-                                        )
+                                        runCatching {
+                                            context.startActivity(
+                                                AppUpdater.installPermissionIntent(context),
+                                            )
+                                        }
                                     },
                                     modifier = Modifier.fillMaxWidth().height(48.dp),
                                 ) {
@@ -1550,44 +1833,29 @@ fun SettingsScreen(
                                 Spacer(Modifier.height(8.dp))
                             }
                             Button(
-                                onClick = {
-                                    scope.launch {
-                                        runCatching {
-                                            val apk = withContext(Dispatchers.IO) {
-                                                AppUpdater.downloadApk(context, info) { progress ->
-                                                    updateProgress = progress
-                                                }
-                                            }
-                                            context.startActivity(
-                                                AppUpdater.installIntent(context, apk),
-                                            )
-                                        }.onFailure {
-                                            updateStatus = failedMessage
-                                        }
-                                        updateProgress = null
-                                    }
-                                },
-                                enabled = updateProgress == null,
+                                onClick = { downloadUpdate(info) },
+                                enabled = !updateBusy,
                                 modifier = Modifier.fillMaxWidth().height(48.dp),
                             ) {
-                                Text(stringResource(R.string.update_download_install))
+                                Text(
+                                    stringResource(
+                                        when {
+                                            downloadedApkPath.isNotBlank() ->
+                                                R.string.update_install
+                                            updatePhase == "error" -> R.string.update_retry
+                                            else -> R.string.update_download_install
+                                        },
+                                    ),
+                                )
                             }
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                stringResource(R.string.update_install_note),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                     }
-                    SettingRow(
-                        icon = Icons.Filled.Person,
-                        title = stringResource(R.string.created_by),
-                    )
-                    SettingRow(
-                        icon = Icons.Filled.Storage,
-                        title = stringResource(R.string.ui_available_storage),
-                        subtitle = Formatting.bytes(availableBytes),
-                    )
-                    SettingRow(
-                        icon = Icons.Filled.Settings,
-                        title = stringResource(R.string.ui_third_party_notices),
-                        onClick = { showNotices = true },
-                    )
                 }
             }
 
@@ -1887,20 +2155,36 @@ fun SettingsScreen(
         )
     }
 
-    if (showAbout) {
+    if (showLicense) {
         AlertDialog(
-            onDismissRequest = { showAbout = false },
-            title = { Text("Cassandra $appVersion") },
-            text = {
+            onDismissRequest = { showLicense = false },
+            title = {
                 Text(
-                    "Cassandra is a native Android media downloader powered by yt-dlp. " +
-                        "It is free software licensed under GPL-3.0.\n\n" +
-                        "Only download media you have the right to save. Cassandra does " +
-                        "not bypass DRM or paywalls.",
+                    stringResource(R.string.about_license) + " · " +
+                        stringResource(R.string.about_license_value),
                 )
             },
+            text = { Text(stringResource(R.string.about_license_body)) },
             confirmButton = {
-                TextButton(onClick = { showAbout = false }) {
+                TextButton(
+                    onClick = {
+                        runCatching {
+                            context.startActivity(
+                                Intent(
+                                    Intent.ACTION_VIEW,
+                                    Uri.parse(
+                                        "https://github.com/wyzro/Cassandra/blob/main/LICENSE",
+                                    ),
+                                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                            )
+                        }
+                    },
+                ) {
+                    Text(stringResource(R.string.about_license_open))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showLicense = false }) {
                     Text(stringResource(R.string.ui_close))
                 }
             },
