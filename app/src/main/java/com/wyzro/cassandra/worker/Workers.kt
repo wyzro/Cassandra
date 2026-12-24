@@ -21,6 +21,7 @@ import com.wyzro.cassandra.CassandraApplication
 import com.wyzro.cassandra.core.engine.YtDlpEngine
 import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.util.Arguments
+import com.wyzro.cassandra.core.util.Redaction
 import com.wyzro.cassandra.core.data.DownloadArchiveEntity
 import com.wyzro.cassandra.core.model.DownloadSpec
 import com.wyzro.cassandra.notification.NotificationHelper
@@ -119,8 +120,11 @@ class ObservedSourcesWorker(
                     )
                 }
                 if (source.lastCheckedAtMillis == 0L) {
+                    val incognito = container.settingsStore.current().incognito
                     entries.forEach { entry ->
-                        if (metadata.extractor.isNotBlank() && entry.id.isNotBlank()) {
+                        if (!incognito && metadata.extractor.isNotBlank() &&
+                            entry.id.isNotBlank()
+                        ) {
                             container.database.downloadArchive().insert(
                                 DownloadArchiveEntity(
                                     extractor = metadata.extractor,
@@ -177,7 +181,7 @@ class ObservedSourcesWorker(
                     source.copy(
                         lastCheckedAtMillis = now,
                         nextCheckAtMillis = now + source.intervalMinutes.coerceAtLeast(15) * 60_000,
-                        lastError = error.message.orEmpty().take(500),
+                        lastError = Redaction.redact(error.message.orEmpty()).take(500),
                         updatedAtMillis = now,
                     ),
                 )

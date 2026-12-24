@@ -680,7 +680,11 @@ private fun TaskCard(
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = task.title.ifBlank { task.url },
+                        text = if (task.incognito) {
+                            stringResource(R.string.detail_untitled)
+                        } else {
+                            task.title.ifBlank { task.url }
+                        },
                         style = MaterialTheme.typography.titleSmall,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,

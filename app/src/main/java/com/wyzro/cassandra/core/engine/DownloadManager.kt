@@ -10,11 +10,14 @@ import com.wyzro.cassandra.core.data.CassandraDatabase
 import com.wyzro.cassandra.core.data.DownloadArchiveEntity
 import com.wyzro.cassandra.core.data.DownloadTaskEntity
 import com.wyzro.cassandra.core.data.TaskLogEntity
+import com.wyzro.cassandra.core.data.withIncognitoScrub
 import com.wyzro.cassandra.core.model.DownloadPhase
 import com.wyzro.cassandra.core.model.DownloadSpec
 import com.wyzro.cassandra.core.model.ErrorKind
 import com.wyzro.cassandra.core.model.TaskStatus
+import com.wyzro.cassandra.core.model.scrubbedForIncognito
 import com.wyzro.cassandra.core.security.CookieVault
+import com.wyzro.cassandra.core.security.withoutSecrets
 import com.wyzro.cassandra.core.settings.SettingsStore
 import com.wyzro.cassandra.core.storage.StoragePublisher
 import com.wyzro.cassandra.core.util.Arguments
@@ -92,14 +95,21 @@ class DownloadManager(
                 },
                 incognito = originalSpec.incognito || settings.incognito,
             )
-            if (spec.options.downloadArchive && spec.extractor.isNotBlank() && spec.mediaId.isNotBlank()) {
+            if (!spec.incognito && spec.options.downloadArchive &&
+                spec.extractor.isNotBlank() && spec.mediaId.isNotBlank()
+            ) {
                 if (database.downloadArchive().contains(spec.extractor, spec.mediaId)) {
                     return@forEach
                 }
             }
-            val specJson = json.encodeToString(spec)
-            val specHash = sha256(specJson)
-            if (spec.extractor.isNotBlank() && spec.mediaId.isNotBlank()) {
+            val persistedSpec = spec.scrubbedForIncognito()
+            val specJson = json.encodeToString(persistedSpec)
+            val specHash = sha256(
+                json.encodeToString(
+                    persistedSpec.copy(options = persistedSpec.options.withoutSecrets()),
+                ),
+            )
+            if (!spec.incognito && spec.extractor.isNotBlank() && spec.mediaId.isNotBlank()) {
                 val duplicate = database.downloadTasks().findDuplicate(spec.extractor, spec.mediaId, specHash)
                 if (duplicate != null) {
                     ids += duplicate.id
@@ -111,12 +121,12 @@ class DownloadManager(
             ids += id
             entities += DownloadTaskEntity(
                 id = id,
-                parentId = spec.playlistId.takeIf { it.isNotBlank() },
-                url = spec.url,
-                title = spec.title.ifBlank { spec.url },
-                thumbnailUrl = if (spec.incognito) "" else spec.thumbnailUrl,
-                extractor = spec.extractor,
-                mediaId = spec.mediaId,
+                parentId = persistedSpec.playlistId.takeIf { it.isNotBlank() },
+                url = persistedSpec.url,
+                title = if (spec.incognito) "" else spec.title.ifBlank { spec.url },
+                thumbnailUrl = persistedSpec.thumbnailUrl,
+                extractor = persistedSpec.extractor,
+                mediaId = persistedSpec.mediaId,
                 specJson = specJson,
                 specHash = specHash,
                 status = if (scheduledAtMillis > now) TaskStatus.SCHEDULED.name else TaskStatus.QUEUED.name,
@@ -200,6 +210,8 @@ class DownloadManager(
 
     fun resume(taskId: String) {
         scope.launch {
+            val task = database.downloadTasks().getById(taskId) ?: return@launch
+            if (task.incognito && task.url.isBlank()) return@launch
             desiredTerminalStatus.remove(taskId)
             updateTask(taskId) {
                 it.copy(
@@ -315,11 +327,12 @@ class DownloadManager(
     private suspend fun runTask(taskId: String) {
         val initialTask = database.downloadTasks().getById(taskId) ?: return
         if (initialTask.status != TaskStatus.QUEUED.name) return
-        val spec = runCatching { json.decodeFromString<DownloadSpec>(initialTask.specJson) }
+        val decodedSpec = runCatching { json.decodeFromString<DownloadSpec>(initialTask.specJson) }
             .getOrElse { error ->
                 failTask(initialTask, ErrorClassifier.classify(error.message.orEmpty(), 1))
                 return
             }
+        val spec = decodedSpec.copy(incognito = initialTask.incognito || decodedSpec.incognito)
         val settings = settingsStore.current()
         val attempt = initialTask.attemptCount + 1
         val processId = "$taskId-$attempt-${System.currentTimeMillis()}"
@@ -393,7 +406,11 @@ class DownloadManager(
                             context = CommandContext(
                                 outputTemplate = outputTemplate,
                                 cookieFile = cookieFile,
-                                archiveFile = if (currentSpec.options.downloadArchive) storagePublisher.archiveFile() else null,
+                                archiveFile = if (currentSpec.options.downloadArchive && !currentSpec.incognito) {
+                                    storagePublisher.archiveFile()
+                                } else {
+                                    null
+                                },
                             ),
                             onProgress = { progress ->
                                 val now = System.currentTimeMillis()
@@ -507,13 +524,21 @@ class DownloadManager(
                                 else -> currentSpec.options.copy(formatSelector = "")
                             },
                         )
-                        val refreshed = currentSpec
+                        val refreshed = currentSpec.scrubbedForIncognito()
                         updateTask(taskId) {
-                            it.copy(
-                                specJson = json.encodeToString(refreshed),
-                                title = refreshed.title.ifBlank { it.title },
-                                thumbnailUrl = refreshed.thumbnailUrl.ifBlank { it.thumbnailUrl },
-                            )
+                            it.withIncognitoScrub(json.encodeToString(refreshed), terminal = false)
+                                .copy(
+                                    title = if (refreshed.incognito) {
+                                        ""
+                                    } else {
+                                        refreshed.title.ifBlank { it.title }
+                                    },
+                                    thumbnailUrl = if (refreshed.incognito) {
+                                        ""
+                                    } else {
+                                        refreshed.thumbnailUrl.ifBlank { it.thumbnailUrl }
+                                    },
+                                )
                         }
                     }
                 }
@@ -532,23 +557,27 @@ class DownloadManager(
             val primary = published.first()
             val now = System.currentTimeMillis()
             updateTask(taskId) {
-                it.copy(
-                    status = TaskStatus.COMPLETED.name,
-                    phase = DownloadPhase.COMPLETED.name,
-                    progressPercent = 100f,
-                    downloadedBytes = primary.sizeBytes,
-                    totalBytes = primary.sizeBytes,
-                    speedBytesPerSecond = 0,
-                    etaSeconds = 0,
-                    processId = "",
-                    outputUri = primary.uri.toString(),
-                    outputName = primary.name,
-                    outputMimeType = primary.mimeType,
-                    outputSizeBytes = primary.sizeBytes,
-                    completedAtMillis = now,
+                terminalScrubbed(
+                    it.copy(
+                        status = TaskStatus.COMPLETED.name,
+                        phase = DownloadPhase.COMPLETED.name,
+                        progressPercent = 100f,
+                        downloadedBytes = primary.sizeBytes,
+                        totalBytes = primary.sizeBytes,
+                        speedBytesPerSecond = 0,
+                        etaSeconds = 0,
+                        processId = "",
+                        outputUri = primary.uri.toString(),
+                        outputName = primary.name,
+                        outputMimeType = primary.mimeType,
+                        outputSizeBytes = primary.sizeBytes,
+                        completedAtMillis = now,
+                    ),
                 )
             }
-            if (currentSpec.extractor.isNotBlank() && currentSpec.mediaId.isNotBlank()) {
+            if (!currentSpec.incognito && currentSpec.extractor.isNotBlank() &&
+                currentSpec.mediaId.isNotBlank()
+            ) {
                 database.downloadArchive().insert(
                     DownloadArchiveEntity(
                         extractor = currentSpec.extractor,
@@ -701,13 +730,15 @@ class DownloadManager(
 
     private suspend fun finishCanceled(taskId: String, deletePartialFiles: Boolean) {
         updateTask(taskId) {
-            it.copy(
-                status = TaskStatus.CANCELED.name,
-                phase = DownloadPhase.QUEUED.name,
-                processId = "",
-                speedBytesPerSecond = 0,
-                etaSeconds = 0,
-                completedAtMillis = System.currentTimeMillis(),
+            terminalScrubbed(
+                it.copy(
+                    status = TaskStatus.CANCELED.name,
+                    phase = DownloadPhase.QUEUED.name,
+                    processId = "",
+                    speedBytesPerSecond = 0,
+                    etaSeconds = 0,
+                    completedAtMillis = System.currentTimeMillis(),
+                ),
             )
         }
         if (deletePartialFiles) storagePublisher.deleteTaskFiles(taskId)
@@ -719,20 +750,36 @@ class DownloadManager(
         classified: com.wyzro.cassandra.core.model.ClassifiedError,
     ) {
         updateTask(task.id) {
-            it.copy(
-                status = TaskStatus.FAILED.name,
-                phase = DownloadPhase.FAILED.name,
-                processId = "",
-                speedBytesPerSecond = 0,
-                etaSeconds = 0,
-                errorKind = classified.kind.name,
-                errorMessage = classified.message,
-                completedAtMillis = System.currentTimeMillis(),
+            terminalScrubbed(
+                it.copy(
+                    status = TaskStatus.FAILED.name,
+                    phase = DownloadPhase.FAILED.name,
+                    processId = "",
+                    speedBytesPerSecond = 0,
+                    etaSeconds = 0,
+                    errorKind = classified.kind.name,
+                    errorMessage = classified.message,
+                    completedAtMillis = System.currentTimeMillis(),
+                ),
             )
         }
         if (classified.technicalDetail.isNotBlank()) {
             log(task.id, "error", classified.technicalDetail, task.incognito)
         }
+    }
+
+    /**
+     * Terminal incognito tasks keep no URL, title, thumbnail, extractor,
+     * media ID, or output name in persisted state. The downloaded file stays
+     * reachable through its output URI until cleanup removes the row.
+     */
+    private fun terminalScrubbed(task: DownloadTaskEntity): DownloadTaskEntity {
+        if (!task.incognito) return task
+        val spec = runCatching { json.decodeFromString<DownloadSpec>(task.specJson) }.getOrNull()
+        val scrubbedSpec = (spec?.copy(incognito = true)
+            ?: DownloadSpec(url = "", incognito = true))
+            .scrubbedForIncognito(terminal = true)
+        return task.withIncognitoScrub(json.encodeToString(scrubbedSpec), terminal = true)
     }
 
     private suspend fun updateTask(

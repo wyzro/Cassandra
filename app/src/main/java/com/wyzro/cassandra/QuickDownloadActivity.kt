@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.wyzro.cassandra.core.model.DownloadOptions
+import com.wyzro.cassandra.core.security.decryptedArguments
 import com.wyzro.cassandra.core.util.AppLanguage
 import com.wyzro.cassandra.core.model.DownloadSpec
 import com.wyzro.cassandra.core.model.QualityPreset
@@ -303,7 +304,7 @@ private fun QuickDownloadSheet(
                         summaryFirst = true,
                         reduceMotion = settings.reduceMotion,
                         onApplyTemplate = { template ->
-                            val candidate = options.copy(customArguments = template.arguments)
+                            val candidate = options.copy(customArguments = template.decryptedArguments())
                             val error = Arguments.validateOptions(candidate)
                             if (error != null) {
                                 Toast.makeText(context, error, Toast.LENGTH_LONG).show()

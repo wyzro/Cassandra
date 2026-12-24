@@ -500,7 +500,9 @@ fun TaskDetailScreen(
                                                 type = "application/json"
                                                 putExtra(
                                                     Intent.EXTRA_SUBJECT,
-                                                    currentTask.title + ".info.json",
+                                                    currentTask.title.ifBlank {
+                                                        "media"
+                                                    } + ".info.json",
                                                 )
                                                 putExtra(Intent.EXTRA_TEXT, json)
                                             }
@@ -523,17 +525,19 @@ fun TaskDetailScreen(
 
                                 SectionTitle(stringResource(R.string.search_source))
                                 SettingsGroup {
-                                    SettingRow(
-                                        icon = Icons.Filled.Link,
-                                        title = stringResource(R.string.ui_original_link),
-                                        subtitle = currentTask.url,
-                                        onClick = {
-                                            clipboard.setText(AnnotatedString(currentTask.url))
-                                            viewModel.showMessage(
-                                                resources.getString(R.string.ui_link_copied),
-                                            )
-                                        },
-                                    )
+                                    if (!currentTask.incognito) {
+                                        SettingRow(
+                                            icon = Icons.Filled.Link,
+                                            title = stringResource(R.string.ui_original_link),
+                                            subtitle = currentTask.url,
+                                            onClick = {
+                                                clipboard.setText(AnnotatedString(currentTask.url))
+                                                viewModel.showMessage(
+                                                    resources.getString(R.string.ui_link_copied),
+                                                )
+                                            },
+                                        )
+                                    }
                                     if (currentTask.extractor.isNotBlank()) {
                                         SettingRow(
                                             icon = Icons.Filled.Info,

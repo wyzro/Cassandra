@@ -1,5 +1,14 @@
 package com.wyzro.cassandra.core.model
 
+import com.wyzro.cassandra.core.security.CustomArgumentsSecretSerializer
+import com.wyzro.cassandra.core.security.CustomCommandSecretSerializer
+import com.wyzro.cassandra.core.security.ExtractorArgumentsSecretSerializer
+import com.wyzro.cassandra.core.security.HttpHeadersSecretSerializer
+import com.wyzro.cassandra.core.security.PoTokenSecretSerializer
+import com.wyzro.cassandra.core.security.ProxySecretSerializer
+import com.wyzro.cassandra.core.security.RefererSecretSerializer
+import com.wyzro.cassandra.core.security.SourceAddressSecretSerializer
+import com.wyzro.cassandra.core.security.SponsorBlockApiSecretSerializer
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -126,6 +135,7 @@ data class DownloadOptions(
     val writeInfoJson: Boolean = false,
     val sponsorBlockMode: SponsorBlockMode = SponsorBlockMode.OFF,
     val sponsorBlockCategories: String = "sponsor,intro,outro,selfpromo,interaction",
+    @Serializable(with = SponsorBlockApiSecretSerializer::class)
     val sponsorBlockApi: String = "",
     val downloadSections: String = "",
     val forceKeyframesAtCuts: Boolean = false,
@@ -140,6 +150,7 @@ data class DownloadOptions(
     val concurrentFragments: Int = 4,
     val rateLimit: String = "",
     val throttledRate: String = "",
+    @Serializable(with = ProxySecretSerializer::class)
     val proxy: String = "",
     val forceIpv4: Boolean = false,
     val forceIpv6: Boolean = false,
@@ -154,14 +165,20 @@ data class DownloadOptions(
     val downloadArchive: Boolean = false,
     val noOverwrites: Boolean = false,
     val continueDownload: Boolean = true,
+    @Serializable(with = CustomArgumentsSecretSerializer::class)
     val customArguments: String = "",
+    @Serializable(with = CustomCommandSecretSerializer::class)
     val customCommand: String = "",
+    @Serializable(with = ExtractorArgumentsSecretSerializer::class)
     val extractorArguments: String = "",
+    @Serializable(with = PoTokenSecretSerializer::class)
     val poToken: String = "",
     val jsRuntime: String = "quickjs",
     val impersonate: String = "",
     val userAgent: String = "",
+    @Serializable(with = RefererSecretSerializer::class)
     val referer: String = "",
+    @Serializable(with = HttpHeadersSecretSerializer::class)
     val httpHeaders: String = "",
     val geoBypassCountry: String = "",
     val ageLimit: Int = 0,
@@ -201,6 +218,7 @@ data class DownloadOptions(
     val httpChunkSize: String = "",
     val abortOnUnavailableFragments: Boolean = false,
     val noCheckCertificates: Boolean = false,
+    @Serializable(with = SourceAddressSecretSerializer::class)
     val sourceAddress: String = "",
     val keepVideo: Boolean = false,
     val convertThumbnails: String = "",
@@ -229,6 +247,32 @@ data class DownloadSpec(
     val options: DownloadOptions = DownloadOptions(),
     val destinationUri: String = "",
     val incognito: Boolean = false,
+)
+
+/**
+ * The form of an incognito spec that may be persisted. Identifying metadata
+ * is never stored; the URL is kept only while the task can still run or
+ * resume and is removed once the task reaches a terminal status.
+ */
+fun DownloadSpec.scrubbedForIncognito(terminal: Boolean = false): DownloadSpec {
+    if (!incognito) return this
+    return copy(
+        url = if (terminal) "" else url,
+        title = "",
+        thumbnailUrl = "",
+        extractor = "",
+        mediaId = "",
+        uploader = "",
+        playlistId = "",
+        playlistTitle = "",
+        playlistIndex = 0,
+    )
+}
+
+val terminalTaskStatuses: Set<TaskStatus> = setOf(
+    TaskStatus.COMPLETED,
+    TaskStatus.CANCELED,
+    TaskStatus.FAILED,
 )
 
 @Serializable

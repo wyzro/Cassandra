@@ -86,6 +86,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import com.wyzro.cassandra.core.security.decryptedArguments
 import com.wyzro.cassandra.R
 import com.wyzro.cassandra.core.model.DownloadMode
 import com.wyzro.cassandra.core.model.QualityPreset
@@ -777,7 +778,11 @@ fun HomeScreen(
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                task.title,
+                                if (task.incognito) {
+                                    stringResource(R.string.detail_untitled)
+                                } else {
+                                    task.title
+                                },
                                 style = MaterialTheme.typography.titleSmall,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
@@ -831,7 +836,11 @@ fun HomeScreen(
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                task.title,
+                                if (task.incognito) {
+                                    stringResource(R.string.detail_untitled)
+                                } else {
+                                    task.title
+                                },
                                 style = MaterialTheme.typography.titleSmall,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
@@ -1251,7 +1260,7 @@ private fun PreviewContent(
                     runCatching { Json.decodeFromString<DownloadOptions>(it) }.getOrNull()
                 }
                 val candidate = (templateOptions ?: options).copy(
-                    customArguments = template.arguments,
+                    customArguments = template.decryptedArguments(),
                 )
                 val error = Arguments.validateOptions(candidate)
                 if (error != null) {

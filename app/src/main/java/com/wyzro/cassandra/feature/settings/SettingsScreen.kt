@@ -105,6 +105,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.documentfile.provider.DocumentFile
+import com.wyzro.cassandra.core.security.decryptedArguments
 import com.wyzro.cassandra.R
 import com.wyzro.cassandra.ui.theme.AccentChoices
 import com.wyzro.cassandra.ui.theme.cassandraColorScheme
@@ -716,7 +717,7 @@ fun SettingsScreen(
                                             }.getOrNull()
                                         }
                                     val candidate = (templateOptions ?: defaultOptions).copy(
-                                        customArguments = template.arguments,
+                                        customArguments = template.decryptedArguments(),
                                     )
                                     val error = Arguments.validateOptions(candidate)
                                     if (error != null) {
@@ -1345,7 +1346,7 @@ fun SettingsScreen(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
-                                    template.arguments.ifBlank {
+                                    template.decryptedArguments().ifBlank {
                                         "Saved download options"
                                     },
                                     style = MaterialTheme.typography.bodyMedium,
@@ -1960,7 +1961,7 @@ private fun TemplateEditorDialog(
 ) {
     var name by remember(template?.id) { mutableStateOf(template?.name.orEmpty()) }
     var arguments by remember(template?.id) {
-        mutableStateOf(template?.arguments.orEmpty())
+        mutableStateOf(template?.decryptedArguments().orEmpty())
     }
     var options by remember(template?.id) {
         mutableStateOf(
@@ -2116,7 +2117,7 @@ private fun ObservedSourceEditorDialog(
                         runCatching { Json.decodeFromString<DownloadOptions>(it) }.getOrNull()
                     }
                 options = (templateOptions ?: options).copy(
-                    customArguments = template.arguments,
+                    customArguments = template.decryptedArguments(),
                 )
             },
         )

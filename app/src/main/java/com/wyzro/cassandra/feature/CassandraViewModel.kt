@@ -23,9 +23,13 @@ import com.wyzro.cassandra.core.model.PlaylistEntry
 import com.wyzro.cassandra.core.model.QualityPreset
 import com.wyzro.cassandra.core.security.CookieRecord
 import com.wyzro.cassandra.core.security.NetscapeCookies
+import com.wyzro.cassandra.core.security.SecretVault
+import com.wyzro.cassandra.core.security.hasSecrets
+import com.wyzro.cassandra.core.security.withoutSecrets
 import com.wyzro.cassandra.core.settings.AppSettings
 import com.wyzro.cassandra.core.util.Arguments
 import com.wyzro.cassandra.core.util.LibraryInsights
+import com.wyzro.cassandra.core.util.Redaction
 import com.wyzro.cassandra.core.util.SearchSource
 import com.wyzro.cassandra.core.util.Urls
 import com.wyzro.cassandra.worker.WorkScheduler
@@ -40,6 +44,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import java.io.File
 import java.util.UUID
 
@@ -100,6 +105,44 @@ data class BackupObservedSource(
     val wifiOnly: Boolean = true,
     val chargingOnly: Boolean = false,
 )
+
+/**
+ * Backups never carry secret option values: proxy credentials, tokens,
+ * headers, custom arguments, and similar fields are blanked, and template
+ * arguments are omitted entirely. They must be entered again after a
+ * restore. Options that cannot be decoded are dropped rather than exported
+ * raw.
+ */
+internal fun CassandraBackup.redactedForExport(json: Json): CassandraBackup {
+    fun redactedOptionsJson(optionsJson: String): String {
+        if (optionsJson.isBlank()) return ""
+        val options = runCatching {
+            json.decodeFromString<DownloadOptions>(optionsJson)
+        }.getOrNull() ?: return ""
+        return json.encodeToString(options.withoutSecrets())
+    }
+    return copy(
+        settings = settings.copy(defaultOptions = settings.defaultOptions.withoutSecrets()),
+        templates = templates.map { template ->
+            template.copy(arguments = "", optionsJson = redactedOptionsJson(template.optionsJson))
+        },
+        observedSources = observedSources.map { source ->
+            source.copy(optionsJson = redactedOptionsJson(source.optionsJson))
+        },
+    )
+}
+
+internal fun CassandraBackup.containsSecrets(json: Json): Boolean {
+    fun optionsHaveSecrets(optionsJson: String): Boolean {
+        if (optionsJson.isBlank()) return false
+        return runCatching {
+            json.decodeFromString<DownloadOptions>(optionsJson).hasSecrets()
+        }.getOrDefault(false)
+    }
+    return settings.defaultOptions.hasSecrets() ||
+        templates.any { it.arguments.isNotBlank() || optionsHaveSecrets(it.optionsJson) } ||
+        observedSources.any { optionsHaveSecrets(it.optionsJson) }
+}
 
 class CassandraViewModel(application: Application) : AndroidViewModel(application) {
     private val container = (application as CassandraApplication).container
@@ -473,6 +516,10 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
                 _probeState.value = ProbeState.Idle
             } catch (error: IllegalArgumentException) {
                 showMessage(error.message ?: "These download options are not supported.")
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                showMessage("Could not queue the download securely.")
             }
         }
     }
@@ -527,20 +574,25 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
             .replace("\\", "\\\\")
             .replace("\"", "\\\"")
             .replace("\n", " ")
+        val incognito = task.incognito
         return buildString {
             appendLine("{")
             appendLine("  \"schema\": \"cassandra-provenance/1\",")
-            appendLine("  \"title\": \"${esc(task.title)}\",")
-            appendLine("  \"sourceUrl\": \"${esc(task.url)}\",")
-            appendLine("  \"extractor\": \"${esc(task.extractor)}\",")
-            appendLine("  \"mediaId\": \"${esc(task.mediaId)}\",")
-            appendLine("  \"uploader\": \"${esc(spec?.uploader.orEmpty())}\",")
-            appendLine("  \"durationSeconds\": ${spec?.durationSeconds ?: 0},")
-            appendLine("  \"thumbnailUrl\": \"${esc(task.thumbnailUrl)}\",")
+            appendLine("  \"title\": \"${esc(if (incognito) "" else task.title)}\",")
+            appendLine("  \"sourceUrl\": \"${esc(if (incognito) "" else task.url)}\",")
+            appendLine("  \"extractor\": \"${esc(if (incognito) "" else task.extractor)}\",")
+            appendLine("  \"mediaId\": \"${esc(if (incognito) "" else task.mediaId)}\",")
+            appendLine(
+                "  \"uploader\": \"${esc(if (incognito) "" else spec?.uploader.orEmpty())}\",",
+            )
+            appendLine("  \"durationSeconds\": ${if (incognito) 0 else spec?.durationSeconds ?: 0},")
+            appendLine(
+                "  \"thumbnailUrl\": \"${esc(if (incognito) "" else task.thumbnailUrl)}\",",
+            )
             appendLine("  \"mode\": \"${spec?.options?.mode?.name.orEmpty()}\",")
             appendLine("  \"preset\": \"${spec?.options?.preset?.name.orEmpty()}\",")
             appendLine("  \"captions\": ${spec?.options?.writeSubtitles == true || spec?.options?.embedSubtitles == true},")
-            appendLine("  \"outputName\": \"${esc(task.outputName)}\",")
+            appendLine("  \"outputName\": \"${esc(if (incognito) "" else task.outputName)}\",")
             appendLine("  \"outputMimeType\": \"${esc(task.outputMimeType)}\",")
             appendLine("  \"outputSizeBytes\": ${task.outputSizeBytes},")
             appendLine("  \"sha256\": \"$checksum\",")
@@ -571,7 +623,13 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
             showMessage(error)
             return
         }
-        viewModelScope.launch { container.settingsStore.update(transform) }
+        viewModelScope.launch {
+            runCatching { container.settingsStore.update(transform) }
+                .onFailure { error ->
+                    if (error is kotlinx.coroutines.CancellationException) throw error
+                    showMessage("Could not save settings securely.")
+                }
+        }
     }
 
     private fun argumentFieldsChanged(before: DownloadOptions, after: DownloadOptions): Boolean {
@@ -676,19 +734,30 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
             return
         }
         viewModelScope.launch {
-            val now = System.currentTimeMillis()
-            val existing = id?.let { container.database.commandTemplates().getById(it) }
-            container.database.commandTemplates().insert(
-                CommandTemplateEntity(
-                    id = id ?: UUID.randomUUID().toString(),
-                    name = name.trim().ifBlank { "Custom template" },
-                    arguments = arguments.trim(),
-                    optionsJson = options?.let { container.json.encodeToString(it) }.orEmpty(),
-                    createdAtMillis = existing?.createdAtMillis ?: now,
-                    updatedAtMillis = now,
-                ),
-            )
-            showMessage(getApplication<Application>().getString(R.string.ui_template_saved))
+            runCatching {
+                val now = System.currentTimeMillis()
+                val existing = id?.let { container.database.commandTemplates().getById(it) }
+                container.database.commandTemplates().insert(
+                    CommandTemplateEntity(
+                        id = id ?: UUID.randomUUID().toString(),
+                        name = name.trim().ifBlank { "Custom template" },
+                        arguments = SecretVault.protect(
+                            SecretVault.TEMPLATE_ARGUMENTS_FIELD,
+                            arguments.trim(),
+                        ),
+                        optionsJson = options?.let {
+                            container.json.encodeToString(it)
+                        }.orEmpty(),
+                        createdAtMillis = existing?.createdAtMillis ?: now,
+                        updatedAtMillis = now,
+                    ),
+                )
+            }.onSuccess {
+                showMessage(getApplication<Application>().getString(R.string.ui_template_saved))
+            }.onFailure { error ->
+                if (error is kotlinx.coroutines.CancellationException) throw error
+                showMessage("Could not save the template securely.")
+            }
         }
     }
 
@@ -711,6 +780,7 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
             return
         }
         viewModelScope.launch {
+            runCatching {
             val now = System.currentTimeMillis()
             val existing = id?.let { container.database.observedSources().getById(it) }
             container.database.observedSources().insert(
@@ -732,7 +802,14 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
                 ),
             )
             WorkScheduler.schedulePeriodic(getApplication())
-            showMessage(getApplication<Application>().getString(R.string.ui_observed_source_saved))
+            }.onSuccess {
+                showMessage(
+                    getApplication<Application>().getString(R.string.ui_observed_source_saved),
+                )
+            }.onFailure { error ->
+                if (error is kotlinx.coroutines.CancellationException) throw error
+                showMessage("Could not save the observed source securely.")
+            }
         }
     }
 
@@ -871,7 +948,7 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
                 )
             },
         )
-        return container.json.encodeToString(backup)
+        return container.json.encodeToString(backup.redactedForExport(container.json))
     }
 
     fun importBackup(text: String) {
@@ -881,6 +958,7 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
                 require(backup.schemaVersion == 1) { "Unsupported backup version." }
                 val skipped = mutableListOf<String>()
                 var adjustedSettings = false
+                val migratedSecrets = backup.containsSecrets(container.json)
                 val settings = if (
                     Arguments.validateOptions(backup.settings.defaultOptions) == null
                 ) {
@@ -920,8 +998,13 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
                         CommandTemplateEntity(
                             id = UUID.randomUUID().toString(),
                             name = template.name,
-                            arguments = template.arguments,
-                            optionsJson = template.optionsJson,
+                            arguments = SecretVault.protect(
+                                SecretVault.TEMPLATE_ARGUMENTS_FIELD,
+                                template.arguments,
+                            ),
+                            optionsJson = templateOptions?.let {
+                                container.json.encodeToString(it)
+                            }.orEmpty(),
                             createdAtMillis = now,
                             updatedAtMillis = now,
                         ),
@@ -942,7 +1025,7 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
                             id = UUID.randomUUID().toString(),
                             label = source.label,
                             url = source.url,
-                            optionsJson = source.optionsJson,
+                            optionsJson = container.json.encodeToString(sourceOptions),
                             destinationUri = source.destinationUri,
                             enabled = source.enabled,
                             intervalMinutes = source.intervalMinutes,
@@ -954,11 +1037,17 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
                         ),
                     )
                 }
-                skipped to adjustedSettings
-            }.onSuccess { (skipped, adjustedSettings) ->
+                Triple(skipped, adjustedSettings, migratedSecrets)
+            }.onSuccess { (skipped, adjustedSettings, migratedSecrets) ->
                 val restored = getApplication<Application>()
                     .getString(R.string.ui_backup_restored_cookie_profiles_were_not_include)
                 val notes = buildList {
+                    if (migratedSecrets) {
+                        add(
+                            "Sensitive options from the backup were moved to " +
+                                "encrypted storage on this device.",
+                        )
+                    }
                     if (adjustedSettings) {
                         add("Unsupported custom arguments in the restored defaults were cleared.")
                     }
@@ -973,7 +1062,10 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
                 }
                 showMessage((listOf(restored) + notes).joinToString(" "))
             }.onFailure { error ->
-                showMessage(error.message ?: "Could not restore backup.")
+                if (error is kotlinx.coroutines.CancellationException) throw error
+                showMessage(
+                    Redaction.redact(error.message ?: "Could not restore backup."),
+                )
             }
         }
     }

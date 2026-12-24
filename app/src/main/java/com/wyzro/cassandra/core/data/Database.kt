@@ -9,6 +9,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.RoomDatabase
+import androidx.room.Transaction
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
@@ -206,8 +207,66 @@ interface DownloadTaskDao {
     )
     suspend fun trimHistory(limit: Int)
 
-    @Query("DELETE FROM download_tasks WHERE incognito = 1 AND status NOT IN ('QUEUED', 'RUNNING', 'PROBING')")
-    suspend fun clearFinishedIncognito()
+    @Query(
+        """
+        DELETE FROM task_logs
+        WHERE taskId IN (
+            SELECT id FROM download_tasks
+            WHERE incognito = 1 AND status IN ('COMPLETED', 'CANCELED', 'FAILED')
+        )
+        """,
+    )
+    suspend fun deleteTerminalIncognitoLogs()
+
+    @Query(
+        "DELETE FROM download_tasks WHERE incognito = 1 " +
+            "AND status IN ('COMPLETED', 'CANCELED', 'FAILED')",
+    )
+    suspend fun deleteTerminalIncognito()
+
+    /**
+     * Removes only terminal incognito tasks. Paused, scheduled, interrupted,
+     * queued, and running incognito work is resumable and must survive
+     * recovery and periodic cleanup.
+     */
+    @Query(
+        """
+        DELETE FROM task_logs
+        WHERE taskId IN (SELECT id FROM download_tasks WHERE incognito = 1)
+        """,
+    )
+    suspend fun deleteIncognitoLogs()
+
+    @Transaction
+    suspend fun clearFinishedIncognito() {
+        deleteTerminalIncognitoLogs()
+        deleteTerminalIncognito()
+    }
+
+    @Query("SELECT * FROM download_tasks")
+    suspend fun getAll(): List<DownloadTaskEntity>
+
+    @Query(
+        """
+        UPDATE download_tasks
+        SET specJson = :specJson, url = :url, title = :title,
+            thumbnailUrl = :thumbnailUrl, extractor = :extractor,
+            mediaId = :mediaId, parentId = :parentId, outputName = :outputName
+        WHERE id = :id AND specJson = :oldSpecJson
+        """,
+    )
+    suspend fun updateSpecIfUnchanged(
+        id: String,
+        oldSpecJson: String,
+        specJson: String,
+        url: String,
+        title: String,
+        thumbnailUrl: String,
+        extractor: String,
+        mediaId: String,
+        parentId: String?,
+        outputName: String,
+    ): Int
 
     @Query(
         """
@@ -303,6 +362,24 @@ interface CommandTemplateDao {
     @Query("DELETE FROM command_templates WHERE id = :id")
     suspend fun deleteById(id: String)
 
+    @Query("SELECT * FROM command_templates")
+    suspend fun getAll(): List<CommandTemplateEntity>
+
+    @Query(
+        """
+        UPDATE command_templates
+        SET arguments = :arguments, optionsJson = :optionsJson
+        WHERE id = :id AND arguments = :oldArguments AND optionsJson = :oldOptionsJson
+        """,
+    )
+    suspend fun updateSecretsIfUnchanged(
+        id: String,
+        oldArguments: String,
+        oldOptionsJson: String,
+        arguments: String,
+        optionsJson: String,
+    ): Int
+
     @Query("DELETE FROM command_templates")
     suspend fun clearAll()
 }
@@ -326,6 +403,21 @@ interface ObservedSourceDao {
 
     @Query("DELETE FROM observed_sources WHERE id = :id")
     suspend fun deleteById(id: String)
+
+    @Query("SELECT * FROM observed_sources")
+    suspend fun getAll(): List<ObservedSourceEntity>
+
+    @Query(
+        """
+        UPDATE observed_sources SET optionsJson = :optionsJson
+        WHERE id = :id AND optionsJson = :oldOptionsJson
+        """,
+    )
+    suspend fun updateOptionsIfUnchanged(
+        id: String,
+        oldOptionsJson: String,
+        optionsJson: String,
+    ): Int
 
     @Query("DELETE FROM observed_sources")
     suspend fun clearAll()
@@ -362,4 +454,25 @@ abstract class CassandraDatabase : RoomDatabase() {
     abstract fun commandTemplates(): CommandTemplateDao
     abstract fun observedSources(): ObservedSourceDao
     abstract fun downloadArchive(): DownloadArchiveDao
+}
+
+/**
+ * Applies the incognito persistence rules to the task columns that mirror the
+ * spec. Non-incognito tasks only receive the new spec JSON.
+ */
+fun DownloadTaskEntity.withIncognitoScrub(
+    newSpecJson: String,
+    terminal: Boolean,
+): DownloadTaskEntity {
+    if (!incognito) return copy(specJson = newSpecJson)
+    return copy(
+        url = if (terminal) "" else url,
+        title = "",
+        thumbnailUrl = "",
+        extractor = "",
+        mediaId = "",
+        parentId = null,
+        specJson = newSpecJson,
+        outputName = if (terminal) "" else outputName,
+    )
 }

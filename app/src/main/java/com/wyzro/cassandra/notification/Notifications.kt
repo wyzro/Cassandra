@@ -138,7 +138,7 @@ class NotificationHelper(private val context: Context) {
         val builder = NotificationCompat.Builder(appContext, CHANNEL_COMPLETE)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("Download complete")
-            .setContentText(if (task.incognito) "Media saved" else task.title.ifBlank { task.outputName })
+            .setContentText(completedText(task))
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setContentIntent(openAppIntent(task.id))
@@ -154,8 +154,8 @@ class NotificationHelper(private val context: Context) {
         val notification = NotificationCompat.Builder(appContext, CHANNEL_FAILURE)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("Download failed")
-            .setContentText(task.errorMessage.ifBlank { task.title })
-            .setStyle(NotificationCompat.BigTextStyle().bigText(task.errorMessage.ifBlank { task.title }))
+            .setContentText(failureText(task))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(failureText(task)))
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setContentIntent(openAppIntent(task.id))
@@ -222,6 +222,22 @@ class NotificationHelper(private val context: Context) {
 
     companion object {
         const val ACTIVE_UPDATE_INTERVAL_MS = 1000L
+
+        fun completedText(task: DownloadTaskEntity): String {
+            return if (task.incognito) {
+                "Media saved"
+            } else {
+                task.title.ifBlank { task.outputName }
+            }
+        }
+
+        fun failureText(task: DownloadTaskEntity): String {
+            return if (task.incognito) {
+                "Media could not be saved"
+            } else {
+                task.errorMessage.ifBlank { task.title }
+            }
+        }
 
         fun contentFor(tasks: List<DownloadTaskEntity>): ActiveContent {
             val shown = tasks.filter { it.status in SHOWN_STATUSES }
