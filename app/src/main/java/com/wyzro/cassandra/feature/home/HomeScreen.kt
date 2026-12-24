@@ -92,6 +92,7 @@ import com.wyzro.cassandra.core.model.QualityPreset
 import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.model.MediaMetadata
 import com.wyzro.cassandra.core.model.PlaylistEntry
+import com.wyzro.cassandra.core.util.Arguments
 import com.wyzro.cassandra.core.util.Formatting
 import com.wyzro.cassandra.core.util.SearchSource
 import com.wyzro.cassandra.core.util.Urls
@@ -1247,9 +1248,15 @@ private fun PreviewContent(
                 val templateOptions = template.optionsJson.takeIf { it.isNotBlank() }?.let {
                     runCatching { Json.decodeFromString<DownloadOptions>(it) }.getOrNull()
                 }
-                options = (templateOptions ?: options).copy(
+                val candidate = (templateOptions ?: options).copy(
                     customArguments = template.arguments,
                 )
+                val error = Arguments.validateOptions(candidate)
+                if (error != null) {
+                    viewModel.showMessage(error)
+                } else {
+                    options = candidate
+                }
             },
             advancedContent = {
                 val scheduleLabels = mapOf(

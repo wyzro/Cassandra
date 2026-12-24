@@ -536,6 +536,10 @@ object CommandBuilder {
         if (cookieFile != null) {
             arguments += listOf("--cookies", cookieFile.absolutePath)
         }
+        Arguments.validateExtractorArguments(options.extractorArguments)
+            ?.let { throw IllegalArgumentException(it) }
+        Arguments.validatePoToken(options.poToken)
+            ?.let { throw IllegalArgumentException(it) }
         val extractorArguments = buildList {
             if (options.extractorArguments.isNotBlank()) add(options.extractorArguments.trim())
             if (options.poToken.isNotBlank()) add("youtube:po_token=${options.poToken.trim()}")
@@ -554,9 +558,11 @@ object CommandBuilder {
         // fetch its matching EJS challenge solver scripts from the official
         // yt-dlp GitHub releases when the bundled scripts are outdated.
         arguments += listOf("--remote-components", "ejs:github")
-        val runtime = options.jsRuntime.trim()
+        Arguments.validateJsRuntime(options.jsRuntime)
+            ?.let { throw IllegalArgumentException(it) }
+        val runtime = options.jsRuntime.trim().lowercase()
         if (runtime.isBlank() || runtime.equals("quickjs", ignoreCase = true)) return
-        val value = if (jsRuntimePath.isNotBlank() && !runtime.contains(':')) {
+        val value = if (jsRuntimePath.isNotBlank()) {
             "$runtime:$jsRuntimePath"
         } else {
             runtime

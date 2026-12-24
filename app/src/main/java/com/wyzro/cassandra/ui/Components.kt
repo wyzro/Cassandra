@@ -423,9 +423,11 @@ fun OptionTextField(
     singleLine: Boolean = true,
     keyboardType: KeyboardType = KeyboardType.Text,
     placeholder: String = "",
+    isError: Boolean = false,
 ) {
     TextField(
         value = value,
+        isError = isError,
         label = { Text(label) },
         onValueChange = onValueChange,
         placeholder = if (placeholder.isBlank()) null else ({ Text(placeholder) }),

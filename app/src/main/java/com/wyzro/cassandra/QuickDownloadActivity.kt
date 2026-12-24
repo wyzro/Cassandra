@@ -59,6 +59,7 @@ import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.util.AppLanguage
 import com.wyzro.cassandra.core.model.DownloadSpec
 import com.wyzro.cassandra.core.model.QualityPreset
+import com.wyzro.cassandra.core.util.Arguments
 import com.wyzro.cassandra.core.util.Urls
 import com.wyzro.cassandra.feature.CassandraViewModel
 import com.wyzro.cassandra.feature.options.DownloadOptionsEditor
@@ -173,38 +174,51 @@ private fun QuickDownloadSheet(
 
     fun submit() {
         if (submitting || urls.isEmpty()) return
+        Arguments.validateOptions(options)?.let { error ->
+            Toast.makeText(context, error, Toast.LENGTH_LONG).show()
+            return
+        }
         submitting = true
         requestNotificationPermissionIfNeeded()
         scope.launch {
-            val application = context.applicationContext as CassandraApplication
-            val settings = application.container.settingsStore.current()
-            val specs = urls.map { url ->
-                DownloadSpec(
-                    url = url,
-                    title = Urls.displayHost(url).ifBlank { sharedText.take(120) },
-                    options = options,
-                    destinationUri = settings.destinationFor(options.mode),
-                    incognito = settings.incognito,
-                )
-            }
-            application.container.downloadManager.enqueueNow(specs)
-            application.container.downloadManager.startService()
-            viewModel.rememberLastChoices(options)
-            if (options.preset != QualityPreset.CUSTOM_FORMAT) {
-                viewModel.updateSettings {
-                    it.copy(quickDownloadPreset = options.preset.name)
+            try {
+                val application = context.applicationContext as CassandraApplication
+                val settings = application.container.settingsStore.current()
+                val specs = urls.map { url ->
+                    DownloadSpec(
+                        url = url,
+                        title = Urls.displayHost(url).ifBlank { sharedText.take(120) },
+                        options = options,
+                        destinationUri = settings.destinationFor(options.mode),
+                        incognito = settings.incognito,
+                    )
                 }
+                application.container.downloadManager.enqueueNow(specs)
+                application.container.downloadManager.startService()
+                viewModel.rememberLastChoices(options)
+                if (options.preset != QualityPreset.CUSTOM_FORMAT) {
+                    viewModel.updateSettings {
+                        it.copy(quickDownloadPreset = options.preset.name)
+                    }
+                }
+                Toast.makeText(
+                    context,
+                    if (specs.size == 1) {
+                        resources.getString(R.string.home_queued)
+                    } else {
+                        resources.getString(R.string.home_queued_count, specs.size)
+                    },
+                    Toast.LENGTH_SHORT,
+                ).show()
+                onDismiss()
+            } catch (error: IllegalArgumentException) {
+                submitting = false
+                Toast.makeText(
+                    context,
+                    error.message ?: "These download options are not supported.",
+                    Toast.LENGTH_LONG,
+                ).show()
             }
-            Toast.makeText(
-                context,
-                if (specs.size == 1) {
-                    resources.getString(R.string.home_queued)
-                } else {
-                    resources.getString(R.string.home_queued_count, specs.size)
-                },
-                Toast.LENGTH_SHORT,
-            ).show()
-            onDismiss()
         }
     }
 
@@ -289,7 +303,13 @@ private fun QuickDownloadSheet(
                         summaryFirst = true,
                         reduceMotion = settings.reduceMotion,
                         onApplyTemplate = { template ->
-                            options = options.copy(customArguments = template.arguments)
+                            val candidate = options.copy(customArguments = template.arguments)
+                            val error = Arguments.validateOptions(candidate)
+                            if (error != null) {
+                                Toast.makeText(context, error, Toast.LENGTH_LONG).show()
+                            } else {
+                                options = candidate
+                            }
                         },
                     )
                 }
