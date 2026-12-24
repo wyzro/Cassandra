@@ -86,6 +86,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -374,6 +375,7 @@ fun SettingsScreen(
     val templates by viewModel.templates.collectAsState()
     val observedSources by viewModel.observedSources.collectAsState()
     val engineState by viewModel.engineState.collectAsState()
+    LaunchedEffect(Unit) { viewModel.refreshEngineVersion() }
     val context = LocalContext.current
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
@@ -776,17 +778,6 @@ fun SettingsScreen(
                         onCheckedChange = { checked ->
                             viewModel.updateSettings {
                                 it.copy(askBeforeQuickDownload = checked)
-                            }
-                        },
-                    )
-                    SettingSwitch(
-                        icon = Icons.Filled.Bolt,
-                        title = stringResource(R.string.ui_auto_download_shared_links),
-                        subtitle = stringResource(R.string.ui_auto_download_shared_links_subtitle),
-                        checked = settings.autoDownloadSharedLinks,
-                        onCheckedChange = { checked ->
-                            viewModel.updateSettings {
-                                it.copy(autoDownloadSharedLinks = checked)
                             }
                         },
                     )
@@ -1221,6 +1212,7 @@ fun SettingsScreen(
                                     EngineState.NOT_INITIALIZED -> "Not initialized"
                                     EngineState.INITIALIZING -> "Initializing"
                                     EngineState.READY -> "Ready"
+                                    EngineState.UPDATING -> "Updating"
                                     EngineState.FAILED -> "Initialization failed"
                                 },
                             )

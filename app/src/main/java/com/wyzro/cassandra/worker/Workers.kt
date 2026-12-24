@@ -197,9 +197,12 @@ class EngineUpdateWorker(
     override suspend fun doWork(): Result {
         val container = (applicationContext as CassandraApplication).container
         val settings = container.settingsStore.current()
-        if (!settings.autoCheckEngineUpdates) return Result.success()
         return try {
             val version = container.engine.version()
+            val staleBeforeCheck = YtDlpEngine.isStale(version)
+            if (!settings.autoCheckEngineUpdates && !staleBeforeCheck) {
+                return Result.success()
+            }
             container.settingsStore.update {
                 it.copy(
                     engineVersion = version,
@@ -207,19 +210,37 @@ class EngineUpdateWorker(
                 )
             }
             val stale = YtDlpEngine.isStale(version)
-            if ((settings.autoUpdateEngine || stale) &&
-                container.downloadManager.activeCount() == 0
-            ) {
-                container.engine.update(settings.updateChannel)
-                container.settingsStore.update {
-                    it.copy(
-                        engineVersion = container.engine.version(),
-                        engineLastCheckedMillis = System.currentTimeMillis(),
-                        engineLastUpdatedMillis = System.currentTimeMillis(),
-                    )
-                }
+            if (!settings.autoUpdateEngine && !stale) return Result.success()
+            if (!settings.autoCheckEngineUpdates && !settings.autoUpdateEngine) {
+                return Result.success()
             }
-            Result.success()
+            if (container.downloadManager.runningCount() > 0) {
+                // Do not silently drop the update: WorkManager retries with
+                // backoff, and the download gate updates before the next task.
+                return Result.retry()
+            }
+            val freshness = container.engine.ensureFresh(settings.updateChannel, force = settings.autoUpdateEngine)
+            container.settingsStore.update {
+                it.copy(
+                    engineVersion = freshness.versionAfter,
+                    engineLastCheckedMillis = System.currentTimeMillis(),
+                    engineLastUpdatedMillis = if (
+                        freshness.status ==
+                        com.wyzro.cassandra.core.engine.EngineFreshnessStatus.UPDATED
+                    ) {
+                        System.currentTimeMillis()
+                    } else {
+                        it.engineLastUpdatedMillis
+                    },
+                )
+            }
+            if (freshness.status ==
+                com.wyzro.cassandra.core.engine.EngineFreshnessStatus.FAILED
+            ) {
+                Result.retry()
+            } else {
+                Result.success()
+            }
         } catch (_: Throwable) {
             Result.retry()
         }

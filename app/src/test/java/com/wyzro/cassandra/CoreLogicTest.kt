@@ -22,7 +22,6 @@ import com.wyzro.cassandra.core.util.LibraryInsights
 import com.wyzro.cassandra.core.util.Formatting
 import com.wyzro.cassandra.core.util.Redaction
 import com.wyzro.cassandra.core.util.SearchSource
-import com.wyzro.cassandra.core.util.SharedLinkIntake
 import com.wyzro.cassandra.core.engine.YtDlpEngine
 import com.wyzro.cassandra.core.util.Urls
 import com.wyzro.cassandra.feature.CassandraBackup
@@ -156,6 +155,7 @@ class CoreLogicTest {
         assertTrue(video.contains("--sponsorblock-remove"))
         assertTrue(video.containsAll(listOf("--cookies", "/tmp/cassandra/cookies.txt")))
         assertFalse(video.contains("--js-runtimes"))
+        assertTrue(video.containsAll(listOf("--remote-components", "ejs:github")))
 
         val audio = CommandBuilder.downloadArguments(
             DownloadSpec(
@@ -566,6 +566,68 @@ class CoreLogicTest {
     }
 
     @Test
+    fun quickJsChallengeFailureClassifiesAsEngineUpdate() {
+        val output = """
+            WARNING: Your yt-dlp version (2025.11.12) is older than 90 days!
+            WARNING: [youtube] [jsc] Error solving 2 challenge requests using "quickjs" provider:
+            Error running QuickJS process (returncode: 1): found 0 n function possibilities.
+            WARNING: [youtube] de0kFiLuW0o: Signature solving failed: Some formats may be missing.
+            WARNING: [youtube] de0kFiLuW0o: n challenge solving failed: Some formats may be missing.
+            WARNING: Only images are available for download. use --list-formats to see them
+            ERROR: [youtube] de0kFiLuW0o: Requested format is not available.
+        """.trimIndent()
+        val classified = ErrorClassifier.classify(output, 1)
+        assertEquals(ErrorKind.JS_RUNTIME, classified.kind)
+        assertFalse(classified.retryable)
+        assertTrue(classified.needsEngineUpdate)
+        assertTrue(ErrorClassifier.shouldEngineUpdateRetry(classified.kind, false))
+        assertFalse(ErrorClassifier.shouldEngineUpdateRetry(classified.kind, true))
+        assertFalse(ErrorClassifier.shouldFreshRetry(classified.kind, 0))
+        assertFalse(ErrorClassifier.shouldAutoRetry(classified.kind, true, 1, 3))
+    }
+
+    @Test
+    fun engineUpdateAttemptCooldownAndForce() {
+        val december2026 = 1798761600000L
+        assertTrue(
+            YtDlpEngine.shouldAttemptUpdate(
+                version = "2025.11.12",
+                force = false,
+                lastFailedVersion = "",
+                lastFailedAtMillis = 0,
+                nowMillis = december2026,
+            ),
+        )
+        assertFalse(
+            YtDlpEngine.shouldAttemptUpdate(
+                version = "2025.11.12",
+                force = false,
+                lastFailedVersion = "2025.11.12",
+                lastFailedAtMillis = december2026 - 60_000,
+                nowMillis = december2026,
+            ),
+        )
+        assertTrue(
+            YtDlpEngine.shouldAttemptUpdate(
+                version = "2025.11.12",
+                force = true,
+                lastFailedVersion = "2025.11.12",
+                lastFailedAtMillis = december2026 - 60_000,
+                nowMillis = december2026,
+            ),
+        )
+        assertFalse(
+            YtDlpEngine.shouldAttemptUpdate(
+                version = "2026.12.12",
+                force = false,
+                lastFailedVersion = "",
+                lastFailedAtMillis = 0,
+                nowMillis = december2026,
+            ),
+        )
+    }
+
+    @Test
     fun staleEngineVersionDetection() {
         val december2026 = 1798761600000L
         assertTrue(YtDlpEngine.isStale("2025.11.12", december2026))
@@ -573,33 +635,6 @@ class CoreLogicTest {
         assertFalse(YtDlpEngine.isStale("unknown", december2026))
     }
 
-    @Test
-    fun smsShareIntakeExtractsSocialLinks() {
-        assertTrue(SharedLinkIntake.isSmsScheme("sms"))
-        assertTrue(SharedLinkIntake.isSmsScheme("smsto"))
-        assertTrue(SharedLinkIntake.isSmsScheme("mms"))
-        assertTrue(SharedLinkIntake.isSmsScheme("mmsto"))
-        assertFalse(SharedLinkIntake.isSmsScheme("https"))
-        val urls = SharedLinkIntake.extractUrls(
-            listOf(
-                "Check this https://www.instagram.com/reel/ABC123/ ",
-                "https://youtube.com/shorts/xyz789?si=share",
-                "https://www.tiktok.com/@user/video/123456",
-                "again https://www.instagram.com/reel/ABC123/",
-                null,
-                "no link here",
-            ),
-        )
-        assertEquals(
-            listOf(
-                "https://www.instagram.com/reel/ABC123/",
-                "https://youtube.com/shorts/xyz789?si=share",
-                "https://www.tiktok.com/@user/video/123456",
-            ),
-            urls,
-        )
-        assertTrue(SharedLinkIntake.extractUrls(listOf("hello", null)).isEmpty())
-    }
 
     @Test
     fun transientNetworkAutoRetryStaysBounded() {

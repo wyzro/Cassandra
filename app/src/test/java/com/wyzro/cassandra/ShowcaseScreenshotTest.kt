@@ -474,16 +474,4 @@ class ShowcaseScreenshotTest {
         capture("modern-preview-audio-dark-amber")
     }
 
-    @Test
-    fun settingsAutoDownloadSharedLinks() {
-        val viewModel = viewModel()
-        composeTestRule.setContent {
-            ShowcaseSurface {
-                SettingsScreen(viewModel = viewModel, onOpenCookieProfiles = {})
-            }
-        }
-        composeTestRule.onNodeWithText("Downloads").performClick()
-        composeTestRule.onNodeWithText("Auto-download shared links").performScrollTo()
-        capture("settings-auto-download-shared-links")
-    }
 }

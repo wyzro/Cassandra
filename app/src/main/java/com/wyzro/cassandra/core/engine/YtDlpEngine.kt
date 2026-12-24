@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.util.UUID
 
@@ -26,7 +27,24 @@ enum class EngineState {
     NOT_INITIALIZED,
     INITIALIZING,
     READY,
+    UPDATING,
     FAILED,
+}
+
+enum class EngineFreshnessStatus {
+    CURRENT,
+    UPDATED,
+    FAILED,
+}
+
+data class EngineFreshnessResult(
+    val status: EngineFreshnessStatus,
+    val versionBefore: String,
+    val versionAfter: String,
+    val message: String,
+) {
+    val canRetryAfterEngineUpdate: Boolean
+        get() = status != EngineFreshnessStatus.FAILED
 }
 
 class EngineCanceledException : Exception("Download canceled.")
@@ -44,13 +62,15 @@ class YtDlpEngine(
     private val appContext = context.applicationContext
     private val initMutex = Mutex()
     private val updateMutex = Mutex()
+    private var lastFailedVersion: String = ""
+    private var lastFailedAtMillis: Long = 0
     private val _state = MutableStateFlow(EngineState.NOT_INITIALIZED)
     val state: StateFlow<EngineState> = _state.asStateFlow()
 
     suspend fun initialize() {
-        if (_state.value == EngineState.READY) return
+        if (_state.value == EngineState.READY || _state.value == EngineState.UPDATING) return
         initMutex.withLock {
-            if (_state.value == EngineState.READY) return
+            if (_state.value == EngineState.READY || _state.value == EngineState.UPDATING) return
             _state.value = EngineState.INITIALIZING
             try {
                 withContext(Dispatchers.IO) {
@@ -127,27 +147,138 @@ class YtDlpEngine(
     }
 
     suspend fun update(channel: UpdateChannel): String {
+        val result = ensureFresh(channel, force = true)
+        if (result.status == EngineFreshnessStatus.FAILED) {
+            throw IllegalStateException(result.message)
+        }
+        return result.message
+    }
+
+    suspend fun ensureFresh(
+        channel: UpdateChannel,
+        force: Boolean = false,
+        timeoutMillis: Long = UPDATE_TIMEOUT_MILLIS,
+        nowMillis: Long = System.currentTimeMillis(),
+    ): EngineFreshnessResult {
         initialize()
+        val versionBefore = version()
+        if (!force && !isStale(versionBefore, nowMillis)) {
+            return EngineFreshnessResult(
+                status = EngineFreshnessStatus.CURRENT,
+                versionBefore = versionBefore,
+                versionAfter = versionBefore,
+                message = "yt-dlp is up to date ($versionBefore)",
+            )
+        }
         return updateMutex.withLock {
-            withContext(Dispatchers.IO) {
-            val libraryChannel = when (channel) {
-                UpdateChannel.STABLE -> YoutubeDL.UpdateChannel.STABLE
-                UpdateChannel.NIGHTLY -> YoutubeDL.UpdateChannel.NIGHTLY
+            val currentVersion = version()
+            if (!force && !isStale(currentVersion, nowMillis)) {
+                return@withLock EngineFreshnessResult(
+                    status = EngineFreshnessStatus.CURRENT,
+                    versionBefore = versionBefore,
+                    versionAfter = currentVersion,
+                    message = "yt-dlp is up to date ($currentVersion)",
+                )
             }
-            val status = YoutubeDL.updateYoutubeDL(appContext, libraryChannel)
-            when (status) {
-                YoutubeDL.UpdateStatus.DONE -> "yt-dlp updated to ${version()}"
-                YoutubeDL.UpdateStatus.ALREADY_UP_TO_DATE -> "yt-dlp is already up to date (${version()})"
-                null -> "yt-dlp update finished (${version()})"
-                else -> "yt-dlp update finished (${version()})"
+            if (!shouldAttemptUpdate(
+                    version = currentVersion,
+                    force = force,
+                    lastFailedVersion = lastFailedVersion,
+                    lastFailedAtMillis = lastFailedAtMillis,
+                    nowMillis = nowMillis,
+                )
+            ) {
+                return@withLock EngineFreshnessResult(
+                    status = EngineFreshnessStatus.FAILED,
+                    versionBefore = versionBefore,
+                    versionAfter = currentVersion,
+                    message = "yt-dlp update failed recently; active version is still $currentVersion.",
+                )
             }
+            _state.value = EngineState.UPDATING
+            try {
+                val status = withTimeoutOrNull(timeoutMillis) {
+                    withContext(Dispatchers.IO) {
+                        val libraryChannel = when (channel) {
+                            UpdateChannel.STABLE -> YoutubeDL.UpdateChannel.STABLE
+                            UpdateChannel.NIGHTLY -> YoutubeDL.UpdateChannel.NIGHTLY
+                        }
+                        YoutubeDL.updateYoutubeDL(appContext, libraryChannel)
+                    }
+                }
+                val versionAfter = version()
+                when {
+                    status == null -> failedUpdate(
+                        versionBefore,
+                        versionAfter,
+                        "yt-dlp update timed out; active version is still $versionAfter.",
+                        nowMillis,
+                    )
+                    isStale(versionAfter, nowMillis) -> failedUpdate(
+                        versionBefore,
+                        versionAfter,
+                        "yt-dlp updater finished but active version is still $versionAfter. " +
+                            "Check the connection and update the engine in Settings.",
+                        nowMillis,
+                    )
+                    else -> {
+                        lastFailedVersion = ""
+                        lastFailedAtMillis = 0
+                        EngineFreshnessResult(
+                            status = if (versionAfter == versionBefore) {
+                                EngineFreshnessStatus.CURRENT
+                            } else {
+                                EngineFreshnessStatus.UPDATED
+                            },
+                            versionBefore = versionBefore,
+                            versionAfter = versionAfter,
+                            message = if (versionAfter == versionBefore) {
+                                "yt-dlp is already up to date ($versionAfter)"
+                            } else {
+                                "yt-dlp updated to $versionAfter"
+                            },
+                        )
+                    }
+                }
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (error: Throwable) {
+                failedUpdate(
+                    versionBefore,
+                    version(),
+                    "yt-dlp update failed (${error.message ?: error.javaClass.simpleName}); " +
+                        "active version is still ${version()}.",
+                    nowMillis,
+                )
+            } finally {
+                if (_state.value == EngineState.UPDATING) {
+                    _state.value = EngineState.READY
+                }
             }
         }
+    }
+
+    private fun failedUpdate(
+        versionBefore: String,
+        versionAfter: String,
+        message: String,
+        nowMillis: Long,
+    ): EngineFreshnessResult {
+        lastFailedVersion = versionAfter
+        lastFailedAtMillis = nowMillis
+        return EngineFreshnessResult(
+            status = EngineFreshnessStatus.FAILED,
+            versionBefore = versionBefore,
+            versionAfter = versionAfter,
+            message = message,
+        )
     }
 
     fun version(): String {
         return runCatching { YoutubeDL.version(appContext) }
             .getOrNull()
+            ?.trim()
+            ?.removePrefix("v")
             ?.takeIf { it.isNotBlank() }
             ?: BUNDLED_YTDLP_VERSION
     }
@@ -165,7 +296,10 @@ class YtDlpEngine(
         processId: String,
         onLine: ((String) -> Unit)?,
         onLibraryProgress: ((Float, Long, String) -> Unit)?,
-    ): EngineResult = withContext(Dispatchers.IO) {
+    ): EngineResult {
+        // Never execute yt-dlp while its binary is being replaced.
+        updateMutex.withLock { }
+        return withContext(Dispatchers.IO) {
         val startedAt = System.currentTimeMillis()
         val request = YoutubeDLRequest(url).apply {
             addCommands(arguments)
@@ -196,6 +330,7 @@ class YtDlpEngine(
             }
             throw EngineExecutionException(output, cause = error)
         }
+        }
     }
 
     private fun parseOutputPaths(output: String): List<String> {
@@ -211,6 +346,21 @@ class YtDlpEngine(
     companion object {
         const val BUNDLED_YTDLP_VERSION = "2025.11.12"
         private const val STALE_AFTER_MILLIS = 60L * 24 * 60 * 60 * 1000
+        private const val UPDATE_TIMEOUT_MILLIS = 120_000L
+        private const val UPDATE_FAILURE_COOLDOWN_MILLIS = 15L * 60 * 1000
+
+        fun shouldAttemptUpdate(
+            version: String,
+            force: Boolean,
+            lastFailedVersion: String,
+            lastFailedAtMillis: Long,
+            nowMillis: Long,
+        ): Boolean {
+            if (force) return true
+            if (!isStale(version, nowMillis)) return false
+            return version != lastFailedVersion ||
+                nowMillis - lastFailedAtMillis >= UPDATE_FAILURE_COOLDOWN_MILLIS
+        }
 
         fun isStale(version: String, nowMillis: Long = System.currentTimeMillis()): Boolean {
             val parts = version.trim().split('.').mapNotNull { it.takeWhile(Char::isDigit).toIntOrNull() }
