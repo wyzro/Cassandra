@@ -1,5 +1,11 @@
 package com.wyzro.cassandra.feature.home
 
+import com.wyzro.cassandra.core.model.TemplateUi
+
+import com.wyzro.cassandra.core.model.CookieProfileUi
+
+import androidx.compose.runtime.MutableState
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -83,9 +89,10 @@ internal fun PreviewContent(
         Boolean?,
     ) -> Unit,
 ) {
-    var options by rememberSaveable(metadata.id, url, stateSaver = DownloadOptionsSaver) {
+    val optionsState = rememberSaveable(metadata.id, url, stateSaver = DownloadOptionsSaver) {
         mutableStateOf(initialOptions)
     }
+    var options by optionsState
     val selectedIds = rememberSaveable(
         metadata.id,
         url,
@@ -98,15 +105,24 @@ internal fun PreviewContent(
             addAll(metadata.playlistEntries.map { it.id.ifBlank { it.url } })
         }
     }
-    var playlistSearch by rememberSaveable(metadata.id, url) { mutableStateOf("") }
-    var scheduledAt by rememberSaveable(metadata.id, url) { mutableStateOf(0L) }
-    var wifiChoice by rememberSaveable(metadata.id, url) { mutableStateOf("") }
-    var chargingChoice by rememberSaveable(metadata.id, url) { mutableStateOf("") }
+    val playlistSearchState = rememberSaveable(metadata.id, url) { mutableStateOf("") }
+    var playlistSearch by playlistSearchState
+    val scheduledAtState = rememberSaveable(metadata.id, url) { mutableStateOf(0L) }
+    var scheduledAt by scheduledAtState
+    val wifiChoiceState = rememberSaveable(metadata.id, url) { mutableStateOf("") }
+    var wifiChoice by wifiChoiceState
+    val chargingChoiceState = rememberSaveable(metadata.id, url) { mutableStateOf("") }
+    var chargingChoice by chargingChoiceState
     val wifiOnly: Boolean? = wifiChoice.toBooleanStrictOrNull()
     val chargingOnly: Boolean? = chargingChoice.toBooleanStrictOrNull()
-    var showDatePicker by rememberSaveable(metadata.id, url) { mutableStateOf(false) }
-    var showTimePicker by rememberSaveable(metadata.id, url) { mutableStateOf(false) }
-    var pendingDateMillis by rememberSaveable(metadata.id, url) { mutableStateOf(0L) }
+    val showDatePickerState = rememberSaveable(metadata.id, url) { mutableStateOf(false) }
+    var showDatePicker by showDatePickerState
+    val showTimePickerState = rememberSaveable(metadata.id, url) { mutableStateOf(false) }
+    var showTimePicker by showTimePickerState
+    val pendingDateMillisState = rememberSaveable(metadata.id, url) { mutableStateOf(0L) }
+    var pendingDateMillis by pendingDateMillisState
+    val scheduleChoiceState = rememberSaveable(metadata.id, url) { mutableStateOf("now") }
+    var scheduleChoice by scheduleChoiceState
 
     val visibleEntries = remember(metadata.playlistEntries, playlistSearch) {
         metadata.playlistEntries.filter {
@@ -132,249 +148,348 @@ internal fun PreviewContent(
             .padding(horizontal = 20.dp, vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                if (metadata.isPlaylist) stringResource(R.string.preview_playlist) else stringResource(R.string.preview_media),
-                style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.weight(1f),
-            )
-            IconButton(onClick = onDismiss) {
-                Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.preview_close))
-            }
-        }
+        PreviewHeader(
+            metadata = metadata,
+            onDismiss = onDismiss,
+        )
 
-        Row(verticalAlignment = Alignment.Top) {
-            if (metadata.thumbnailUrl.isNotBlank()) {
-                MediaThumbnail(
-                    url = metadata.thumbnailUrl,
-                    contentDescription = metadata.title,
-                    modifier = Modifier.size(width = 112.dp, height = 64.dp),
-                )
-                Spacer(Modifier.width(14.dp))
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    metadata.title,
-                    style = MaterialTheme.typography.titleLarge,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    buildList {
-                        if (metadata.uploader.isNotBlank()) add(metadata.uploader)
-                        if (metadata.channel.isNotBlank() && metadata.channel != metadata.uploader) add(metadata.channel)
-                        if (metadata.durationSeconds > 0) add(Formatting.duration(metadata.durationSeconds))
-                        if (metadata.viewCount > 0) add(stringResource(R.string.views_count, Formatting.compactCount(metadata.viewCount)))
-                        if (metadata.isLive) add(stringResource(R.string.live))
-                        if (metadata.extractor.isNotBlank()) add(metadata.extractor)
-                    }.joinToString(" \u00b7 "),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-        if (metadata.description.isNotBlank()) {
-            Text(
-                metadata.description,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+        PreviewPlaylistSection(
+            metadata = metadata,
+            selectedIds = selectedIds,
+            playlistSearchState = playlistSearchState,
+            visibleEntries = visibleEntries,
+            selectedIdSet = selectedIdSet,
+            selectedEntries = selectedEntries,
+        )
 
-        if (metadata.isPlaylist) {
-            SectionTitle(
-                stringResource(R.string.preview_items),
-                subtitle = stringResource(
-                    R.string.preview_selected_of,
-                    selectedEntries.size,
-                    metadata.playlistEntries.size,
-                ),
-            )
-            TextField(
-                value = playlistSearch,
-                onValueChange = { playlistSearch = it },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text(stringResource(R.string.preview_search_playlist)) },
-                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                singleLine = true,
-                shape = MaterialTheme.shapes.medium,
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                    focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
-                    unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
-                ),
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilledTonalButton(
-                    onClick = {
-                        selectedIds.clear()
-                        selectedIds.addAll(metadata.playlistEntries.map { it.id.ifBlank { it.url } })
-                    },
-                    modifier = Modifier.weight(1f),
-                ) { Text(stringResource(R.string.select_all), maxLines = 1) }
-                FilledTonalButton(
-                    onClick = { selectedIds.clear() },
-                    modifier = Modifier.weight(1f),
-                ) { Text(stringResource(R.string.select_none), maxLines = 1) }
-                FilledTonalButton(
-                    onClick = {
-                        val reversed = selectedEntries.reversed()
-                        selectedIds.clear()
-                        selectedIds.addAll(reversed.map { it.id.ifBlank { it.url } })
-                    },
-                    modifier = Modifier.weight(1f),
-                ) { Text(stringResource(R.string.reverse), maxLines = 1) }
-            }
-            Column(
-                modifier = Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                visibleEntries.forEach { entry ->
-                    val key = entry.id.ifBlank { entry.url }
-                    Column {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(MaterialTheme.shapes.medium)
-                                .clickable {
-                                    if (selectedIdSet.contains(key)) {
-                                        selectedIds.remove(key)
-                                    } else if (!selectedIds.contains(key)) {
-                                        selectedIds.add(key)
-                                    }
-                                }
-                                .padding(vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Checkbox(
-                                checked = selectedIdSet.contains(key),
-                                onCheckedChange = { checked ->
-                                    if (checked) { if (!selectedIds.contains(key)) selectedIds.add(key) } else selectedIds.remove(key)
-                                },
-                            )
-                            MediaThumbnail(
-                                url = entry.thumbnailUrl,
-                                contentDescription = null,
-                                modifier = Modifier.size(width = 76.dp, height = 46.dp),
-                            )
-                            Spacer(Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    entry.title,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    buildList {
-                                        add("#${entry.index}")
-                                        if (entry.durationSeconds > 0) add(Formatting.duration(entry.durationSeconds))
-                                        if (entry.uploader.isNotBlank()) add(entry.uploader)
-                                    }.joinToString(" · "),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        val previewContext = LocalContext.current
-        val metered = remember {
-            previewContext.getSystemService(android.net.ConnectivityManager::class.java)
-                ?.isActiveNetworkMetered == true
-        }
-        if (metered) {
-            Text(
-                stringResource(R.string.metered_warning),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-            )
-        }
-
-        var scheduleChoice by rememberSaveable(metadata.id, url) { mutableStateOf("now") }
-        DownloadOptionsEditor(
-            options = options,
-            onOptionsChange = { options = it },
+        PreviewOptionsSection(
             metadata = metadata,
             cookieProfiles = cookieProfiles,
             templates = templates,
-            summaryFirst = true,
             reduceMotion = reduceMotion,
-            onApplyTemplate = { template ->
-                val candidate = options.applyTemplate(template)
-                val error = Arguments.validateOptions(candidate)
-                if (error != null) {
-                    onMessage(error)
-                } else {
-                    options = candidate
-                }
-            },
-            advancedContent = {
-                val scheduleLabels = mapOf(
-                    "now" to stringResource(R.string.schedule_now),
-                    "hour" to stringResource(R.string.schedule_in_hour),
-                    "pick" to stringResource(R.string.schedule_pick),
-                )
-                DropdownField(
-                    label = stringResource(R.string.schedule),
-                    value = scheduleChoice,
-                    options = scheduleLabels.keys.toList(),
-                    optionLabel = { scheduleLabels.getValue(it) },
-                    onValueChange = { choice ->
-                        scheduleChoice = choice
-                        when (choice) {
-                            "now" -> scheduledAt = 0
-                            "hour" -> scheduledAt = System.currentTimeMillis() + 60 * 60 * 1000
-                            "pick" -> showDatePicker = true
-                        }
-                    },
-                )
-                if (scheduledAt > 0) {
-                    Text(
-                        stringResource(R.string.scheduled_for, Formatting.dateTime(scheduledAt)),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(stringResource(R.string.wifi_only), style = MaterialTheme.typography.bodyLarge)
-                        Text(
-                            stringResource(R.string.wifi_only_sub),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Switch(
-                        checked = wifiOnly == true,
-                        onCheckedChange = { wifiChoice = it.toString() },
-                    )
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(stringResource(R.string.charging_only), style = MaterialTheme.typography.bodyLarge)
-                        Text(
-                            stringResource(R.string.charging_only_sub),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Switch(
-                        checked = chargingOnly == true,
-                        onCheckedChange = { chargingChoice = it.toString() },
-                    )
-                }
-            },
+            onMessage = onMessage,
+            optionsState = optionsState,
+            scheduledAtState = scheduledAtState,
+            wifiChoiceState = wifiChoiceState,
+            chargingChoiceState = chargingChoiceState,
+            wifiOnly = wifiOnly,
+            chargingOnly = chargingOnly,
+            showDatePickerState = showDatePickerState,
+            scheduleChoiceState = scheduleChoiceState,
         )
         Spacer(Modifier.height(8.dp))
     }
+    PreviewDownloadButton(
+        metadata = metadata,
+        options = options,
+        scheduledAt = scheduledAt,
+        wifiOnly = wifiOnly,
+        chargingOnly = chargingOnly,
+        selectedEntries = selectedEntries,
+        onDownload = onDownload,
+    )
+    Spacer(Modifier.height(12.dp))
+    }
+
+    PreviewSchedulePickers(
+        scheduledAtState = scheduledAtState,
+        showDatePickerState = showDatePickerState,
+        showTimePickerState = showTimePickerState,
+        pendingDateMillisState = pendingDateMillisState,
+    )
+}
+
+@Composable
+internal fun PreviewHeader(
+    metadata: MediaMetadata,
+    onDismiss: () -> Unit,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            if (metadata.isPlaylist) stringResource(R.string.preview_playlist) else stringResource(R.string.preview_media),
+            style = MaterialTheme.typography.titleLarge,
+            modifier = Modifier.weight(1f),
+        )
+        IconButton(onClick = onDismiss) {
+            Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.preview_close))
+        }
+    }
+
+    Row(verticalAlignment = Alignment.Top) {
+        if (metadata.thumbnailUrl.isNotBlank()) {
+            MediaThumbnail(
+                url = metadata.thumbnailUrl,
+                contentDescription = metadata.title,
+                modifier = Modifier.size(width = 112.dp, height = 64.dp),
+            )
+            Spacer(Modifier.width(14.dp))
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                metadata.title,
+                style = MaterialTheme.typography.titleLarge,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                buildList {
+                    if (metadata.uploader.isNotBlank()) add(metadata.uploader)
+                    if (metadata.channel.isNotBlank() && metadata.channel != metadata.uploader) add(metadata.channel)
+                    if (metadata.durationSeconds > 0) add(Formatting.duration(metadata.durationSeconds))
+                    if (metadata.viewCount > 0) add(stringResource(R.string.views_count, Formatting.compactCount(metadata.viewCount)))
+                    if (metadata.isLive) add(stringResource(R.string.live))
+                    if (metadata.extractor.isNotBlank()) add(metadata.extractor)
+                }.joinToString(" \u00b7 "),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+    if (metadata.description.isNotBlank()) {
+        Text(
+            metadata.description,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+internal fun PreviewPlaylistSection(
+    metadata: MediaMetadata,
+    selectedIds: MutableList<String>,
+    playlistSearchState: MutableState<String>,
+    visibleEntries: List<PlaylistEntry>,
+    selectedIdSet: Set<String>,
+    selectedEntries: List<PlaylistEntry>,
+) {
+    var playlistSearch by playlistSearchState
+    if (metadata.isPlaylist) {
+        SectionTitle(
+            stringResource(R.string.preview_items),
+            subtitle = stringResource(
+                R.string.preview_selected_of,
+                selectedEntries.size,
+                metadata.playlistEntries.size,
+            ),
+        )
+        TextField(
+            value = playlistSearch,
+            onValueChange = { playlistSearch = it },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text(stringResource(R.string.preview_search_playlist)) },
+            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+            singleLine = true,
+            shape = MaterialTheme.shapes.medium,
+            colors = TextFieldDefaults.colors(
+                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
+                unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
+            ),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilledTonalButton(
+                onClick = {
+                    selectedIds.clear()
+                    selectedIds.addAll(metadata.playlistEntries.map { it.id.ifBlank { it.url } })
+                },
+                modifier = Modifier.weight(1f),
+            ) { Text(stringResource(R.string.select_all), maxLines = 1) }
+            FilledTonalButton(
+                onClick = { selectedIds.clear() },
+                modifier = Modifier.weight(1f),
+            ) { Text(stringResource(R.string.select_none), maxLines = 1) }
+            FilledTonalButton(
+                onClick = {
+                    val reversed = selectedEntries.reversed()
+                    selectedIds.clear()
+                    selectedIds.addAll(reversed.map { it.id.ifBlank { it.url } })
+                },
+                modifier = Modifier.weight(1f),
+            ) { Text(stringResource(R.string.reverse), maxLines = 1) }
+        }
+        Column(
+            modifier = Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            visibleEntries.forEach { entry ->
+                val key = entry.id.ifBlank { entry.url }
+                Column {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(MaterialTheme.shapes.medium)
+                            .clickable {
+                                if (selectedIdSet.contains(key)) {
+                                    selectedIds.remove(key)
+                                } else if (!selectedIds.contains(key)) {
+                                    selectedIds.add(key)
+                                }
+                            }
+                            .padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(
+                            checked = selectedIdSet.contains(key),
+                            onCheckedChange = { checked ->
+                                if (checked) { if (!selectedIds.contains(key)) selectedIds.add(key) } else selectedIds.remove(key)
+                            },
+                        )
+                        MediaThumbnail(
+                            url = entry.thumbnailUrl,
+                            contentDescription = null,
+                            modifier = Modifier.size(width = 76.dp, height = 46.dp),
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                entry.title,
+                                style = MaterialTheme.typography.titleSmall,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                buildList {
+                                    add("#${entry.index}")
+                                    if (entry.durationSeconds > 0) add(Formatting.duration(entry.durationSeconds))
+                                    if (entry.uploader.isNotBlank()) add(entry.uploader)
+                                }.joinToString(" · "),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun PreviewOptionsSection(
+    metadata: MediaMetadata,
+    cookieProfiles: List<CookieProfileUi>,
+    templates: List<TemplateUi>,
+    reduceMotion: Boolean,
+    onMessage: (String) -> Unit,
+    optionsState: MutableState<DownloadOptions>,
+    scheduledAtState: MutableState<Long>,
+    wifiChoiceState: MutableState<String>,
+    chargingChoiceState: MutableState<String>,
+    wifiOnly: Boolean?,
+    chargingOnly: Boolean?,
+    showDatePickerState: MutableState<Boolean>,
+    scheduleChoiceState: MutableState<String>,
+) {
+    var options by optionsState
+    var scheduledAt by scheduledAtState
+    var wifiChoice by wifiChoiceState
+    var chargingChoice by chargingChoiceState
+    var showDatePicker by showDatePickerState
+    var scheduleChoice by scheduleChoiceState
+    val previewContext = LocalContext.current
+    val metered = remember {
+        previewContext.getSystemService(android.net.ConnectivityManager::class.java)
+            ?.isActiveNetworkMetered == true
+    }
+    if (metered) {
+        Text(
+            stringResource(R.string.metered_warning),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error,
+        )
+    }
+
+    DownloadOptionsEditor(
+        options = options,
+        onOptionsChange = { options = it },
+        metadata = metadata,
+        cookieProfiles = cookieProfiles,
+        templates = templates,
+        summaryFirst = true,
+        reduceMotion = reduceMotion,
+        onApplyTemplate = { template ->
+            val candidate = options.applyTemplate(template)
+            val error = Arguments.validateOptions(candidate)
+            if (error != null) {
+                onMessage(error)
+            } else {
+                options = candidate
+            }
+        },
+        advancedContent = {
+            val scheduleLabels = mapOf(
+                "now" to stringResource(R.string.schedule_now),
+                "hour" to stringResource(R.string.schedule_in_hour),
+                "pick" to stringResource(R.string.schedule_pick),
+            )
+            DropdownField(
+                label = stringResource(R.string.schedule),
+                value = scheduleChoice,
+                options = scheduleLabels.keys.toList(),
+                optionLabel = { scheduleLabels.getValue(it) },
+                onValueChange = { choice ->
+                    scheduleChoice = choice
+                    when (choice) {
+                        "now" -> scheduledAt = 0
+                        "hour" -> scheduledAt = System.currentTimeMillis() + 60 * 60 * 1000
+                        "pick" -> showDatePicker = true
+                    }
+                },
+            )
+            if (scheduledAt > 0) {
+                Text(
+                    stringResource(R.string.scheduled_for, Formatting.dateTime(scheduledAt)),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(stringResource(R.string.wifi_only), style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        stringResource(R.string.wifi_only_sub),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = wifiOnly == true,
+                    onCheckedChange = { wifiChoice = it.toString() },
+                )
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(stringResource(R.string.charging_only), style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        stringResource(R.string.charging_only_sub),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = chargingOnly == true,
+                    onCheckedChange = { chargingChoice = it.toString() },
+                )
+            }
+        },
+    )
+}
+
+@Composable
+internal fun PreviewDownloadButton(
+    metadata: MediaMetadata,
+    options: DownloadOptions,
+    scheduledAt: Long,
+    wifiOnly: Boolean?,
+    chargingOnly: Boolean?,
+    selectedEntries: List<PlaylistEntry>,
+    onDownload: (List<PlaylistEntry>, DownloadOptions, Long, Boolean?, Boolean?) -> Unit,
+) {
     Button(
         onClick = {
             onDownload(selectedEntries, options, scheduledAt, wifiOnly, chargingOnly)
@@ -403,9 +518,19 @@ internal fun PreviewContent(
             },
         )
     }
-    Spacer(Modifier.height(12.dp))
-    }
+}
 
+@Composable
+internal fun PreviewSchedulePickers(
+    scheduledAtState: MutableState<Long>,
+    showDatePickerState: MutableState<Boolean>,
+    showTimePickerState: MutableState<Boolean>,
+    pendingDateMillisState: MutableState<Long>,
+) {
+    var scheduledAt by scheduledAtState
+    var showDatePicker by showDatePickerState
+    var showTimePicker by showTimePickerState
+    var pendingDateMillis by pendingDateMillisState
     if (showDatePicker) {
         val dateState = rememberDatePickerState(
             initialSelectedDateMillis = System.currentTimeMillis(),

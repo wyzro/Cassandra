@@ -7,8 +7,8 @@ import com.wyzro.cassandra.core.data.DownloadTaskEntity
 import com.wyzro.cassandra.core.data.toSummary
 import com.wyzro.cassandra.core.security.AesGcmSecretCipher
 import com.wyzro.cassandra.core.security.SecretVault
-import com.wyzro.cassandra.core.security.hasSecrets
-import com.wyzro.cassandra.core.security.withoutSecrets
+import com.wyzro.cassandra.core.model.hasSecrets
+import com.wyzro.cassandra.core.model.withoutSecrets
 import com.wyzro.cassandra.core.settings.AppSettings
 import com.wyzro.cassandra.core.util.Redaction
 import com.wyzro.cassandra.core.domain.BackupObservedSource

@@ -13,7 +13,7 @@ import com.wyzro.cassandra.core.model.DownloadSpec
 import com.wyzro.cassandra.core.security.AesGcmSecretCipher
 import com.wyzro.cassandra.core.security.PrivacyMigration
 import com.wyzro.cassandra.core.security.SecretVault
-import com.wyzro.cassandra.core.security.decryptedArguments
+import com.wyzro.cassandra.core.data.decryptedArguments
 import com.wyzro.cassandra.core.settings.SettingsStore
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking

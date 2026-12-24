@@ -21,7 +21,7 @@ import com.wyzro.cassandra.core.model.ErrorKind
 import com.wyzro.cassandra.core.model.TaskStatus
 import com.wyzro.cassandra.core.model.scrubbedForIncognito
 import com.wyzro.cassandra.core.security.CookieVault
-import com.wyzro.cassandra.core.security.withoutSecrets
+import com.wyzro.cassandra.core.model.withoutSecrets
 import com.wyzro.cassandra.core.settings.AppSettings
 import com.wyzro.cassandra.core.settings.SettingsStore
 import com.wyzro.cassandra.core.storage.StoragePublisher

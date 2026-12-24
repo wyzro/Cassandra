@@ -1,5 +1,17 @@
 package com.wyzro.cassandra.feature.cookies
 
+import androidx.compose.runtime.MutableState
+
+import androidx.compose.foundation.lazy.LazyListScope
+
+import androidx.activity.compose.ManagedActivityResultLauncher
+
+import android.net.Uri
+
+import android.content.res.Resources
+
+import android.content.Context
+
 import android.os.Build
 import android.graphics.Bitmap
 import android.net.http.SslError
@@ -233,6 +245,15 @@ internal val loginPresets = listOf(
     LoginPreset("Twitch", "https://www.twitch.tv/login", "twitch.tv", R.drawable.ic_brand_twitch, 0xFF9146FF),
     LoginPreset("Vimeo", "https://vimeo.com/log_in", "vimeo.com", R.drawable.ic_brand_vimeo, 0xFF1AB7EA),
 )
+internal class CookieActions(
+    val showMessage: (String) -> Unit,
+    val testCookieProfile: (String) -> Unit,
+    val setDefaultCookieProfile: (String, Boolean) -> Unit,
+    val importCookies: (String, String, String, Boolean) -> Unit,
+    val deleteCookieProfile: (String) -> Unit,
+    val clearCookieProfiles: () -> Unit,
+)
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun CookieProfilesScreen(
@@ -245,24 +266,44 @@ fun CookieProfilesScreen(
     val context = LocalContext.current
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
-    var loginSetupLabel by rememberSaveable { mutableStateOf<String?>(null) }
+    val actions = remember(viewModel) {
+        CookieActions(
+            showMessage = viewModel::showMessage,
+            testCookieProfile = viewModel::testCookieProfile,
+            setDefaultCookieProfile = viewModel::setDefaultCookieProfile,
+            importCookies = viewModel::importCookies,
+            deleteCookieProfile = viewModel::deleteCookieProfile,
+            clearCookieProfiles = viewModel::clearCookieProfiles,
+        )
+    }
+    val loginSetupLabelState = rememberSaveable { mutableStateOf<String?>(null) }
+    var loginSetupLabel by loginSetupLabelState
     val loginSetup = loginPresets.firstOrNull { it.label == loginSetupLabel }
-    var existingLoginSetupId by rememberSaveable { mutableStateOf<String?>(null) }
+    val existingLoginSetupIdState = rememberSaveable { mutableStateOf<String?>(null) }
+    var existingLoginSetupId by existingLoginSetupIdState
     val existingLoginSetup = profiles.firstOrNull { it.id == existingLoginSetupId }
-    var activeLogin by rememberSaveable(stateSaver = LoginRequestSaver) {
+    val activeLoginState = rememberSaveable(stateSaver = LoginRequestSaver) {
         mutableStateOf<LoginRequest?>(null)
     }
+    var activeLogin by activeLoginState
     // Cookie text is a credential: it stays in memory only, never in
     // saved instance state.
-    var importText by remember { mutableStateOf("") }
-    var importPreview by remember { mutableStateOf<CookieImportPreview?>(null) }
-    var pendingExportDialogId by rememberSaveable { mutableStateOf<String?>(null) }
+    val importTextState = remember { mutableStateOf("") }
+    var importText by importTextState
+    val importPreviewState = remember { mutableStateOf<CookieImportPreview?>(null) }
+    var importPreview by importPreviewState
+    val pendingExportDialogIdState = rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingExportDialogId by pendingExportDialogIdState
     val pendingExport = profiles.firstOrNull { it.id == pendingExportDialogId }
-    var pendingExportId by rememberSaveable { mutableStateOf<String?>(null) }
-    var pendingDeleteId by rememberSaveable { mutableStateOf<String?>(null) }
+    val pendingExportIdState = rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingExportId by pendingExportIdState
+    val pendingDeleteIdState = rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingDeleteId by pendingDeleteIdState
     val pendingDelete = profiles.firstOrNull { it.id == pendingDeleteId }
-    var showClearAll by rememberSaveable { mutableStateOf(false) }
-    var showSiteList by rememberSaveable { mutableStateOf(false) }
+    val showClearAllState = rememberSaveable { mutableStateOf(false) }
+    var showClearAll by showClearAllState
+    val showSiteListState = rememberSaveable { mutableStateOf(false) }
+    var showSiteList by showSiteListState
 
     val importLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
@@ -337,61 +378,14 @@ fun CookieProfilesScreen(
 
     Scaffold(
         topBar = {
-            PageTopBar(
-                title = stringResource(R.string.nav_cookies),
-                navigationIcon = {
-                    if (showBack) {
-                        IconButton(onClick = onBack) {
-                            Icon(
-                                Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = stringResource(R.string.ui_back),
-                            )
-                        }
-                    }
-                },
-                actions = {
-                    if (profiles.isNotEmpty()) {
-                        var menuExpanded by remember { mutableStateOf(false) }
-                        Box {
-                            IconButton(onClick = { menuExpanded = true }) {
-                                Icon(
-                                    Icons.Filled.MoreVert,
-                                    contentDescription = stringResource(
-                                        R.string.cookies_more_actions,
-                                    ),
-                                )
-                            }
-                            DropdownMenu(
-                                expanded = menuExpanded,
-                                onDismissRequest = { menuExpanded = false },
-                            ) {
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(stringResource(R.string.ui_clear_login_browser_data))
-                                    },
-                                    onClick = {
-                                        menuExpanded = false
-                                        CookieCapture.clearWebViewData(context)
-                                        viewModel.showMessage(
-                                            resources.getString(
-                                                R.string.ui_login_browser_data_cleared,
-                                            ),
-                                        )
-                                    },
-                                )
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(stringResource(R.string.ui_delete_all_cookie_profiles))
-                                    },
-                                    onClick = {
-                                        menuExpanded = false
-                                        showClearAll = true
-                                    },
-                                )
-                            }
-                        }
-                    }
-                },
+            CookieProfilesTopBar(
+                profiles = profiles,
+                context = context,
+                resources = resources,
+                showClearAllState = showClearAllState,
+                onBack = onBack,
+                showBack = showBack,
+                actions = actions,
             )
         },
     ) { padding ->
@@ -404,68 +398,212 @@ fun CookieProfilesScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item {
-                Button(
-                    onClick = { showSiteList = true },
-                    modifier = Modifier.fillMaxWidth().height(48.dp),
-                ) {
-                    Icon(
-                        Icons.Filled.Add,
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.cookies_add_account))
-                }
-                Spacer(Modifier.height(12.dp))
-                FilledTonalButton(
-                    onClick = {
-                        importLauncher.launch(
-                            arrayOf("text/plain", "text/*", "application/octet-stream"),
-                        )
-                    },
-                    modifier = Modifier.fillMaxWidth().height(48.dp),
-                ) {
-                    Icon(Icons.Filled.FileUpload, contentDescription = null, modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.ui_import_cookies_txt))
-                }
-            }
-
-            item {
-SectionTitle(title = stringResource(R.string.cookies_saved_profiles))
-            }
-
-            if (profiles.isEmpty()) {
-                item {
-                    EmptyState(
-                        icon = Icons.Filled.Cookie,
-                        title = stringResource(R.string.cookies_empty_title),
-                        message = stringResource(R.string.cookies_empty_body),
-                    )
-                }
-            } else {
-                items(profiles, key = { it.id }) { profile ->
-                    CookieProfileCard(
-                        profile = profile,
-                        onTest = {
-                            viewModel.testCookieProfile(profile.id)
-                            onOpenHome()
-                        },
-                        onSignInAgain = { existingLoginSetupId = profile.id },
-                        onDefaultChange = { isDefault ->
-                            viewModel.setDefaultCookieProfile(profile.id, isDefault)
-                        },
-                        onExport = { pendingExportDialogId = profile.id },
-                        onDelete = { pendingDeleteId = profile.id },
-                    )
-                }
-            }
+            cookieProfilesSection(
+                profiles = profiles,
+                showSiteListState = showSiteListState,
+                existingLoginSetupIdState = existingLoginSetupIdState,
+                pendingExportDialogIdState = pendingExportDialogIdState,
+                pendingDeleteIdState = pendingDeleteIdState,
+                importLauncher = importLauncher,
+                actions = actions,
+                onOpenHome = onOpenHome,
+            )
 
         }
         }
     }
 
+    CookieDialogsHost(
+        loginSetup = loginSetup,
+        loginSetupLabelState = loginSetupLabelState,
+        existingLoginSetup = existingLoginSetup,
+        existingLoginSetupIdState = existingLoginSetupIdState,
+        activeLoginState = activeLoginState,
+        importTextState = importTextState,
+        importPreviewState = importPreviewState,
+        pendingExport = pendingExport,
+        pendingExportDialogIdState = pendingExportDialogIdState,
+        pendingExportIdState = pendingExportIdState,
+        pendingDelete = pendingDelete,
+        pendingDeleteIdState = pendingDeleteIdState,
+        showClearAllState = showClearAllState,
+        showSiteListState = showSiteListState,
+        exportLauncher = exportLauncher,
+        actions = actions,
+    )
+}
+
+@Composable
+internal fun CookieProfilesTopBar(
+    profiles: List<CookieProfileUi>,
+    context: Context,
+    resources: Resources,
+    showClearAllState: MutableState<Boolean>,
+    onBack: () -> Unit,
+    showBack: Boolean,
+    actions: CookieActions,
+) {
+    var showClearAll by showClearAllState
+    PageTopBar(
+        title = stringResource(R.string.nav_cookies),
+        navigationIcon = {
+            if (showBack) {
+                IconButton(onClick = onBack) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = stringResource(R.string.ui_back),
+                    )
+                }
+            }
+        },
+        actions = {
+            if (profiles.isNotEmpty()) {
+                var menuExpanded by remember { mutableStateOf(false) }
+                Box {
+                    IconButton(onClick = { menuExpanded = true }) {
+                        Icon(
+                            Icons.Filled.MoreVert,
+                            contentDescription = stringResource(
+                                R.string.cookies_more_actions,
+                            ),
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = menuExpanded,
+                        onDismissRequest = { menuExpanded = false },
+                    ) {
+                        DropdownMenuItem(
+                            text = {
+                                Text(stringResource(R.string.ui_clear_login_browser_data))
+                            },
+                            onClick = {
+                                menuExpanded = false
+                                CookieCapture.clearWebViewData(context)
+                                actions.showMessage(
+                                    resources.getString(
+                                        R.string.ui_login_browser_data_cleared,
+                                    ),
+                                )
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = {
+                                Text(stringResource(R.string.ui_delete_all_cookie_profiles))
+                            },
+                            onClick = {
+                                menuExpanded = false
+                                showClearAll = true
+                            },
+                        )
+                    }
+                }
+            }
+        },
+    )
+}
+
+internal fun LazyListScope.cookieProfilesSection(
+    profiles: List<CookieProfileUi>,
+    showSiteListState: MutableState<Boolean>,
+    existingLoginSetupIdState: MutableState<String?>,
+    pendingExportDialogIdState: MutableState<String?>,
+    pendingDeleteIdState: MutableState<String?>,
+    importLauncher: ManagedActivityResultLauncher<Array<String>, Uri?>,
+    actions: CookieActions,
+    onOpenHome: () -> Unit,
+) {
+    var showSiteList by showSiteListState
+    var existingLoginSetupId by existingLoginSetupIdState
+    var pendingExportDialogId by pendingExportDialogIdState
+    var pendingDeleteId by pendingDeleteIdState
+    item {
+        Button(
+            onClick = { showSiteList = true },
+            modifier = Modifier.fillMaxWidth().height(48.dp),
+        ) {
+            Icon(
+                Icons.Filled.Add,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.cookies_add_account))
+        }
+        Spacer(Modifier.height(12.dp))
+        FilledTonalButton(
+            onClick = {
+                importLauncher.launch(
+                    arrayOf("text/plain", "text/*", "application/octet-stream"),
+                )
+            },
+            modifier = Modifier.fillMaxWidth().height(48.dp),
+        ) {
+            Icon(Icons.Filled.FileUpload, contentDescription = null, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.ui_import_cookies_txt))
+        }
+    }
+
+    item {
+SectionTitle(title = stringResource(R.string.cookies_saved_profiles))
+    }
+
+    if (profiles.isEmpty()) {
+        item {
+            EmptyState(
+                icon = Icons.Filled.Cookie,
+                title = stringResource(R.string.cookies_empty_title),
+                message = stringResource(R.string.cookies_empty_body),
+            )
+        }
+    } else {
+        items(profiles, key = { it.id }) { profile ->
+            CookieProfileCard(
+                profile = profile,
+                onTest = {
+                    actions.testCookieProfile(profile.id)
+                    onOpenHome()
+                },
+                onSignInAgain = { existingLoginSetupId = profile.id },
+                onDefaultChange = { isDefault ->
+                    actions.setDefaultCookieProfile(profile.id, isDefault)
+                },
+                onExport = { pendingExportDialogId = profile.id },
+                onDelete = { pendingDeleteId = profile.id },
+            )
+        }
+    }
+}
+
+@Composable
+internal fun CookieDialogsHost(
+    loginSetup: LoginPreset?,
+    loginSetupLabelState: MutableState<String?>,
+    existingLoginSetup: CookieProfileUi?,
+    existingLoginSetupIdState: MutableState<String?>,
+    activeLoginState: MutableState<LoginRequest?>,
+    importTextState: MutableState<String>,
+    importPreviewState: MutableState<CookieImportPreview?>,
+    pendingExport: CookieProfileUi?,
+    pendingExportDialogIdState: MutableState<String?>,
+    pendingExportIdState: MutableState<String?>,
+    pendingDelete: CookieProfileUi?,
+    pendingDeleteIdState: MutableState<String?>,
+    showClearAllState: MutableState<Boolean>,
+    showSiteListState: MutableState<Boolean>,
+    exportLauncher: ManagedActivityResultLauncher<String, Uri?>,
+    actions: CookieActions,
+) {
+    var loginSetupLabel by loginSetupLabelState
+    var existingLoginSetupId by existingLoginSetupIdState
+    var activeLogin by activeLoginState
+    var importText by importTextState
+    var importPreview by importPreviewState
+    var pendingExportDialogId by pendingExportDialogIdState
+    var pendingExportId by pendingExportIdState
+    var pendingDeleteId by pendingDeleteIdState
+    var showClearAll by showClearAllState
+    var showSiteList by showSiteListState
     if (showSiteList) {
         SiteListDialog(
             onDismiss = { showSiteList = false },
@@ -524,11 +662,11 @@ SectionTitle(title = stringResource(R.string.cookies_saved_profiles))
                 importText = ""
             },
             onImport = { label, domainFilter, isDefault ->
-                viewModel.importCookies(
-                    label = label,
-                    text = importText,
-                    domainFilter = domainFilter,
-                    isDefaultForSite = isDefault,
+                actions.importCookies(
+                    label,
+                    importText,
+                    domainFilter,
+                    isDefault,
                 )
                 importPreview = null
                 importText = ""
@@ -578,7 +716,7 @@ SectionTitle(title = stringResource(R.string.cookies_saved_profiles))
             confirmButton = {
                 TextButton(
                     onClick = {
-                        viewModel.deleteCookieProfile(profile.id)
+                        actions.deleteCookieProfile(profile.id)
                         pendingDeleteId = null
                     },
                 ) {
@@ -603,7 +741,7 @@ SectionTitle(title = stringResource(R.string.cookies_saved_profiles))
             confirmButton = {
                 TextButton(
                     onClick = {
-                        viewModel.clearCookieProfiles()
+                        actions.clearCookieProfiles()
                         showClearAll = false
                     },
                 ) {

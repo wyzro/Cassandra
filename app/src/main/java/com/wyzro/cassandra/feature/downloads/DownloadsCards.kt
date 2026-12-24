@@ -223,7 +223,9 @@ internal fun TaskCard(
     layout: AdaptiveLayout,
     compact: Boolean,
     showThumbnail: Boolean,
-    viewModel: CassandraViewModel,
+    onPause: () -> Unit,
+    onResume: () -> Unit,
+    onRetry: () -> Unit,
 ) {
     val context = LocalContext.current
     val statusLabel = downloadStatusLabel(task.status)
@@ -307,7 +309,7 @@ internal fun TaskCard(
                 if (!selectionMode) {
                     when (task.status) {
                         "RUNNING", "QUEUED", "PROBING" -> FilledTonalIconButton(
-                            onClick = { viewModel.pause(task.id) },
+                            onClick = onPause,
                         ) {
                             Icon(
                                 Icons.Filled.Pause,
@@ -315,7 +317,7 @@ internal fun TaskCard(
                             )
                         }
                         "PAUSED", "INTERRUPTED", "SCHEDULED" -> FilledTonalIconButton(
-                            onClick = { viewModel.resume(task.id) },
+                            onClick = onResume,
                         ) {
                             Icon(
                                 Icons.Filled.PlayArrow,
@@ -323,7 +325,7 @@ internal fun TaskCard(
                             )
                         }
                         "FAILED", "CANCELED" -> FilledTonalIconButton(
-                            onClick = { viewModel.retry(task.id) },
+                            onClick = onRetry,
                         ) {
                             Icon(
                                 Icons.Filled.Refresh,

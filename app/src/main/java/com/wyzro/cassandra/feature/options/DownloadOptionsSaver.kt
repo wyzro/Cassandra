@@ -2,7 +2,7 @@ package com.wyzro.cassandra.feature.options
 
 import androidx.compose.runtime.saveable.Saver
 import com.wyzro.cassandra.core.model.DownloadOptions
-import com.wyzro.cassandra.core.security.withoutSecrets
+import com.wyzro.cassandra.core.model.withoutSecrets
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 

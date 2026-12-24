@@ -1,5 +1,11 @@
 package com.wyzro.cassandra.feature.downloads
 
+import com.wyzro.cassandra.core.settings.AppSettings
+
+import androidx.compose.runtime.MutableState
+
+import androidx.compose.foundation.layout.ColumnScope
+
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.animation.core.animateFloatAsState
@@ -88,6 +94,19 @@ private enum class DownloadTab {
 
 private const val SEARCH_ITEM_THRESHOLD = 8
 
+internal class DownloadsActions(
+    val pause: (String) -> Unit,
+    val resume: (String) -> Unit,
+    val cancel: (String) -> Unit,
+    val retry: (String) -> Unit,
+    val reorder: (String, Int) -> Unit,
+    val pauseAll: () -> Unit,
+    val resumeAll: () -> Unit,
+    val cancelAll: () -> Unit,
+    val clearHistory: () -> Unit,
+    val remove: (String, Boolean) -> Unit,
+)
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun DownloadsScreen(
@@ -97,20 +116,41 @@ fun DownloadsScreen(
     val queueTasksRaw by viewModel.queueTasks.collectAsStateWithLifecycle()
     val historyTasksRaw by viewModel.historyTasks.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
-    var selectedTab by rememberSaveable { mutableStateOf(DownloadTab.QUEUE) }
-    var search by rememberSaveable { mutableStateOf("") }
-    var searchExpanded by rememberSaveable { mutableStateOf(false) }
-    var selectionMode by rememberSaveable { mutableStateOf(false) }
+    val selectedTabState = rememberSaveable { mutableStateOf(DownloadTab.QUEUE) }
+    var selectedTab by selectedTabState
+    val searchState = rememberSaveable { mutableStateOf("") }
+    var search by searchState
+    val searchExpandedState = rememberSaveable { mutableStateOf(false) }
+    var searchExpanded by searchExpandedState
+    val selectionModeState = rememberSaveable { mutableStateOf(false) }
+    var selectionMode by selectionModeState
     val selectedIds = rememberSaveable(
         saver = listSaver(
             save = { it.toList() },
             restore = { mutableStateListOf<String>().apply { addAll(it) } },
         ),
     ) { mutableStateListOf<String>() }
-    var showClearHistory by rememberSaveable { mutableStateOf(false) }
-    var showRemoveSelected by rememberSaveable { mutableStateOf(false) }
-    var showCancelAll by rememberSaveable { mutableStateOf(false) }
+    val showClearHistoryState = rememberSaveable { mutableStateOf(false) }
+    var showClearHistory by showClearHistoryState
+    val showRemoveSelectedState = rememberSaveable { mutableStateOf(false) }
+    var showRemoveSelected by showRemoveSelectedState
+    val showCancelAllState = rememberSaveable { mutableStateOf(false) }
+    var showCancelAll by showCancelAllState
     val searchFocusRequester = remember { FocusRequester() }
+    val actions = remember(viewModel) {
+        DownloadsActions(
+            pause = viewModel::pause,
+            resume = viewModel::resume,
+            cancel = viewModel::cancel,
+            retry = viewModel::retry,
+            reorder = viewModel::reorder,
+            pauseAll = viewModel::pauseAll,
+            resumeAll = viewModel::resumeAll,
+            cancelAll = viewModel::cancelAll,
+            clearHistory = viewModel::clearHistory,
+            remove = viewModel::remove,
+        )
+    }
 
     val queueTasks = remember(queueTasksRaw) {
         queueTasksRaw.sortedWith(taskComparator())
@@ -154,28 +194,11 @@ fun DownloadsScreen(
 
     Scaffold(
         topBar = {
-            PageTopBar(
-                title = stringResource(R.string.nav_downloads),
-                actions = {
-                    if (!selectionMode && showSearch) {
-                        IconButton(onClick = { searchExpanded = !searchExpanded }) {
-                            Icon(
-                                Icons.Filled.Search,
-                                contentDescription = stringResource(R.string.downloads_search),
-                            )
-                        }
-                    }
-                    if (!selectionMode && tabTasks.isNotEmpty()) {
-                        IconButton(onClick = { selectionMode = true }) {
-                            Icon(
-                                Icons.Filled.Checklist,
-                                contentDescription = stringResource(
-                                    R.string.downloads_select_tasks,
-                                ),
-                            )
-                        }
-                    }
-                },
+            DownloadsTopBar(
+                searchExpandedState = searchExpandedState,
+                selectionModeState = selectionModeState,
+                tabTasks = tabTasks,
+                showSearch = showSearch,
             )
         },
     ) { padding ->
@@ -190,263 +213,50 @@ fun DownloadsScreen(
                     top = if (layout.isLandscape && layout.isCompact) 12.dp else 16.dp,
                 ),
         ) {
-            if (selectionMode) {
-                SelectionBar(
-                    selectedCount = selectedIds.size,
-                    visibleCount = visibleTasks.size,
-                    isQueueTab = selectedTab == DownloadTab.QUEUE,
-                    singleSelectedId = selectedIds.singleOrNull(),
-                    onClose = ::exitSelection,
-                    onSelectAll = {
-                        selectedIds.clear()
-                        selectedIds.addAll(visibleTasks.map { it.id })
-                    },
-                    onClearSelection = { selectedIds.clear() },
-                    onPause = {
-                        selectedIds.toList().forEach(viewModel::pause)
-                        exitSelection()
-                    },
-                    onResume = {
-                        selectedIds.toList().forEach(viewModel::resume)
-                        exitSelection()
-                    },
-                    onCancel = {
-                        selectedIds.toList().forEach(viewModel::cancel)
-                        exitSelection()
-                    },
-                    onRetry = {
-                        selectedIds.toList().forEach(viewModel::retry)
-                        exitSelection()
-                    },
-                    onRemove = { showRemoveSelected = true },
-                    onMove = { taskId, direction -> viewModel.reorder(taskId, direction) },
-                    onPauseAll = {
-                        viewModel.pauseAll()
-                        exitSelection()
-                    },
-                    onResumeAll = {
-                        viewModel.resumeAll()
-                        exitSelection()
-                    },
-                    onCancelAll = { showCancelAll = true },
-                    onClearHistory = { showClearHistory = true },
-                )
-            }
+            DownloadsSelectionSection(
+                selectedTab = selectedTab,
+                selectedIds = selectedIds,
+                visibleTasks = visibleTasks,
+                showClearHistoryState = showClearHistoryState,
+                showRemoveSelectedState = showRemoveSelectedState,
+                showCancelAllState = showCancelAllState,
+                onExitSelection = ::exitSelection,
+                actions = actions,
+            )
 
-            Spacer(Modifier.height(12.dp))
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                DownloadTab.entries.forEachIndexed { index, tab ->
-                    SegmentedButton(
-                        selected = selectedTab == tab,
-                        onClick = {
-                            if (selectedTab != tab) {
-                                selectedTab = tab
-                                exitSelection()
-                            }
-                        },
-                        shape = SegmentedButtonDefaults.itemShape(
-                            index = index,
-                            count = DownloadTab.entries.size,
-                        ),
-                        icon = {},
-                        colors = SegmentedButtonDefaults.colors(
-                            activeContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                            activeContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                            activeBorderColor = androidx.compose.ui.graphics.Color.Transparent,
-                            inactiveContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                            inactiveContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            inactiveBorderColor = androidx.compose.ui.graphics.Color.Transparent,
-                        ),
-                    ) {
-                        Text(
-                            text = stringResource(
-                                when (tab) {
-                                    DownloadTab.QUEUE -> R.string.downloads_tab_queue
-                                    DownloadTab.HISTORY -> R.string.downloads_tab_history
-                                },
-                            ),
-                            maxLines = 1,
-                            softWrap = false,
-                        )
-                    }
-                }
-            }
+            DownloadsTabsAndSearch(
+                selectedTabState = selectedTabState,
+                searchState = searchState,
+                searchExpandedState = searchExpandedState,
+                searchFocusRequester = searchFocusRequester,
+                showSearch = showSearch,
+                onExitSelection = ::exitSelection,
+            )
 
-            if (searchExpanded && showSearch) {
-                Column {
-                    Spacer(Modifier.height(12.dp))
-                    TextField(
-                        value = search,
-                        onValueChange = { search = it },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .focusRequester(searchFocusRequester),
-                        placeholder = { Text(stringResource(R.string.downloads_search)) },
-                        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                        trailingIcon = {
-                            IconButton(
-                                onClick = {
-                                    search = ""
-                                    searchExpanded = false
-                                },
-                            ) {
-                                Icon(
-                                    Icons.Filled.Close,
-                                    contentDescription = stringResource(
-                                        R.string.downloads_clear_search,
-                                    ),
-                                )
-                            }
-                        },
-                        singleLine = true,
-                        shape = MaterialTheme.shapes.medium,
-                        colors = TextFieldDefaults.colors(
-                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                            focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
-                            unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
-                        ),
-                    )
-                }
-            }
-
-            if (visibleTasks.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                    contentAlignment = Alignment.TopCenter,
-                ) {
-                    Text(
-                        text = stringResource(
-                            when {
-                                search.isNotBlank() -> R.string.downloads_no_results
-                                selectedTab == DownloadTab.QUEUE ->
-                                    R.string.downloads_empty_queue_title
-                                else -> R.string.downloads_empty_history_title
-                            },
-                        ),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(top = 32.dp, start = 16.dp, end = 16.dp),
-                    )
-                }
-            } else {
-                LazyVerticalGrid(
-                    columns = GridCells.Adaptive(
-                        minSize = if (layout.isExpanded) 340.dp else 320.dp,
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                    contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    items(visibleTasks, key = { it.id }) { task ->
-                        TaskCard(
-                            task = task,
-                            selectionMode = selectionMode,
-                            selected = selectedIds.contains(task.id),
-                            onSelectionChange = { selected ->
-                                if (selected) {
-                                    if (!selectedIds.contains(task.id)) selectedIds.add(task.id)
-                                } else {
-                                    selectedIds.remove(task.id)
-                                }
-                            },
-                            onOpen = { onOpenTask(task.id) },
-                            onLongPress = {
-                                selectionMode = true
-                                if (!selectedIds.contains(task.id)) selectedIds.add(task.id)
-                            },
-                            layout = layout,
-                            compact = settings.compactCards,
-                            showThumbnail = settings.showThumbnails,
-                            viewModel = viewModel,
-                        )
-                    }
-                }
-            }
+            DownloadsTaskGrid(
+                settings = settings,
+                selectedTab = selectedTab,
+                search = search,
+                selectionModeState = selectionModeState,
+                selectedIds = selectedIds,
+                visibleTasks = visibleTasks,
+                layout = layout,
+                actions = actions,
+                onOpenTask = onOpenTask,
+            )
         }
     }
     }
     }
 
-    if (showCancelAll) {
-        AlertDialog(
-            onDismissRequest = { showCancelAll = false },
-            title = { Text(stringResource(R.string.ui_cancel_all_active_downloads)) },
-            text = {
-                Text(
-                    stringResource(R.string.ui_this_affects_the_whole_queue_not_only_visible_it),
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        viewModel.cancelAll()
-                        showCancelAll = false
-                        exitSelection()
-                    },
-                ) { Text(stringResource(R.string.ui_cancel_all)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showCancelAll = false }) {
-                    Text(stringResource(R.string.ui_keep_downloads))
-                }
-            },
-        )
-    }
-
-    if (showRemoveSelected) {
-        AlertDialog(
-            onDismissRequest = { showRemoveSelected = false },
-            title = { Text(stringResource(R.string.audit_remove_downloads, selectedIds.size)) },
-            text = {
-                Text(
-                    stringResource(R.string.ui_items_will_be_removed_from_cassandra_downloaded),
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        selectedIds.toList().forEach { viewModel.remove(it, deleteFile = false) }
-                        exitSelection()
-                        showRemoveSelected = false
-                    },
-                ) { Text(stringResource(R.string.ui_remove)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showRemoveSelected = false }) {
-                    Text(stringResource(R.string.cancel))
-                }
-            },
-        )
-    }
-
-    if (showClearHistory) {
-        AlertDialog(
-            onDismissRequest = { showClearHistory = false },
-            title = { Text(stringResource(R.string.ui_clear_download_history_2)) },
-            text = { Text(stringResource(R.string.ui_downloaded_files_will_not_be_deleted)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        viewModel.clearHistory()
-                        showClearHistory = false
-                        exitSelection()
-                    },
-                ) { Text(stringResource(R.string.downloads_clear_history)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showClearHistory = false }) {
-                    Text(stringResource(R.string.cancel))
-                }
-            },
-        )
-    }
+    DownloadsDialogs(
+        selectedIds = selectedIds,
+        showClearHistoryState = showClearHistoryState,
+        showRemoveSelectedState = showRemoveSelectedState,
+        showCancelAllState = showCancelAllState,
+        onExitSelection = ::exitSelection,
+        actions = actions,
+    )
 }
 
 
@@ -470,4 +280,347 @@ internal fun downloadStatusLabel(status: String): String {
     )
 }
 
+@Composable
+internal fun DownloadsTopBar(
+    searchExpandedState: MutableState<Boolean>,
+    selectionModeState: MutableState<Boolean>,
+    tabTasks: List<TaskSummary>,
+    showSearch: Boolean,
+) {
+    var searchExpanded by searchExpandedState
+    var selectionMode by selectionModeState
+    PageTopBar(
+        title = stringResource(R.string.nav_downloads),
+        actions = {
+            if (!selectionMode && showSearch) {
+                IconButton(onClick = { searchExpanded = !searchExpanded }) {
+                    Icon(
+                        Icons.Filled.Search,
+                        contentDescription = stringResource(R.string.downloads_search),
+                    )
+                }
+            }
+            if (!selectionMode && tabTasks.isNotEmpty()) {
+                IconButton(onClick = { selectionMode = true }) {
+                    Icon(
+                        Icons.Filled.Checklist,
+                        contentDescription = stringResource(
+                            R.string.downloads_select_tasks,
+                        ),
+                    )
+                }
+            }
+        },
+    )
+}
 
+@Composable
+internal fun DownloadsSelectionSection(
+    selectedTab: DownloadTab,
+    selectedIds: MutableList<String>,
+    visibleTasks: List<TaskSummary>,
+    showClearHistoryState: MutableState<Boolean>,
+    showRemoveSelectedState: MutableState<Boolean>,
+    showCancelAllState: MutableState<Boolean>,
+    onExitSelection: () -> Unit,
+    actions: DownloadsActions,
+) {
+    var showClearHistory by showClearHistoryState
+    var showRemoveSelected by showRemoveSelectedState
+    var showCancelAll by showCancelAllState
+    if (selectionMode) {
+        SelectionBar(
+            selectedCount = selectedIds.size,
+            visibleCount = visibleTasks.size,
+            isQueueTab = selectedTab == DownloadTab.QUEUE,
+            singleSelectedId = selectedIds.singleOrNull(),
+            onClose = onExitSelection,
+            onSelectAll = {
+                selectedIds.clear()
+                selectedIds.addAll(visibleTasks.map { it.id })
+            },
+            onClearSelection = { selectedIds.clear() },
+            onPause = {
+                selectedIds.toList().forEach(actions.pause)
+                onExitSelection()
+            },
+            onResume = {
+                selectedIds.toList().forEach(actions.resume)
+                onExitSelection()
+            },
+            onCancel = {
+                selectedIds.toList().forEach(actions.cancel)
+                onExitSelection()
+            },
+            onRetry = {
+                selectedIds.toList().forEach(actions.retry)
+                onExitSelection()
+            },
+            onRemove = { showRemoveSelected = true },
+            onMove = { taskId, direction -> actions.reorder(taskId, direction) },
+            onPauseAll = {
+                actions.pauseAll()
+                onExitSelection()
+            },
+            onResumeAll = {
+                actions.resumeAll()
+                onExitSelection()
+            },
+            onCancelAll = { showCancelAll = true },
+            onClearHistory = { showClearHistory = true },
+        )
+    }
+}
+
+@Composable
+internal fun DownloadsTabsAndSearch(
+    selectedTabState: MutableState<DownloadTab>,
+    searchState: MutableState<String>,
+    searchExpandedState: MutableState<Boolean>,
+    searchFocusRequester: FocusRequester,
+    showSearch: Boolean,
+    onExitSelection: () -> Unit,
+) {
+    var selectedTab by selectedTabState
+    var search by searchState
+    var searchExpanded by searchExpandedState
+    Spacer(Modifier.height(12.dp))
+    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+        DownloadTab.entries.forEachIndexed { index, tab ->
+            SegmentedButton(
+                selected = selectedTab == tab,
+                onClick = {
+                    if (selectedTab != tab) {
+                        selectedTab = tab
+                        onExitSelection()
+                    }
+                },
+                shape = SegmentedButtonDefaults.itemShape(
+                    index = index,
+                    count = DownloadTab.entries.size,
+                ),
+                icon = {},
+                colors = SegmentedButtonDefaults.colors(
+                    activeContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                    activeContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    activeBorderColor = androidx.compose.ui.graphics.Color.Transparent,
+                    inactiveContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    inactiveContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    inactiveBorderColor = androidx.compose.ui.graphics.Color.Transparent,
+                ),
+            ) {
+                Text(
+                    text = stringResource(
+                        when (tab) {
+                            DownloadTab.QUEUE -> R.string.downloads_tab_queue
+                            DownloadTab.HISTORY -> R.string.downloads_tab_history
+                        },
+                    ),
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
+        }
+    }
+
+    if (searchExpanded && showSearch) {
+        Column {
+            Spacer(Modifier.height(12.dp))
+            TextField(
+                value = search,
+                onValueChange = { search = it },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusRequester(searchFocusRequester),
+                placeholder = { Text(stringResource(R.string.downloads_search)) },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                trailingIcon = {
+                    IconButton(
+                        onClick = {
+                            search = ""
+                            searchExpanded = false
+                        },
+                    ) {
+                        Icon(
+                            Icons.Filled.Close,
+                            contentDescription = stringResource(
+                                R.string.downloads_clear_search,
+                            ),
+                        )
+                    }
+                },
+                singleLine = true,
+                shape = MaterialTheme.shapes.medium,
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
+                    unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
+                ),
+            )
+        }
+    }
+}
+
+@Composable
+internal fun ColumnScope.DownloadsTaskGrid(
+    settings: AppSettings,
+    selectedTab: DownloadTab,
+    search: String,
+    selectionModeState: MutableState<Boolean>,
+    selectedIds: MutableList<String>,
+    visibleTasks: List<TaskSummary>,
+    layout: AdaptiveLayout,
+    actions: DownloadsActions,
+    onOpenTask: (String) -> Unit,
+) {
+    var selectionMode by selectionModeState
+    if (visibleTasks.isEmpty()) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            Text(
+                text = stringResource(
+                    when {
+                        search.isNotBlank() -> R.string.downloads_no_results
+                        selectedTab == DownloadTab.QUEUE ->
+                            R.string.downloads_empty_queue_title
+                        else -> R.string.downloads_empty_history_title
+                    },
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 32.dp, start = 16.dp, end = 16.dp),
+            )
+        }
+    } else {
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(
+                minSize = if (layout.isExpanded) 340.dp else 320.dp,
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+            contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            items(visibleTasks, key = { it.id }) { task ->
+                TaskCard(
+                    task = task,
+                    selectionMode = selectionMode,
+                    selected = selectedIds.contains(task.id),
+                    onSelectionChange = { selected ->
+                        if (selected) {
+                            if (!selectedIds.contains(task.id)) selectedIds.add(task.id)
+                        } else {
+                            selectedIds.remove(task.id)
+                        }
+                    },
+                    onOpen = { onOpenTask(task.id) },
+                    onLongPress = {
+                        selectionMode = true
+                        if (!selectedIds.contains(task.id)) selectedIds.add(task.id)
+                    },
+                    layout = layout,
+                    compact = settings.compactCards,
+                    showThumbnail = settings.showThumbnails,
+                    onPause = { actions.pause(task.id) },
+                    onResume = { actions.resume(task.id) },
+                    onRetry = { actions.retry(task.id) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun DownloadsDialogs(
+    selectedIds: MutableList<String>,
+    showClearHistoryState: MutableState<Boolean>,
+    showRemoveSelectedState: MutableState<Boolean>,
+    showCancelAllState: MutableState<Boolean>,
+    onExitSelection: () -> Unit,
+    actions: DownloadsActions,
+) {
+    var showClearHistory by showClearHistoryState
+    var showRemoveSelected by showRemoveSelectedState
+    var showCancelAll by showCancelAllState
+    if (showCancelAll) {
+        AlertDialog(
+            onDismissRequest = { showCancelAll = false },
+            title = { Text(stringResource(R.string.ui_cancel_all_active_downloads)) },
+            text = {
+                Text(
+                    stringResource(R.string.ui_this_affects_the_whole_queue_not_only_visible_it),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        actions.cancelAll()
+                        showCancelAll = false
+                        onExitSelection()
+                    },
+                ) { Text(stringResource(R.string.ui_cancel_all)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCancelAll = false }) {
+                    Text(stringResource(R.string.ui_keep_downloads))
+                }
+            },
+        )
+    }
+
+    if (showRemoveSelected) {
+        AlertDialog(
+            onDismissRequest = { showRemoveSelected = false },
+            title = { Text(stringResource(R.string.audit_remove_downloads, selectedIds.size)) },
+            text = {
+                Text(
+                    stringResource(R.string.ui_items_will_be_removed_from_cassandra_downloaded),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        selectedIds.toList().forEach { actions.remove(it, false) }
+                        onExitSelection()
+                        showRemoveSelected = false
+                    },
+                ) { Text(stringResource(R.string.ui_remove)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRemoveSelected = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
+    }
+
+    if (showClearHistory) {
+        AlertDialog(
+            onDismissRequest = { showClearHistory = false },
+            title = { Text(stringResource(R.string.ui_clear_download_history_2)) },
+            text = { Text(stringResource(R.string.ui_downloaded_files_will_not_be_deleted)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        actions.clearHistory()
+                        showClearHistory = false
+                        onExitSelection()
+                    },
+                ) { Text(stringResource(R.string.downloads_clear_history)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearHistory = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
+    }
+}

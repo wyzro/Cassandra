@@ -1,8 +1,8 @@
 package com.wyzro.cassandra.core.domain
 
 import com.wyzro.cassandra.core.model.DownloadOptions
-import com.wyzro.cassandra.core.security.hasSecrets
-import com.wyzro.cassandra.core.security.withoutSecrets
+import com.wyzro.cassandra.core.model.hasSecrets
+import com.wyzro.cassandra.core.model.withoutSecrets
 import com.wyzro.cassandra.core.settings.AppSettings
 import com.wyzro.cassandra.core.util.Arguments
 import kotlinx.serialization.Serializable

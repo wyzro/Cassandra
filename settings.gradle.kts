@@ -16,3 +16,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "Cassandra"
 include(":app")
+include(":core:model")
