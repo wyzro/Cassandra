@@ -142,7 +142,7 @@ fun HomeScreen(
     val searchSource = SearchSource.entries
         .firstOrNull { it.name == settings.lastSearchSource } ?: SearchSource.YOUTUBE
     val snackbarHostState = remember { SnackbarHostState() }
-    var options by rememberSaveable(saver = DownloadOptionsSaver) {
+    var options by rememberSaveable(stateSaver = DownloadOptionsSaver) {
         mutableStateOf(DownloadOptions())
     }
     var optionsLoaded by rememberSaveable { mutableStateOf(false) }
@@ -1009,7 +1009,7 @@ private fun PreviewContent(
         Boolean?,
     ) -> Unit,
 ) {
-    var options by rememberSaveable(metadata.id, url, saver = DownloadOptionsSaver) {
+    var options by rememberSaveable(metadata.id, url, stateSaver = DownloadOptionsSaver) {
         mutableStateOf(initialOptions)
     }
     val selectedIds = rememberSaveable(

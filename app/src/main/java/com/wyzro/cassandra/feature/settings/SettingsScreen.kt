@@ -400,7 +400,7 @@ fun SettingsScreen(
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
 
-    var defaultOptions by rememberSaveable(saver = DownloadOptionsSaver) {
+    var defaultOptions by rememberSaveable(stateSaver = DownloadOptionsSaver) {
         mutableStateOf(DownloadOptions())
     }
     var defaultOptionsLoaded by rememberSaveable { mutableStateOf(false) }
@@ -2300,7 +2300,7 @@ private fun TemplateEditorDialog(
     var arguments by remember(template?.id) {
         mutableStateOf(template?.decryptedArguments().orEmpty())
     }
-    var options by rememberSaveable(template?.id, saver = DownloadOptionsSaver) {
+    var options by rememberSaveable(template?.id, stateSaver = DownloadOptionsSaver) {
         mutableStateOf(
             template?.optionsJson
                 ?.takeIf { it.isNotBlank() }
@@ -2368,7 +2368,7 @@ private fun ObservedSourceEditorDialog(
         mutableStateOf(source?.chargingOnly ?: false)
     }
     var enabled by rememberSaveable(source?.id) { mutableStateOf(source?.enabled ?: true) }
-    var options by rememberSaveable(source?.id, saver = DownloadOptionsSaver) {
+    var options by rememberSaveable(source?.id, stateSaver = DownloadOptionsSaver) {
         mutableStateOf(
             source?.optionsJson
                 ?.takeIf { it.isNotBlank() }

@@ -134,7 +134,7 @@ private fun QuickDownloadSheet(
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val cookieProfiles by viewModel.cookieProfiles.collectAsStateWithLifecycle()
     val templates by viewModel.templates.collectAsStateWithLifecycle()
-    var options by rememberSaveable(saver = DownloadOptionsSaver) {
+    var options by rememberSaveable(stateSaver = DownloadOptionsSaver) {
         mutableStateOf(DownloadOptions())
     }
     var loaded by rememberSaveable { mutableStateOf(false) }

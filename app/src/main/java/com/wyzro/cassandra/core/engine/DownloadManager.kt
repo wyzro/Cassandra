@@ -411,12 +411,20 @@ class DownloadManager(
         }
     }
 
+    private val wakeCheckInFlight = AtomicBoolean(false)
+
     private fun wakeIfQueued() {
         notifyQueueChanged()
-        if (queueOwners.get() == 0) {
+        if (queueOwners.get() == 0 &&
+            wakeCheckInFlight.compareAndSet(false, true)
+        ) {
             scope.launch {
-                if (database.downloadTasks().getQueued(limit = 1).isNotEmpty()) {
-                    startService()
+                try {
+                    if (database.downloadTasks().getQueued(limit = 1).isNotEmpty()) {
+                        startService()
+                    }
+                } finally {
+                    wakeCheckInFlight.set(false)
                 }
             }
         }

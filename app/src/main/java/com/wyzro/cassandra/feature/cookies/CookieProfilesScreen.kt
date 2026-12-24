@@ -259,7 +259,7 @@ fun CookieProfilesScreen(
     val loginSetup = loginPresets.firstOrNull { it.label == loginSetupLabel }
     var existingLoginSetupId by rememberSaveable { mutableStateOf<String?>(null) }
     val existingLoginSetup = profiles.firstOrNull { it.id == existingLoginSetupId }
-    var activeLogin by rememberSaveable(saver = LoginRequestSaver) {
+    var activeLogin by rememberSaveable(stateSaver = LoginRequestSaver) {
         mutableStateOf<LoginRequest?>(null)
     }
     // Cookie text is a credential: it stays in memory only, never in
