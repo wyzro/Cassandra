@@ -128,8 +128,37 @@ class CookieVault(
     private val json: Json,
 ) {
     private val appContext = context.applicationContext
-    private val profileLocks = mutableMapOf<String, Mutex>()
-    private val profileLocksGuard = Mutex()
+
+    /**
+     * Per-profile locks with reference counting: every lifecycle operation
+     * (save, materialize, read-back, delete) serializes per profile, and
+     * the map entry is removed when the last user finishes, so it stays
+     * bounded by the number of profiles with work in flight.
+     */
+    private class LockEntry {
+        val mutex = Mutex()
+        var references = 0
+    }
+
+    private val lockGuard = Any()
+    private val profileLocks = mutableMapOf<String, LockEntry>()
+
+    private suspend fun <T> withProfileLock(profileId: String, block: suspend () -> T): T {
+        val entry = synchronized(lockGuard) {
+            profileLocks.getOrPut(profileId) { LockEntry() }.also { it.references += 1 }
+        }
+        try {
+            return entry.mutex.withLock { block() }
+        } finally {
+            synchronized(lockGuard) {
+                entry.references -= 1
+                if (entry.references <= 0) profileLocks.remove(profileId, entry)
+            }
+        }
+    }
+
+    /** Serializes whole-vault operations against per-profile ones. */
+    private val vaultMutex = Mutex()
 
     fun observeProfiles(): Flow<List<CookieProfileEntity>> = dao.observeAll()
 
@@ -142,18 +171,32 @@ class CookieVault(
         records: List<CookieRecord>,
         captureMode: String,
         isDefaultForSite: Boolean,
-    ): CookieProfileSummary = withContext(Dispatchers.IO) {
+    ): CookieProfileSummary {
+        val id = existingId ?: UUID.randomUUID().toString()
+        return withProfileLock(id) {
+            withContext(Dispatchers.IO) {
+                saveProfileLocked(id, label, siteKey, records, captureMode, isDefaultForSite)
+            }
+        }
+    }
+
+    private suspend fun saveProfileLocked(
+        id: String,
+        label: String,
+        siteKey: String,
+        records: List<CookieRecord>,
+        captureMode: String,
+        isDefaultForSite: Boolean,
+    ): CookieProfileSummary {
         require(label.isNotBlank()) { "Profile name is required." }
         require(records.isNotEmpty()) { "No cookies were captured." }
         val now = System.currentTimeMillis()
-        val id = existingId ?: UUID.randomUUID().toString()
-        val existing = existingId?.let { dao.getById(it) }
+        val existing = dao.getById(id)
         val normalizedSite = siteKey.ifBlank {
             Urls.registrableDomain("https://${records.first().domain.removePrefix(".")}")
         }
         val allowedDomains = records.map { it.domain.removePrefix(".").lowercase() }.distinct().sorted()
         val encrypted = encrypt(id, records)
-        if (isDefaultForSite) dao.clearDefaultForSite(normalizedSite)
         val entity = CookieProfileEntity(
             id = id,
             label = label.trim(),
@@ -169,9 +212,12 @@ class CookieVault(
             createdAtMillis = existing?.createdAtMillis ?: now,
             updatedAtMillis = now,
             lastValidatedAtMillis = now,
+            version = (existing?.version ?: 0) + 1,
         )
-        dao.insert(entity)
-        entity.toSummary(json)
+        // One transaction: clearing the old default and writing this
+        // profile are never observable separately.
+        dao.saveAsDefault(entity)
+        return entity.toSummary(json)
     }
 
     suspend fun resolveProfileId(explicitProfileId: String?, url: String): String? {
@@ -183,46 +229,61 @@ class CookieVault(
         return dao.getDefaultForSite(siteKey)?.id
     }
 
-    suspend fun materialize(profileId: String, jobId: String): File = withContext(Dispatchers.IO) {
-        val entity = dao.getById(profileId) ?: throw IllegalArgumentException("Cookie profile was not found.")
-        val records = decrypt(entity)
-        val directory = File(appContext.noBackupFilesDir, "cookie-jobs").apply { mkdirs() }
-        val file = File(directory, "$profileId-$jobId.txt")
-        file.writeText(NetscapeCookies.generate(records))
-        file.setReadable(false, false)
-        file.setReadable(true, true)
-        file.setWritable(false, false)
-        file.setWritable(true, true)
-        file
-    }
+    /**
+     * Writes the profile payload to a job-private file. The payload
+     * version is encoded in the file name so read-back can prove the file
+     * still represents the current profile version before overwriting it.
+     */
+    suspend fun materialize(profileId: String, jobId: String): File =
+        withProfileLock(profileId) {
+            withContext(Dispatchers.IO) {
+                val entity = dao.getById(profileId)
+                    ?: throw IllegalArgumentException("Cookie profile was not found.")
+                val records = decrypt(entity)
+                val directory = File(appContext.noBackupFilesDir, "cookie-jobs")
+                    .apply { mkdirs() }
+                val safeJobId = jobId.replace(Regex("[^A-Za-z0-9._-]"), "_")
+                val file = File(directory, "$profileId-$safeJobId-v${entity.version}.txt")
+                file.writeText(NetscapeCookies.generate(records))
+                file.setReadable(false, false)
+                file.setReadable(true, true)
+                file.setWritable(false, false)
+                file.setWritable(true, true)
+                file
+            }
+        }
 
+    /**
+     * Reads rotated cookies back only when the materialized version is
+     * still the profile's current version. A newer save or read-back in
+     * the meantime wins; the stale file is deleted either way.
+     */
     suspend fun readBackAndDelete(profileId: String, file: File) {
-        val lock = lockFor(profileId)
-        lock.withLock {
+        withProfileLock(profileId) {
             withContext(Dispatchers.IO) {
                 try {
                     if (!file.exists()) return@withContext
-                    val records = runCatching { NetscapeCookies.parse(file.readText()) }.getOrDefault(emptyList())
-                    val entity = dao.getById(profileId) ?: return@withContext
-                    if (records.isNotEmpty()) {
-                        val encrypted = encrypt(profileId, records)
-                        dao.update(
-                            entity.copy(
-                                encryptedPayloadBase64 = encrypted.first,
-                                initializationVectorBase64 = encrypted.second,
-                                cookieCount = records.size,
-                                earliestExpiryMillis = records
-                                    .map { it.expiresAtSeconds }
-                                    .filter { it > 0 }
-                                    .minOrNull()
-                                    ?.times(1000)
-                                    ?: 0,
-                                status = "valid",
-                                updatedAtMillis = System.currentTimeMillis(),
-                                lastValidatedAtMillis = System.currentTimeMillis(),
-                            ),
-                        )
-                    }
+                    val materializedVersion = versionFromFileName(file.name)
+                        ?: return@withContext
+                    val records = runCatching {
+                        NetscapeCookies.parse(file.readText())
+                    }.getOrDefault(emptyList())
+                    if (records.isEmpty()) return@withContext
+                    val encrypted = encrypt(profileId, records)
+                    dao.updatePayloadIfVersion(
+                        id = profileId,
+                        expectedVersion = materializedVersion,
+                        payload = encrypted.first,
+                        iv = encrypted.second,
+                        cookieCount = records.size,
+                        earliestExpiryMillis = records
+                            .map { it.expiresAtSeconds }
+                            .filter { it > 0 }
+                            .minOrNull()
+                            ?.times(1000)
+                            ?: 0,
+                        now = System.currentTimeMillis(),
+                    )
                 } finally {
                     file.delete()
                 }
@@ -236,43 +297,52 @@ class CookieVault(
     }
 
     suspend fun markStatus(profileId: String, status: String) {
-        val entity = dao.getById(profileId) ?: return
-        dao.update(
-            entity.copy(
-                status = status,
-                updatedAtMillis = System.currentTimeMillis(),
-                lastValidatedAtMillis = System.currentTimeMillis(),
-            ),
-        )
+        withProfileLock(profileId) {
+            dao.updateStatus(profileId, status, System.currentTimeMillis())
+        }
     }
 
     suspend fun setDefault(profileId: String, isDefault: Boolean) {
-        val entity = dao.getById(profileId) ?: return
-        if (isDefault) dao.clearDefaultForSite(entity.siteKey)
-        dao.update(entity.copy(isDefaultForSite = isDefault, updatedAtMillis = System.currentTimeMillis()))
+        withProfileLock(profileId) {
+            val entity = dao.getById(profileId) ?: return@withProfileLock
+            dao.setDefault(
+                id = profileId,
+                siteKey = entity.siteKey,
+                isDefault = isDefault,
+                now = System.currentTimeMillis(),
+            )
+        }
     }
 
     suspend fun delete(profileId: String) {
-        dao.deleteById(profileId)
-        withContext(Dispatchers.IO) {
-            File(appContext.noBackupFilesDir, "cookie-jobs")
-                .listFiles()
-                ?.filter { it.name.startsWith("$profileId-") }
-                ?.forEach { it.delete() }
+        withProfileLock(profileId) {
+            dao.deleteById(profileId)
+            withContext(Dispatchers.IO) {
+                File(appContext.noBackupFilesDir, "cookie-jobs")
+                    .listFiles()
+                    ?.filter { it.name.startsWith("$profileId-") }
+                    ?.forEach { it.delete() }
+            }
         }
     }
 
     suspend fun clearAll() {
-        dao.clearAll()
-        withContext(Dispatchers.IO) {
-            File(appContext.noBackupFilesDir, "cookie-jobs").deleteRecursively()
+        vaultMutex.withLock {
+            dao.clearAll()
+            withContext(Dispatchers.IO) {
+                File(appContext.noBackupFilesDir, "cookie-jobs").deleteRecursively()
+            }
         }
     }
 
-    private suspend fun lockFor(profileId: String): Mutex {
-        return profileLocksGuard.withLock {
-            profileLocks.getOrPut(profileId) { Mutex() }
-        }
+    companion object {
+        private const val KEY_ALIAS = "cassandra_cookie_vault_v1"
+        private const val TRANSFORMATION = "AES/GCM/NoPadding"
+        private val versionSuffix = Regex("-v(\\d+)\\.txt$")
+
+        /** Payload version encoded by [materialize], or null for legacy files. */
+        fun versionFromFileName(name: String): Long? =
+            versionSuffix.find(name)?.groupValues?.get(1)?.toLongOrNull()
     }
 
     private fun encrypt(profileId: String, records: List<CookieRecord>): Pair<String, String> {
@@ -295,10 +365,7 @@ class CookieVault(
 
     private fun secretKey(): SecretKey = keystoreSecretKey(KEY_ALIAS)
 
-    companion object {
-        private const val KEY_ALIAS = "cassandra_cookie_vault_v1"
-        private const val TRANSFORMATION = "AES/GCM/NoPadding"
-    }
+
 }
 
 fun CookieProfileEntity.toSummary(json: Json): CookieProfileSummary {

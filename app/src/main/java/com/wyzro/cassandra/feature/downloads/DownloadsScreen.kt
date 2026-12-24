@@ -152,6 +152,7 @@ fun DownloadsScreen(
         )
     }
 
+    val queueEnvironment = com.wyzro.cassandra.ui.rememberQueueEnvironment()
     val queueTasks = remember(queueTasksRaw) {
         queueTasksRaw.sortedWith(taskComparator())
     }
@@ -260,26 +261,6 @@ fun DownloadsScreen(
     )
 }
 
-
-@Composable
-internal fun downloadStatusLabel(status: String): String {
-    return stringResource(
-        when (status) {
-            "QUEUED" -> R.string.downloads_status_queued
-            "RUNNING" -> R.string.downloads_status_running
-            "PROBING" -> R.string.downloads_status_probing
-            "SCHEDULED" -> R.string.downloads_status_scheduled
-            "PAUSED" -> R.string.downloads_status_paused
-            "INTERRUPTED" -> R.string.downloads_status_interrupted
-            "CANCELING" -> R.string.downloads_status_canceling
-            "COMPLETED" -> R.string.downloads_status_completed
-            "FAILED" -> R.string.downloads_status_failed
-            "CANCELED" -> R.string.downloads_status_canceled
-            else -> return status.replace('_', ' ').lowercase()
-                .replaceFirstChar { it.uppercase() }
-        },
-    )
-}
 
 @Composable
 internal fun DownloadsTopBar(
@@ -534,6 +515,8 @@ internal fun ColumnScope.DownloadsTaskGrid(
                     onPause = { actions.pause(task.id) },
                     onResume = { actions.resume(task.id) },
                     onRetry = { actions.retry(task.id) },
+                    meteredAllowed = settings.meteredAllowed,
+                    queueEnvironment = queueEnvironment,
                 )
             }
         }

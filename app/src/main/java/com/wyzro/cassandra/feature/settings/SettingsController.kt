@@ -1,5 +1,6 @@
 package com.wyzro.cassandra.feature.settings
 
+import com.wyzro.cassandra.core.util.isProgrammingError
 import com.wyzro.cassandra.R
 import com.wyzro.cassandra.core.domain.BackupManager
 import com.wyzro.cassandra.core.domain.AppUpdateGateway
@@ -89,6 +90,26 @@ class SettingsController(
 
     val engineState = engine.state
 
+    /** Corrupt-settings recovery banner state. */
+    val settingsRecovery = settingsRepository.recoveryState
+
+    fun restoreCorruptSettings() {
+        scope.launch {
+            val restored = settingsRepository.restoreCorruptSettings()
+            messages.showRes(
+                if (restored) {
+                    R.string.settings_recovery_restored
+                } else {
+                    R.string.settings_recovery_restore_failed
+                },
+            )
+        }
+    }
+
+    fun discardCorruptSettings() {
+        scope.launch { settingsRepository.discardCorruptSettings() }
+    }
+
     suspend fun currentSettings(): AppSettings = settingsRepository.current()
 
     fun refreshEngineVersion() {
@@ -108,7 +129,8 @@ class SettingsController(
             engine.ensureFresh(current.updateChannel)
         } catch (error: kotlinx.coroutines.CancellationException) {
             throw error
-        } catch (_: Throwable) {
+        } catch (error: Exception) {
+            if (error.isProgrammingError()) throw error
             return
         }
         settingsRepository.update {

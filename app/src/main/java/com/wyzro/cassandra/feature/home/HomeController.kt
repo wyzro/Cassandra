@@ -1,5 +1,6 @@
 package com.wyzro.cassandra.feature.home
 
+import com.wyzro.cassandra.core.util.isProgrammingError
 import com.wyzro.cassandra.R
 import com.wyzro.cassandra.core.domain.CookieRepository
 import com.wyzro.cassandra.core.domain.DownloadGateway
@@ -100,11 +101,14 @@ class HomeController(
                 }
             } catch (error: kotlinx.coroutines.CancellationException) {
                 throw error
-            } catch (error: Throwable) {
+            } catch (error: Exception) {
+                if (error.isProgrammingError()) throw error
                 if (searchRegistry.isCurrent(run)) {
-                    val output = (error as? EngineExecutionException)?.output
-                        ?: error.message.orEmpty()
-                    val classified = ErrorClassifier.classify(output, 1)
+                    val classified = when (error) {
+                        is EngineExecutionException ->
+                            ErrorClassifier.classify(error.output, error.exitCode)
+                        else -> ErrorClassifier.classifyLocal(error)
+                    }
                     _searchState.value = SearchState.Failed(source, query, classified.message)
                 }
             } finally {
@@ -206,12 +210,17 @@ class HomeController(
                 }
             } catch (error: kotlinx.coroutines.CancellationException) {
                 throw error
-            } catch (error: Throwable) {
+            } catch (error: Exception) {
+                if (error.isProgrammingError()) throw error
                 if (probeRegistry.isCurrent(run)) {
-                    val output = (error as? EngineExecutionException)?.output
-                        ?: error.message.orEmpty()
-                    val classified = ErrorClassifier.classify(output, 1)
-                    if (classified.kind.name == "COOKIE_INVALID" && cookieProfileId != null) {
+                    val classified = when (error) {
+                        is EngineExecutionException ->
+                            ErrorClassifier.classify(error.output, error.exitCode)
+                        else -> ErrorClassifier.classifyLocal(error)
+                    }
+                    if (classified.kind == com.wyzro.cassandra.core.model.ErrorKind.COOKIE_INVALID &&
+                        cookieProfileId != null
+                    ) {
                         cookies.markStatus(cookieProfileId, "needs-login")
                     }
                     _probeState.value = ProbeState.Failed(

@@ -1,5 +1,7 @@
 package com.wyzro.cassandra.feature.downloads
 
+import com.wyzro.cassandra.ui.downloadStatusLabel
+import com.wyzro.cassandra.core.model.TaskStatus
 import kotlinx.coroutines.CoroutineScope
 
 import com.wyzro.cassandra.ui.AdaptiveLayout
@@ -222,7 +224,7 @@ fun TaskDetailScreen(
                 },
                 actions = {
                     val currentTask = task
-                    if (currentTask?.status == "COMPLETED" && currentTask.outputUri.isNotBlank()) {
+                    if (currentTask?.status == TaskStatus.COMPLETED && currentTask.outputUri.isNotBlank()) {
                         IconButton(onClick = ::shareDownload) {
                             Icon(
                                 Icons.Filled.Share,
@@ -302,7 +304,7 @@ fun TaskDetailScreen(
                     )
                 }
 
-                if (currentTask.status != "CANCELING") {
+                if (currentTask.status != TaskStatus.CANCELING) {
                     item {
                         TaskDetailActionsRow(
                             currentTask = currentTask,
@@ -315,10 +317,10 @@ fun TaskDetailScreen(
 
                 if (
                     currentTask.errorKind in setOf(
-                        "AUTH_REQUIRED",
-                        "COOKIE_INVALID",
-                        "BOT_CHECK",
-                        "PO_TOKEN_REQUIRED",
+                        com.wyzro.cassandra.core.model.ErrorKind.AUTH_REQUIRED,
+                        com.wyzro.cassandra.core.model.ErrorKind.COOKIE_INVALID,
+                        com.wyzro.cassandra.core.model.ErrorKind.BOT_CHECK,
+                        com.wyzro.cassandra.core.model.ErrorKind.PO_TOKEN_REQUIRED,
                     )
                 ) {
                     item {
@@ -383,6 +385,7 @@ internal fun TaskDetailHeader(
     layout: AdaptiveLayout,
     resources: Resources,
 ) {
+    val phaseLabel = com.wyzro.cassandra.ui.downloadPhaseLabel(currentTask.phase)
     Column {
         Row(verticalAlignment = Alignment.Top) {
             MediaThumbnail(
@@ -406,7 +409,7 @@ internal fun TaskDetailHeader(
         }
         Spacer(Modifier.height(12.dp))
         if (
-            currentTask.status in setOf("RUNNING", "QUEUED", "PROBING")
+            currentTask.status in setOf(TaskStatus.RUNNING, TaskStatus.QUEUED, TaskStatus.PROBING)
         ) {
             if (currentTask.progressPercent > 0f) {
                 LinearProgressIndicator(
@@ -429,16 +432,8 @@ internal fun TaskDetailHeader(
         Text(
             text = buildList {
                 add(statusLabel)
-                if (
-                    currentTask.phase.isNotBlank() &&
-                    currentTask.phase != currentTask.status
-                ) {
-                    add(
-                        currentTask.phase
-                            .replace('_', ' ')
-                            .lowercase()
-                            .replaceFirstChar { it.uppercase() },
-                    )
+                if (currentTask.phase.name != currentTask.status.name) {
+                    add(phaseLabel)
                 }
                 if (currentTask.progressPercent > 0f) {
                     add(Formatting.percent(currentTask.progressPercent))
@@ -476,9 +471,11 @@ internal fun TaskDetailHeader(
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.error,
                     )
-                    if (currentTask.errorKind != "NONE") {
+                    if (currentTask.errorKind !=
+                        com.wyzro.cassandra.core.model.ErrorKind.NONE
+                    ) {
                         Text(
-                            text = currentTask.errorKind
+                            text = currentTask.errorKind.name
                                 .replace('_', ' ')
                                 .lowercase()
                                 .replaceFirstChar { it.uppercase() },
@@ -506,7 +503,7 @@ internal fun TaskDetailActionsRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         when (currentTask.status) {
-            "RUNNING", "QUEUED", "SCHEDULED", "PROBING" -> {
+            TaskStatus.RUNNING, TaskStatus.QUEUED, TaskStatus.SCHEDULED, TaskStatus.PROBING -> {
                 Button(
                     onClick = { actions.pause(currentTask.id) },
                     modifier = Modifier
@@ -524,7 +521,7 @@ internal fun TaskDetailActionsRow(
                     Text(stringResource(R.string.cancel))
                 }
             }
-            "PAUSED", "INTERRUPTED" -> {
+            TaskStatus.PAUSED, TaskStatus.INTERRUPTED -> {
                 Button(
                     onClick = { actions.resume(currentTask.id) },
                     modifier = Modifier
@@ -542,7 +539,7 @@ internal fun TaskDetailActionsRow(
                     Text(stringResource(R.string.ui_remove))
                 }
             }
-            "FAILED", "CANCELED" -> {
+            TaskStatus.FAILED, TaskStatus.CANCELED -> {
                 Button(
                     onClick = { actions.retry(currentTask.id) },
                     modifier = Modifier
@@ -560,7 +557,7 @@ internal fun TaskDetailActionsRow(
                     Text(stringResource(R.string.ui_remove))
                 }
             }
-            "COMPLETED" -> {
+            TaskStatus.COMPLETED -> {
                 if (currentTask.outputUri.isNotBlank()) {
                     Button(
                         onClick = onOpenDownload,

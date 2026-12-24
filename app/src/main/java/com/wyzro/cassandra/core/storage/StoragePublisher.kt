@@ -14,6 +14,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileInputStream
 import java.io.IOException
+import java.util.Base64
 
 data class PublishedFile(
     val uri: Uri,
@@ -40,32 +41,63 @@ class StoragePublisher(private val context: Context) {
         return File(taskDirectory(taskId), safeTemplate).absolutePath
     }
 
-    fun archiveFile(): File {
-        return File(appContext.noBackupFilesDir, "download-archive.txt").apply {
-            parentFile?.mkdirs()
-            if (!exists()) createNewFile()
-        }
-    }
+    /**
+     * Legacy yt-dlp archive file from before the Room archive became the
+     * single owner. Never created here; callers reconcile its entries
+     * into Room once and delete it.
+     */
+    fun legacyArchiveFile(): File =
+        File(appContext.noBackupFilesDir, "download-archive.txt")
 
+    /**
+     * Publishes every produced file exactly once. A manifest in the task
+     * directory records each published destination as soon as it lands:
+     * a retry after a partial failure adopts recorded files instead of
+     * duplicating them, and files published by a failed attempt are
+     * rolled back (or kept in the manifest when rollback itself fails,
+     * so the retry still adopts rather than duplicates).
+     */
     suspend fun publish(
         taskId: String,
         outputPaths: List<String>,
         destinationUri: String,
     ): List<PublishedFile> = withContext(Dispatchers.IO) {
         val root = taskDirectory(taskId)
-        val files = collectFiles(root, outputPaths)
+        val files = collectPublishFiles(root, outputPaths)
         if (files.isEmpty()) {
             throw IOException("The download finished without producing a file.")
         }
-        files.map { file ->
-            val relativePath = file.relativeTo(root).path
-            if (destinationUri.isBlank()) {
-                publishToDownloads(file, relativePath)
-            } else {
-                publishToTree(file, relativePath, Uri.parse(destinationUri))
-            }
-        }
+        publishWithManifest(
+            root = root,
+            files = files,
+            publishOne = { file, relativePath ->
+                if (destinationUri.isBlank()) {
+                    publishToDownloads(file, relativePath)
+                } else {
+                    publishToTree(file, relativePath, Uri.parse(destinationUri))
+                }
+            },
+            deleteOne = { published -> deletePublished(published.uri) },
+            existsOne = { published -> publishedExists(published.uri) },
+        )
     }
+
+    private fun deletePublished(uri: Uri): Boolean = runCatching {
+        when (uri.scheme) {
+            "content" -> appContext.contentResolver.delete(uri, null, null) > 0
+            "file" -> uri.path?.let { File(it).delete() } ?: false
+            else -> false
+        }
+    }.getOrDefault(false)
+
+    private fun publishedExists(uri: Uri): Boolean = runCatching {
+        when (uri.scheme) {
+            "content" -> appContext.contentResolver
+                .openFileDescriptor(uri, "r")?.use { it.statSize >= 0 } ?: false
+            "file" -> uri.path?.let { File(it).exists() } ?: false
+            else -> false
+        }
+    }.getOrDefault(false)
 
     suspend fun deleteTaskFiles(taskId: String) = withContext(Dispatchers.IO) {
         taskDirectory(taskId).deleteRecursively()
@@ -74,37 +106,6 @@ class StoragePublisher(private val context: Context) {
     fun availableBytes(): Long {
         val directory = appContext.getExternalFilesDir(null) ?: appContext.filesDir
         return directory.usableSpace
-    }
-
-    private fun collectFiles(root: File, outputPaths: List<String>): List<File> {
-        val explicit = outputPaths
-            .map { File(it) }
-            .filter { it.exists() && it.isFile && it.length() > 0 }
-        val discovered = root.walkTopDown()
-            .filter { it.isFile && it.length() > 0 }
-            .filterNot { file ->
-                file.name.endsWith(".part") ||
-                    file.name.endsWith(".aria2") ||
-                    file.name.endsWith(".ytdl") ||
-                    file.name.endsWith(".temp")
-            }
-            .toList()
-        return (explicit + discovered)
-            .distinctBy { it.absolutePath }
-            .sortedWith(
-                compareByDescending<File> { mediaPriority(it) }
-                    .thenByDescending { it.length() },
-            )
-    }
-
-    private fun mediaPriority(file: File): Int {
-        return when (file.extension.lowercase()) {
-            "mp4", "mkv", "webm", "mov", "m4v" -> 4
-            "m4a", "mp3", "opus", "ogg", "flac", "wav" -> 3
-            "srt", "vtt", "ass", "ssa" -> 2
-            "jpg", "jpeg", "png", "webp" -> 1
-            else -> 0
-        }
     }
 
     private fun publishToDownloads(file: File, relativePath: String): PublishedFile {
@@ -117,10 +118,15 @@ class StoragePublisher(private val context: Context) {
             val destination = File(destinationRoot, relativePath)
             destination.parentFile?.mkdirs()
             val unique = uniqueFile(destination)
-            file.inputStream().use { input ->
-                unique.outputStream().use { output -> input.copyTo(output) }
+            try {
+                file.inputStream().use { input ->
+                    unique.outputStream().use { output -> input.copyTo(output) }
+                }
+                verifySize(file, unique.length())
+            } catch (error: Throwable) {
+                unique.delete()
+                throw error
             }
-            verifySize(file, unique.length())
             return PublishedFile(
                 uri = FileProvider.getUriForFile(
                     appContext,
@@ -183,10 +189,15 @@ class StoragePublisher(private val context: Context) {
         }
         val mimeType = mimeType(file)
         val document = createUniqueDocument(directory, file.name, mimeType)
-        appContext.contentResolver.openOutputStream(document.uri, "w")?.use { output ->
-            FileInputStream(file).use { input -> input.copyTo(output) }
-        } ?: throw IOException("Could not open the destination file.")
-        verifySize(file, document.length())
+        try {
+            appContext.contentResolver.openOutputStream(document.uri, "w")?.use { output ->
+                FileInputStream(file).use { input -> input.copyTo(output) }
+            } ?: throw IOException("Could not open the destination file.")
+            verifySize(file, document.length())
+        } catch (error: Throwable) {
+            runCatching { document.delete() }
+            throw error
+        }
         return PublishedFile(document.uri, document.name ?: file.name, mimeType, file.length())
     }
 
@@ -246,5 +257,167 @@ class StoragePublisher(private val context: Context) {
                 "ass", "ssa" -> "text/x-ssa"
                 else -> "application/octet-stream"
             }
+    }
+}
+
+internal const val PUBLISH_MANIFEST_NAME = ".cassandra-publish-manifest"
+
+private val partialSuffixes = listOf(".part", ".aria2", ".ytdl", ".temp")
+
+/**
+ * Files eligible for publishing. Explicit paths reported by the engine
+ * are accepted only when their canonical path stays inside the task
+ * root, so a crafted output template cannot pull unrelated app-readable
+ * files into the destination.
+ */
+internal fun collectPublishFiles(root: File, outputPaths: List<String>): List<File> {
+    val canonicalRoot = root.canonicalFile
+    val explicit = outputPaths
+        .map { File(it).canonicalFile }
+        .filter { file ->
+            file.isFile && file.length() > 0 &&
+                file.path.startsWith(canonicalRoot.path + File.separator)
+        }
+    val discovered = canonicalRoot.walkTopDown()
+        .filter { it.isFile && it.length() > 0 }
+        .filterNot { file ->
+            file.name == PUBLISH_MANIFEST_NAME ||
+                partialSuffixes.any { file.name.endsWith(it) }
+        }
+        .map { it.canonicalFile }
+        .toList()
+    return (explicit + discovered)
+        .distinctBy { it.path }
+        .sortedWith(
+            compareByDescending<File> { mediaPriorityOf(it) }
+                .thenByDescending { it.length() },
+        )
+}
+
+internal fun mediaPriorityOf(file: File): Int =
+    when (file.extension.lowercase()) {
+        "mp4", "mkv", "webm", "mov", "m4v" -> 4
+        "m4a", "mp3", "opus", "ogg", "flac", "wav" -> 3
+        "srt", "vtt", "ass", "ssa" -> 2
+        "jpg", "jpeg", "png", "webp" -> 1
+        else -> 0
+    }
+
+/** One manifest row: a source file already published to a destination. */
+internal data class PublishManifestEntry(
+    val relativePath: String,
+    val sizeBytes: Long,
+    val uri: String,
+    val name: String,
+    val mimeType: String,
+)
+
+internal object PublishManifest {
+    fun load(file: File): MutableList<PublishManifestEntry> {
+        if (!file.isFile) return mutableListOf()
+        return file.readLines().mapNotNull { line ->
+            val parts = line.split('\t')
+            if (parts.size != 5) return@mapNotNull null
+            runCatching {
+                PublishManifestEntry(
+                    relativePath = decode(parts[0]),
+                    sizeBytes = parts[1].toLong(),
+                    uri = decode(parts[2]),
+                    name = decode(parts[3]),
+                    mimeType = decode(parts[4]),
+                )
+            }.getOrNull()
+        }.toMutableList()
+    }
+
+    /** Atomic replace via a sibling temp file and rename. */
+    fun save(file: File, entries: List<PublishManifestEntry>) {
+        if (entries.isEmpty()) {
+            file.delete()
+            return
+        }
+        val temp = File(file.parentFile, file.name + ".tmp")
+        temp.writeText(
+            entries.joinToString("\n") { entry ->
+                listOf(
+                    encode(entry.relativePath),
+                    entry.sizeBytes.toString(),
+                    encode(entry.uri),
+                    encode(entry.name),
+                    encode(entry.mimeType),
+                ).joinToString("\t")
+            } + "\n",
+        )
+        if (!temp.renameTo(file)) {
+            temp.copyTo(file, overwrite = true)
+            temp.delete()
+        }
+    }
+
+    private fun encode(value: String): String =
+        Base64.getUrlEncoder().withoutPadding()
+            .encodeToString(value.toByteArray(Charsets.UTF_8))
+
+    private fun decode(value: String): String =
+        Base64.getUrlDecoder().decode(value).toString(Charsets.UTF_8)
+}
+
+/**
+ * Idempotent publish core, separated from Android storage so partial
+ * failure, rollback, and adoption are unit-testable.
+ */
+internal fun publishWithManifest(
+    root: File,
+    files: List<File>,
+    publishOne: (File, String) -> PublishedFile,
+    deleteOne: (PublishedFile) -> Boolean,
+    existsOne: (PublishedFile) -> Boolean,
+): List<PublishedFile> {
+    val manifestFile = File(root, PUBLISH_MANIFEST_NAME)
+    val entries = PublishManifest.load(manifestFile)
+    val published = mutableListOf<PublishedFile>()
+    val publishedThisAttempt = mutableListOf<Pair<PublishManifestEntry, PublishedFile>>()
+    try {
+        for (file in files) {
+            val relativePath = file.relativeTo(root.canonicalFile).path
+            val adopted = entries.firstOrNull {
+                it.relativePath == relativePath && it.sizeBytes == file.length()
+            }?.let { entry ->
+                PublishedFile(
+                    uri = Uri.parse(entry.uri),
+                    name = entry.name,
+                    mimeType = entry.mimeType,
+                    sizeBytes = entry.sizeBytes,
+                ).takeIf(existsOne)
+            }
+            if (adopted != null) {
+                published += adopted
+                continue
+            }
+            // A stale entry whose destination vanished is replaced below.
+            entries.removeAll { it.relativePath == relativePath }
+            val result = publishOne(file, relativePath)
+            val entry = PublishManifestEntry(
+                relativePath = relativePath,
+                sizeBytes = file.length(),
+                uri = result.uri.toString(),
+                name = result.name,
+                mimeType = result.mimeType,
+            )
+            entries += entry
+            PublishManifest.save(manifestFile, entries)
+            published += result
+            publishedThisAttempt += entry to result
+        }
+        return published
+    } catch (error: Throwable) {
+        // Roll back this attempt's files. Entries whose rollback fails
+        // stay in the manifest so a retry adopts them instead of
+        // publishing duplicates; adopted earlier files are untouched.
+        for ((entry, result) in publishedThisAttempt.asReversed()) {
+            if (deleteOne(result)) entries.remove(entry)
+        }
+        runCatching { PublishManifest.save(manifestFile, entries) }
+        throw error
     }
 }

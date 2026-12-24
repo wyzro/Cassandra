@@ -6,6 +6,11 @@ import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.model.ErrorKind
 import com.wyzro.cassandra.core.model.QualityPreset
 import com.wyzro.cassandra.core.util.Redaction
+import com.wyzro.cassandra.core.util.redactedMessage
+import java.io.FileNotFoundException
+import java.io.IOException
+import java.security.GeneralSecurityException
+import kotlinx.serialization.SerializationException
 
 object ErrorClassifier {
     const val MAX_FRESH_RETRIES = 2
@@ -18,6 +23,30 @@ object ErrorClassifier {
         !alreadyRetried &&
             (kind == ErrorKind.JS_RUNTIME || kind == ErrorKind.EXTRACTOR)
 
+    /**
+     * Kinds that fail identically on an automatic retry: local
+     * deterministic errors (options, cookies, permission, storage) and
+     * site decisions that need user or engine action first. Only
+     * transient kinds (network, rate limit, bot check, post-processing)
+     * are auto-retried, and only when [ClassifiedError.retryable] agrees.
+     */
+    val deterministicKinds: Set<ErrorKind> = setOf(
+        ErrorKind.NONE,
+        ErrorKind.FORBIDDEN,
+        ErrorKind.FORMAT_UNAVAILABLE,
+        ErrorKind.AUTH_REQUIRED,
+        ErrorKind.COOKIE_INVALID,
+        ErrorKind.PO_TOKEN_REQUIRED,
+        ErrorKind.JS_RUNTIME,
+        ErrorKind.EXTRACTOR,
+        ErrorKind.STORAGE,
+        ErrorKind.PERMISSION,
+        ErrorKind.UNSUPPORTED,
+        ErrorKind.DRM,
+        ErrorKind.CANCELED,
+        ErrorKind.UNKNOWN,
+    )
+
     fun shouldAutoRetry(
         kind: ErrorKind,
         retryable: Boolean,
@@ -25,13 +54,55 @@ object ErrorClassifier {
         maxAutoRetries: Int,
     ): Boolean =
         retryable &&
-            kind != ErrorKind.FORBIDDEN &&
-            kind != ErrorKind.FORMAT_UNAVAILABLE &&
-            kind != ErrorKind.JS_RUNTIME &&
-            kind != ErrorKind.EXTRACTOR &&
-            kind != ErrorKind.UNSUPPORTED &&
-            kind != ErrorKind.PO_TOKEN_REQUIRED &&
+            kind !in deterministicKinds &&
             attempt <= maxAutoRetries
+
+    /**
+     * Classifies a local (non-engine) failure by type. Deterministic
+     * local errors are never auto-retried; the detail is redacted before
+     * it can reach a log or the database.
+     */
+    fun classifyLocal(error: Throwable): ClassifiedError {
+        val detail = error.redactedMessage(2000)
+        return when (error) {
+            is SecurityException -> ClassifiedError(
+                kind = ErrorKind.PERMISSION,
+                message = "Cassandra does not have permission to write to the selected destination.",
+                technicalDetail = detail,
+            )
+            is GeneralSecurityException -> ClassifiedError(
+                kind = ErrorKind.COOKIE_INVALID,
+                message = "The saved cookie session could not be read. Sign in again or import fresh cookies.",
+                technicalDetail = detail,
+                needsCookies = true,
+            )
+            is IllegalArgumentException -> ClassifiedError(
+                kind = ErrorKind.UNSUPPORTED,
+                message = "The download options are not valid. Review the options and retry.",
+                technicalDetail = detail,
+            )
+            is SerializationException -> ClassifiedError(
+                kind = ErrorKind.UNKNOWN,
+                message = "The saved download data could not be read.",
+                technicalDetail = detail,
+            )
+            is FileNotFoundException -> ClassifiedError(
+                kind = ErrorKind.STORAGE,
+                message = "The selected destination is no longer available.",
+                technicalDetail = detail,
+            )
+            is IOException -> ClassifiedError(
+                kind = ErrorKind.STORAGE,
+                message = "The download could not be saved to the selected destination.",
+                technicalDetail = detail,
+            )
+            else -> ClassifiedError(
+                kind = ErrorKind.UNKNOWN,
+                message = "The download failed. Open the task log for details.",
+                technicalDetail = detail,
+            )
+        }
+    }
 
     fun saferFallback(options: DownloadOptions): DownloadOptions {
         val selector = when (options.mode) {
@@ -62,6 +133,13 @@ object ErrorClassifier {
 
     fun classify(output: String, exitCode: Int): ClassifiedError {
         val detail = Redaction.redact(output.trim()).takeLast(6000)
+        if (exitCode == 0) {
+            return ClassifiedError(
+                kind = ErrorKind.NONE,
+                message = "",
+                technicalDetail = detail,
+            )
+        }
         val lower = output.lowercase()
         return when {
             "drm" in lower && ("protected" in lower || "not supported" in lower) -> ClassifiedError(
@@ -184,16 +262,14 @@ object ErrorClassifier {
                 technicalDetail = detail,
                 retryable = true,
             )
-            exitCode == 0 -> ClassifiedError(
-                kind = ErrorKind.NONE,
-                message = "",
-                technicalDetail = detail,
-            )
             else -> ClassifiedError(
+                // Unrecognized failures (bad custom arguments, extractor
+                // changes, local errors) are deterministic until proven
+                // transient; auto-retrying them only loops.
                 kind = ErrorKind.UNKNOWN,
                 message = "The download failed. Open the task log for details.",
                 technicalDetail = detail,
-                retryable = true,
+                retryable = false,
             )
         }
     }

@@ -4,7 +4,10 @@ import com.wyzro.cassandra.core.data.DownloadTaskDao
 import com.wyzro.cassandra.core.data.DownloadTaskEntity
 import com.wyzro.cassandra.core.data.TaskLogDao
 import com.wyzro.cassandra.core.data.TaskLogEntity
+import android.database.sqlite.SQLiteConstraintException
+import com.wyzro.cassandra.core.data.withActiveKey
 import com.wyzro.cassandra.core.model.TaskStatus
+import com.wyzro.cassandra.core.model.TaskStatuses
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -15,40 +18,16 @@ import kotlinx.coroutines.sync.withLock
  * whatever state won the race.
  */
 internal object TaskTransitions {
-    val terminal: Set<TaskStatus> = setOf(
-        TaskStatus.COMPLETED,
-        TaskStatus.CANCELED,
-        TaskStatus.FAILED,
-    )
+    val terminal: Set<TaskStatus> get() = TaskStatuses.terminal
 
     /** Statuses a user pause may act on. */
-    val pausable: Set<TaskStatus> = setOf(
-        TaskStatus.QUEUED,
-        TaskStatus.SCHEDULED,
-        TaskStatus.RUNNING,
-        TaskStatus.PROBING,
-    )
+    val pausable: Set<TaskStatus> get() = TaskStatuses.pausable
 
     /** Statuses a user resume/retry may requeue. */
-    val resumable: Set<TaskStatus> = setOf(
-        TaskStatus.PAUSED,
-        TaskStatus.INTERRUPTED,
-        TaskStatus.SCHEDULED,
-        TaskStatus.FAILED,
-        TaskStatus.CANCELED,
-        TaskStatus.READY,
-    )
+    val resumable: Set<TaskStatus> get() = TaskStatuses.resumable
 
     /** Statuses a user cancel may act on. */
-    val cancelable: Set<TaskStatus> = setOf(
-        TaskStatus.QUEUED,
-        TaskStatus.SCHEDULED,
-        TaskStatus.RUNNING,
-        TaskStatus.PROBING,
-        TaskStatus.PAUSED,
-        TaskStatus.INTERRUPTED,
-        TaskStatus.CANCELING,
-    )
+    val cancelable: Set<TaskStatus> get() = TaskStatuses.cancelable
 
     private val valid: Map<TaskStatus, Set<TaskStatus>> = mapOf(
         TaskStatus.DRAFT to setOf(
@@ -116,8 +95,7 @@ internal object TaskTransitions {
     fun canTransition(from: TaskStatus, to: TaskStatus): Boolean =
         from == to || valid[from]?.contains(to) == true
 
-    fun parse(status: String): TaskStatus? =
-        TaskStatus.entries.firstOrNull { it.name == status }
+    fun parse(status: String): TaskStatus? = TaskStatuses.parse(status)
 }
 
 /**
@@ -197,9 +175,16 @@ internal class TaskStateStore(
         if (transformed == current) return null
         val to = TaskTransitions.parse(transformed.status) ?: return null
         if (!TaskTransitions.canTransition(from, to)) return null
-        val updated = transformed.copy(updatedAtMillis = clock())
-        taskDao.update(updated)
-        return updated
+        val updated = transformed.copy(updatedAtMillis = clock()).withActiveKey()
+        return try {
+            taskDao.update(updated)
+            updated
+        } catch (_: SQLiteConstraintException) {
+            // Another active task already holds this identity (for example
+            // resuming a failed task while its duplicate is queued). The
+            // transition is rejected instead of crashing the caller.
+            null
+        }
     }
 
     /**

@@ -243,10 +243,7 @@ class CoreLogicTest {
                     sourceAddress = "192.168.1.2",
                 ),
             ),
-            CommandContext(
-                outputTemplate = context.outputTemplate,
-                archiveFile = File("/tmp/cassandra/archive.txt"),
-            ),
+            CommandContext(outputTemplate = context.outputTemplate),
         )
         fun pair(flag: String, value: String) {
             val index = arguments.indexOf(flag)
@@ -257,7 +254,7 @@ class CoreLogicTest {
         assertFalse(arguments.contains("--no-playlist"))
         listOf(
             "--playlist-reverse", "--playlist-random", "--lazy-playlist",
-            "--break-on-existing", "--write-comments", "--write-info-json",
+            "--write-comments", "--write-info-json",
             "--embed-info-json", "--write-playlist-metafiles", "--write-url-link",
             "--format-sort-force", "--prefer-free-formats", "--video-multistreams",
             "--check-all-formats", "--hls-use-mpegts", "--force-overwrites",
@@ -265,6 +262,10 @@ class CoreLogicTest {
             "--abort-on-unavailable-fragments", "--no-check-certificates",
             "--no-mark-watched",
         ).forEach { assertTrue("$it missing", arguments.contains(it)) }
+        // The Room archive is the single archive owner: yt-dlp never gets
+        // a shared archive file, even with archive options enabled.
+        assertFalse(arguments.contains("--download-archive"))
+        assertFalse(arguments.contains("--break-on-existing"))
         pair("--playlist-items", "1:3,7")
         pair("--max-downloads", "5")
         pair("--dateafter", "20240101")

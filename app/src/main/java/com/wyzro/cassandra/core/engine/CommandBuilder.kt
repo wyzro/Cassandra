@@ -11,7 +11,6 @@ import java.io.File
 data class CommandContext(
     val outputTemplate: String,
     val cookieFile: File? = null,
-    val archiveFile: File? = null,
     val jsRuntimePath: String = "",
     val ffmpegPath: String = "",
     val aria2cPath: String = "",
@@ -195,9 +194,10 @@ object CommandBuilder {
         addAuthenticationArguments(arguments, options, context.cookieFile)
         addRuntimeArguments(arguments, options, context.jsRuntimePath)
 
-        if (options.downloadArchive && context.archiveFile != null) {
-            arguments += listOf("--download-archive", context.archiveFile.absolutePath)
-        }
+        // The Room download archive is the single archive owner: dedupe
+        // happens transactionally at enqueue, so yt-dlp never reads or
+        // writes a shared archive file (which could skip a download
+        // without producing output when the two diverged).
         if (options.matchFilters.isNotBlank()) {
             arguments += listOf("--match-filters", options.matchFilters.trim())
         }
@@ -483,9 +483,8 @@ object CommandBuilder {
         if (options.dateBefore.isNotBlank()) {
             arguments += listOf("--datebefore", validDate(options.dateBefore, "Date before"))
         }
-        if (options.breakOnExisting && options.downloadArchive) {
-            arguments += "--break-on-existing"
-        }
+        // breakOnExisting is honored by the Room archive check at
+        // enqueue; there is no yt-dlp archive file to break on.
         val conditions = buildList {
             if (options.minViews > 0) add("view_count>=${options.minViews}")
             if (options.maxViews > 0) add("view_count<=${options.maxViews}")

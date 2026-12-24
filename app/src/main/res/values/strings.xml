@@ -685,4 +685,24 @@
     <string name="notif_action_retry">Retry</string>
     <string name="msg_custom_template">Custom template</string>
     <string name="msg_observed_source_default">Observed source</string>
+    <string name="downloads_status_draft">Draft</string>
+    <string name="downloads_status_ready">Ready</string>
+    <string name="phase_downloading_video">Downloading video</string>
+    <string name="phase_downloading_audio">Downloading audio</string>
+    <string name="phase_downloading_fragments">Downloading fragments</string>
+    <string name="phase_post_processing">Post-processing</string>
+    <string name="phase_merging">Merging</string>
+    <string name="phase_extracting_audio">Extracting audio</string>
+    <string name="phase_embedding">Embedding</string>
+    <string name="phase_publishing">Saving</string>
+    <string name="queue_blocked_no_network">Waiting for network</string>
+    <string name="queue_blocked_wifi">Waiting for Wi-Fi</string>
+    <string name="queue_blocked_metered">Waiting for unmetered network</string>
+    <string name="queue_blocked_charging">Waiting for charging</string>
+    <string name="settings_recovery_title">Settings could not be read</string>
+    <string name="settings_recovery_body">Your previous settings were preserved. Restore them or discard the preserved copy and keep the current settings.</string>
+    <string name="settings_recovery_restore">Restore preserved settings</string>
+    <string name="settings_recovery_discard">Discard preserved copy</string>
+    <string name="settings_recovery_restored">Preserved settings restored</string>
+    <string name="settings_recovery_restore_failed">The preserved settings still cannot be read</string>
 </resources>
