@@ -89,7 +89,25 @@ class SettingsStore internal constructor(
         }
         .map { preferences -> decodePreferences(preferences).settings }
 
-    suspend fun current(): AppSettings = settings.first()
+    suspend fun current(): AppSettings {
+        ensureCorruptPreserved()
+        return settings.first()
+    }
+
+    /**
+     * Preserves a corrupt payload as soon as it is detected on a
+     * suspending read, not only on the next write, so recovery always
+     * has the original bytes available.
+     */
+    private suspend fun ensureCorruptPreserved() {
+        val preferences = dataStore.data.first()
+        val decoded = decodePreferences(preferences)
+        if (decoded.corruptPayload != null && preferences[corruptKey] == null) {
+            dataStore.edit { mutable ->
+                preserveCorrupt(mutable, decodePreferences(mutable))
+            }
+        }
+    }
 
     suspend fun update(transform: (AppSettings) -> AppSettings) {
         dataStore.edit { preferences ->
@@ -132,6 +150,7 @@ class SettingsStore internal constructor(
      * payload when it still cannot be decoded.
      */
     suspend fun restoreCorruptPayload(): Boolean {
+        ensureCorruptPreserved()
         var restored = false
         dataStore.edit { preferences ->
             val payload = preferences[corruptKey] ?: return@edit
