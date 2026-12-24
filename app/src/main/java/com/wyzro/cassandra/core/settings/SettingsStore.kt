@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.wyzro.cassandra.core.security.SecretVault
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
@@ -41,6 +42,24 @@ class SettingsStore(
                 runCatching { json.decodeFromString<AppSettings>(encoded) }.getOrDefault(AppSettings())
             } ?: AppSettings()
             preferences[settingsKey] = json.encodeToString(transform(current))
+        }
+    }
+
+    /**
+     * Rewrites legacy settings that still carry plaintext secret options.
+     * Decoding keeps the values in memory and re-encoding encrypts them; the
+     * DataStore edit is atomic, so plaintext is only replaced after the
+     * encrypted form has been produced. Undecodable settings are left
+     * untouched rather than discarded.
+     */
+    suspend fun migratePlaintextSecrets() {
+        dataStore.edit { preferences ->
+            val encoded = preferences[settingsKey] ?: return@edit
+            if (!SecretVault.jsonHasPlaintextSecrets(encoded)) return@edit
+            val decoded = runCatching {
+                json.decodeFromString<AppSettings>(encoded)
+            }.getOrNull() ?: return@edit
+            preferences[settingsKey] = json.encodeToString(decoded)
         }
     }
 

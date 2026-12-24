@@ -26,6 +26,7 @@ class CassandraApplication : Application(), Configuration.Provider {
         WorkScheduler.schedulePeriodic(this)
         WorkScheduler.enqueueEngineCheck(this)
         applicationScope.launch {
+            container.privacyMigration.run()
             container.downloadManager.recoverInterrupted()
             container.database.downloadTasks().releaseDueScheduled(System.currentTimeMillis())
         }
