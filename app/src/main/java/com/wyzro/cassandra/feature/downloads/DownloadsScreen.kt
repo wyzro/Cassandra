@@ -87,7 +87,7 @@ import com.wyzro.cassandra.ui.PageTopBar
 import com.wyzro.cassandra.ui.MediaThumbnail
 import com.wyzro.cassandra.ui.FloatingActionSurface
 
-private enum class DownloadTab {
+internal enum class DownloadTab {
     QUEUE,
     HISTORY,
 }
@@ -214,6 +214,7 @@ fun DownloadsScreen(
                 ),
         ) {
             DownloadsSelectionSection(
+                selectionMode = selectionMode,
                 selectedTab = selectedTab,
                 selectedIds = selectedIds,
                 visibleTasks = visibleTasks,
@@ -316,6 +317,7 @@ internal fun DownloadsTopBar(
 
 @Composable
 internal fun DownloadsSelectionSection(
+    selectionMode: Boolean,
     selectedTab: DownloadTab,
     selectedIds: MutableList<String>,
     visibleTasks: List<TaskSummary>,

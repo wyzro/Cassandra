@@ -563,7 +563,7 @@ internal fun TaskDetailActionsRow(
             "COMPLETED" -> {
                 if (currentTask.outputUri.isNotBlank()) {
                     Button(
-                        onClick = ::openDownload,
+                        onClick = onOpenDownload,
                         modifier = Modifier
                             .weight(1f)
                             .heightIn(min = 48.dp),

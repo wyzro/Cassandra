@@ -378,6 +378,7 @@ fun SettingsScreen(
             if (selectedCategory == SettingsCategory.APPEARANCE) item {
                 SettingsAppearanceSection(
                     settings = settings,
+                    context = context,
                     actions = actions,
                 )
             }
@@ -419,12 +420,14 @@ fun SettingsScreen(
             }
 
             settingsTemplatesSection(
+                showDownloadsAdvanced = showDownloadsAdvanced,
                 templates = templates,
                 templateEditorIdState = templateEditorIdState,
                 creatingTemplateState = creatingTemplateState,
                 actions = actions,
             )
             settingsObservedSourcesSection(
+                showDownloadsAdvanced = showDownloadsAdvanced,
                 observedSources = observedSources,
                 observedEditorIdState = observedEditorIdState,
                 creatingObservedState = creatingObservedState,
@@ -920,6 +923,7 @@ internal fun SettingsDownloadsNetworkSection(
 @Composable
 internal fun SettingsAppearanceSection(
     settings: AppSettings,
+    context: Context,
     actions: SettingsActions,
 ) {
     SettingsGroup {
@@ -1336,6 +1340,7 @@ internal fun SettingsEngineSection(
 }
 
 internal fun LazyListScope.settingsTemplatesSection(
+    showDownloadsAdvanced: Boolean,
     templates: List<TemplateUi>,
     templateEditorIdState: MutableState<String?>,
     creatingTemplateState: MutableState<Boolean>,
@@ -1409,6 +1414,7 @@ internal fun LazyListScope.settingsTemplatesSection(
 }
 
 internal fun LazyListScope.settingsObservedSourcesSection(
+    showDownloadsAdvanced: Boolean,
     observedSources: List<ObservedSourceUi>,
     observedEditorIdState: MutableState<String?>,
     creatingObservedState: MutableState<Boolean>,
