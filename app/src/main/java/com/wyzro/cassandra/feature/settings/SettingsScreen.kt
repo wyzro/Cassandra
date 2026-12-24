@@ -1627,7 +1627,6 @@ fun SettingsScreen(
                     }
                 }
 
-                SectionTitle(stringResource(R.string.ui_about))
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = MaterialTheme.shapes.large,
@@ -1709,7 +1708,7 @@ fun SettingsScreen(
                         onClick = { showNotices = true },
                     )
                 }
-                SectionTitle(stringResource(R.string.update_check))
+                Spacer(Modifier.height(16.dp))
                 SettingsGroup {
                     SettingRow(
                         icon = Icons.Filled.SystemUpdate,
