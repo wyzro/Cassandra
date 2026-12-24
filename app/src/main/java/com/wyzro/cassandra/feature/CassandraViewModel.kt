@@ -118,6 +118,9 @@ class CassandraViewModel(
 
     // Settings
     val settingsState get() = settingsController.settingsState
+    val settingsRecovery get() = settingsController.settingsRecovery
+    fun restoreCorruptSettings() = settingsController.restoreCorruptSettings()
+    fun discardCorruptSettings() = settingsController.discardCorruptSettings()
     val settings get() = settingsController.settings
     val templates get() = settingsController.templates
     val observedSources get() = settingsController.observedSources

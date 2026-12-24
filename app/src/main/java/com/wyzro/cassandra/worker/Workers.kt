@@ -22,13 +22,22 @@ import com.wyzro.cassandra.core.engine.QueueOutcome
 import com.wyzro.cassandra.core.engine.YtDlpEngine
 import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.util.Arguments
+import com.wyzro.cassandra.core.util.ErrorCategory
 import com.wyzro.cassandra.core.util.Redaction
+import com.wyzro.cassandra.core.util.errorCategory
+import com.wyzro.cassandra.core.util.isProgrammingError
+import com.wyzro.cassandra.core.util.redactedMessage
 import com.wyzro.cassandra.core.data.DownloadArchiveEntity
 import com.wyzro.cassandra.core.model.DownloadSpec
 import com.wyzro.cassandra.notification.NotificationHelper
 import java.util.concurrent.TimeUnit
+import java.util.UUID
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 
 class RecoveryWorker(
     appContext: Context,
@@ -36,12 +45,23 @@ class RecoveryWorker(
 ) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result {
         val container = (applicationContext as CassandraApplication).container
-        container.downloadManager.recoverInterrupted()
-        container.database.downloadTasks().releaseDueScheduled(System.currentTimeMillis())
-        if (container.downloadManager.activeCount() > 0) {
-            container.downloadManager.startService()
+        return try {
+            container.downloadManager.recoverInterrupted()
+            container.database.downloadTasks()
+                .releaseDueScheduled(System.currentTimeMillis())
+            container.downloadManager.refreshQueueWakeup()
+            if (container.downloadManager.queuedCount() > 0) {
+                container.downloadManager.startService()
+            }
+            Result.success()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            when (error.errorCategory()) {
+                ErrorCategory.TRANSIENT -> Result.retry()
+                else -> Result.failure()
+            }
         }
-        return Result.success()
     }
 }
 
@@ -69,7 +89,7 @@ class ScheduledDownloadWorker(
             setForeground(foregroundInfo)
         } catch (error: CancellationException) {
             throw error
-        } catch (_: Throwable) {
+        } catch (_: Exception) {
             // Foreground promotion is best-effort; queue ownership below is
             // what protects the work, and its outcome decides the result.
         }
@@ -84,6 +104,14 @@ class ScheduledDownloadWorker(
     }
 }
 
+/**
+ * Checks due observed sources. Each source is claimed with a database
+ * lease before probing, so a manual check overlapping the periodic run
+ * cannot double-process a source; finishing writes only the check
+ * columns, preserving user edits made during the probe. Every source
+ * has its own timeout and cookie file, and errors are recorded redacted
+ * with a category-based next-check interval.
+ */
 class ObservedSourcesWorker(
     appContext: Context,
     params: WorkerParameters,
@@ -91,15 +119,31 @@ class ObservedSourcesWorker(
     override suspend fun doWork(): Result {
         val container = (applicationContext as CassandraApplication).container
         val now = System.currentTimeMillis()
+        val runId = UUID.randomUUID().toString()
         val dueSources = container.database.observedSources().getDue(now)
         var enqueued = 0
-        dueSources.forEach { source ->
+        var sawProgrammingError = false
+        for (source in dueSources) {
+            val claimed = container.database.observedSources().claimDue(
+                id = source.id,
+                owner = runId,
+                now = now,
+                expiresAtMillis = now + CLAIM_LEASE_MILLIS,
+            )
+            if (claimed == 0) continue
             var cookieFile: java.io.File? = null
             var cookieProfileId: String? = null
+            val probeProcessId = "observed-$runId-${source.id}"
             try {
-                val options = runCatching {
+                val options = try {
                     container.json.decodeFromString<DownloadOptions>(source.optionsJson)
-                }.getOrDefault(container.settingsStore.current().defaultOptions)
+                } catch (error: Exception) {
+                    if (error.isProgrammingError()) throw error
+                    throw IllegalArgumentException(
+                        "Saved options for this source could not be read.",
+                        error,
+                    )
+                }
                 Arguments.validateOptions(options)?.let {
                     throw IllegalArgumentException(it)
                 }
@@ -110,15 +154,26 @@ class ObservedSourcesWorker(
                 if (cookieProfileId != null) {
                     cookieFile = container.cookieVault.materialize(
                         cookieProfileId,
-                        "observed-${source.id}",
+                        "observed-${source.id}-$runId",
                     )
                 }
-                val metadata = container.engine.probe(
-                    url = source.url,
-                    flatPlaylist = true,
-                    options = options,
-                    cookieFile = cookieFile,
-                )
+                val metadata = try {
+                    withTimeout(SOURCE_TIMEOUT_MILLIS) {
+                        container.engine.probe(
+                            url = source.url,
+                            flatPlaylist = true,
+                            options = options,
+                            cookieFile = cookieFile,
+                            processId = probeProcessId,
+                        )
+                    }
+                } catch (error: TimeoutCancellationException) {
+                    container.engine.cancel(probeProcessId)
+                    throw IllegalStateException(
+                        "Checking this source timed out.",
+                        error,
+                    )
+                }
                 val entries = metadata.playlistEntries.ifEmpty {
                     listOf(
                         com.wyzro.cassandra.core.model.PlaylistEntry(
@@ -148,57 +203,58 @@ class ObservedSourcesWorker(
                             )
                         }
                     }
-                    container.database.observedSources().update(
-                        source.copy(
-                            lastCheckedAtMillis = now,
-                            nextCheckAtMillis = now +
-                                source.intervalMinutes.coerceAtLeast(15) * 60_000,
-                            lastError = "",
-                            updatedAtMillis = now,
-                        ),
-                    )
-                    return@forEach
+                } else {
+                    val specs = entries.map { entry ->
+                        DownloadSpec(
+                            url = entry.url,
+                            title = entry.title,
+                            thumbnailUrl = entry.thumbnailUrl,
+                            extractor = metadata.extractor,
+                            mediaId = entry.id,
+                            uploader = entry.uploader,
+                            durationSeconds = entry.durationSeconds,
+                            playlistId = metadata.playlistId,
+                            playlistTitle = metadata.playlistTitle,
+                            playlistIndex = entry.index,
+                            options = options.copy(downloadArchive = true),
+                            destinationUri = source.destinationUri,
+                        )
+                    }
+                    enqueued += container.downloadManager.enqueueNow(
+                        specs = specs,
+                        wifiOnly = source.wifiOnly,
+                        chargingOnly = source.chargingOnly,
+                    ).size
                 }
-                val specs = entries.map { entry ->
-                    DownloadSpec(
-                        url = entry.url,
-                        title = entry.title,
-                        thumbnailUrl = entry.thumbnailUrl,
-                        extractor = metadata.extractor,
-                        mediaId = entry.id,
-                        uploader = entry.uploader,
-                        durationSeconds = entry.durationSeconds,
-                        playlistId = metadata.playlistId,
-                        playlistTitle = metadata.playlistTitle,
-                        playlistIndex = entry.index,
-                        options = options.copy(downloadArchive = true),
-                        destinationUri = source.destinationUri,
-                    )
-                }
-                val ids = container.downloadManager.enqueueNow(
-                    specs = specs,
-                    wifiOnly = source.wifiOnly,
-                    chargingOnly = source.chargingOnly,
-                )
-                enqueued += ids.size
-                container.database.observedSources().update(
-                    source.copy(
-                        lastCheckedAtMillis = now,
-                        nextCheckAtMillis = now + source.intervalMinutes.coerceAtLeast(15) * 60_000,
-                        lastError = "",
-                        updatedAtMillis = now,
-                    ),
+                container.database.observedSources().finishClaim(
+                    id = source.id,
+                    owner = runId,
+                    lastCheckedAtMillis = now,
+                    nextCheckAtMillis = now +
+                        source.intervalMinutes.coerceAtLeast(15) * 60_000,
+                    lastError = "",
                 )
             } catch (error: CancellationException) {
+                withContext(NonCancellable) {
+                    container.database.observedSources()
+                        .releaseClaim(source.id, runId)
+                }
                 throw error
-            } catch (error: Throwable) {
-                container.database.observedSources().update(
-                    source.copy(
-                        lastCheckedAtMillis = now,
-                        nextCheckAtMillis = now + source.intervalMinutes.coerceAtLeast(15) * 60_000,
-                        lastError = Redaction.redact(error.message.orEmpty()).take(500),
-                        updatedAtMillis = now,
-                    ),
+            } catch (error: Exception) {
+                if (error.isProgrammingError()) sawProgrammingError = true
+                val transient = error.errorCategory() == ErrorCategory.TRANSIENT ||
+                    error is IllegalStateException
+                val retryMinutes = if (transient) {
+                    minOf(source.intervalMinutes.coerceAtLeast(15), 30)
+                } else {
+                    source.intervalMinutes.coerceAtLeast(15)
+                }
+                container.database.observedSources().finishClaim(
+                    id = source.id,
+                    owner = runId,
+                    lastCheckedAtMillis = now,
+                    nextCheckAtMillis = now + retryMinutes * 60_000,
+                    lastError = error.redactedMessage(500),
                 )
             } finally {
                 if (cookieProfileId != null && cookieFile != null) {
@@ -209,7 +265,12 @@ class ObservedSourcesWorker(
             }
         }
         if (enqueued > 0) container.downloadManager.startService()
-        return Result.success()
+        return if (sawProgrammingError) Result.failure() else Result.success()
+    }
+
+    private companion object {
+        const val CLAIM_LEASE_MILLIS = 10 * 60_000L
+        const val SOURCE_TIMEOUT_MILLIS = 120_000L
     }
 }
 
@@ -266,8 +327,11 @@ class EngineUpdateWorker(
             }
         } catch (error: CancellationException) {
             throw error
-        } catch (_: Throwable) {
-            Result.retry()
+        } catch (error: Exception) {
+            when (error.errorCategory()) {
+                ErrorCategory.TRANSIENT -> Result.retry()
+                else -> Result.failure()
+            }
         }
     }
 }
@@ -278,19 +342,28 @@ class CleanupWorker(
 ) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result {
         val container = (applicationContext as CassandraApplication).container
-        val settings = container.settingsStore.current()
-        val cutoff = System.currentTimeMillis() -
-            settings.logRetentionDays.coerceIn(1, 365) * 24L * 60L * 60L * 1000L
-        container.database.taskLogs().deleteOlderThan(cutoff)
-        container.database.downloadTasks().clearFinishedIncognito()
-        if (settings.keepHistory) {
-            container.database.downloadTasks().trimHistory(
-                settings.historyLimit.coerceIn(1, 10_000),
-            )
-        } else {
-            container.database.downloadTasks().clearHistory()
+        return try {
+            val settings = container.settingsStore.current()
+            val cutoff = System.currentTimeMillis() -
+                settings.logRetentionDays.coerceIn(1, 365) * 24L * 60L * 60L * 1000L
+            container.database.taskLogs().deleteOlderThan(cutoff)
+            container.database.downloadTasks().clearFinishedIncognito()
+            if (settings.keepHistory) {
+                container.database.downloadTasks().trimHistory(
+                    settings.historyLimit.coerceIn(1, 10_000),
+                )
+            } else {
+                container.database.downloadTasks().clearHistory()
+            }
+            Result.success()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            when (error.errorCategory()) {
+                ErrorCategory.TRANSIENT -> Result.retry()
+                else -> Result.failure()
+            }
         }
-        return Result.success()
     }
 }
 
@@ -307,7 +380,7 @@ class BootReceiver : BroadcastReceiver() {
 
 object WorkScheduler {
     private const val RECOVERY_WORK = "cassandra_recovery"
-    private const val SCHEDULED_WORK = "cassandra_scheduled_downloads"
+    private const val SCHEDULED_WORK = "cassandra_queue_wakeup"
     private const val OBSERVED_WORK = "cassandra_observed_sources"
     private const val ENGINE_UPDATE_WORK = "cassandra_engine_updates"
     private const val CLEANUP_WORK = "cassandra_cleanup"
@@ -379,15 +452,27 @@ object WorkScheduler {
             .setConstraints(constraints)
             .setInputData(workDataOf("scheduled_at" to scheduledAtMillis))
             .build()
+        // One unique wakeup for the whole queue: rescheduling replaces
+        // the previous worker instead of leaving a stale one behind.
         WorkManager.getInstance(context).enqueueUniqueWork(
-            "$SCHEDULED_WORK-$scheduledAtMillis",
+            SCHEDULED_WORK,
             ExistingWorkPolicy.REPLACE,
             request,
         )
     }
 
+    /** Cancels the persistent queue wakeup (no scheduled work remains). */
+    fun cancelScheduledDownload(context: Context) {
+        WorkManager.getInstance(context).cancelUniqueWork(SCHEDULED_WORK)
+    }
+
     fun checkObservedSourcesNow(context: Context) {
-        WorkManager.getInstance(context).enqueue(
+        // Unique with KEEP: repeated manual checks cannot overlap each
+        // other; the database claim lease also guards against overlap
+        // with the periodic run.
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            OBSERVED_WORK + "_once",
+            ExistingWorkPolicy.KEEP,
             OneTimeWorkRequestBuilder<ObservedSourcesWorker>()
                 .setConstraints(
                     Constraints.Builder()

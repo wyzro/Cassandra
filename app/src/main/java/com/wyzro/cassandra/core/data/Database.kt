@@ -1,16 +1,29 @@
 package com.wyzro.cassandra.core.data
 
+import android.content.Context
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
+import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
+import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
+import androidx.room.TypeConverter
+import androidx.room.TypeConverters
 import androidx.room.Update
+import androidx.room.Upsert
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
+import com.wyzro.cassandra.core.model.DownloadPhase
+import com.wyzro.cassandra.core.model.ErrorKind
+import com.wyzro.cassandra.core.model.TaskStatus
+import com.wyzro.cassandra.core.model.TaskStatuses
 import com.wyzro.cassandra.core.model.TaskSummary
 import kotlinx.coroutines.flow.Flow
 
@@ -20,6 +33,7 @@ import kotlinx.coroutines.flow.Flow
         Index(value = ["status", "createdAtMillis"]),
         Index(value = ["parentId"]),
         Index(value = ["extractor", "mediaId", "specHash"]),
+        Index(value = ["activeKey"], unique = true),
     ],
 )
 data class DownloadTaskEntity(
@@ -57,10 +71,25 @@ data class DownloadTaskEntity(
     val updatedAtMillis: Long,
     val startedAtMillis: Long = 0,
     val completedAtMillis: Long = 0,
+    /**
+     * Unique identity of a non-terminal task
+     * (`extractor|mediaId|specHash`), maintained by [activeIdentityKey]
+     * and database triggers. Null for terminal, incognito, or
+     * not-yet-identified tasks, so history never blocks a re-download.
+     */
+    val activeKey: String? = null,
 )
 
 @Entity(
     tableName = "task_logs",
+    foreignKeys = [
+        ForeignKey(
+            entity = DownloadTaskEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["taskId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
     indices = [Index(value = ["taskId", "createdAtMillis"])],
 )
 data class TaskLogEntity(
@@ -90,6 +119,12 @@ data class CookieProfileEntity(
     val createdAtMillis: Long,
     val updatedAtMillis: Long,
     val lastValidatedAtMillis: Long = 0,
+    /**
+     * Monotonic payload version. Every payload write increments it, so a
+     * cookie file materialized from an older version can never overwrite
+     * a newer profile on read-back.
+     */
+    @ColumnInfo(defaultValue = "0") val version: Long = 0,
 )
 
 @Entity(tableName = "command_templates")
@@ -121,6 +156,9 @@ data class ObservedSourceEntity(
     val lastError: String = "",
     val createdAtMillis: Long,
     val updatedAtMillis: Long,
+    /** Worker claim lease: only the owner may finish a check. */
+    @ColumnInfo(defaultValue = "''") val claimOwner: String = "",
+    @ColumnInfo(defaultValue = "0") val claimExpiresAtMillis: Long = 0,
 )
 
 @Entity(
@@ -145,8 +183,8 @@ fun DownloadTaskEntity.toSummary(): TaskSummary = TaskSummary(
     thumbnailUrl = thumbnailUrl,
     extractor = extractor,
     mediaId = mediaId,
-    status = status,
-    phase = phase,
+    status = TaskStatuses.parse(status) ?: TaskStatus.INTERRUPTED,
+    phase = TaskStatuses.parsePhase(phase),
     progressPercent = progressPercent,
     downloadedBytes = downloadedBytes,
     totalBytes = totalBytes,
@@ -156,7 +194,7 @@ fun DownloadTaskEntity.toSummary(): TaskSummary = TaskSummary(
     outputName = outputName,
     outputMimeType = outputMimeType,
     outputSizeBytes = outputSizeBytes,
-    errorKind = errorKind,
+    errorKind = TaskStatuses.parseErrorKind(errorKind),
     errorMessage = errorMessage,
     scheduledAtMillis = scheduledAtMillis,
     wifiOnly = wifiOnly,
@@ -169,56 +207,113 @@ fun DownloadTaskEntity.toSummary(): TaskSummary = TaskSummary(
     completedAtMillis = completedAtMillis,
 )
 
+/** Room converters so projections expose enums, never raw status strings. */
+class TaskEnumConverters {
+    @TypeConverter
+    fun statusToString(status: TaskStatus): String = status.name
+
+    @TypeConverter
+    fun stringToStatus(value: String): TaskStatus =
+        TaskStatuses.parse(value) ?: TaskStatus.INTERRUPTED
+
+    @TypeConverter
+    fun phaseToString(phase: DownloadPhase): String = phase.name
+
+    @TypeConverter
+    fun stringToPhase(value: String): DownloadPhase = TaskStatuses.parsePhase(value)
+
+    @TypeConverter
+    fun errorKindToString(kind: ErrorKind): String = kind.name
+
+    @TypeConverter
+    fun stringToErrorKind(value: String): ErrorKind = TaskStatuses.parseErrorKind(value)
+}
+
+/**
+ * The unique active identity for a task row, or null when the task must
+ * not block a duplicate enqueue. Kept in sync with the SQL triggers in
+ * [createActiveKeyTriggers].
+ */
+fun activeIdentityKey(
+    status: String,
+    extractor: String,
+    mediaId: String,
+    specHash: String,
+    incognito: Boolean,
+): String? {
+    val parsed = TaskStatuses.parse(status) ?: return null
+    if (parsed in TaskStatuses.terminal || incognito) return null
+    if (extractor.isBlank() || mediaId.isBlank() || specHash.isBlank()) return null
+    return "$extractor|$mediaId|$specHash"
+}
+
+fun DownloadTaskEntity.withActiveKey(): DownloadTaskEntity = copy(
+    activeKey = activeIdentityKey(status, extractor, mediaId, specHash, incognito),
+)
+
+/** Constraint needs of queued work, for persistent wakeup scheduling. */
+data class QueueConstraintNeeds(
+    val queuedCount: Int,
+    val needsWifi: Boolean,
+    val needsCharging: Boolean,
+)
+
 @Dao
 interface DownloadTaskDao {
 
     @Query(
         "SELECT id, parentId, url, title, thumbnailUrl, extractor, mediaId, status, phase, progressPercent, downloadedBytes, totalBytes, speedBytesPerSecond, etaSeconds, outputUri, outputName, outputMimeType, outputSizeBytes, errorKind, errorMessage, scheduledAtMillis, wifiOnly, chargingOnly, incognito, sortOrder, createdAtMillis, updatedAtMillis, startedAtMillis, completedAtMillis FROM download_tasks " +
-            "WHERE status IN ('QUEUED', 'RUNNING', 'PROBING', 'SCHEDULED', 'PAUSED', " +
-            "'INTERRUPTED', 'CANCELING') ORDER BY sortOrder ASC, createdAtMillis ASC",
+            "WHERE status IN (:statuses) " +
+            "ORDER BY sortOrder ASC, createdAtMillis ASC",
     )
-    fun observeQueueSummaries(): Flow<List<TaskSummary>>
+    fun observeQueueSummaries(statuses: List<String> = TaskStatuses.names(TaskStatuses.queue)): Flow<List<TaskSummary>>
 
     @Query(
         "SELECT id, parentId, url, title, thumbnailUrl, extractor, mediaId, status, phase, progressPercent, downloadedBytes, totalBytes, speedBytesPerSecond, etaSeconds, outputUri, outputName, outputMimeType, outputSizeBytes, errorKind, errorMessage, scheduledAtMillis, wifiOnly, chargingOnly, incognito, sortOrder, createdAtMillis, updatedAtMillis, startedAtMillis, completedAtMillis FROM download_tasks " +
-            "WHERE status IN ('COMPLETED', 'FAILED', 'CANCELED') AND incognito = 0 " +
+            "WHERE status IN (:statuses) AND incognito = 0 " +
             "ORDER BY updatedAtMillis DESC LIMIT :limit",
     )
-    fun observeHistorySummaries(limit: Int = 1000): Flow<List<TaskSummary>>
+    fun observeHistorySummaries(
+        limit: Int = 1000,
+        statuses: List<String> = TaskStatuses.names(TaskStatuses.terminal),
+    ): Flow<List<TaskSummary>>
 
     @Query(
         "SELECT id, parentId, url, title, thumbnailUrl, extractor, mediaId, status, phase, progressPercent, downloadedBytes, totalBytes, speedBytesPerSecond, etaSeconds, outputUri, outputName, outputMimeType, outputSizeBytes, errorKind, errorMessage, scheduledAtMillis, wifiOnly, chargingOnly, incognito, sortOrder, createdAtMillis, updatedAtMillis, startedAtMillis, completedAtMillis FROM download_tasks " +
-            "WHERE status IN ('COMPLETED', 'FAILED', 'PAUSED', 'INTERRUPTED') " +
+            "WHERE status IN (:statuses) " +
             "ORDER BY updatedAtMillis DESC LIMIT 3",
     )
-    fun observeRecentSummaries(): Flow<List<TaskSummary>>
+    fun observeRecentSummaries(statuses: List<String> = TaskStatuses.names(TaskStatuses.recent)): Flow<List<TaskSummary>>
 
     @Query(
         "SELECT id, parentId, url, title, thumbnailUrl, extractor, mediaId, status, phase, progressPercent, downloadedBytes, totalBytes, speedBytesPerSecond, etaSeconds, outputUri, outputName, outputMimeType, outputSizeBytes, errorKind, errorMessage, scheduledAtMillis, wifiOnly, chargingOnly, incognito, sortOrder, createdAtMillis, updatedAtMillis, startedAtMillis, completedAtMillis FROM download_tasks " +
-            "WHERE status IN ('QUEUED', 'RUNNING', 'PROBING', 'CANCELING', 'PAUSED') " +
+            "WHERE status IN (:statuses) " +
             "ORDER BY sortOrder ASC, createdAtMillis ASC",
     )
-    fun observeNotificationSummaries(): Flow<List<TaskSummary>>
+    fun observeNotificationSummaries(
+        statuses: List<String> = TaskStatuses.names(TaskStatuses.notification),
+    ): Flow<List<TaskSummary>>
 
     @Query(
         "SELECT id, parentId, url, title, thumbnailUrl, extractor, mediaId, status, phase, progressPercent, downloadedBytes, totalBytes, speedBytesPerSecond, etaSeconds, outputUri, outputName, outputMimeType, outputSizeBytes, errorKind, errorMessage, scheduledAtMillis, wifiOnly, chargingOnly, incognito, sortOrder, createdAtMillis, updatedAtMillis, startedAtMillis, completedAtMillis FROM download_tasks " +
-            "WHERE status IN ('QUEUED', 'RUNNING', 'PROBING', 'CANCELING', 'PAUSED') " +
+            "WHERE status IN (:statuses) " +
             "ORDER BY sortOrder ASC, createdAtMillis ASC",
     )
-    suspend fun getNotificationSummaries(): List<TaskSummary>
+    suspend fun getNotificationSummaries(
+        statuses: List<String> = TaskStatuses.names(TaskStatuses.notification),
+    ): List<TaskSummary>
 
     @Query(
         "SELECT id, parentId, url, title, thumbnailUrl, extractor, mediaId, status, phase, progressPercent, downloadedBytes, totalBytes, speedBytesPerSecond, etaSeconds, outputUri, outputName, outputMimeType, outputSizeBytes, errorKind, errorMessage, scheduledAtMillis, wifiOnly, chargingOnly, incognito, sortOrder, createdAtMillis, updatedAtMillis, startedAtMillis, completedAtMillis FROM download_tasks " +
-            "WHERE status IN ('COMPLETED', 'FAILED', 'CANCELED', 'QUEUED', 'RUNNING', " +
-            "'PROBING', 'SCHEDULED', 'PAUSED') ORDER BY sortOrder ASC, createdAtMillis ASC",
+            "WHERE status IN (:statuses) " +
+            "ORDER BY sortOrder ASC, createdAtMillis ASC",
     )
-    fun observeStorageSummaries(): Flow<List<TaskSummary>>
+    fun observeStorageSummaries(statuses: List<String> = TaskStatuses.names(TaskStatuses.storage)): Flow<List<TaskSummary>>
 
-    @Query(
-        "SELECT id FROM download_tasks WHERE status IN " +
-            "('QUEUED', 'RUNNING', 'PROBING', 'SCHEDULED', 'PAUSED', 'INTERRUPTED', 'CANCELING')",
-    )
-    suspend fun getProtectedTaskIds(): List<String>
+    @Query("SELECT id FROM download_tasks WHERE status IN (:statuses)")
+    suspend fun getProtectedTaskIds(
+        statuses: List<String> = TaskStatuses.names(TaskStatuses.protectedFromCleanup),
+    ): List<String>
 
     @Query(
         "SELECT id, sortOrder FROM download_tasks " +
@@ -246,11 +341,54 @@ interface DownloadTaskDao {
     )
     suspend fun getQueued(limit: Int): List<DownloadTaskEntity>
 
+    /**
+     * Queued tasks whose constraints are currently satisfied, filtered in
+     * SQL so any number of blocked tasks ahead in the queue cannot starve
+     * runnable work behind them.
+     */
     @Query(
-        "SELECT COUNT(*) FROM download_tasks WHERE status IN " +
-            "('QUEUED', 'RUNNING', 'PROBING', 'SCHEDULED', 'CANCELING')",
+        """
+        SELECT * FROM download_tasks
+        WHERE status = 'QUEUED'
+        AND :hasInternet = 1
+        AND :meteredBlocked = 0
+        AND (wifiOnly = 0 OR :wifiAvailable = 1)
+        AND (chargingOnly = 0 OR :charging = 1)
+        ORDER BY sortOrder ASC, createdAtMillis ASC
+        LIMIT :limit
+        """,
     )
-    fun observeActiveCount(): Flow<Int>
+    suspend fun getRunnableQueued(
+        limit: Int,
+        hasInternet: Boolean,
+        wifiAvailable: Boolean,
+        charging: Boolean,
+        meteredBlocked: Boolean,
+    ): List<DownloadTaskEntity>
+
+    @Query("SELECT COUNT(*) FROM download_tasks WHERE status = 'QUEUED'")
+    suspend fun countQueued(): Int
+
+    @Query(
+        """
+        SELECT COUNT(*) AS queuedCount,
+            COALESCE(MAX(wifiOnly), 0) AS needsWifi,
+            COALESCE(MAX(chargingOnly), 0) AS needsCharging
+        FROM download_tasks WHERE status = 'QUEUED'
+        """,
+    )
+    suspend fun queueConstraintNeeds(): QueueConstraintNeeds
+
+    @Query(
+        "SELECT MIN(scheduledAtMillis) FROM download_tasks " +
+            "WHERE status = 'SCHEDULED' AND scheduledAtMillis > 0",
+    )
+    suspend fun nextScheduledAtMillis(): Long?
+
+    @Query("SELECT COUNT(*) FROM download_tasks WHERE status IN (:statuses)")
+    fun observeActiveCount(
+        statuses: List<String> = TaskStatuses.names(TaskStatuses.active),
+    ): Flow<Int>
 
     @Query("SELECT COUNT(*) FROM download_tasks WHERE status = 'RUNNING'")
     suspend fun runningCount(): Int
@@ -265,10 +403,14 @@ interface DownloadTaskDao {
     )
     suspend fun findDuplicate(extractor: String, mediaId: String, specHash: String): DownloadTaskEntity?
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+
+
+    /** ABORT: a duplicate id or active identity is a caller bug or a
+     * dedupe race the caller must resolve, never a silent overwrite. */
+    @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(task: DownloadTaskEntity)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertAll(tasks: List<DownloadTaskEntity>)
 
     @Update
@@ -454,7 +596,10 @@ interface CookieProfileDao {
     )
     suspend fun getDefaultForSite(siteKey: String): CookieProfileEntity?
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+
+
+    /** Explicit upsert: saving a profile replaces its own row only. */
+    @Upsert
     suspend fun insert(profile: CookieProfileEntity)
 
     @Update
@@ -462,6 +607,64 @@ interface CookieProfileDao {
 
     @Query("UPDATE cookie_profiles SET isDefaultForSite = 0 WHERE siteKey = :siteKey")
     suspend fun clearDefaultForSite(siteKey: String)
+
+    @Query(
+        "UPDATE cookie_profiles SET isDefaultForSite = :isDefault, " +
+            "updatedAtMillis = :now WHERE id = :id",
+    )
+    suspend fun setDefaultFlag(id: String, isDefault: Boolean, now: Long): Int
+
+    /**
+     * Atomically switches the default profile for a site: observers never
+     * see zero or two defaults for a site that has one.
+     */
+    @Transaction
+    suspend fun saveAsDefault(profile: CookieProfileEntity) {
+        if (profile.isDefaultForSite) clearDefaultForSite(profile.siteKey)
+        insert(profile)
+    }
+
+    @Transaction
+    suspend fun setDefault(id: String, siteKey: String, isDefault: Boolean, now: Long) {
+        if (isDefault) clearDefaultForSite(siteKey)
+        setDefaultFlag(id, isDefault, now)
+    }
+
+    /**
+     * Compare-and-set payload write for cookie read-back. Applies only
+     * when [expectedVersion] is still current, so a stale materialized
+     * file cannot overwrite a newer profile. Returns rows changed.
+     */
+    @Query(
+        """
+        UPDATE cookie_profiles
+        SET encryptedPayloadBase64 = :payload,
+            initializationVectorBase64 = :iv,
+            cookieCount = :cookieCount,
+            earliestExpiryMillis = :earliestExpiryMillis,
+            status = 'valid',
+            version = version + 1,
+            updatedAtMillis = :now,
+            lastValidatedAtMillis = :now
+        WHERE id = :id AND version = :expectedVersion
+        """,
+    )
+    suspend fun updatePayloadIfVersion(
+        id: String,
+        expectedVersion: Long,
+        payload: String,
+        iv: String,
+        cookieCount: Int,
+        earliestExpiryMillis: Long,
+        now: Long,
+    ): Int
+
+    /** Targeted status update; never rewrites the payload columns. */
+    @Query(
+        "UPDATE cookie_profiles SET status = :status, updatedAtMillis = :now, " +
+            "lastValidatedAtMillis = :now WHERE id = :id",
+    )
+    suspend fun updateStatus(id: String, status: String, now: Long): Int
 
     @Query("DELETE FROM cookie_profiles WHERE id = :id")
     suspend fun deleteById(id: String)
@@ -478,7 +681,7 @@ interface CommandTemplateDao {
     @Query("SELECT * FROM command_templates WHERE id = :id")
     suspend fun getById(id: String): CommandTemplateEntity?
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun insert(template: CommandTemplateEntity)
 
     @Query("DELETE FROM command_templates WHERE id = :id")
@@ -517,11 +720,56 @@ interface ObservedSourceDao {
     @Query("SELECT * FROM observed_sources WHERE enabled = 1 AND nextCheckAtMillis <= :now ORDER BY nextCheckAtMillis ASC")
     suspend fun getDue(now: Long): List<ObservedSourceEntity>
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun insert(source: ObservedSourceEntity)
 
     @Update
     suspend fun update(source: ObservedSourceEntity)
+
+    /**
+     * Claims a due source for one worker run. Only one claim wins; the
+     * lease expiry lets a later run recover a crashed claim.
+     */
+    @Query(
+        """
+        UPDATE observed_sources
+        SET claimOwner = :owner, claimExpiresAtMillis = :expiresAtMillis
+        WHERE id = :id AND enabled = 1 AND nextCheckAtMillis <= :now
+        AND claimExpiresAtMillis <= :now
+        """,
+    )
+    suspend fun claimDue(id: String, owner: String, now: Long, expiresAtMillis: Long): Int
+
+    /**
+     * Finishes a claimed check with targeted columns only, so edits the
+     * user made during the probe (label, URL, options, enabled) survive.
+     * Applies only while [owner] still holds the claim.
+     */
+    @Query(
+        """
+        UPDATE observed_sources
+        SET lastCheckedAtMillis = :lastCheckedAtMillis,
+            nextCheckAtMillis = :nextCheckAtMillis,
+            lastError = :lastError,
+            claimOwner = '',
+            claimExpiresAtMillis = 0
+        WHERE id = :id AND claimOwner = :owner
+        """,
+    )
+    suspend fun finishClaim(
+        id: String,
+        owner: String,
+        lastCheckedAtMillis: Long,
+        nextCheckAtMillis: Long,
+        lastError: String,
+    ): Int
+
+    /** Releases a claim without recording a check (cancellation). */
+    @Query(
+        "UPDATE observed_sources SET claimOwner = '', claimExpiresAtMillis = 0 " +
+            "WHERE id = :id AND claimOwner = :owner",
+    )
+    suspend fun releaseClaim(id: String, owner: String): Int
 
     @Query("DELETE FROM observed_sources WHERE id = :id")
     suspend fun deleteById(id: String)
@@ -550,8 +798,14 @@ interface DownloadArchiveDao {
     @Query("SELECT EXISTS(SELECT 1 FROM download_archive WHERE extractor = :extractor AND mediaId = :mediaId)")
     suspend fun contains(extractor: String, mediaId: String): Boolean
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+
+
+    /** IGNORE: the first recorded download wins; re-recording is a no-op. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insert(entry: DownloadArchiveEntity)
+
+    @Query("SELECT COUNT(*) FROM download_archive")
+    suspend fun count(): Int
 
     @Query("DELETE FROM download_archive")
     suspend fun clearAll()
@@ -566,9 +820,10 @@ interface DownloadArchiveDao {
         ObservedSourceEntity::class,
         DownloadArchiveEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = true,
 )
+@TypeConverters(TaskEnumConverters::class)
 abstract class CassandraDatabase : RoomDatabase() {
     abstract fun downloadTasks(): DownloadTaskDao
     abstract fun taskLogs(): TaskLogDao
@@ -577,6 +832,118 @@ abstract class CassandraDatabase : RoomDatabase() {
     abstract fun observedSources(): ObservedSourceDao
     abstract fun downloadArchive(): DownloadArchiveDao
 }
+
+private const val ACTIVE_KEY_SQL =
+    "CASE WHEN incognito = 0 AND extractor <> '' AND mediaId <> '' " +
+        "AND specHash <> '' AND status NOT IN ('COMPLETED', 'CANCELED', 'FAILED') " +
+        "THEN extractor || '|' || mediaId || '|' || specHash ELSE NULL END"
+
+/**
+ * Keeps `activeKey` correct for every write path, including raw status
+ * updates that bypass the Kotlin helper. Triggers are not part of Room's
+ * schema identity, so they are (re)created on open for both fresh and
+ * migrated databases.
+ */
+fun createActiveKeyTriggers(db: SupportSQLiteDatabase) {
+    db.execSQL(
+        "CREATE TRIGGER IF NOT EXISTS download_tasks_active_key_insert " +
+            "AFTER INSERT ON download_tasks BEGIN " +
+            "UPDATE download_tasks SET activeKey = $ACTIVE_KEY_SQL WHERE id = NEW.id " +
+            "AND activeKey IS NOT ($ACTIVE_KEY_SQL); END",
+    )
+    db.execSQL(
+        "CREATE TRIGGER IF NOT EXISTS download_tasks_active_key_update " +
+            "AFTER UPDATE OF status, extractor, mediaId, specHash, incognito " +
+            "ON download_tasks BEGIN " +
+            "UPDATE download_tasks SET activeKey = $ACTIVE_KEY_SQL WHERE id = NEW.id " +
+            "AND activeKey IS NOT ($ACTIVE_KEY_SQL); END",
+    )
+}
+
+private val activeKeyCallback = object : RoomDatabase.Callback() {
+    override fun onCreate(db: SupportSQLiteDatabase) = createActiveKeyTriggers(db)
+    override fun onOpen(db: SupportSQLiteDatabase) = createActiveKeyTriggers(db)
+}
+
+/**
+ * v1 to v2: foreign-key cascade for task logs (orphan logs dropped),
+ * unique active identity for dedupe, cookie payload versioning, and
+ * observed-source claim leases. No user data is discarded besides logs
+ * whose task no longer exists.
+ */
+val MIGRATION_1_2 = object : Migration(1, 2) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE download_tasks ADD COLUMN activeKey TEXT")
+        // Backfill the earliest active task per identity; later duplicates
+        // keep a null key so the unique index can be created without
+        // deleting or failing their rows.
+        db.execSQL(
+            "UPDATE download_tasks SET activeKey = $ACTIVE_KEY_SQL " +
+                "WHERE ($ACTIVE_KEY_SQL) IS NOT NULL AND NOT EXISTS (" +
+                "SELECT 1 FROM download_tasks AS earlier " +
+                "WHERE earlier.extractor = download_tasks.extractor " +
+                "AND earlier.mediaId = download_tasks.mediaId " +
+                "AND earlier.specHash = download_tasks.specHash " +
+                "AND earlier.incognito = 0 AND earlier.extractor <> '' " +
+                "AND earlier.mediaId <> '' AND earlier.specHash <> '' " +
+                "AND earlier.status NOT IN ('COMPLETED', 'CANCELED', 'FAILED') " +
+                "AND (earlier.createdAtMillis < download_tasks.createdAtMillis " +
+                "OR (earlier.createdAtMillis = download_tasks.createdAtMillis " +
+                "AND earlier.id < download_tasks.id)))",
+        )
+        db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS index_download_tasks_activeKey " +
+                "ON download_tasks (activeKey)",
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS task_logs_new (" +
+                "id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "taskId TEXT NOT NULL, level TEXT NOT NULL, " +
+                "message TEXT NOT NULL, createdAtMillis INTEGER NOT NULL, " +
+                "FOREIGN KEY(taskId) REFERENCES download_tasks(id) " +
+                "ON UPDATE NO ACTION ON DELETE CASCADE)",
+        )
+        db.execSQL(
+            "INSERT INTO task_logs_new (id, taskId, level, message, createdAtMillis) " +
+                "SELECT id, taskId, level, message, createdAtMillis FROM task_logs " +
+                "WHERE taskId IN (SELECT id FROM download_tasks)",
+        )
+        db.execSQL("DROP TABLE task_logs")
+        db.execSQL("ALTER TABLE task_logs_new RENAME TO task_logs")
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS index_task_logs_taskId_createdAtMillis " +
+                "ON task_logs (taskId, createdAtMillis)",
+        )
+        db.execSQL(
+            "ALTER TABLE cookie_profiles ADD COLUMN version INTEGER NOT NULL DEFAULT 0",
+        )
+        db.execSQL(
+            "ALTER TABLE observed_sources ADD COLUMN claimOwner TEXT NOT NULL DEFAULT ''",
+        )
+        db.execSQL(
+            "ALTER TABLE observed_sources ADD COLUMN " +
+                "claimExpiresAtMillis INTEGER NOT NULL DEFAULT 0",
+        )
+        createActiveKeyTriggers(db)
+    }
+}
+
+/** Production database: migrations registered, no destructive fallback. */
+fun cassandraDatabase(context: Context): CassandraDatabase =
+    Room.databaseBuilder(
+        context.applicationContext,
+        CassandraDatabase::class.java,
+        "cassandra.db",
+    ).addMigrations(MIGRATION_1_2)
+        .addCallback(activeKeyCallback)
+        .build()
+
+/** In-memory database with the same triggers as production, for tests. */
+fun cassandraInMemoryDatabase(context: Context): CassandraDatabase =
+    Room.inMemoryDatabaseBuilder(context, CassandraDatabase::class.java)
+        .addCallback(activeKeyCallback)
+        .allowMainThreadQueries()
+        .build()
 
 /**
  * Applies the incognito persistence rules to the task columns that mirror the

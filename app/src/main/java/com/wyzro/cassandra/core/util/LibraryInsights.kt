@@ -1,5 +1,6 @@
 package com.wyzro.cassandra.core.util
 
+import com.wyzro.cassandra.core.model.TaskStatus
 import com.wyzro.cassandra.core.model.TaskSummary
 import com.wyzro.cassandra.core.model.MediaFormat
 import com.wyzro.cassandra.core.model.QualityPreset
@@ -25,7 +26,7 @@ data class DuplicateGroup(
 object LibraryInsights {
     fun duplicateGroups(tasks: List<TaskSummary>): List<DuplicateGroup> {
         return tasks
-            .filter { it.status == "COMPLETED" }
+            .filter { it.status == TaskStatus.COMPLETED }
             .groupBy { duplicateKey(it) }
             .filterKeys { it.isNotBlank() }
             .map { (key, group) -> DuplicateGroup(key, group) }
@@ -45,12 +46,12 @@ object LibraryInsights {
     }
 
     fun downloadedBytes(tasks: List<TaskSummary>): Long {
-        return tasks.filter { it.status == "COMPLETED" }.sumOf { it.outputSizeBytes }
+        return tasks.filter { it.status == TaskStatus.COMPLETED }.sumOf { it.outputSizeBytes }
     }
 
     fun queuedEstimateBytes(tasks: List<TaskSummary>): Long {
         return tasks
-            .filter { it.status in setOf("QUEUED", "RUNNING", "PROBING", "SCHEDULED", "PAUSED") }
+            .filter { it.status in setOf(TaskStatus.QUEUED, TaskStatus.RUNNING, TaskStatus.PROBING, TaskStatus.SCHEDULED, TaskStatus.PAUSED) }
             .sumOf { task -> (task.totalBytes - task.downloadedBytes).coerceAtLeast(0) }
     }
 
@@ -62,7 +63,7 @@ object LibraryInsights {
         if (retentionDays <= 0) return emptyList()
         val cutoff = nowMillis - retentionDays * 24L * 60L * 60L * 1000L
         return tasks.filter {
-            it.status == "COMPLETED" &&
+            it.status == TaskStatus.COMPLETED &&
                 it.completedAtMillis in 1 until cutoff
         }
     }

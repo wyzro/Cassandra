@@ -685,4 +685,24 @@
     <string name="notif_action_retry">Coba lagi</string>
     <string name="msg_custom_template">Template kustom</string>
     <string name="msg_observed_source_default">Sumber terpantau</string>
+    <string name="downloads_status_draft">Draf</string>
+    <string name="downloads_status_ready">Siap</string>
+    <string name="phase_downloading_video">Mengunduh video</string>
+    <string name="phase_downloading_audio">Mengunduh audio</string>
+    <string name="phase_downloading_fragments">Mengunduh fragmen</string>
+    <string name="phase_post_processing">Memproses</string>
+    <string name="phase_merging">Menggabungkan</string>
+    <string name="phase_extracting_audio">Mengekstrak audio</string>
+    <string name="phase_embedding">Menyematkan</string>
+    <string name="phase_publishing">Menyimpan</string>
+    <string name="queue_blocked_no_network">Menunggu jaringan</string>
+    <string name="queue_blocked_wifi">Menunggu Wi-Fi</string>
+    <string name="queue_blocked_metered">Menunggu jaringan tanpa kuota</string>
+    <string name="queue_blocked_charging">Menunggu pengisian daya</string>
+    <string name="settings_recovery_title">Pengaturan tidak dapat dibaca</string>
+    <string name="settings_recovery_body">Pengaturan sebelumnya tersimpan. Pulihkan atau buang salinan tersimpan dan pakai pengaturan saat ini.</string>
+    <string name="settings_recovery_restore">Pulihkan pengaturan tersimpan</string>
+    <string name="settings_recovery_discard">Buang salinan tersimpan</string>
+    <string name="settings_recovery_restored">Pengaturan tersimpan dipulihkan</string>
+    <string name="settings_recovery_restore_failed">Pengaturan tersimpan tetap tidak dapat dibaca</string>
 </resources>

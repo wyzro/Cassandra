@@ -137,11 +137,116 @@ fun DownloadSpec.scrubbedForIncognito(terminal: Boolean = false): DownloadSpec {
     )
 }
 
-val terminalTaskStatuses: Set<TaskStatus> = setOf(
-    TaskStatus.COMPLETED,
-    TaskStatus.CANCELED,
-    TaskStatus.FAILED,
-)
+/**
+ * The single definition of every task-status grouping. Database queries,
+ * queue logic, notifications, and UI must derive their status sets from
+ * here instead of repeating string literals, so a new status is classified
+ * in exactly one place.
+ */
+object TaskStatuses {
+    /** Finished work; shown in history and eligible for cleanup. */
+    val terminal: Set<TaskStatus> = setOf(
+        TaskStatus.COMPLETED,
+        TaskStatus.CANCELED,
+        TaskStatus.FAILED,
+    )
+
+    /** Work the queue still owes the user; drives the active badge. */
+    val active: Set<TaskStatus> = setOf(
+        TaskStatus.QUEUED,
+        TaskStatus.RUNNING,
+        TaskStatus.PROBING,
+        TaskStatus.SCHEDULED,
+        TaskStatus.CANCELING,
+    )
+
+    /** Everything shown in the queue tab, including resumable work. */
+    val queue: Set<TaskStatus> = active + setOf(
+        TaskStatus.PAUSED,
+        TaskStatus.INTERRUPTED,
+    )
+
+    /** Statuses summarized by the ongoing notification. */
+    val notification: Set<TaskStatus> = setOf(
+        TaskStatus.QUEUED,
+        TaskStatus.RUNNING,
+        TaskStatus.PROBING,
+        TaskStatus.CANCELING,
+        TaskStatus.PAUSED,
+    )
+
+    /** Most recent finished or resumable work on the home screen. */
+    val recent: Set<TaskStatus> = setOf(
+        TaskStatus.COMPLETED,
+        TaskStatus.FAILED,
+        TaskStatus.PAUSED,
+        TaskStatus.INTERRUPTED,
+    )
+
+    /** Tasks whose temporary files storage accounting must consider. */
+    val storage: Set<TaskStatus> = terminal + setOf(
+        TaskStatus.QUEUED,
+        TaskStatus.RUNNING,
+        TaskStatus.PROBING,
+        TaskStatus.SCHEDULED,
+        TaskStatus.PAUSED,
+    )
+
+    /** Temporary directories cleanup must never delete. */
+    val protectedFromCleanup: Set<TaskStatus> = queue
+
+    val pausable: Set<TaskStatus> = setOf(
+        TaskStatus.QUEUED,
+        TaskStatus.SCHEDULED,
+        TaskStatus.RUNNING,
+        TaskStatus.PROBING,
+    )
+
+    val resumable: Set<TaskStatus> = setOf(
+        TaskStatus.PAUSED,
+        TaskStatus.INTERRUPTED,
+        TaskStatus.SCHEDULED,
+        TaskStatus.FAILED,
+        TaskStatus.CANCELED,
+        TaskStatus.READY,
+    )
+
+    val cancelable: Set<TaskStatus> = setOf(
+        TaskStatus.QUEUED,
+        TaskStatus.SCHEDULED,
+        TaskStatus.RUNNING,
+        TaskStatus.PROBING,
+        TaskStatus.PAUSED,
+        TaskStatus.INTERRUPTED,
+        TaskStatus.CANCELING,
+    )
+
+    /** Non-terminal statuses that hold the unique active identity. */
+    val holdsActiveIdentity: Set<TaskStatus> =
+        TaskStatus.entries.toSet() - terminal
+
+    fun names(statuses: Set<TaskStatus>): List<String> = statuses.map { it.name }
+
+    fun parse(status: String): TaskStatus? =
+        TaskStatus.entries.firstOrNull { it.name == status }
+
+    fun parsePhase(phase: String): DownloadPhase =
+        DownloadPhase.entries.firstOrNull { it.name == phase } ?: DownloadPhase.QUEUED
+
+    fun parseErrorKind(kind: String): ErrorKind =
+        ErrorKind.entries.firstOrNull { it.name == kind } ?: ErrorKind.UNKNOWN
+}
+
+val terminalTaskStatuses: Set<TaskStatus> = TaskStatuses.terminal
+
+/** Why a queued task cannot run yet; shown to the user in the queue. */
+enum class QueueBlockReason {
+    NO_NETWORK,
+    WAITING_FOR_WIFI,
+    METERED_NETWORK,
+    WAITING_FOR_CHARGING,
+    SCHEDULED,
+}
 
 @Serializable
 data class MediaFormat(

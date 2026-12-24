@@ -45,10 +45,14 @@ class SettingsRepositoryAdapter(
     private val store: SettingsStore,
 ) : SettingsRepository {
     override val settings: Flow<AppSettings> = store.settings
+    override val recoveryState = store.recoveryState
     override suspend fun current(): AppSettings = store.current()
     override suspend fun update(transform: (AppSettings) -> AppSettings) =
         store.update(transform)
     override suspend fun replace(settings: AppSettings) = store.replace(settings)
+    override suspend fun restoreCorruptSettings(): Boolean =
+        store.restoreCorruptPayload()
+    override suspend fun discardCorruptSettings() = store.discardCorruptPayload()
 }
 
 class TaskRepositoryAdapter(
@@ -142,7 +146,7 @@ class TaskRepositoryAdapter(
 
     override suspend fun clearDownloadArchive() {
         database.downloadArchive().clearAll()
-        withContext(Dispatchers.IO) { storagePublisher.archiveFile().writeText("") }
+        withContext(Dispatchers.IO) { storagePublisher.legacyArchiveFile().delete() }
     }
 }
 
@@ -155,8 +159,9 @@ fun DownloadTaskEntity.toDetailUi(json: Json): TaskDetailUi = TaskDetailUi(
     extractor = extractor,
     mediaId = mediaId,
     spec = runCatching { json.decodeFromString<DownloadSpec>(specJson) }.getOrNull(),
-    status = status,
-    phase = phase,
+    status = com.wyzro.cassandra.core.model.TaskStatuses.parse(status)
+        ?: com.wyzro.cassandra.core.model.TaskStatus.INTERRUPTED,
+    phase = com.wyzro.cassandra.core.model.TaskStatuses.parsePhase(phase),
     progressPercent = progressPercent,
     downloadedBytes = downloadedBytes,
     totalBytes = totalBytes,
@@ -167,7 +172,7 @@ fun DownloadTaskEntity.toDetailUi(json: Json): TaskDetailUi = TaskDetailUi(
     outputName = outputName,
     outputMimeType = outputMimeType,
     outputSizeBytes = outputSizeBytes,
-    errorKind = errorKind,
+    errorKind = com.wyzro.cassandra.core.model.TaskStatuses.parseErrorKind(errorKind),
     errorMessage = errorMessage,
     scheduledAtMillis = scheduledAtMillis,
     wifiOnly = wifiOnly,
@@ -329,6 +334,8 @@ class ObservedSourceRepositoryAdapter(
                 lastError = existing?.lastError.orEmpty(),
                 createdAtMillis = existing?.createdAtMillis ?: now,
                 updatedAtMillis = now,
+                claimOwner = existing?.claimOwner.orEmpty(),
+                claimExpiresAtMillis = existing?.claimExpiresAtMillis ?: 0,
             ),
         )
     }
@@ -414,6 +421,9 @@ class AndroidPlatformActions(context: Context) : PlatformActions {
         wifiOnly: Boolean,
         chargingOnly: Boolean,
     ) = WorkScheduler.scheduleDownload(appContext, scheduledAtMillis, wifiOnly, chargingOnly)
+
+    override fun cancelScheduledDownload() =
+        WorkScheduler.cancelScheduledDownload(appContext)
 
     override fun schedulePeriodic() = WorkScheduler.schedulePeriodic(appContext)
     override fun checkObservedSourcesNow() = WorkScheduler.checkObservedSourcesNow(appContext)

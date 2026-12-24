@@ -1,5 +1,7 @@
 package com.wyzro.cassandra.feature.downloads
 
+import com.wyzro.cassandra.ui.downloadStatusLabel
+import com.wyzro.cassandra.core.model.TaskStatus
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.animation.core.animateFloatAsState
@@ -226,9 +228,19 @@ internal fun TaskCard(
     onPause: () -> Unit,
     onResume: () -> Unit,
     onRetry: () -> Unit,
+    meteredAllowed: Boolean = true,
+    queueEnvironment: com.wyzro.cassandra.ui.QueueEnvironment? = null,
 ) {
     val context = LocalContext.current
     val statusLabel = downloadStatusLabel(task.status)
+    val blockedReason = queueEnvironment?.let { environment ->
+        com.wyzro.cassandra.ui.queueBlockReason(task, meteredAllowed, environment)
+    }
+    val blockedLabel = if (blockedReason != null) {
+        com.wyzro.cassandra.ui.queueBlockReasonLabel(blockedReason)
+    } else {
+        null
+    }
     Card(
         shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(
@@ -292,6 +304,12 @@ internal fun TaskCard(
                     Text(
                         text = buildList {
                             add(statusLabel)
+                            if (blockedLabel != null &&
+                                blockedReason !=
+                                com.wyzro.cassandra.core.model.QueueBlockReason.SCHEDULED
+                            ) {
+                                add(blockedLabel)
+                            }
                             if (task.extractor.isNotBlank()) add(task.extractor)
                             if (task.outputSizeBytes > 0) {
                                 add(Formatting.bytes(task.outputSizeBytes))
@@ -308,7 +326,7 @@ internal fun TaskCard(
                 }
                 if (!selectionMode) {
                     when (task.status) {
-                        "RUNNING", "QUEUED", "PROBING" -> FilledTonalIconButton(
+                        TaskStatus.RUNNING, TaskStatus.QUEUED, TaskStatus.PROBING -> FilledTonalIconButton(
                             onClick = onPause,
                         ) {
                             Icon(
@@ -316,7 +334,7 @@ internal fun TaskCard(
                                 contentDescription = stringResource(R.string.ui_pause_download),
                             )
                         }
-                        "PAUSED", "INTERRUPTED", "SCHEDULED" -> FilledTonalIconButton(
+                        TaskStatus.PAUSED, TaskStatus.INTERRUPTED, TaskStatus.SCHEDULED -> FilledTonalIconButton(
                             onClick = onResume,
                         ) {
                             Icon(
@@ -324,7 +342,7 @@ internal fun TaskCard(
                                 contentDescription = stringResource(R.string.ui_resume_download),
                             )
                         }
-                        "FAILED", "CANCELED" -> FilledTonalIconButton(
+                        TaskStatus.FAILED, TaskStatus.CANCELED -> FilledTonalIconButton(
                             onClick = onRetry,
                         ) {
                             Icon(
@@ -332,7 +350,7 @@ internal fun TaskCard(
                                 contentDescription = stringResource(R.string.ui_retry_download),
                             )
                         }
-                        "COMPLETED" -> if (task.outputUri.isNotBlank()) {
+                        TaskStatus.COMPLETED -> if (task.outputUri.isNotBlank()) {
                             FilledTonalIconButton(
                                 onClick = {
                                     val intent = Intent(Intent.ACTION_VIEW).apply {
@@ -353,12 +371,13 @@ internal fun TaskCard(
                                 )
                             }
                         }
+                        TaskStatus.DRAFT, TaskStatus.READY, TaskStatus.CANCELING -> Unit
                     }
                 }
             }
 
-            if (task.status in setOf("RUNNING", "PAUSED", "INTERRUPTED") ||
-                (task.status in setOf("QUEUED", "PROBING") &&
+            if (task.status in setOf(TaskStatus.RUNNING, TaskStatus.PAUSED, TaskStatus.INTERRUPTED) ||
+                (task.status in setOf(TaskStatus.QUEUED, TaskStatus.PROBING) &&
                     (task.progressPercent > 0f || task.downloadedBytes > 0))
             ) {
                 Spacer(Modifier.height(12.dp))
@@ -370,7 +389,7 @@ internal fun TaskCard(
                 LinearProgressIndicator(
                     progress = { animatedProgress },
                     modifier = Modifier.fillMaxWidth().height(8.dp),
-                    color = if (task.status == "RUNNING") {
+                    color = if (task.status == TaskStatus.RUNNING) {
                         MaterialTheme.colorScheme.primary
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant
@@ -402,7 +421,7 @@ internal fun TaskCard(
                     style = MaterialTheme.typography.labelMedium.copy(
                         fontFeatureSettings = "tnum",
                     ),
-                    color = if (task.status == "RUNNING") {
+                    color = if (task.status == TaskStatus.RUNNING) {
                         MaterialTheme.colorScheme.primary
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant
@@ -412,7 +431,7 @@ internal fun TaskCard(
                 )
             }
 
-            if (task.errorMessage.isNotBlank() && task.status == "FAILED") {
+            if (task.errorMessage.isNotBlank() && task.status == TaskStatus.FAILED) {
                 Spacer(Modifier.height(8.dp))
                 Text(
                     text = task.errorMessage,
@@ -432,15 +451,15 @@ internal fun taskComparator(): Comparator<TaskSummary> {
         .thenByDescending { it.updatedAtMillis }
 }
 
-internal fun statusOrder(status: String): Int {
+internal fun statusOrder(status: TaskStatus): Int {
     return when (status) {
-        "RUNNING", "PROBING" -> 0
-        "QUEUED" -> 1
-        "SCHEDULED" -> 2
-        "PAUSED", "INTERRUPTED" -> 3
-        "FAILED" -> 4
-        "COMPLETED" -> 5
-        "CANCELED" -> 6
+        TaskStatus.RUNNING, TaskStatus.PROBING -> 0
+        TaskStatus.QUEUED -> 1
+        TaskStatus.SCHEDULED -> 2
+        TaskStatus.PAUSED, TaskStatus.INTERRUPTED -> 3
+        TaskStatus.FAILED -> 4
+        TaskStatus.COMPLETED -> 5
+        TaskStatus.CANCELED -> 6
         else -> 7
     }
 }

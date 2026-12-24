@@ -1,5 +1,7 @@
 package com.wyzro.cassandra.service
 
+import com.wyzro.cassandra.core.model.TaskStatus
+import com.wyzro.cassandra.core.util.isProgrammingError
 import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
@@ -40,7 +42,7 @@ class DownloadService : Service() {
             container.database.downloadTasks().observeNotificationSummaries().collectLatest { tasks ->
                 lastTasks = tasks
                 if (tasks.any {
-                        it.status in setOf("QUEUED", "RUNNING", "PROBING", "CANCELING")
+                        it.status in setOf(TaskStatus.QUEUED, TaskStatus.RUNNING, TaskStatus.PROBING, TaskStatus.CANCELING)
                     }
                 ) {
                     container.notifications.showActive(tasks)
@@ -86,7 +88,8 @@ class DownloadService : Service() {
                 }
             } catch (error: CancellationException) {
                 throw error
-            } catch (error: Throwable) {
+            } catch (error: Exception) {
+                if (error.isProgrammingError()) throw error
                 // Queue ownership is released by processQueue; stopping the
                 // service below leaves queued rows for the next trigger
                 // (enqueue, resume, scheduled worker, or recovery).

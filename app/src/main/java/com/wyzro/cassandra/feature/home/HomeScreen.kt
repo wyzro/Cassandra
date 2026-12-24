@@ -1,5 +1,9 @@
 package com.wyzro.cassandra.feature.home
 
+import com.wyzro.cassandra.ui.downloadStatusLabel
+import com.wyzro.cassandra.ui.downloadPhaseLabel
+import com.wyzro.cassandra.core.model.TaskStatuses
+import com.wyzro.cassandra.core.model.TaskStatus
 import com.wyzro.cassandra.ui.AdaptiveLayout
 
 import com.wyzro.cassandra.core.settings.AppSettings
@@ -253,9 +257,7 @@ fun HomeScreen(
     }
 
     val activeTasks = remember(queueTasks) {
-        queueTasks.filter {
-            it.status in setOf("QUEUED", "RUNNING", "PROBING", "SCHEDULED")
-        }
+        queueTasks.filter { it.status in TaskStatuses.active }
     }
     val detectedUrls = remember(input) { Urls.extract(input) }
 
@@ -951,12 +953,12 @@ internal fun LazyListScope.homeActiveTasksSection(
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            "${task.status.lowercase().replaceFirstChar { it.uppercase() }} · ${Formatting.percent(task.progressPercent)}",
+                            "${downloadStatusLabel(task.status)} · ${Formatting.percent(task.progressPercent)}",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    StatusChip(task.phase.replace('_', ' '))
+                    StatusChip(downloadPhaseLabel(task.phase))
                 }
                 Spacer(Modifier.height(10.dp))
                 LinearProgressIndicator(
@@ -1015,7 +1017,7 @@ internal fun LazyListScope.homeRecentTasksSection(
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            task.status.lowercase().replaceFirstChar { it.uppercase() },
+                            downloadStatusLabel(task.status),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

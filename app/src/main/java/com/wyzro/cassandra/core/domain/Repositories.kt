@@ -14,9 +14,11 @@ import com.wyzro.cassandra.core.model.TemplateUi
 import com.wyzro.cassandra.core.model.UpdateChannel
 import com.wyzro.cassandra.core.security.CookieRecord
 import com.wyzro.cassandra.core.settings.AppSettings
+import com.wyzro.cassandra.core.settings.SettingsRecoveryState
 import com.wyzro.cassandra.core.update.UpdateInfo
 import java.io.File
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /**
@@ -28,9 +30,16 @@ import kotlinx.coroutines.flow.StateFlow
  */
 interface SettingsRepository {
     val settings: Flow<AppSettings>
+
+    /** Corrupt-settings recovery state for the Settings banner. */
+    val recoveryState: StateFlow<SettingsRecoveryState>
+        get() = MutableStateFlow(SettingsRecoveryState.None)
+
     suspend fun current(): AppSettings
     suspend fun update(transform: (AppSettings) -> AppSettings)
     suspend fun replace(settings: AppSettings)
+    suspend fun restoreCorruptSettings(): Boolean = false
+    suspend fun discardCorruptSettings() = Unit
 }
 
 interface TaskRepository {
@@ -141,6 +150,7 @@ interface PlatformActions {
     fun string(resId: Int, vararg args: Any): String
     fun isMeteredNetwork(): Boolean
     fun scheduleDownload(scheduledAtMillis: Long, wifiOnly: Boolean, chargingOnly: Boolean)
+    fun cancelScheduledDownload() = Unit
     fun schedulePeriodic()
     fun checkObservedSourcesNow()
 }

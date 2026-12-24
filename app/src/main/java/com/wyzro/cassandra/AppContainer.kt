@@ -3,12 +3,12 @@ package com.wyzro.cassandra
 import android.content.Context
 import android.content.Intent
 import androidx.core.content.ContextCompat
-import androidx.room.Room
 import com.wyzro.cassandra.core.data.AndroidBackupFileStore
 import com.wyzro.cassandra.core.data.AndroidPlatformActions
 import com.wyzro.cassandra.core.data.AndroidTemporaryFileCleaner
 import com.wyzro.cassandra.core.data.AppUpdateGatewayAdapter
 import com.wyzro.cassandra.core.data.CassandraDatabase
+import com.wyzro.cassandra.core.data.cassandraDatabase
 import com.wyzro.cassandra.core.data.CookieRepositoryAdapter
 import com.wyzro.cassandra.core.data.DownloadGatewayAdapter
 import com.wyzro.cassandra.core.data.EngineGatewayAdapter
@@ -27,6 +27,7 @@ import com.wyzro.cassandra.core.storage.StoragePublisher
 import com.wyzro.cassandra.feature.CassandraViewModel
 import com.wyzro.cassandra.notification.NotificationHelper
 import com.wyzro.cassandra.service.DownloadService
+import com.wyzro.cassandra.worker.WorkScheduler
 import kotlinx.serialization.json.Json
 
 /**
@@ -43,11 +44,7 @@ class AppContainer(context: Context) {
         explicitNulls = false
     }
 
-    val database: CassandraDatabase = Room.databaseBuilder(
-        appContext,
-        CassandraDatabase::class.java,
-        "cassandra.db",
-    ).build()
+    val database: CassandraDatabase = cassandraDatabase(appContext)
 
     val settingsStore = SettingsStore(appContext, json)
     val privacyMigration = PrivacyMigration(database, settingsStore, json)
@@ -68,6 +65,15 @@ class AppContainer(context: Context) {
             val intent = Intent(appContext, DownloadService::class.java)
             runCatching { ContextCompat.startForegroundService(appContext, intent) }
         },
+        wakeupScheduler = { scheduledAtMillis, wifiOnly, chargingOnly ->
+            WorkScheduler.scheduleDownload(
+                appContext,
+                scheduledAtMillis,
+                wifiOnly,
+                chargingOnly,
+            )
+        },
+        wakeupCanceler = { WorkScheduler.cancelScheduledDownload(appContext) },
     )
 
     val viewModelDependencies = CassandraViewModel.Dependencies(

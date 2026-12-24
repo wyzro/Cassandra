@@ -1,5 +1,6 @@
 package com.wyzro.cassandra.feature.settings
 
+import com.wyzro.cassandra.core.model.TaskStatus
 import com.wyzro.cassandra.core.settings.AppSettings
 
 import com.wyzro.cassandra.core.model.TaskSummary
@@ -202,6 +203,7 @@ fun SettingsScreen(
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val settingsState by viewModel.settingsState.collectAsStateWithLifecycle()
+    val settingsRecovery by viewModel.settingsRecovery.collectAsStateWithLifecycle()
     val cookieProfiles by viewModel.cookieProfiles.collectAsStateWithLifecycle()
     val templates by viewModel.templates.collectAsStateWithLifecycle()
     val observedSources by viewModel.observedSources.collectAsStateWithLifecycle()
@@ -325,6 +327,39 @@ fun SettingsScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            if (settingsRecovery is
+                com.wyzro.cassandra.core.settings.SettingsRecoveryState.Corrupt
+            ) item {
+                Card(
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.errorContainer,
+                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                    ),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            stringResource(R.string.settings_recovery_title),
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                        Text(
+                            stringResource(R.string.settings_recovery_body),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = viewModel::restoreCorruptSettings) {
+                                Text(stringResource(R.string.settings_recovery_restore))
+                            }
+                            TextButton(onClick = viewModel::discardCorruptSettings) {
+                                Text(stringResource(R.string.settings_recovery_discard))
+                            }
+                        }
+                    }
+                }
+            }
+
             if (selectedCategory == null) item {
                 SettingsSearchField(
                     searchQueryState = searchQueryState,
@@ -1653,7 +1688,7 @@ internal fun SettingsStorageSection(
             FilledTonalButton(
                 onClick = {
                     tasks
-                        .filter { it.status in setOf("FAILED", "CANCELED") }
+                        .filter { it.status in setOf(TaskStatus.FAILED, TaskStatus.CANCELED) }
                         .forEach { actions.remove(it.id, false) }
                 },
                 modifier = Modifier.weight(1f).height(48.dp),

@@ -1,5 +1,8 @@
 package com.wyzro.cassandra.notification
 
+import com.wyzro.cassandra.core.model.DownloadPhase
+import com.wyzro.cassandra.core.model.TaskStatuses
+import com.wyzro.cassandra.core.model.TaskStatus
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Notification
@@ -186,6 +189,11 @@ class NotificationHelper(private val context: Context) : DownloadNotifier {
         paused = { count -> appContext.getString(R.string.notif_paused_count, count) },
         mediaSaved = appContext.getString(R.string.notif_media_saved),
         mediaNotSaved = appContext.getString(R.string.notif_media_not_saved),
+        phase = { phase ->
+            appContext.getString(
+                com.wyzro.cassandra.ui.downloadPhaseLabelRes(phase),
+            )
+        },
     )
 
     private fun canPost(): Boolean {
@@ -252,6 +260,10 @@ class NotificationHelper(private val context: Context) : DownloadNotifier {
         val paused: (Int) -> String = { count -> "$count paused" },
         val mediaSaved: String = "Media saved",
         val mediaNotSaved: String = "Media could not be saved",
+        val phase: (DownloadPhase) -> String = { phase ->
+            phase.name.replace('_', ' ').lowercase()
+                .replaceFirstChar { it.uppercase() }
+        },
     )
 
     companion object {
@@ -278,8 +290,8 @@ class NotificationHelper(private val context: Context) : DownloadNotifier {
             labels: Labels = Labels(),
         ): ActiveContent {
             val shown = tasks.filter { it.status in SHOWN_STATUSES }
-            val primary = shown.firstOrNull { it.status == "RUNNING" }
-                ?: shown.firstOrNull { it.status != "PAUSED" }
+            val primary = shown.firstOrNull { it.status == TaskStatus.RUNNING }
+                ?: shown.firstOrNull { it.status != TaskStatus.PAUSED }
                 ?: shown.firstOrNull()
             if (primary == null) {
                 return ActiveContent(
@@ -302,10 +314,7 @@ class NotificationHelper(private val context: Context) : DownloadNotifier {
             val eta = shown.maxOfOrNull { it.etaSeconds } ?: 0L
             val text = buildList {
                 if (shown.size == 1) {
-                    add(
-                        primary.phase.replace('_', ' ').lowercase()
-                            .replaceFirstChar { it.uppercase() },
-                    )
+                    add(labels.phase(primary.phase))
                 }
                 if (percent != null) add(Formatting.percent(percent.toFloat()))
                 if (shown.size == 1 && primary.totalBytes > 0) {
@@ -317,9 +326,9 @@ class NotificationHelper(private val context: Context) : DownloadNotifier {
                 Formatting.speed(speed).takeIf { it.isNotBlank() }?.let(::add)
                 Formatting.eta(eta).takeIf { it.isNotBlank() }?.let(::add)
                 if (shown.size > 1) {
-                    val queued = shown.count { it.status == "QUEUED" }
+                    val queued = shown.count { it.status == TaskStatus.QUEUED }
                     if (queued > 0) add(labels.queued(queued))
-                    val paused = shown.count { it.status == "PAUSED" }
+                    val paused = shown.count { it.status == TaskStatus.PAUSED }
                     if (paused > 0) add(labels.paused(paused))
                 }
             }.joinToString(" \u00b7 ")
@@ -328,13 +337,13 @@ class NotificationHelper(private val context: Context) : DownloadNotifier {
                 text = text.ifBlank { labels.preparing },
                 percent = percent,
                 primaryTaskId = primary.id,
-                primaryPaused = primary.status == "PAUSED",
-                primaryCanceling = primary.status == "CANCELING",
+                primaryPaused = primary.status == TaskStatus.PAUSED,
+                primaryCanceling = primary.status == TaskStatus.CANCELING,
             )
         }
 
         private fun aggregatePercent(shown: List<TaskSummary>): Int? {
-            val running = shown.filter { it.status in setOf("RUNNING", "PAUSED") }
+            val running = shown.filter { it.status in setOf(TaskStatus.RUNNING, TaskStatus.PAUSED) }
             if (running.isEmpty()) return null
             if (running.all { it.totalBytes > 0 }) {
                 val downloaded = running.sumOf { it.downloadedBytes.coerceAtMost(it.totalBytes) }
@@ -351,7 +360,7 @@ class NotificationHelper(private val context: Context) : DownloadNotifier {
         const val CHANNEL_COMPLETE = "completed_downloads"
         const val CHANNEL_FAILURE = "failed_downloads"
         const val ACTIVE_NOTIFICATION_ID = 1001
-        private val SHOWN_STATUSES = setOf("QUEUED", "RUNNING", "PROBING", "CANCELING", "PAUSED")
+        private val SHOWN_STATUSES = TaskStatuses.notification
     }
 }
 

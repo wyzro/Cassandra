@@ -1,5 +1,6 @@
 package com.wyzro.cassandra.core.engine
 
+import com.wyzro.cassandra.core.util.isProgrammingError
 import android.content.Context
 import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.model.DownloadSpec
@@ -188,7 +189,7 @@ class YtDlpEngine internal constructor(
             } catch (error: CancellationException) {
                 _state.value = EngineState.NOT_INITIALIZED
                 throw error
-            } catch (error: Throwable) {
+            } catch (error: Exception) {
                 _state.value = EngineState.FAILED
                 throw error
             }
@@ -358,7 +359,8 @@ class YtDlpEngine internal constructor(
             }
         } catch (error: CancellationException) {
             throw error
-        } catch (error: Throwable) {
+        } catch (error: Exception) {
+            if (error.isProgrammingError()) throw error
             return failedUpdate(
                 versionBefore,
                 version(),
@@ -458,6 +460,15 @@ class YtDlpEngine internal constructor(
                             }
                             if (!isActive) {
                                 throw CancellationException("Engine execution was canceled.")
+                            }
+                            if (response.exitCode != 0) {
+                                // The real exit code drives classification;
+                                // a non-zero exit is a failure even when
+                                // partial output was produced.
+                                throw EngineExecutionException(
+                                    response.output,
+                                    exitCode = response.exitCode,
+                                )
                             }
                             EngineResult(
                                 exitCode = response.exitCode,
