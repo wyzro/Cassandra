@@ -12,15 +12,27 @@ import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLException
 import com.yausername.youtubedl_android.YoutubeDLRequest
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.UUID
 
 enum class EngineState {
@@ -55,13 +67,111 @@ class EngineExecutionException(
     cause: Throwable? = null,
 ) : Exception(output.lineSequence().lastOrNull { it.isNotBlank() } ?: "Download engine failed.", cause)
 
-class YtDlpEngine(
-    context: Context,
-    private val probeParser: ProbeParser,
-) {
+/**
+ * Blocking library surface behind [YtDlpEngine]. Every call may block the
+ * calling thread until the underlying process or update finishes; coroutine
+ * cancellation does not interrupt it. Tests substitute a fake gateway to
+ * prove gate ordering deterministically.
+ */
+internal interface EngineGateway {
+    fun initialize()
+    fun version(): String?
+    fun versionName(): String?
+    fun update(channel: UpdateChannel)
+    fun execute(
+        url: String,
+        arguments: List<String>,
+        processId: String,
+        onProgress: (Float, Long, String) -> Unit,
+    ): GatewayResponse
+    fun destroyProcess(processId: String): Boolean
+}
+
+internal data class GatewayResponse(
+    val exitCode: Int,
+    val output: String,
+    val elapsedMillis: Long,
+)
+
+private class YoutubeDlGateway(context: Context) : EngineGateway {
     private val appContext = context.applicationContext
+
+    override fun initialize() {
+        YoutubeDL.init(appContext)
+        FFmpeg.init(appContext)
+        Aria2c.init(appContext)
+    }
+
+    override fun version(): String? = runCatching { YoutubeDL.version(appContext) }.getOrNull()
+
+    override fun versionName(): String? =
+        runCatching { YoutubeDL.versionName(appContext) }.getOrNull()
+
+    override fun update(channel: UpdateChannel) {
+        val libraryChannel = when (channel) {
+            UpdateChannel.STABLE -> YoutubeDL.UpdateChannel.STABLE
+            UpdateChannel.NIGHTLY -> YoutubeDL.UpdateChannel.NIGHTLY
+        }
+        YoutubeDL.updateYoutubeDL(appContext, libraryChannel)
+    }
+
+    override fun execute(
+        url: String,
+        arguments: List<String>,
+        processId: String,
+        onProgress: (Float, Long, String) -> Unit,
+    ): GatewayResponse {
+        val startedAt = System.currentTimeMillis()
+        val request = YoutubeDLRequest(url).apply {
+            addCommands(arguments)
+        }
+        try {
+            val response = YoutubeDL.execute(request, processId) { progress, etaSeconds, line ->
+                onProgress(progress, etaSeconds, line)
+            }
+            val output = listOf(response.out.orEmpty(), response.err.orEmpty())
+                .filter { it.isNotBlank() }
+                .joinToString("\n")
+            return GatewayResponse(
+                exitCode = response.exitCode,
+                output = output,
+                elapsedMillis = response.elapsedTime.takeIf { it > 0 }
+                    ?: (System.currentTimeMillis() - startedAt),
+            )
+        } catch (error: YoutubeDL.CanceledException) {
+            throw EngineCanceledException()
+        } catch (error: YoutubeDLException) {
+            val output = error.message.orEmpty()
+            if (output.contains("canceled", ignoreCase = true) ||
+                output.contains("cancelled", ignoreCase = true)
+            ) {
+                throw EngineCanceledException()
+            }
+            throw EngineExecutionException(output, cause = error)
+        }
+    }
+
+    override fun destroyProcess(processId: String): Boolean {
+        return runCatching { YoutubeDL.destroyProcessById(processId) }.getOrDefault(false)
+    }
+}
+
+class YtDlpEngine internal constructor(
+    private val probeParser: ProbeParser,
+    private val gateway: EngineGateway,
+) {
+    constructor(context: Context, probeParser: ProbeParser) : this(
+        probeParser,
+        YoutubeDlGateway(context),
+    )
+
     private val initMutex = Mutex()
-    private val updateMutex = Mutex()
+    private val gate = EngineGate()
+
+    // Owns blocking update calls whose caller timed out or was canceled.
+    // The exclusive permit is transferred to that job and released only when
+    // the library thread actually returns.
+    private val updateScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var lastFailedVersion: String = ""
     private var lastFailedAtMillis: Long = 0
     private val _state = MutableStateFlow(EngineState.NOT_INITIALIZED)
@@ -73,12 +183,11 @@ class YtDlpEngine(
             if (_state.value == EngineState.READY || _state.value == EngineState.UPDATING) return
             _state.value = EngineState.INITIALIZING
             try {
-                withContext(Dispatchers.IO) {
-                    YoutubeDL.init(appContext)
-                    FFmpeg.init(appContext)
-                    Aria2c.init(appContext)
-                }
+                withContext(Dispatchers.IO) { gateway.initialize() }
                 _state.value = EngineState.READY
+            } catch (error: CancellationException) {
+                _state.value = EngineState.NOT_INITIALIZED
+                throw error
             } catch (error: Throwable) {
                 _state.value = EngineState.FAILED
                 throw error
@@ -142,9 +251,7 @@ class YtDlpEngine(
         )
     }
 
-    fun cancel(processId: String): Boolean {
-        return runCatching { YoutubeDL.destroyProcessById(processId) }.getOrDefault(false)
-    }
+    fun cancel(processId: String): Boolean = gateway.destroyProcess(processId)
 
     suspend fun update(channel: UpdateChannel): String {
         val result = ensureFresh(channel, force = true)
@@ -170,10 +277,12 @@ class YtDlpEngine(
                 message = "yt-dlp is up to date ($versionBefore)",
             )
         }
-        return updateMutex.withLock {
+        val permit = gate.acquireExclusive()
+        var permitTransferred = false
+        try {
             val currentVersion = version()
             if (!force && !isStale(currentVersion, nowMillis)) {
-                return@withLock EngineFreshnessResult(
+                return EngineFreshnessResult(
                     status = EngineFreshnessStatus.CURRENT,
                     versionBefore = versionBefore,
                     versionAfter = currentVersion,
@@ -188,7 +297,7 @@ class YtDlpEngine(
                     nowMillis = nowMillis,
                 )
             ) {
-                return@withLock EngineFreshnessResult(
+                return EngineFreshnessResult(
                     status = EngineFreshnessStatus.FAILED,
                     versionBefore = versionBefore,
                     versionAfter = currentVersion,
@@ -196,65 +305,87 @@ class YtDlpEngine(
                 )
             }
             _state.value = EngineState.UPDATING
-            try {
-                val status = withTimeoutOrNull(timeoutMillis) {
-                    withContext(Dispatchers.IO) {
-                        val libraryChannel = when (channel) {
-                            UpdateChannel.STABLE -> YoutubeDL.UpdateChannel.STABLE
-                            UpdateChannel.NIGHTLY -> YoutubeDL.UpdateChannel.NIGHTLY
-                        }
-                        YoutubeDL.updateYoutubeDL(appContext, libraryChannel)
-                    }
-                }
-                val versionAfter = version()
-                when {
-                    status == null -> failedUpdate(
-                        versionBefore,
-                        versionAfter,
-                        "yt-dlp update timed out; active version is still $versionAfter.",
-                        nowMillis,
-                    )
-                    isStale(versionAfter, nowMillis) -> failedUpdate(
-                        versionBefore,
-                        versionAfter,
-                        "yt-dlp updater finished but active version is still $versionAfter. " +
-                            "Check the connection and update the engine in Settings.",
-                        nowMillis,
-                    )
-                    else -> {
-                        lastFailedVersion = ""
-                        lastFailedAtMillis = 0
-                        EngineFreshnessResult(
-                            status = if (versionAfter == versionBefore) {
-                                EngineFreshnessStatus.CURRENT
-                            } else {
-                                EngineFreshnessStatus.UPDATED
-                            },
-                            versionBefore = versionBefore,
-                            versionAfter = versionAfter,
-                            message = if (versionAfter == versionBefore) {
-                                "yt-dlp is already up to date ($versionAfter)"
-                            } else {
-                                "yt-dlp updated to $versionAfter"
-                            },
-                        )
-                    }
-                }
-            } catch (error: kotlinx.coroutines.CancellationException) {
+            // The blocking library update runs in an engine-owned job so a
+            // caller timeout or cancellation cannot release the exclusive
+            // permit while the library thread is still replacing the binary.
+            val updateJob = updateScope.async { gateway.update(channel) }
+            val outcome = try {
+                withTimeoutOrNull(timeoutMillis) { updateJob.await() }
+            } catch (error: CancellationException) {
+                permitTransferred = true
+                releasePermitWhenUpdateFinishes(updateJob, permit)
                 throw error
-            } catch (error: Throwable) {
-                failedUpdate(
+            }
+            if (outcome == null && !updateJob.isCompleted) {
+                permitTransferred = true
+                releasePermitWhenUpdateFinishes(updateJob, permit)
+                return failedUpdate(
                     versionBefore,
                     version(),
-                    "yt-dlp update failed (${error.message ?: error.javaClass.simpleName}); " +
-                        "active version is still ${version()}.",
+                    "yt-dlp update timed out; active version is still ${version()}.",
                     nowMillis,
                 )
-            } finally {
+            }
+            // Surface a library failure that landed exactly at the timeout.
+            updateJob.await()
+            val versionAfter = version()
+            return when {
+                isStale(versionAfter, nowMillis) -> failedUpdate(
+                    versionBefore,
+                    versionAfter,
+                    "yt-dlp updater finished but active version is still $versionAfter. " +
+                        "Check the connection and update the engine in Settings.",
+                    nowMillis,
+                )
+                else -> {
+                    lastFailedVersion = ""
+                    lastFailedAtMillis = 0
+                    EngineFreshnessResult(
+                        status = if (versionAfter == versionBefore) {
+                            EngineFreshnessStatus.CURRENT
+                        } else {
+                            EngineFreshnessStatus.UPDATED
+                        },
+                        versionBefore = versionBefore,
+                        versionAfter = versionAfter,
+                        message = if (versionAfter == versionBefore) {
+                            "yt-dlp is already up to date ($versionAfter)"
+                        } else {
+                            "yt-dlp updated to $versionAfter"
+                        },
+                    )
+                }
+            }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Throwable) {
+            return failedUpdate(
+                versionBefore,
+                version(),
+                "yt-dlp update failed (${error.message ?: error.javaClass.simpleName}); " +
+                    "active version is still ${version()}.",
+                nowMillis,
+            )
+        } finally {
+            if (!permitTransferred) {
                 if (_state.value == EngineState.UPDATING) {
                     _state.value = EngineState.READY
                 }
+                permit.release()
             }
+        }
+    }
+
+    private fun releasePermitWhenUpdateFinishes(
+        updateJob: kotlinx.coroutines.Deferred<*>,
+        permit: EngineGate.Permit,
+    ) {
+        updateScope.launch {
+            runCatching { updateJob.await() }
+            if (_state.value == EngineState.UPDATING) {
+                _state.value = EngineState.READY
+            }
+            permit.release()
         }
     }
 
@@ -275,8 +406,7 @@ class YtDlpEngine(
     }
 
     fun version(): String {
-        return runCatching { YoutubeDL.version(appContext) }
-            .getOrNull()
+        return gateway.version()
             ?.trim()
             ?.removePrefix("v")
             ?.takeIf { it.isNotBlank() }
@@ -284,8 +414,7 @@ class YtDlpEngine(
     }
 
     fun versionName(): String {
-        return runCatching { YoutubeDL.versionName(appContext) }
-            .getOrNull()
+        return gateway.versionName()
             ?.takeIf { it.isNotBlank() }
             ?: BUNDLED_YTDLP_VERSION
     }
@@ -297,39 +426,63 @@ class YtDlpEngine(
         onLine: ((String) -> Unit)?,
         onLibraryProgress: ((Float, Long, String) -> Unit)?,
     ): EngineResult {
-        // Never execute yt-dlp while its binary is being replaced.
-        updateMutex.withLock { }
-        return withContext(Dispatchers.IO) {
-        val startedAt = System.currentTimeMillis()
-        val request = YoutubeDLRequest(url).apply {
-            addCommands(arguments)
-        }
+        // Shared permit is held for the whole process so an engine update
+        // can never replace the binary while yt-dlp is running.
+        val permit = gate.acquireShared()
         try {
-            val response = YoutubeDL.execute(request, processId) { progress, etaSeconds, line ->
-                if (line.isNotBlank()) onLine?.invoke(line)
-                onLibraryProgress?.invoke(progress, etaSeconds, line)
+            currentCoroutineContext().ensureActive()
+            return coroutineScope {
+                // Coroutine cancellation cannot interrupt the blocking
+                // library call, and a completion handler would only run
+                // after it returns. A watcher coroutine is canceled
+                // immediately with the parent and destroys the process by
+                // id so the blocking call can actually end.
+                val finished = AtomicBoolean(false)
+                val watcher = launch {
+                    try {
+                        awaitCancellation()
+                    } finally {
+                        if (!finished.get()) gateway.destroyProcess(processId)
+                    }
+                }
+                try {
+                    withContext(Dispatchers.IO) {
+                        try {
+                            val response = gateway.execute(
+                                url,
+                                arguments,
+                                processId,
+                            ) { progress, etaSeconds, line ->
+                                if (line.isNotBlank()) onLine?.invoke(line)
+                                onLibraryProgress?.invoke(progress, etaSeconds, line)
+                            }
+                            if (!isActive) {
+                                throw CancellationException("Engine execution was canceled.")
+                            }
+                            EngineResult(
+                                exitCode = response.exitCode,
+                                output = response.output,
+                                outputPaths = parseOutputPaths(response.output),
+                                elapsedMillis = response.elapsedMillis,
+                            )
+                        } catch (error: EngineCanceledException) {
+                            // External pause/cancel destroys the process while
+                            // this coroutine stays active; coroutine
+                            // cancellation must surface as
+                            // CancellationException instead.
+                            if (!isActive) {
+                                throw CancellationException("Engine execution was canceled.")
+                            }
+                            throw error
+                        }
+                    }
+                } finally {
+                    finished.set(true)
+                    watcher.cancel()
+                }
             }
-            val output = listOf(response.out.orEmpty(), response.err.orEmpty())
-                .filter { it.isNotBlank() }
-                .joinToString("\n")
-            EngineResult(
-                exitCode = response.exitCode,
-                output = output,
-                outputPaths = parseOutputPaths(output),
-                elapsedMillis = response.elapsedTime.takeIf { it > 0 }
-                    ?: (System.currentTimeMillis() - startedAt),
-            )
-        } catch (error: YoutubeDL.CanceledException) {
-            throw EngineCanceledException()
-        } catch (error: YoutubeDLException) {
-            val output = error.message.orEmpty()
-            if (output.contains("canceled", ignoreCase = true) ||
-                output.contains("cancelled", ignoreCase = true)
-            ) {
-                throw EngineCanceledException()
-            }
-            throw EngineExecutionException(output, cause = error)
-        }
+        } finally {
+            withContext(NonCancellable) { permit.release() }
         }
     }
 

@@ -277,6 +277,21 @@ interface DownloadTaskDao {
     )
     suspend fun markActiveInterrupted(now: Long)
 
+    /**
+     * Recovery variant that never touches tasks owned by a live job in this
+     * process, so a late or repeated recovery cannot clear the process id
+     * of a running download.
+     */
+    @Query(
+        """
+        UPDATE download_tasks
+        SET status = 'INTERRUPTED', phase = 'QUEUED', processId = '', updatedAtMillis = :now
+        WHERE status IN ('RUNNING', 'PROBING', 'CANCELING')
+        AND id NOT IN (:liveTaskIds)
+        """,
+    )
+    suspend fun markActiveInterruptedExcluding(now: Long, liveTaskIds: List<String>): Int
+
     @Query(
         """
         UPDATE download_tasks
