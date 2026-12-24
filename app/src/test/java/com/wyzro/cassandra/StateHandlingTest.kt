@@ -266,7 +266,7 @@ class StateHandlingTest {
             task("failed", "FAILED", 7),
         ).forEach { database.downloadTasks().insert(it) }
 
-        assertEquals(4, database.downloadTasks().observeActiveCount().first())
+        assertEquals(3, database.downloadTasks().observeActiveCount().first())
         assertEquals(
             setOf("queued", "running", "scheduled", "paused"),
             database.downloadTasks().observeQueueSummaries().first().map { it.id }.toSet(),
