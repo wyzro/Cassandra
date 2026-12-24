@@ -173,8 +173,6 @@
     <string name="ui_appearance">Tampilan</string>
     <string name="ui_apply_updates_only_when_no_download_is_active">Terapkan pembaruan hanya saat tidak ada unduhan aktif.</string>
     <string name="ui_ask_before_quick_download">Tanya sebelum cepat unduhan</string>
-    <string name="ui_auto_download_shared_links">Unduh otomatis tautan yang dibagikan</string>
-    <string name="ui_auto_download_shared_links_subtitle">Tautan yang dibagikan lewat Pesan langsung diunduh.</string>
     <string name="ui_attempts">Percobaan</string>
     <string name="ui_automatic_retry">Coba lagi otomatis</string>
     <string name="ui_available_storage">Penyimpanan tersedia</string>

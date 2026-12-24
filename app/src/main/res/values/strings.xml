@@ -173,8 +173,6 @@
     <string name="ui_appearance">Appearance</string>
     <string name="ui_apply_updates_only_when_no_download_is_active">Apply updates only when no download is active.</string>
     <string name="ui_ask_before_quick_download">Ask before quick download</string>
-    <string name="ui_auto_download_shared_links">Auto-download shared links</string>
-    <string name="ui_auto_download_shared_links_subtitle">Links shared through Messages download immediately.</string>
     <string name="ui_attempts">Attempts</string>
     <string name="ui_automatic_retry">Automatic retry</string>
     <string name="ui_available_storage">Available storage</string>

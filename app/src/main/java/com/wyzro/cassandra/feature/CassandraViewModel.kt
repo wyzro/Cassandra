@@ -13,7 +13,9 @@ import com.wyzro.cassandra.core.data.DownloadTaskEntity
 import com.wyzro.cassandra.core.data.ObservedSourceEntity
 import com.wyzro.cassandra.core.engine.EngineCanceledException
 import com.wyzro.cassandra.core.engine.EngineExecutionException
+import com.wyzro.cassandra.core.engine.EngineFreshnessStatus
 import com.wyzro.cassandra.core.engine.ErrorClassifier
+import com.wyzro.cassandra.core.engine.YtDlpEngine
 import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.model.DownloadSpec
 import com.wyzro.cassandra.core.model.MediaMetadata
@@ -135,6 +137,44 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
     private var searchJob: Job? = null
     private var searchProcessId: String = ""
 
+    fun refreshEngineVersion() {
+        viewModelScope.launch {
+            val actual = container.engine.version()
+            if (settings.value.engineVersion != actual) {
+                container.settingsStore.update { it.copy(engineVersion = actual) }
+            }
+        }
+    }
+
+    private suspend fun ensureEngineFresh() {
+        val current = container.settingsStore.current()
+        if (!YtDlpEngine.isStale(container.engine.version())) return
+        if (!current.autoCheckEngineUpdates && !current.autoUpdateEngine) return
+        val freshness = try {
+            container.engine.ensureFresh(current.updateChannel)
+        } catch (error: kotlinx.coroutines.CancellationException) {
+            throw error
+        } catch (_: Throwable) {
+            return
+        }
+        container.settingsStore.update {
+            it.copy(
+                engineVersion = freshness.versionAfter,
+                engineLastCheckedMillis = System.currentTimeMillis(),
+                engineLastUpdatedMillis = if (
+                    freshness.status == EngineFreshnessStatus.UPDATED
+                ) {
+                    System.currentTimeMillis()
+                } else {
+                    it.engineLastUpdatedMillis
+                },
+            )
+        }
+        if (freshness.status != EngineFreshnessStatus.CURRENT) {
+            showMessage(freshness.message)
+        }
+    }
+
     fun search(source: SearchSource, rawQuery: String, options: DownloadOptions = settings.value.defaultOptions) {
         val query = rawQuery.trim()
         if (query.isBlank()) return
@@ -145,6 +185,7 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
         searchJob = viewModelScope.launch {
             _searchState.value = SearchState.Searching(source, query)
             try {
+                ensureEngineFresh()
                 searchProcessId = "search-${UUID.randomUUID()}"
                 val metadata = container.engine.probe(
                     url = source.query(query),
@@ -195,6 +236,7 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
             var cookieFile: File? = null
             var cookieProfileId: String? = null
             try {
+                ensureEngineFresh()
                 cookieProfileId = container.cookieVault.resolveProfileId(options.cookieProfileId, url)
                 if (cookieProfileId != null) {
                     cookieFile = container.cookieVault.materialize(cookieProfileId, "probe-${UUID.randomUUID()}")
@@ -675,8 +717,8 @@ class CassandraViewModel(application: Application) : AndroidViewModel(applicatio
     fun updateEngine() {
         viewModelScope.launch {
             runCatching {
-                if (container.downloadManager.activeCount() > 0) {
-                    throw IllegalStateException("Pause or finish active downloads before updating yt-dlp.")
+                if (container.downloadManager.runningCount() > 0) {
+                    throw IllegalStateException("Pause or finish running downloads before updating yt-dlp.")
                 }
                 val result = container.engine.update(settings.value.updateChannel)
                 container.settingsStore.update {

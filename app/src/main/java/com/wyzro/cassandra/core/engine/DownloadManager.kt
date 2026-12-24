@@ -289,6 +289,12 @@ class DownloadManager(
         database.downloadTasks().clearFinishedIncognito()
     }
 
+    suspend fun runningCount(): Int {
+        return database.downloadTasks().getByStatuses(
+            listOf(TaskStatus.RUNNING.name, TaskStatus.PROBING.name),
+        ).size
+    }
+
     suspend fun activeCount(): Int {
         return database.downloadTasks().getByStatuses(
             listOf(
@@ -328,6 +334,34 @@ class DownloadManager(
                 errorKind = ErrorKind.NONE.name,
                 errorMessage = "",
             )
+        }
+        try {
+            ensureEngineFresh(taskId, settings, spec.incognito)
+        } catch (error: kotlinx.coroutines.CancellationException) {
+            throw error
+        } catch (error: EngineCanceledException) {
+            throw error
+        } catch (error: Throwable) {
+            log(
+                taskId,
+                "warning",
+                "Download engine update check failed: ${error.message ?: error.javaClass.simpleName}",
+                spec.incognito,
+            )
+        }
+        if (desiredTerminalStatus[taskId] != null) {
+            // Paused or canceled while the engine update was running.
+            val desired = desiredTerminalStatus.remove(taskId)
+            updateTask(taskId) {
+                it.copy(
+                    status = (desired ?: TaskStatus.PAUSED).name,
+                    phase = DownloadPhase.QUEUED.name,
+                    processId = "",
+                    speedBytesPerSecond = 0,
+                    etaSeconds = 0,
+                )
+            }
+            return
         }
         log(taskId, "info", "Download started.", spec.incognito)
 
@@ -405,17 +439,16 @@ class DownloadManager(
                                 "Updating the download engine and retrying once.",
                                 spec.incognito,
                             )
-                            val updated = runCatching {
-                                engine.update(settings.updateChannel)
+                            val freshness = engine.ensureFresh(
+                                settings.updateChannel,
+                                force = true,
+                            )
+                            persistEngineVersion(freshness)
+                            if (!freshness.canRetryAfterEngineUpdate) {
+                                log(taskId, "error", freshness.message, spec.incognito)
+                                throw error
                             }
-                            if (updated.isFailure) throw error
-                            settingsStore.update {
-                                it.copy(
-                                    engineVersion = engine.version(),
-                                    engineLastCheckedMillis = System.currentTimeMillis(),
-                                    engineLastUpdatedMillis = System.currentTimeMillis(),
-                                )
-                            }
+                            log(taskId, "info", freshness.message, spec.incognito)
                             continue
                         }
                         if (!ErrorClassifier.shouldFreshRetry(classified.kind, freshRetries) ||
@@ -605,6 +638,58 @@ class DownloadManager(
                 cookieFile?.delete()
             }
             desiredTerminalStatus.remove(taskId)
+        }
+    }
+
+    private suspend fun ensureEngineFresh(
+        taskId: String,
+        settings: com.wyzro.cassandra.core.settings.AppSettings,
+        incognito: Boolean,
+    ) {
+        val version = engine.version()
+        if (!YtDlpEngine.isStale(version)) return
+        if (!settings.autoCheckEngineUpdates && !settings.autoUpdateEngine) {
+            log(
+                taskId,
+                "warning",
+                "Download engine is outdated ($version) and automatic engine updates are off. " +
+                    "Update it in Settings if downloads fail.",
+                incognito,
+            )
+            return
+        }
+        updateTask(taskId) { it.copy(phase = DownloadPhase.PROBING.name) }
+        log(taskId, "info", "Updating download engine ($version) before downloading.", incognito)
+        val freshness = engine.ensureFresh(settings.updateChannel)
+        persistEngineVersion(freshness)
+        log(
+            taskId,
+            if (freshness.status == EngineFreshnessStatus.FAILED) "warning" else "info",
+            freshness.message,
+            incognito,
+        )
+        updateTask(taskId) {
+            if (it.status == TaskStatus.RUNNING.name) {
+                it.copy(phase = DownloadPhase.DOWNLOADING.name)
+            } else {
+                it
+            }
+        }
+    }
+
+    private suspend fun persistEngineVersion(freshness: EngineFreshnessResult) {
+        settingsStore.update {
+            it.copy(
+                engineVersion = freshness.versionAfter,
+                engineLastCheckedMillis = System.currentTimeMillis(),
+                engineLastUpdatedMillis = if (
+                    freshness.status == EngineFreshnessStatus.UPDATED
+                ) {
+                    System.currentTimeMillis()
+                } else {
+                    it.engineLastUpdatedMillis
+                },
+            )
         }
     }
 

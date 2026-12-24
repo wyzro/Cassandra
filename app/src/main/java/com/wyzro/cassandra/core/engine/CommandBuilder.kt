@@ -550,6 +550,10 @@ object CommandBuilder {
         options: DownloadOptions,
         jsRuntimePath: String,
     ) {
+        // The Android library is a third-party yt-dlp build, so allow yt-dlp to
+        // fetch its matching EJS challenge solver scripts from the official
+        // yt-dlp GitHub releases when the bundled scripts are outdated.
+        arguments += listOf("--remote-components", "ejs:github")
         val runtime = options.jsRuntime.trim()
         if (runtime.isBlank() || runtime.equals("quickjs", ignoreCase = true)) return
         val value = if (jsRuntimePath.isNotBlank() && !runtime.contains(':')) {

@@ -107,9 +107,14 @@ object ErrorClassifier {
                 needsCookies = true,
                 needsEngineUpdate = true,
             )
-            "javascript runtime" in lower ||
+            "found 0 n function" in lower ||
+                "n challenge solving failed" in lower ||
+                "signature solving failed" in lower ||
+                "only images are available" in lower ||
+                "error solving" in lower && "challenge" in lower ||
+                "javascript runtime" in lower ||
                 "js runtime" in lower ||
-                "quickjs" in lower && ("not found" in lower || "failed" in lower) ||
+                "quickjs" in lower && ("not found" in lower || "failed" in lower || "error" in lower) ||
                 "challenge solver" in lower -> ClassifiedError(
                 kind = ErrorKind.JS_RUNTIME,
                 message = "The JavaScript challenge solver failed. Update the download engine and retry.",
