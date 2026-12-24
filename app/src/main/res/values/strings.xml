@@ -485,7 +485,7 @@
     <string name="about_tagline">Android media downloader powered by yt-dlp.</string>
     <string name="about_version">Version</string>
     <string name="about_creator">Creator</string>
-    <string name="about_creator_value">Isabella (wyzro)</string>
+    <string name="about_creator_value">Wyzro</string>
     <string name="about_github">GitHub</string>
     <string name="about_license">License</string>
     <string name="about_license_value">GPL-3.0</string>

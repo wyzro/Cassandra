@@ -77,7 +77,11 @@ class QuickDownloadActivity : ComponentActivity() {
         enableEdgeToEdge()
         sharedText = extractSharedText(intent)
         setContent {
-            val viewModel: CassandraViewModel = viewModel()
+            val viewModel: CassandraViewModel = viewModel(
+                factory = CassandraViewModel.factory(
+                    (applicationContext as CassandraApplication).container.viewModelDependencies,
+                ),
+            )
             val settings by viewModel.settings.collectAsStateWithLifecycle()
             CassandraTheme(settings = settings) {
                 QuickDownloadSheet(

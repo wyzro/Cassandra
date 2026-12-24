@@ -32,3 +32,9 @@ class OneShotEvents<T>(capacity: Int = Channel.BUFFERED) {
         channel.trySend(event)
     }
 }
+
+/** Where feature controllers report one-shot user messages. */
+interface MessageSink {
+    fun show(message: String)
+    fun showRes(@StringRes resId: Int, vararg args: Any)
+}

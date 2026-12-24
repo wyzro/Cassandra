@@ -205,9 +205,7 @@ fun TaskDetailScreen(
             return@Scaffold
         }
 
-        val spec = remember(currentTask.specJson) {
-            runCatching { Json.decodeFromString<DownloadSpec>(currentTask.specJson) }.getOrNull()
-        }
+        val spec = currentTask.spec
         val cookieProfileName = spec?.options?.cookieProfileId?.let { profileId ->
             cookieProfiles.firstOrNull { it.id == profileId }?.label
         }
@@ -785,45 +783,3 @@ fun TaskDetailScreen(
     }
 }
 
-@Composable
-private fun CollapsibleHeader(
-    title: String,
-    expanded: Boolean,
-    reduceMotion: Boolean,
-    onToggle: () -> Unit,
-    trailing: @Composable () -> Unit = {},
-) {
-    val rotation by animateFloatAsState(
-        targetValue = if (expanded) 180f else 0f,
-        animationSpec = tween(if (reduceMotion) 0 else 200),
-        label = "collapsibleChevron",
-    )
-    val stateLabel = stringResource(
-        if (expanded) R.string.detail_expanded else R.string.detail_collapsed,
-    )
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Row(
-            modifier = Modifier
-                .weight(1f)
-                .heightIn(min = 56.dp)
-                .semantics { stateDescription = stateLabel }
-                .clickable(role = Role.Button, onClick = onToggle),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.weight(1f),
-            )
-            Icon(
-                Icons.Filled.ExpandMore,
-                contentDescription = null,
-                modifier = Modifier.rotate(rotation),
-            )
-        }
-        trailing()
-    }
-}

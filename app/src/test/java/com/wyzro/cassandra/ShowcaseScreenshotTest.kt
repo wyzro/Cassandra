@@ -75,7 +75,7 @@ class ShowcaseScreenshotTest {
                 )
             }
         }
-        return CassandraViewModel(application)
+        return CassandraViewModel(application.container.viewModelDependencies)
     }
 
     private fun capture(name: String) {
@@ -154,17 +154,13 @@ class ShowcaseScreenshotTest {
                 index = 3,
             ),
         )
-        val field = CassandraViewModel::class.java.getDeclaredField("_searchState")
-        field.isAccessible = true
-        @Suppress("UNCHECKED_CAST")
-        val state = field.get(viewModel) as MutableStateFlow<SearchState>
         composeTestRule.setContent {
             ShowcaseSurface {
                 HomeScreen(viewModel = viewModel, onOpenDownloads = {}, onOpenTask = {})
             }
         }
         composeTestRule.onNodeWithText("Link or search").performTextInput("cassandra")
-        state.value = SearchState.Results(SearchSource.YOUTUBE, "cassandra", entries)
+        viewModel.showSearchPreview(SearchState.Results(SearchSource.YOUTUBE, "cassandra", entries))
         capture("showcase-search-results")
     }
 
@@ -270,16 +266,12 @@ class ShowcaseScreenshotTest {
     @Test
     fun homeAnalyzing() {
         val viewModel = viewModel()
-        val field = CassandraViewModel::class.java.getDeclaredField("_probeState")
-        field.isAccessible = true
-        @Suppress("UNCHECKED_CAST")
-        val state = field.get(viewModel) as MutableStateFlow<ProbeState>
         composeTestRule.setContent {
             ShowcaseSurface {
                 HomeScreen(viewModel = viewModel, onOpenDownloads = {}, onOpenTask = {})
             }
         }
-        state.value = ProbeState.Analyzing("https://www.youtube.com/watch?v=showcase")
+        viewModel.showProbePreview(ProbeState.Analyzing("https://www.youtube.com/watch?v=showcase"))
         capture("home-analyzing")
     }
 

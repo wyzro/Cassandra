@@ -57,7 +57,7 @@ class CassandraScreenshotTest {
                 )
             }
         }
-        return CassandraViewModel(application)
+        return CassandraViewModel(application.container.viewModelDependencies)
     }
 
     private fun capture(name: String) {
@@ -196,7 +196,7 @@ class CassandraScreenshotTest {
         composeTestRule.onNodeWithText("About").performClick()
         composeTestRule.waitUntil(timeoutMillis = 5_000) {
             composeTestRule
-                .onAllNodesWithText("Isabella (wyzro)")
+                .onAllNodesWithText("Wyzro")
                 .fetchSemanticsNodes()
                 .isNotEmpty()
         }
@@ -233,7 +233,7 @@ class CassandraScreenshotTest {
         composeTestRule.onNodeWithText("About").performClick()
         composeTestRule.waitUntil(timeoutMillis = 5_000) {
             composeTestRule
-                .onAllNodesWithText("Isabella (wyzro)")
+                .onAllNodesWithText("Wyzro")
                 .fetchSemanticsNodes()
                 .isNotEmpty()
         }

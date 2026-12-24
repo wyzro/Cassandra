@@ -115,7 +115,11 @@ class MainActivity : ComponentActivity() {
         requestedTaskId = intent.getStringExtra(NotificationActions.EXTRA_TASK_ID)
         requestedSharedText = intent.getStringExtra(QuickDownloadActivity.EXTRA_SHARED_TEXT)
         setContent {
-            val viewModel: CassandraViewModel = viewModel()
+            val viewModel: CassandraViewModel = viewModel(
+                factory = CassandraViewModel.factory(
+                    (applicationContext as CassandraApplication).container.viewModelDependencies,
+                ),
+            )
             val settings by viewModel.settings.collectAsStateWithLifecycle()
             CassandraTheme(settings = settings) {
                 Surface(

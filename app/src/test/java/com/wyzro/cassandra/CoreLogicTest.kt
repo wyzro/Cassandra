@@ -25,7 +25,7 @@ import com.wyzro.cassandra.core.util.Redaction
 import com.wyzro.cassandra.core.util.SearchSource
 import com.wyzro.cassandra.core.engine.YtDlpEngine
 import com.wyzro.cassandra.core.util.Urls
-import com.wyzro.cassandra.feature.CassandraBackup
+import com.wyzro.cassandra.core.domain.CassandraBackup
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json

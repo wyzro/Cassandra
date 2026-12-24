@@ -1,0 +1,313 @@
+package com.wyzro.cassandra.feature.cookies
+
+import android.os.Build
+import android.webkit.CookieManager
+import android.webkit.WebChromeClient
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Cookie
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.WarningAmber
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import com.wyzro.cassandra.R
+import com.wyzro.cassandra.core.security.CookieCapture
+import com.wyzro.cassandra.core.security.CookieRecord
+import com.wyzro.cassandra.core.util.Formatting
+import com.wyzro.cassandra.core.util.Urls
+import com.wyzro.cassandra.ui.PageTopBar
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+internal fun loginWebViewClient(
+    onUrlChanged: (String) -> Unit = {},
+    onProgressChanged: (Int) -> Unit = {},
+    onMessage: (String) -> Unit = {},
+): WebViewClient {
+    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        LoginWebViewClientApi26(onUrlChanged, onProgressChanged, onMessage)
+    } else {
+        LoginWebViewClient(onUrlChanged, onProgressChanged, onMessage)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun CookieLoginScreen(
+    request: LoginRequest,
+    onCancel: () -> Unit,
+    onSave: (records: List<CookieRecord>, onComplete: (Boolean) -> Unit) -> Unit,
+) {
+    val context = LocalContext.current
+    val resources = LocalResources.current
+    var currentUrl by rememberSaveable(request.startUrl, request.siteKey) {
+        mutableStateOf(request.startUrl)
+    }
+    var progress by rememberSaveable(request.startUrl, request.siteKey) {
+        mutableIntStateOf(0)
+    }
+    var pageMessage by rememberSaveable(request.startUrl, request.siteKey) {
+        mutableStateOf("")
+    }
+    // Captured cookie records are credentials: memory only.
+    var pendingRecords by remember(request) { mutableStateOf<List<CookieRecord>?>(null) }
+    var saving by rememberSaveable(request.startUrl, request.siteKey) {
+        mutableStateOf(false)
+    }
+
+    val webView = remember(request) {
+        if (request.captureMode == "snapshot") {
+            CookieCapture.clearWebViewData(context)
+        }
+        WebView(context).apply {
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.databaseEnabled = true
+            settings.allowFileAccess = false
+            settings.allowContentAccess = false
+            settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                settings.safeBrowsingEnabled = true
+            }
+            settings.loadsImagesAutomatically = true
+            settings.mediaPlaybackRequiresUserGesture = true
+            CookieManager.getInstance().setAcceptCookie(true)
+            CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+            webViewClient = loginWebViewClient(
+                onUrlChanged = { currentUrl = it },
+                onProgressChanged = { progress = it },
+                onMessage = { pageMessage = it },
+            )
+            webChromeClient = object : WebChromeClient() {
+                override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                    progress = newProgress
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(webView, request.startUrl) {
+        webView.loadUrl(request.startUrl)
+    }
+
+    DisposableEffect(webView) {
+        onDispose {
+            webView.stopLoading()
+            webView.webChromeClient = null
+            webView.webViewClient = loginWebViewClient()
+            webView.destroy()
+        }
+    }
+
+    Scaffold(
+        topBar = {
+            PageTopBar(
+                title = "Sign in: ${request.label}",
+                subtitle = Urls.host(currentUrl).ifBlank { request.siteKey },
+                navigationIcon = {
+                    IconButton(onClick = onCancel) {
+                        Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.ui_cancel_login))
+                    }
+                },
+                actions = {
+                    IconButton(onClick = { webView.reload() }) {
+                        Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.ui_reload))
+                    }
+                },
+            )
+        },
+        bottomBar = {
+            Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.large,
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+            ),
+        ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    if (pageMessage.isNotBlank()) {
+                        Row(verticalAlignment = Alignment.Top) {
+                            Icon(
+                                Icons.Filled.WarningAmber,
+                                contentDescription = null,
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                pageMessage,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                        Spacer(Modifier.height(12.dp))
+                    }
+                    Text(
+                        stringResource(R.string.cookies_login_hint),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        FilledTonalButton(
+                            onClick = {
+                                CookieCapture.clearWebViewData(context)
+                                webView.clearHistory()
+                                webView.loadUrl(request.startUrl)
+                            },
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text(stringResource(R.string.ui_clear_session))
+                        }
+                        Button(
+                            onClick = {
+                                CookieManager.getInstance().flush()
+                                val records = CookieCapture.capture(
+                                    siteKey = request.siteKey,
+                                    startUrl = request.startUrl,
+                                    currentUrl = currentUrl,
+                                )
+                                if (records.isEmpty()) {
+                                    pageMessage = "No cookies for ${request.siteKey} were " +
+                                        "found yet. Finish signing in and try again."
+                                } else {
+                                    pendingRecords = records
+                                }
+                            },
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Icon(Icons.Filled.Cookie, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.ui_save_session))
+                        }
+                    }
+                }
+            }
+        },
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding),
+        ) {
+            if (progress in 1..99) {
+                LinearProgressIndicator(
+                    progress = { progress / 100f },
+                    modifier = Modifier.fillMaxWidth(),
+                                color = MaterialTheme.colorScheme.primary,
+                                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                )
+            }
+            Box(modifier = Modifier.fillMaxSize()) {
+                AndroidView(
+                    factory = { webView },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+    }
+
+    pendingRecords?.let { records ->
+        val domains = records.map { it.domain.removePrefix(".") }.distinct().sorted()
+        val earliestExpiry = records
+            .map { it.expiresAtSeconds }
+            .filter { it > 0 }
+            .minOrNull()
+            ?.times(1000)
+            ?: 0
+        AlertDialog(
+            onDismissRequest = { if (!saving) pendingRecords = null },
+            title = { Text(stringResource(R.string.ui_save_cookie_profile)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(stringResource(R.string.audit_cookies_encrypted, records.size, request.label))
+                    Text(
+                        stringResource(R.string.audit_domains, domains.joinToString(", ")),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        if (earliestExpiry > 0) {
+                            stringResource(R.string.audit_earliest_expiry, Formatting.date(earliestExpiry))
+                        } else {
+                            stringResource(R.string.audit_expiry_unknown)
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (request.captureMode == "snapshot") {
+                        Text(
+                            stringResource(R.string.ui_after_saving_cassandra_will_clear_this_login_bro),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !saving,
+                    onClick = {
+                        saving = true
+                        onSave(records) { success ->
+                            saving = false
+                            if (success) {
+                                pendingRecords = null
+                                if (request.captureMode == "snapshot") {
+                                    CookieCapture.clearWebViewData(context)
+                                    webView.clearHistory()
+                                }
+                            }
+                        }
+                    },
+                ) {
+                    Text(if (saving) "Saving..." else "Save profile")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !saving,
+                    onClick = { pendingRecords = null },
+                ) {
+                    Text(stringResource(R.string.ui_keep_signing_in))
+                }
+            },
+        )
+    }
+}
