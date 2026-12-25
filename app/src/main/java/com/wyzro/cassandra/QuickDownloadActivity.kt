@@ -227,6 +227,8 @@ private fun QuickDownloadSheet(
                     rawInput = sharedText,
                     urls = urls,
                     options = options,
+                    scheduledAtMillis = 0,
+                    rememberChoices = true,
                     notify = false,
                     titleFallback = { sharedText.take(120) },
                     rememberQuickPreset = true,
