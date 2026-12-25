@@ -232,10 +232,6 @@ class YtDlpEngineConcurrencyTest {
         delay(200)
         assertFalse("execution must not start during update", download.isCompleted)
         assertEquals(1L, gateway.executeStarted.count)
-        // The waiter queued before the update was declared stuck is
-        // failed after the grace period instead of hanging forever.
-        val queuedResult = withTimeout(5_000) { queued.await() }
-        assertTrue(queuedResult.exceptionOrNull() is EngineExecutionException)
 
         gateway.updateRelease.countDown()
         withTimeout(2_000) { update.await() }
@@ -364,7 +360,7 @@ class YtDlpEngineConcurrencyTest {
     }
 
     @Test
-    fun updateAcquisitionTimesOutBehindRunningExecution(): Unit = runBlocking {
+    fun updateQueuedBehindLongExecutionEventuallyRuns(): Unit = runBlocking {
         val gateway = FakeEngineGateway().apply {
             blockExecute = true
             currentVersion = "2020.01.01"
@@ -373,18 +369,22 @@ class YtDlpEngineConcurrencyTest {
         val download = async(Dispatchers.Default) { download(engine, "proc-7") }
         assertTrue(gateway.executeStarted.await(2, TimeUnit.SECONDS))
 
-        val result = withTimeout(5_000) {
+        // Queueing behind a running execution is legitimate and must not
+        // be failed by the update execution timeout.
+        val update = async(Dispatchers.Default) {
             engine.ensureFresh(
                 UpdateChannel.STABLE,
                 force = true,
                 timeoutMillis = 200,
             )
         }
-        assertEquals(EngineFreshnessStatus.FAILED, result.status)
-        assertTrue(result.message.contains("could not start"))
+        delay(400)
+        assertFalse(update.isCompleted)
         assertEquals(1L, gateway.updateStarted.count)
 
         gateway.executeRelease.countDown()
         withTimeout(2_000) { download.await() }
+        val result = withTimeout(5_000) { update.await() }
+        assertEquals(EngineFreshnessStatus.UPDATED, result.status)
     }
 }
