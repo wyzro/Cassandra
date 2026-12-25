@@ -1,0 +1,197 @@
+package com.wyzro.cassandra.ui
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.os.BatteryManager
+import android.os.Build
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import com.wyzro.cassandra.R
+import com.wyzro.cassandra.core.model.DownloadPhase
+import com.wyzro.cassandra.core.model.QueueBlockReason
+import com.wyzro.cassandra.core.model.TaskStatus
+import com.wyzro.cassandra.core.model.TaskSummary
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+
+/** Localized label for every task status; the only status-to-text map. */
+@Composable
+fun downloadStatusLabel(status: TaskStatus): String = stringResource(
+    when (status) {
+        TaskStatus.DRAFT -> R.string.downloads_status_draft
+        TaskStatus.READY -> R.string.downloads_status_ready
+        TaskStatus.QUEUED -> R.string.downloads_status_queued
+        TaskStatus.RUNNING -> R.string.downloads_status_running
+        TaskStatus.PROBING -> R.string.downloads_status_probing
+        TaskStatus.SCHEDULED -> R.string.downloads_status_scheduled
+        TaskStatus.PAUSED -> R.string.downloads_status_paused
+        TaskStatus.INTERRUPTED -> R.string.downloads_status_interrupted
+        TaskStatus.CANCELING -> R.string.downloads_status_canceling
+        TaskStatus.COMPLETED -> R.string.downloads_status_completed
+        TaskStatus.FAILED -> R.string.downloads_status_failed
+        TaskStatus.CANCELED -> R.string.downloads_status_canceled
+    },
+)
+
+/** Display name for an extractor id, e.g. youtube becomes YouTube. */
+fun extractorDisplayName(extractor: String): String =
+    when (extractor.trim().lowercase()) {
+        "youtube" -> "YouTube"
+        "soundcloud" -> "SoundCloud"
+        "bilibili" -> "Bilibili"
+        "niconico" -> "NicoNico"
+        "instagram" -> "Instagram"
+        "tiktok" -> "TikTok"
+        "twitter", "x" -> "X"
+        "facebook" -> "Facebook"
+        "twitch" -> "Twitch"
+        "vimeo" -> "Vimeo"
+        "reddit" -> "Reddit"
+        else -> extractor.trim().replaceFirstChar { it.uppercase() }
+    }
+
+/** Localized label for every download phase. */
+fun downloadPhaseLabelRes(phase: DownloadPhase): Int =
+    when (phase) {
+        DownloadPhase.QUEUED -> R.string.downloads_status_queued
+        DownloadPhase.PROBING -> R.string.downloads_status_probing
+        DownloadPhase.DOWNLOADING -> R.string.downloads_status_running
+        DownloadPhase.DOWNLOADING_VIDEO -> R.string.phase_downloading_video
+        DownloadPhase.DOWNLOADING_AUDIO -> R.string.phase_downloading_audio
+        DownloadPhase.DOWNLOADING_FRAGMENTS -> R.string.phase_downloading_fragments
+        DownloadPhase.POST_PROCESSING -> R.string.phase_post_processing
+        DownloadPhase.MERGING -> R.string.phase_merging
+        DownloadPhase.EXTRACTING_AUDIO -> R.string.phase_extracting_audio
+        DownloadPhase.EMBEDDING -> R.string.phase_embedding
+        DownloadPhase.PUBLISHING -> R.string.phase_publishing
+        DownloadPhase.COMPLETED -> R.string.downloads_status_completed
+        DownloadPhase.FAILED -> R.string.downloads_status_failed
+    }
+
+@Composable
+fun downloadPhaseLabel(phase: DownloadPhase): String =
+    stringResource(downloadPhaseLabelRes(phase))
+
+@Composable
+fun queueBlockReasonLabel(reason: QueueBlockReason): String = stringResource(
+    when (reason) {
+        QueueBlockReason.NO_NETWORK -> R.string.queue_blocked_no_network
+        QueueBlockReason.WAITING_FOR_WIFI -> R.string.queue_blocked_wifi
+        QueueBlockReason.METERED_NETWORK -> R.string.queue_blocked_metered
+        QueueBlockReason.WAITING_FOR_CHARGING -> R.string.queue_blocked_charging
+        QueueBlockReason.SCHEDULED -> R.string.downloads_status_scheduled
+    },
+)
+
+/** Live network/charging snapshot for explaining blocked queue items. */
+data class QueueEnvironment(
+    val hasInternet: Boolean,
+    val wifiAvailable: Boolean,
+    val metered: Boolean,
+    val charging: Boolean,
+)
+
+private fun Context.queueEnvironment(): QueueEnvironment {
+    val connectivity = getSystemService(ConnectivityManager::class.java)
+    val capabilities = connectivity?.activeNetwork?.let {
+        connectivity.getNetworkCapabilities(it)
+    }
+    val battery = getSystemService(BatteryManager::class.java)
+    return QueueEnvironment(
+        hasInternet = capabilities?.hasCapability(
+            NetworkCapabilities.NET_CAPABILITY_INTERNET,
+        ) == true,
+        wifiAvailable = capabilities?.hasTransport(
+            NetworkCapabilities.TRANSPORT_WIFI,
+        ) == true,
+        metered = capabilities?.hasCapability(
+            NetworkCapabilities.NET_CAPABILITY_NOT_METERED,
+        ) != true,
+        charging = battery?.isCharging == true,
+    )
+}
+
+/**
+ * Observes connectivity and charging while composed, so a blocked queue
+ * item explains itself and the reason clears as soon as the constraint
+ * is satisfied.
+ */
+@Composable
+fun rememberQueueEnvironment(): QueueEnvironment {
+    val context = LocalContext.current
+    var environment by remember(context) {
+        mutableStateOf(context.queueEnvironment())
+    }
+    DisposableEffect(context) {
+        val connectivity = context.getSystemService(ConnectivityManager::class.java)
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                environment = context.queueEnvironment()
+            }
+
+            override fun onLost(network: Network) {
+                environment = context.queueEnvironment()
+            }
+
+            override fun onCapabilitiesChanged(
+                network: Network,
+                capabilities: NetworkCapabilities,
+            ) {
+                environment = context.queueEnvironment()
+            }
+        }
+        runCatching { connectivity?.registerDefaultNetworkCallback(callback) }
+        val chargingReceiver = object : BroadcastReceiver() {
+            override fun onReceive(receiverContext: Context, intent: Intent) {
+                environment = context.queueEnvironment()
+            }
+        }
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_POWER_CONNECTED)
+            addAction(Intent.ACTION_POWER_DISCONNECTED)
+        }
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.registerReceiver(
+                    chargingReceiver,
+                    filter,
+                    Context.RECEIVER_NOT_EXPORTED,
+                )
+            } else {
+                @Suppress("UnspecifiedRegisterReceiverFlag")
+                context.registerReceiver(chargingReceiver, filter)
+            }
+        }
+        onDispose {
+            runCatching { connectivity?.unregisterNetworkCallback(callback) }
+            runCatching { context.unregisterReceiver(chargingReceiver) }
+        }
+    }
+    return environment
+}
+
+/** Why a queued/scheduled task is waiting, or null when it can run. */
+fun queueBlockReason(
+    task: TaskSummary,
+    meteredAllowed: Boolean,
+    environment: QueueEnvironment,
+    nowMillis: Long = System.currentTimeMillis(),
+): QueueBlockReason? = when {
+    task.status == TaskStatus.SCHEDULED &&
+        task.scheduledAtMillis > nowMillis -> QueueBlockReason.SCHEDULED
+    task.status != TaskStatus.QUEUED -> null
+    !environment.hasInternet -> QueueBlockReason.NO_NETWORK
+    task.wifiOnly && !environment.wifiAvailable -> QueueBlockReason.WAITING_FOR_WIFI
+    !meteredAllowed && environment.metered -> QueueBlockReason.METERED_NETWORK
+    task.chargingOnly && !environment.charging -> QueueBlockReason.WAITING_FOR_CHARGING
+    else -> null
+}

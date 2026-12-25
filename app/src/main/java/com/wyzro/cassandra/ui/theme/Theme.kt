@@ -1,0 +1,342 @@
+package com.wyzro.cassandra.ui.theme
+
+import android.os.Build
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import com.wyzro.cassandra.R
+import com.wyzro.cassandra.core.model.ThemeMode
+import com.wyzro.cassandra.core.settings.AppSettings
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+
+data class AccentChoice(val nameRes: Int, val argb: Long)
+
+val AccentChoices = listOf(
+    AccentChoice(R.string.accent_violet, 0xFF6750A4),
+    AccentChoice(R.string.accent_indigo, 0xFF3F51B5),
+    AccentChoice(R.string.accent_blue, 0xFF0B57D0),
+    AccentChoice(R.string.accent_cyan, 0xFF006B7A),
+    AccentChoice(R.string.accent_teal, 0xFF006A63),
+    AccentChoice(R.string.accent_green, 0xFF146C2E),
+    AccentChoice(R.string.accent_lime, 0xFF4A6B00),
+    AccentChoice(R.string.accent_amber, 0xFF8A5A00),
+    AccentChoice(R.string.accent_orange, 0xFF9A4600),
+    AccentChoice(R.string.accent_rose, 0xFF9C4368),
+    AccentChoice(R.string.accent_red, 0xFFB3261E),
+    AccentChoice(R.string.accent_coffee, 0xFF6D4C41),
+    AccentChoice(R.string.accent_slate, 0xFF4A5A6A),
+)
+
+private data class Hsl(val hue: Float, val saturation: Float, val lightness: Float)
+
+private fun Color.toHsl(): Hsl {
+    val maxChannel = max(red, max(green, blue))
+    val minChannel = min(red, min(green, blue))
+    val lightness = (maxChannel + minChannel) / 2f
+    if (maxChannel == minChannel) return Hsl(260f, 0.25f, lightness)
+    val delta = maxChannel - minChannel
+    val saturation = if (lightness > 0.5f) {
+        delta / (2f - maxChannel - minChannel)
+    } else {
+        delta / (maxChannel + minChannel)
+    }
+    val hue = when (maxChannel) {
+        red -> 60f * (((green - blue) / delta) % 6f)
+        green -> 60f * (((blue - red) / delta) + 2f)
+        else -> 60f * (((red - green) / delta) + 4f)
+    }
+    return Hsl((hue + 360f) % 360f, saturation.coerceIn(0f, 1f), lightness)
+}
+
+private fun hslColor(hue: Float, saturation: Float, tone: Float): Color {
+    val h = ((hue % 360f) + 360f) % 360f
+    val s = saturation.coerceIn(0f, 1f)
+    val l = (tone / 100f).coerceIn(0f, 1f)
+    val chroma = (1f - abs(2f * l - 1f)) * s
+    val x = chroma * (1f - abs(((h / 60f) % 2f) - 1f))
+    val m = l - chroma / 2f
+    val (r, g, b) = when {
+        h < 60f -> Triple(chroma, x, 0f)
+        h < 120f -> Triple(x, chroma, 0f)
+        h < 180f -> Triple(0f, chroma, x)
+        h < 240f -> Triple(0f, x, chroma)
+        h < 300f -> Triple(x, 0f, chroma)
+        else -> Triple(chroma, 0f, x)
+    }
+    return Color(r + m, g + m, b + m)
+}
+
+internal fun cassandraColorScheme(seed: Color, darkTheme: Boolean, highContrast: Boolean = false): ColorScheme {
+    val base = seed.toHsl()
+    val hue = base.hue
+    val chroma = max(base.saturation, 0.42f)
+    // HSL lightness is not perceptual: yellow, green, and cyan hues need a
+    // lower lightness to keep white text and progress indicators readable.
+    fun readableTone(colorHue: Float, tone: Float): Float {
+        val normalized = ((colorHue % 360f) + 360f) % 360f
+        return when {
+            normalized in 25f..80f -> tone * 0.60f
+            normalized in 80f..150f -> tone * 0.66f
+            normalized in 150f..190f -> tone * 0.56f
+            normalized in 190f..235f -> tone * 0.86f
+            else -> tone
+        }
+    }
+    fun primary(tone: Float) = hslColor(
+        hue,
+        chroma,
+        if (tone in 25f..45f) readableTone(hue, tone) else tone,
+    )
+    fun secondary(tone: Float) = hslColor(
+        hue,
+        chroma * 0.55f,
+        if (tone in 25f..45f) readableTone(hue, tone) else tone,
+    )
+    fun tertiary(tone: Float) = hslColor(
+        hue + 60f,
+        chroma * 0.70f,
+        if (tone in 25f..45f) readableTone(hue + 60f, tone) else tone,
+    )
+    fun neutral(tone: Float) = hslColor(hue, if (highContrast) 0.01f else if (darkTheme) 0.055f else 0.075f, tone)
+    fun neutralVariant(tone: Float) = hslColor(hue, if (highContrast) 0.02f else if (darkTheme) 0.09f else 0.11f, tone)
+    fun error(tone: Float) = hslColor(4f, 0.72f, tone)
+
+    return if (!darkTheme) {
+        lightColorScheme(
+            primary = primary(if (highContrast) 30f else 40f),
+            onPrimary = neutral(100f),
+            primaryContainer = primary(if (highContrast) 86f else 90f),
+            onPrimaryContainer = primary(if (highContrast) 8f else 12f),
+            inversePrimary = primary(80f),
+            secondary = secondary(if (highContrast) 28f else 40f),
+            onSecondary = neutral(100f),
+            secondaryContainer = secondary(if (highContrast) 88f else 92f),
+            onSecondaryContainer = secondary(10f),
+            tertiary = tertiary(if (highContrast) 28f else 40f),
+            onTertiary = neutral(100f),
+            tertiaryContainer = tertiary(if (highContrast) 88f else 92f),
+            onTertiaryContainer = tertiary(10f),
+            background = neutral(99f),
+            onBackground = neutral(if (highContrast) 4f else 10f),
+            surface = neutral(99f),
+            onSurface = neutral(if (highContrast) 4f else 10f),
+            surfaceVariant = neutralVariant(92f),
+            onSurfaceVariant = neutralVariant(if (highContrast) 16f else 28f),
+            surfaceTint = primary(40f),
+            inverseSurface = neutral(20f),
+            inverseOnSurface = neutral(95f),
+            error = error(if (highContrast) 32f else 40f),
+            onError = neutral(100f),
+            errorContainer = error(90f),
+            onErrorContainer = error(12f),
+            outline = neutralVariant(if (highContrast) 28f else 50f),
+            outlineVariant = neutralVariant(if (highContrast) 62f else 76f),
+            scrim = neutral(0f),
+            surfaceBright = neutral(99f),
+            surfaceDim = neutral(90f),
+            surfaceContainerLowest = neutral(100f),
+            surfaceContainerLow = neutral(96f),
+            surfaceContainer = neutral(94f),
+            surfaceContainerHigh = neutral(92f),
+            surfaceContainerHighest = neutral(89f),
+            primaryFixed = primary(90f),
+            primaryFixedDim = primary(80f),
+            onPrimaryFixed = primary(10f),
+            onPrimaryFixedVariant = primary(30f),
+            secondaryFixed = secondary(90f),
+            secondaryFixedDim = secondary(80f),
+            onSecondaryFixed = secondary(10f),
+            onSecondaryFixedVariant = secondary(30f),
+            tertiaryFixed = tertiary(90f),
+            tertiaryFixedDim = tertiary(80f),
+            onTertiaryFixed = tertiary(10f),
+            onTertiaryFixedVariant = tertiary(30f),
+        )
+    } else {
+        darkColorScheme(
+            primary = primary(if (highContrast) 88f else 80f),
+            onPrimary = primary(if (highContrast) 12f else 20f),
+            primaryContainer = primary(if (highContrast) 36f else 30f),
+            onPrimaryContainer = primary(94f),
+            inversePrimary = primary(40f),
+            secondary = secondary(if (highContrast) 88f else 80f),
+            onSecondary = secondary(18f),
+            secondaryContainer = secondary(if (highContrast) 34f else 28f),
+            onSecondaryContainer = secondary(96f),
+            tertiary = tertiary(if (highContrast) 88f else 80f),
+            onTertiary = tertiary(18f),
+            tertiaryContainer = tertiary(if (highContrast) 34f else 28f),
+            onTertiaryContainer = tertiary(96f),
+            background = neutral(if (highContrast) 0f else 10f),
+            onBackground = neutral(if (highContrast) 100f else 92f),
+            surface = neutral(if (highContrast) 0f else 10f),
+            onSurface = neutral(if (highContrast) 100f else 92f),
+            surfaceVariant = neutralVariant(26f),
+            onSurfaceVariant = neutralVariant(if (highContrast) 94f else 82f),
+            surfaceTint = primary(80f),
+            inverseSurface = neutral(90f),
+            inverseOnSurface = neutral(20f),
+            error = error(80f),
+            onError = error(20f),
+            errorContainer = error(30f),
+            onErrorContainer = error(90f),
+            outline = neutralVariant(if (highContrast) 86f else 58f),
+            outlineVariant = neutralVariant(if (highContrast) 48f else 34f),
+            scrim = neutral(0f),
+            surfaceBright = neutral(27f),
+            surfaceDim = neutral(8f),
+            surfaceContainerLowest = neutral(6f),
+            surfaceContainerLow = neutral(12f),
+            surfaceContainer = neutral(16f),
+            surfaceContainerHigh = neutral(20f),
+            surfaceContainerHighest = neutral(25f),
+            primaryFixed = primary(90f),
+            primaryFixedDim = primary(80f),
+            onPrimaryFixed = primary(10f),
+            onPrimaryFixedVariant = primary(30f),
+            secondaryFixed = secondary(90f),
+            secondaryFixedDim = secondary(80f),
+            onSecondaryFixed = secondary(10f),
+            onSecondaryFixedVariant = secondary(30f),
+            tertiaryFixed = tertiary(90f),
+            tertiaryFixedDim = tertiary(80f),
+            onTertiaryFixed = tertiary(10f),
+            onTertiaryFixedVariant = tertiary(30f),
+        )
+    }
+}
+
+private fun ColorScheme.withAmoledSurfaces(seed: Color): ColorScheme {
+    val hue = seed.toHsl().hue
+    fun neutral(tone: Float) = hslColor(hue, 0.03f, tone)
+    return copy(
+        background = Color.Black,
+        surface = Color.Black,
+        surfaceDim = Color.Black,
+        surfaceBright = neutral(21f),
+        surfaceContainerLowest = Color.Black,
+        surfaceContainerLow = neutral(8f),
+        surfaceContainer = neutral(11f),
+        surfaceContainerHigh = neutral(15f),
+        surfaceContainerHighest = neutral(20f),
+        surfaceVariant = neutral(18f),
+    )
+}
+
+/** Spacing scale for page padding, section rhythm, and row gaps. */
+object CassandraSpacing {
+    val page = 20.dp
+    val sectionTop = 28.dp
+    val sectionBottom = 8.dp
+    val rowGap = 4.dp
+    val itemGap = 12.dp
+    val inlineGap = 8.dp
+}
+
+/**
+ * Dynamic color follows the official Material 3 guidance: the whole
+ * system scheme is used unchanged, preserving every primary,
+ * secondary, tertiary, container, and surface-tier role. The accent
+ * seed scheme is only the fallback when dynamic color is off or the
+ * platform predates it. High contrast and AMOLED are explicit user
+ * modes: high contrast derives a contrast-raised scheme from the
+ * dynamic primary, and AMOLED moves only the surface tiers to black.
+ */
+internal fun selectColorScheme(
+    dynamicScheme: ColorScheme?,
+    seedColor: Color,
+    darkTheme: Boolean,
+    highContrast: Boolean,
+    amoled: Boolean,
+): ColorScheme {
+    val baseScheme = when {
+        dynamicScheme != null && !highContrast -> dynamicScheme
+        dynamicScheme != null -> cassandraColorScheme(
+            seed = dynamicScheme.primary,
+            darkTheme = darkTheme,
+            highContrast = true,
+        )
+        else -> cassandraColorScheme(
+            seed = seedColor,
+            darkTheme = darkTheme,
+            highContrast = highContrast,
+        )
+    }
+    return if (amoled && !highContrast) {
+        baseScheme.withAmoledSurfaces(baseScheme.primary)
+    } else {
+        baseScheme
+    }
+}
+
+@Composable
+fun CassandraTheme(
+    settings: AppSettings = AppSettings(),
+    content: @Composable () -> Unit,
+) {
+    val systemDark = isSystemInDarkTheme()
+    val darkTheme = when (settings.themeMode) {
+        ThemeMode.SYSTEM -> systemDark
+        ThemeMode.LIGHT -> false
+        ThemeMode.DARK, ThemeMode.AMOLED -> true
+    }
+    val context = LocalContext.current
+    val useDynamicColor = settings.dynamicColor &&
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val dynamicScheme = if (useDynamicColor) {
+        if (darkTheme) dynamicDarkColorScheme(context)
+        else dynamicLightColorScheme(context)
+    } else {
+        null
+    }
+    val colorScheme = selectColorScheme(
+        dynamicScheme = dynamicScheme,
+        seedColor = Color(settings.seedColorArgb),
+        darkTheme = darkTheme,
+        highContrast = settings.highContrast,
+        amoled = settings.themeMode == ThemeMode.AMOLED,
+    )
+    // System bar icons follow the app theme actually in use, not only
+    // the system theme: the default enableEdgeToEdge style detects the
+    // system dark mode, which leaves dark icons on a dark surface when
+    // the app is forced dark (or AMOLED/high contrast) on a light
+    // system. Re-applying with an explicit style on every theme change
+    // keeps status and navigation icons white in dark mode and dark
+    // in light mode; the bars stay transparent over the theme surface.
+    val activity = context as? ComponentActivity
+    LaunchedEffect(activity, darkTheme) {
+        val host = activity ?: return@LaunchedEffect
+        val transparent = android.graphics.Color.TRANSPARENT
+        val style = if (darkTheme) {
+            SystemBarStyle.dark(transparent)
+        } else {
+            SystemBarStyle.light(transparent, transparent)
+        }
+        runCatching {
+            host.enableEdgeToEdge(
+                statusBarStyle = style,
+                navigationBarStyle = style,
+            )
+        }
+    }
+    // Stock Material 3 typography, shapes, and component defaults.
+    // The selected accent/dynamic color scheme is the theme customization.
+    MaterialTheme(
+        colorScheme = colorScheme,
+        content = content,
+    )
+}

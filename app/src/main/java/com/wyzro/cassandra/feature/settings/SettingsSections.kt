@@ -1,0 +1,247 @@
+package com.wyzro.cassandra.feature.settings
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.wyzro.cassandra.R
+internal enum class SettingsCategory {
+    DOWNLOADS,
+    APPEARANCE,
+    COOKIES,
+    PRIVACY,
+    ABOUT,
+}
+
+internal data class SettingsSearchEntry(
+    val category: SettingsCategory,
+    val titleRes: Int,
+    val keywords: String,
+    val advanced: Boolean = false,
+    val opensCookieProfiles: Boolean = false,
+)
+
+internal enum class ClearAction {
+    HISTORY,
+    LOGS,
+    ARCHIVE,
+    TEMPORARY,
+}
+
+@Composable
+internal fun categoryLabel(category: SettingsCategory): String = stringResource(
+    when (category) {
+        SettingsCategory.DOWNLOADS -> R.string.cat_downloads
+        SettingsCategory.APPEARANCE -> R.string.ui_appearance
+        SettingsCategory.COOKIES -> R.string.nav_cookies
+        SettingsCategory.PRIVACY -> R.string.ui_privacy
+        SettingsCategory.ABOUT -> R.string.ui_about
+    },
+)
+
+@Composable
+internal fun categorySubtitle(category: SettingsCategory): String = stringResource(
+    when (category) {
+        SettingsCategory.DOWNLOADS -> R.string.settings_downloads_sub
+        SettingsCategory.APPEARANCE -> R.string.settings_appearance_sub
+        SettingsCategory.COOKIES -> R.string.settings_cookies_sub
+        SettingsCategory.PRIVACY -> R.string.settings_privacy_sub
+        SettingsCategory.ABOUT -> R.string.settings_about_sub
+    },
+)
+
+internal val settingsSearchEntries = listOf(
+    SettingsSearchEntry(
+        SettingsCategory.DOWNLOADS,
+        R.string.ui_download_folder,
+        "folder destination directory",
+    ),
+    SettingsSearchEntry(
+        SettingsCategory.DOWNLOADS,
+        R.string.ui_default_download_options,
+        "defaults quality mode subtitles metadata",
+    ),
+    SettingsSearchEntry(
+        SettingsCategory.DOWNLOADS,
+        R.string.background_activity,
+        "background battery optimization",
+    ),
+    SettingsSearchEntry(
+        SettingsCategory.DOWNLOADS,
+        R.string.ui_quick_download_quality,
+        "quick quality share",
+    ),
+    SettingsSearchEntry(
+        SettingsCategory.DOWNLOADS,
+        R.string.ui_ask_before_quick_download,
+        "quick share ask",
+    ),
+    SettingsSearchEntry(
+        SettingsCategory.DOWNLOADS,
+        R.string.settings_concurrent_downloads_title,
+        "concurrent parallel queue",
+    ),
+    SettingsSearchEntry(SettingsCategory.DOWNLOADS, R.string.ui_wi_fi_only_by_default, "wifi wi-fi network"),
+    SettingsSearchEntry(
+        SettingsCategory.DOWNLOADS,
+        R.string.ui_charging_only_by_default,
+        "charging battery",
+    ),
+    SettingsSearchEntry(
+        SettingsCategory.DOWNLOADS,
+        R.string.ui_allow_metered_networks,
+        "metered mobile data",
+    ),
+    SettingsSearchEntry(SettingsCategory.DOWNLOADS, R.string.ui_automatic_retry, "retry failure"),
+    SettingsSearchEntry(
+        SettingsCategory.DOWNLOADS,
+        R.string.ui_maximum_automatic_retries,
+        "retry maximum",
+    ),
+    SettingsSearchEntry(SettingsCategory.DOWNLOADS, R.string.settings_auto_wifi_heavy, "heavy large wifi wi-fi"),
+    SettingsSearchEntry(
+        SettingsCategory.DOWNLOADS,
+        R.string.settings_storage_budget,
+        "storage budget limit",
+    ),
+    SettingsSearchEntry(
+        SettingsCategory.DOWNLOADS,
+        R.string.settings_retention,
+        "retention delete old",
+    ),
+    SettingsSearchEntry(
+        SettingsCategory.DOWNLOADS,
+        R.string.ui_download_engine,
+        "engine yt-dlp version", advanced = true,
+    ),
+    SettingsSearchEntry(
+        SettingsCategory.DOWNLOADS,
+        R.string.ui_update_channel,
+        "engine nightly stable channel", advanced = true,
+    ),
+    SettingsSearchEntry(
+        SettingsCategory.DOWNLOADS,
+        R.string.ui_check_for_engine_updates,
+        "engine update", advanced = true,
+    ),
+    SettingsSearchEntry(
+        SettingsCategory.DOWNLOADS,
+        R.string.ui_update_engine_automatically,
+        "engine update automatic", advanced = true,
+    ),
+    SettingsSearchEntry(
+        SettingsCategory.DOWNLOADS,
+        R.string.automation_title,
+        "automation intent token tasker broadcast", advanced = true,
+    ),
+    SettingsSearchEntry(
+        SettingsCategory.DOWNLOADS,
+        R.string.ui_command_templates,
+        "template command arguments", advanced = true,
+    ),
+    SettingsSearchEntry(
+        SettingsCategory.DOWNLOADS,
+        R.string.ui_observed_sources,
+        "observed watch playlist channel", advanced = true,
+    ),
+    SettingsSearchEntry(SettingsCategory.APPEARANCE, R.string.language, "language locale"),
+    SettingsSearchEntry(SettingsCategory.APPEARANCE, R.string.ui_theme, "theme dark light"),
+    SettingsSearchEntry(
+        SettingsCategory.APPEARANCE,
+        R.string.ui_dynamic_color,
+        "dynamic color wallpaper",
+    ),
+    SettingsSearchEntry(SettingsCategory.APPEARANCE, R.string.ui_seed_color, "seed color"),
+    SettingsSearchEntry(SettingsCategory.APPEARANCE, R.string.ui_compact_download_cards, "compact cards"),
+    SettingsSearchEntry(SettingsCategory.APPEARANCE, R.string.ui_show_thumbnails, "thumbnail artwork"),
+    SettingsSearchEntry(
+        SettingsCategory.APPEARANCE,
+        R.string.a11y_caption_first,
+        "accessibility caption subtitle",
+    ),
+    SettingsSearchEntry(
+        SettingsCategory.APPEARANCE,
+        R.string.a11y_high_contrast,
+        "accessibility contrast",
+    ),
+    SettingsSearchEntry(
+        SettingsCategory.APPEARANCE,
+        R.string.a11y_reduce_motion,
+        "accessibility motion animation",
+    ),
+    SettingsSearchEntry(
+        SettingsCategory.COOKIES,
+        R.string.ui_cookie_profiles,
+        "account accounts cookie login session", opensCookieProfiles = true,
+    ),
+    SettingsSearchEntry(
+        SettingsCategory.PRIVACY,
+        R.string.ui_incognito_downloads,
+        "incognito private",
+    ),
+    SettingsSearchEntry(SettingsCategory.PRIVACY, R.string.ui_download_notifications, "notification"),
+    SettingsSearchEntry(
+        SettingsCategory.PRIVACY,
+        R.string.ui_system_notification_settings,
+        "notification system",
+    ),
+    SettingsSearchEntry(
+        SettingsCategory.PRIVACY,
+        R.string.ui_secure_screen,
+        "secure screen screenshot",
+    ),
+    SettingsSearchEntry(SettingsCategory.PRIVACY, R.string.ui_keep_download_history, "history"),
+    SettingsSearchEntry(SettingsCategory.PRIVACY, R.string.ui_history_limit, "history limit"),
+    SettingsSearchEntry(SettingsCategory.PRIVACY, R.string.ui_log_retention, "log retention"),
+    SettingsSearchEntry(SettingsCategory.ABOUT, R.string.update_check, "update version"),
+    SettingsSearchEntry(
+        SettingsCategory.ABOUT,
+        R.string.app_update_channel,
+        "app update channel stable beta prerelease",
+    ),
+    SettingsSearchEntry(SettingsCategory.ABOUT, R.string.storage_title, "storage space"),
+    SettingsSearchEntry(SettingsCategory.ABOUT, R.string.duplicates_title, "duplicate"),
+    SettingsSearchEntry(SettingsCategory.ABOUT, R.string.ui_export_backup, "backup export"),
+    SettingsSearchEntry(
+        SettingsCategory.ABOUT,
+        R.string.ui_restore_backup,
+        "backup restore import",
+    ),
+    SettingsSearchEntry(SettingsCategory.ABOUT, R.string.ui_clear_download_history, "clear history"),
+    SettingsSearchEntry(SettingsCategory.ABOUT, R.string.ui_clear_all_task_logs, "clear logs"),
+    SettingsSearchEntry(SettingsCategory.ABOUT, R.string.ui_clear_download_archive, "clear archive"),
+    SettingsSearchEntry(
+        SettingsCategory.ABOUT,
+        R.string.ui_clear_cache_and_finished_temporary_files,
+        "clear cache temporary",
+    ),
+    SettingsSearchEntry(SettingsCategory.ABOUT, R.string.about_creator, "creator author github wyzro"),
+    SettingsSearchEntry(SettingsCategory.ABOUT, R.string.about_license, "license gpl"),
+    SettingsSearchEntry(SettingsCategory.ABOUT, R.string.about_terms, "terms conditions"),
+    SettingsSearchEntry(SettingsCategory.ABOUT, R.string.ui_third_party_notices, "notices license"),
+)
+
+@Composable
+internal fun StorageStat(label: String, value: String, modifier: Modifier = Modifier) {
+    Column(modifier = modifier.height(84.dp).padding(vertical = 10.dp)) {
+        Column {
+            Text(
+                value,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+            )
+            Text(
+                label,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+            )
+        }
+    }
+}

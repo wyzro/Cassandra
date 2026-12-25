@@ -1,0 +1,676 @@
+package com.wyzro.cassandra
+
+import com.wyzro.cassandra.core.util.AppLanguage
+
+import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Bundle
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation3.runtime.NavKey
+import androidx.navigation3.runtime.entryProvider
+import androidx.navigation3.runtime.metadata
+import androidx.navigation3.runtime.rememberNavBackStack
+import androidx.navigation3.ui.NavDisplay
+import androidx.compose.foundation.layout.Box
+import com.wyzro.cassandra.core.settings.ONBOARDING_CURRENT_VERSION
+import com.wyzro.cassandra.feature.CassandraViewModel
+import com.wyzro.cassandra.feature.SettingsState
+import com.wyzro.cassandra.feature.onboarding.OnboardingScreen
+import com.wyzro.cassandra.feature.cookies.CookieProfilesScreen
+import com.wyzro.cassandra.feature.downloads.DownloadsScreen
+import com.wyzro.cassandra.feature.downloads.TaskDetailScreen
+import com.wyzro.cassandra.feature.home.HomeScreen
+import com.wyzro.cassandra.feature.home.SearchScreen
+import com.wyzro.cassandra.feature.settings.SettingsScreen
+import com.wyzro.cassandra.notification.NotificationActions
+import com.wyzro.cassandra.ui.theme.CassandraTheme
+import kotlinx.serialization.Serializable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.ui.res.painterResource
+
+@Serializable
+data object HomeRoute : NavKey
+
+@Serializable
+data class SearchRoute(val initialQuery: String = "") : NavKey
+
+@Serializable
+data object DownloadsRoute : NavKey
+
+@Serializable
+data object SettingsRoute : NavKey
+
+@Serializable
+data object CookieProfilesRoute : NavKey
+
+@Serializable
+data class TaskDetailRoute(val taskId: String) : NavKey
+
+
+class MainActivity : ComponentActivity() {
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(AppLanguage.wrap(newBase))
+    }
+
+    private var requestedTaskId by mutableStateOf<String?>(null)
+    private var requestedSharedText by mutableStateOf<String?>(null)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        requestedTaskId = intent.getStringExtra(NotificationActions.EXTRA_TASK_ID)
+        requestedSharedText = intent.getStringExtra(QuickDownloadActivity.EXTRA_SHARED_TEXT)
+        setContent {
+            val viewModel: CassandraViewModel = viewModel(
+                factory = CassandraViewModel.factory(
+                    (applicationContext as CassandraApplication).container.viewModelDependencies,
+                ),
+            )
+            val settings by viewModel.settings.collectAsStateWithLifecycle()
+            CassandraTheme(settings = settings) {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.background,
+                ) {
+                    CassandraApp(
+                        viewModel = viewModel,
+                        requestedTaskId = requestedTaskId,
+                        requestedSharedText = requestedSharedText,
+                        onRequestedTaskHandled = { requestedTaskId = null },
+                        onRequestedSharedTextHandled = { requestedSharedText = null },
+                        onExit = ::finish,
+                    )
+                }
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        requestedTaskId = intent.getStringExtra(NotificationActions.EXTRA_TASK_ID)
+        requestedSharedText = intent.getStringExtra(QuickDownloadActivity.EXTRA_SHARED_TEXT)
+    }
+}
+
+@Composable
+fun CassandraApp(
+    viewModel: CassandraViewModel,
+    requestedTaskId: String?,
+    requestedSharedText: String?,
+    onRequestedTaskHandled: () -> Unit,
+    onRequestedSharedTextHandled: () -> Unit,
+    onExit: () -> Unit,
+) {
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val settingsState by viewModel.settingsState.collectAsStateWithLifecycle()
+    val activeCount by viewModel.activeCount.collectAsStateWithLifecycle()
+    val backStack = rememberNavBackStack(HomeRoute)
+    val snackbarHostState = remember { SnackbarHostState() }
+    val context = LocalContext.current
+    val activity = context as? ComponentActivity
+    var notificationPermissionRequested by rememberSaveable { mutableStateOf(false) }
+    var showBackgroundPrompt by rememberSaveable { mutableStateOf(false) }
+    val requestNotificationPermission =
+        com.wyzro.cassandra.ui.rememberNotificationPermissionRequester()
+    val resources = androidx.compose.ui.platform.LocalResources.current
+    SideEffect {
+        val window = activity?.window ?: return@SideEffect
+        if (settings.secureScreen) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
+    }
+
+    LaunchedEffect(requestedTaskId) {
+        val taskId = requestedTaskId?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
+        if (backStack.lastOrNull() != TaskDetailRoute(taskId)) {
+            backStack.add(TaskDetailRoute(taskId))
+        }
+        onRequestedTaskHandled()
+    }
+
+    LaunchedEffect(requestedSharedText) {
+        if (!requestedSharedText.isNullOrBlank()) {
+            while (backStack.size > 1) backStack.removeLastOrNull()
+            if (backStack.isEmpty()) backStack.add(HomeRoute)
+        }
+    }
+
+    LaunchedEffect(viewModel) {
+        viewModel.messages.collect { message ->
+            val text = when (message) {
+                is com.wyzro.cassandra.feature.UiMessage.Text -> message.text
+                is com.wyzro.cassandra.feature.UiMessage.Resource ->
+                    resources.getString(message.resId, *message.args.toTypedArray())
+            }
+            snackbarHostState.showSnackbar(text)
+        }
+    }
+
+    LaunchedEffect(activeCount, settings.notificationsEnabled) {
+        if (
+            activeCount > 0 &&
+            settings.notificationsEnabled &&
+            !notificationPermissionRequested &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermissionRequested = true
+            requestNotificationPermission()
+        }
+    }
+
+    LaunchedEffect(viewModel) {
+        viewModel.downloadStarted.collect {
+            if (
+                com.wyzro.cassandra.ui.BackgroundActivity.shouldPrompt(
+                    allowed = com.wyzro.cassandra.ui.BackgroundActivity
+                        .isAllowed(context),
+                    dismissed = com.wyzro.cassandra.ui.BackgroundActivity
+                        .promptDismissed(context),
+                )
+            ) {
+                showBackgroundPrompt = true
+            }
+        }
+    }
+
+    val loadedSettings = (settingsState as? SettingsState.Loaded)?.settings
+    val onboardingComplete = loadedSettings != null &&
+        loadedSettings.onboardingVersion >= ONBOARDING_CURRENT_VERSION
+
+    if (showBackgroundPrompt && onboardingComplete) {
+        AlertDialog(
+            onDismissRequest = {
+                showBackgroundPrompt = false
+                com.wyzro.cassandra.ui.BackgroundActivity
+                    .rememberPromptDismissed(context)
+            },
+            title = { Text(stringResource(R.string.background_prompt_title)) },
+            text = { Text(stringResource(R.string.background_prompt_body)) },
+            confirmButton = {
+                TextButton(onClick = {
+                        showBackgroundPrompt = false
+                        com.wyzro.cassandra.ui.BackgroundActivity
+                            .rememberPromptDismissed(context)
+                        com.wyzro.cassandra.ui.BackgroundActivity
+                            .request(context)
+                    },
+                ) {
+                    Text(stringResource(R.string.background_prompt_allow))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                        showBackgroundPrompt = false
+                        com.wyzro.cassandra.ui.BackgroundActivity
+                            .rememberPromptDismissed(context)
+                    },
+                ) {
+                    Text(stringResource(R.string.background_prompt_not_now))
+                }
+            },
+        )
+    }
+
+    fun goHome() {
+        while (backStack.size > 1) backStack.removeLastOrNull()
+        if (backStack.isEmpty()) backStack.add(HomeRoute)
+    }
+
+    fun openPage(route: NavKey) {
+        while (
+            backStack.lastOrNull() is TaskDetailRoute ||
+            backStack.lastOrNull() == CookieProfilesRoute
+        ) {
+            backStack.removeLastOrNull()
+        }
+        val current = backStack.lastOrNull()
+        when {
+            current == route -> Unit
+            current == HomeRoute || current == null -> backStack.add(route)
+            else -> backStack[backStack.lastIndex] = route
+        }
+    }
+
+    fun openSearch(query: String) {
+        while (
+            backStack.lastOrNull() is TaskDetailRoute ||
+            backStack.lastOrNull() == CookieProfilesRoute
+        ) {
+            backStack.removeLastOrNull()
+        }
+        val route = SearchRoute(query)
+        val current = backStack.lastOrNull()
+        when {
+            current is SearchRoute -> backStack[backStack.lastIndex] = route
+            current == HomeRoute || current == null -> backStack.add(route)
+            else -> backStack[backStack.lastIndex] = route
+        }
+    }
+
+    fun goBack() {
+        if (backStack.size > 1) {
+            backStack.removeLastOrNull()
+        } else {
+            onExit()
+        }
+    }
+
+    // First-run setup comes before the main shell. Shared or quick
+    // input is held until it finishes: Home is not composed yet, so
+    // the pending shared text is processed only afterwards. While
+    // settings load, render nothing instead of flashing either UI.
+    if (loadedSettings == null) {
+        Box(modifier = Modifier.fillMaxSize())
+        return
+    }
+    if (!onboardingComplete) {
+        OnboardingScreen(
+            settings = loadedSettings,
+            onUpdateSettings = viewModel::updateSettings,
+            onInitializeEngine = viewModel::initializeEngine,
+            onComplete = {
+                viewModel.updateSettings {
+                    it.copy(
+                        onboardingVersion = ONBOARDING_CURRENT_VERSION,
+                        firstRunComplete = true,
+                    )
+                }
+            },
+        )
+        return
+    }
+
+    Scaffold(
+        snackbarHost = {
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            ) { data ->
+                Snackbar(snackbarData = data)
+            }
+        },
+    ) { padding ->
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding),
+        ) {
+            val showNavigationRail = maxWidth >= 600.dp
+            Row(modifier = Modifier.fillMaxSize()) {
+                // Medium and expanded widths get a stock navigation
+                // rail sidebar; compact phones keep the single-page
+                // layout with top-bar actions and no bottom bar.
+                if (showNavigationRail) {
+                    CassandraNavigationRail(
+                        currentRoute = backStack.lastOrNull(),
+                        activeCount = activeCount,
+                        onHome = ::goHome,
+                        onDownloads = { openPage(DownloadsRoute) },
+                        onSettings = { openPage(SettingsRoute) },
+                    )
+                }
+                NavDisplay(
+                    backStack = backStack,
+                    onBack = ::goBack,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxSize(),
+                    entryProvider = entryProvider {
+                        entry<HomeRoute> {
+                            HomeScreen(
+                                viewModel = viewModel,
+                                initialInput = requestedSharedText.orEmpty(),
+                                onInitialInputHandled = onRequestedSharedTextHandled,
+                                activeCount = activeCount,
+                                showNavigationActions = !showNavigationRail,
+                                onOpenSettings = { openPage(SettingsRoute) },
+                                onOpenDownloads = { openPage(DownloadsRoute) },
+                                onOpenTask = { taskId ->
+                                    backStack.add(TaskDetailRoute(taskId))
+                                },
+                                onOpenSearch = { query -> openSearch(query) },
+                            )
+                        }
+                        entry<SearchRoute>(
+                            metadata = metadata {
+                                val duration = if (settings.reduceMotion) 0 else 280
+                                put(NavDisplay.TransitionKey) {
+                                    if (duration == 0) {
+                                        EnterTransition.None togetherWith ExitTransition.None
+                                    } else {
+                                        slideInVertically(
+                                            initialOffsetY = { it / 3 },
+                                            animationSpec = tween(
+                                                durationMillis = duration,
+                                                easing = FastOutSlowInEasing,
+                                            ),
+                                        ) + fadeIn(
+                                            animationSpec = tween(durationMillis = 180),
+                                        ) togetherWith ExitTransition.KeepUntilTransitionsFinished
+                                    }
+                                }
+                                put(NavDisplay.PopTransitionKey) {
+                                    if (duration == 0) {
+                                        EnterTransition.None togetherWith ExitTransition.None
+                                    } else {
+                                        EnterTransition.None togetherWith
+                                            slideOutVertically(
+                                                targetOffsetY = { it / 3 },
+                                                animationSpec = tween(
+                                                    durationMillis = duration,
+                                                    easing = FastOutSlowInEasing,
+                                                ),
+                                            ) + fadeOut(
+                                                animationSpec = tween(durationMillis = 180),
+                                            )
+                                    }
+                                }
+                                put(NavDisplay.PredictivePopTransitionKey) {
+                                    if (duration == 0) {
+                                        EnterTransition.None togetherWith ExitTransition.None
+                                    } else {
+                                        EnterTransition.None togetherWith
+                                            slideOutVertically(
+                                                targetOffsetY = { it / 3 },
+                                                animationSpec = tween(
+                                                    durationMillis = duration,
+                                                    easing = FastOutSlowInEasing,
+                                                ),
+                                            ) + fadeOut(
+                                                animationSpec = tween(durationMillis = 180),
+                                            )
+                                    }
+                                }
+                            },
+                        ) { route ->
+                            androidx.compose.runtime.key(route.initialQuery) {
+                            SearchScreen(
+                                viewModel = viewModel,
+                                initialQuery = route.initialQuery,
+                                onBack = ::goBack,
+                                onOpenDownloads = { openPage(DownloadsRoute) },
+                            )
+                            }
+                        }
+                        entry<DownloadsRoute>(
+                            metadata = sharedAxisMetadata(settings.reduceMotion),
+                        ) {
+                            DownloadsScreen(
+                                viewModel = viewModel,
+                                onBack = ::goBack,
+                                onOpenTask = { taskId ->
+                                    backStack.add(TaskDetailRoute(taskId))
+                                },
+                                onOpenHome = ::goHome,
+                                onOpenSearch = { openSearch("") },
+                            )
+                        }
+                        entry<SettingsRoute>(
+                            metadata = sharedAxisMetadata(settings.reduceMotion),
+                        ) {
+                            SettingsScreen(
+                                viewModel = viewModel,
+                                onBack = ::goBack,
+                                onOpenCookieProfiles = {
+                                    backStack.add(CookieProfilesRoute)
+                                },
+                            )
+                        }
+                        entry<CookieProfilesRoute>(
+                            metadata = sharedAxisMetadata(settings.reduceMotion),
+                        ) {
+                            CookieProfilesScreen(
+                                viewModel = viewModel,
+                                onBack = ::goBack,
+                                showBack = backStack.size > 1,
+                                onOpenHome = ::goHome,
+                            )
+                        }
+                        entry<TaskDetailRoute>(
+                            metadata = sharedAxisMetadata(settings.reduceMotion),
+                        ) { route ->
+                            TaskDetailScreen(
+                                viewModel = viewModel,
+                                taskId = route.taskId,
+                                onBack = ::goBack,
+                                onOpenCookieProfiles = {
+                                    backStack.add(CookieProfilesRoute)
+                                },
+                            )
+                        }
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CassandraNavigationRail(
+    currentRoute: NavKey?,
+    activeCount: Int,
+    onHome: () -> Unit,
+    onDownloads: () -> Unit,
+    onSettings: () -> Unit,
+) {
+    val homeSelected = currentRoute == HomeRoute || currentRoute is SearchRoute
+    val downloadsSelected = currentRoute == DownloadsRoute ||
+        currentRoute is TaskDetailRoute
+    val settingsSelected = currentRoute == SettingsRoute ||
+        currentRoute == CookieProfilesRoute
+    NavigationRail(
+        header = {
+            Icon(
+                painter = painterResource(R.mipmap.ic_launcher_foreground),
+                contentDescription = stringResource(R.string.app_name),
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(40.dp),
+            )
+        },
+    ) {
+        NavigationRailItem(
+            selected = homeSelected,
+            onClick = onHome,
+            icon = {
+                Icon(
+                    if (homeSelected) Icons.Filled.Home else Icons.Outlined.Home,
+                    contentDescription = stringResource(R.string.nav_home),
+                )
+            },
+            label = {
+                Text(
+                    stringResource(R.string.nav_home),
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            },
+            alwaysShowLabel = true,
+        )
+        NavigationRailItem(
+            selected = downloadsSelected,
+            onClick = onDownloads,
+            icon = {
+                BadgedBox(
+                    badge = {
+                        if (activeCount > 0) {
+                            Badge { Text(activeCount.toString()) }
+                        }
+                    },
+                ) {
+                    Icon(
+                        if (downloadsSelected) {
+                            Icons.Filled.Download
+                        } else {
+                            Icons.Outlined.Download
+                        },
+                        contentDescription = stringResource(R.string.nav_downloads),
+                    )
+                }
+            },
+            label = {
+                Text(
+                    stringResource(R.string.nav_downloads),
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            },
+            alwaysShowLabel = true,
+        )
+        NavigationRailItem(
+            selected = settingsSelected,
+            onClick = onSettings,
+            icon = {
+                Icon(
+                    if (settingsSelected) {
+                        Icons.Filled.Settings
+                    } else {
+                        Icons.Outlined.Settings
+                    },
+                    contentDescription = stringResource(R.string.nav_settings),
+                )
+            },
+            label = {
+                Text(
+                    stringResource(R.string.nav_settings),
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            },
+            alwaysShowLabel = true,
+        )
+    }
+}
+
+/**
+ * Material shared-axis transition for page navigation: the incoming
+ * page slides in from the trailing edge with a fade, the outgoing page
+ * slides toward the leading edge; pop reverses the axis. Reduced
+ * motion disables the transition entirely.
+ */
+private fun sharedAxisMetadata(reduceMotion: Boolean) = metadata {
+    val duration = if (reduceMotion) 0 else 300
+    put(NavDisplay.TransitionKey) {
+        if (duration == 0) {
+            EnterTransition.None togetherWith ExitTransition.None
+        } else {
+            slideInHorizontally(
+                initialOffsetX = { it / 4 },
+                animationSpec = tween(
+                    durationMillis = duration,
+                    easing = FastOutSlowInEasing,
+                ),
+            ) + fadeIn(animationSpec = tween(durationMillis = 180)) togetherWith
+                slideOutHorizontally(
+                    targetOffsetX = { -it / 4 },
+                    animationSpec = tween(
+                        durationMillis = duration,
+                        easing = FastOutSlowInEasing,
+                    ),
+                ) + fadeOut(animationSpec = tween(durationMillis = 120))
+        }
+    }
+    put(NavDisplay.PopTransitionKey) {
+        if (duration == 0) {
+            EnterTransition.None togetherWith ExitTransition.None
+        } else {
+            slideInHorizontally(
+                initialOffsetX = { -it / 4 },
+                animationSpec = tween(
+                    durationMillis = duration,
+                    easing = FastOutSlowInEasing,
+                ),
+            ) + fadeIn(animationSpec = tween(durationMillis = 180)) togetherWith
+                slideOutHorizontally(
+                    targetOffsetX = { it / 4 },
+                    animationSpec = tween(
+                        durationMillis = duration,
+                        easing = FastOutSlowInEasing,
+                    ),
+                ) + fadeOut(animationSpec = tween(durationMillis = 120))
+        }
+    }
+    put(NavDisplay.PredictivePopTransitionKey) {
+        if (duration == 0) {
+            EnterTransition.None togetherWith ExitTransition.None
+        } else {
+            slideInHorizontally(
+                initialOffsetX = { -it / 4 },
+                animationSpec = tween(
+                    durationMillis = duration,
+                    easing = FastOutSlowInEasing,
+                ),
+            ) + fadeIn(animationSpec = tween(durationMillis = 180)) togetherWith
+                slideOutHorizontally(
+                    targetOffsetX = { it / 4 },
+                    animationSpec = tween(
+                        durationMillis = duration,
+                        easing = FastOutSlowInEasing,
+                    ),
+                ) + fadeOut(animationSpec = tween(durationMillis = 120))
+        }
+    }
+}

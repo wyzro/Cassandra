@@ -1,0 +1,98 @@
+package com.wyzro.cassandra
+
+import android.content.Context
+import android.content.Intent
+import androidx.core.content.ContextCompat
+import com.wyzro.cassandra.core.data.AndroidBackupFileStore
+import com.wyzro.cassandra.core.data.AndroidPlatformActions
+import com.wyzro.cassandra.core.data.AndroidTemporaryFileCleaner
+import com.wyzro.cassandra.core.data.AppUpdateGatewayAdapter
+import com.wyzro.cassandra.core.data.CassandraDatabase
+import com.wyzro.cassandra.core.data.cassandraDatabase
+import com.wyzro.cassandra.core.data.CookieRepositoryAdapter
+import com.wyzro.cassandra.core.data.DownloadGatewayAdapter
+import com.wyzro.cassandra.core.data.EngineGatewayAdapter
+import com.wyzro.cassandra.core.data.ObservedSourceRepositoryAdapter
+import com.wyzro.cassandra.core.data.SettingsRepositoryAdapter
+import com.wyzro.cassandra.core.data.TaskRepositoryAdapter
+import com.wyzro.cassandra.core.data.TemplateRepositoryAdapter
+import com.wyzro.cassandra.core.domain.BackupManager
+import com.wyzro.cassandra.core.engine.DownloadManager
+import com.wyzro.cassandra.core.engine.ProbeParser
+import com.wyzro.cassandra.core.engine.YtDlpEngine
+import com.wyzro.cassandra.core.security.CookieVault
+import com.wyzro.cassandra.core.security.PrivacyMigration
+import com.wyzro.cassandra.core.settings.SettingsStore
+import com.wyzro.cassandra.core.storage.StoragePublisher
+import com.wyzro.cassandra.feature.CassandraViewModel
+import com.wyzro.cassandra.notification.NotificationHelper
+import com.wyzro.cassandra.service.DownloadService
+import com.wyzro.cassandra.worker.WorkScheduler
+import kotlinx.serialization.json.Json
+
+/**
+ * Composition root. Concrete storage, engine, notification, and service
+ * types are wired here; feature code receives only the repository and
+ * gateway seams in [CassandraViewModel.Dependencies].
+ */
+class AppContainer(context: Context) {
+    private val appContext = context.applicationContext
+
+    val json: Json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+        explicitNulls = false
+    }
+
+    val database: CassandraDatabase = cassandraDatabase(appContext)
+
+    val settingsStore = SettingsStore(appContext, json)
+    val privacyMigration = PrivacyMigration(database, settingsStore, json)
+    val cookieVault = CookieVault(appContext, database.cookieProfiles(), json)
+    val storagePublisher = StoragePublisher(appContext)
+    val engine = YtDlpEngine(appContext, ProbeParser(json))
+    val notifications = NotificationHelper(appContext)
+    val downloadManager = DownloadManager(
+        context = appContext,
+        database = database,
+        settingsStore = settingsStore,
+        cookieVault = cookieVault,
+        storagePublisher = storagePublisher,
+        engine = engine,
+        notifications = notifications,
+        json = json,
+        serviceStarter = {
+            val intent = Intent(appContext, DownloadService::class.java)
+            runCatching { ContextCompat.startForegroundService(appContext, intent) }
+        },
+        wakeupScheduler = { scheduledAtMillis, wifiOnly, chargingOnly ->
+            WorkScheduler.scheduleDownload(
+                appContext,
+                scheduledAtMillis,
+                wifiOnly,
+                chargingOnly,
+            )
+        },
+        wakeupCanceler = { WorkScheduler.cancelScheduledDownload(appContext) },
+    )
+
+    val viewModelDependencies = CassandraViewModel.Dependencies(
+        settings = SettingsRepositoryAdapter(settingsStore),
+        tasks = TaskRepositoryAdapter(appContext, database, storagePublisher, json),
+        cookies = CookieRepositoryAdapter(cookieVault),
+        templates = TemplateRepositoryAdapter(database, json),
+        observedSources = ObservedSourceRepositoryAdapter(database, json),
+        engine = EngineGatewayAdapter(engine),
+        downloads = DownloadGatewayAdapter(downloadManager),
+        backupManager = BackupManager(
+            settings = SettingsRepositoryAdapter(settingsStore),
+            templates = TemplateRepositoryAdapter(database, json),
+            observedSources = ObservedSourceRepositoryAdapter(database, json),
+            json = json,
+        ),
+        backupFiles = AndroidBackupFileStore(appContext),
+        temporaryFiles = AndroidTemporaryFileCleaner(appContext),
+        appUpdates = AppUpdateGatewayAdapter(appContext),
+        platform = AndroidPlatformActions(appContext),
+    )
+}

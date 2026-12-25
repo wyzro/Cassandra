@@ -1,0 +1,499 @@
+package com.wyzro.cassandra.core.data
+
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Uri
+import com.wyzro.cassandra.core.domain.AppUpdateGateway
+import com.wyzro.cassandra.core.domain.BackupFileStore
+import com.wyzro.cassandra.core.domain.CookieRepository
+import com.wyzro.cassandra.core.domain.DownloadGateway
+import com.wyzro.cassandra.core.domain.EngineGateway
+import com.wyzro.cassandra.core.domain.ObservedSourceRepository
+import com.wyzro.cassandra.core.domain.PlatformActions
+import com.wyzro.cassandra.core.domain.SettingsRepository
+import com.wyzro.cassandra.core.domain.TaskRepository
+import com.wyzro.cassandra.core.domain.TemplateRepository
+import com.wyzro.cassandra.core.domain.TemporaryFileCleaner
+import com.wyzro.cassandra.core.engine.DownloadManager
+import com.wyzro.cassandra.core.engine.YtDlpEngine
+import com.wyzro.cassandra.core.model.CookieProfileUi
+import com.wyzro.cassandra.core.model.DownloadOptions
+import com.wyzro.cassandra.core.model.DownloadSpec
+import com.wyzro.cassandra.core.model.ObservedSourceUi
+import com.wyzro.cassandra.core.model.TaskDetailUi
+import com.wyzro.cassandra.core.model.TaskLogUi
+import com.wyzro.cassandra.core.model.TemplateUi
+import com.wyzro.cassandra.core.security.CookieRecord
+import com.wyzro.cassandra.core.security.CookieVault
+import com.wyzro.cassandra.core.security.SecretVault
+import com.wyzro.cassandra.core.settings.AppSettings
+import com.wyzro.cassandra.core.settings.SettingsStore
+import com.wyzro.cassandra.core.storage.StoragePublisher
+import com.wyzro.cassandra.core.update.AppUpdater
+import com.wyzro.cassandra.core.update.UpdateInfo
+import com.wyzro.cassandra.worker.WorkScheduler
+import java.io.File
+import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+
+class SettingsRepositoryAdapter(
+    private val store: SettingsStore,
+) : SettingsRepository {
+    override val settings: Flow<AppSettings> = store.settings
+    override val recoveryState = store.recoveryState
+    override suspend fun current(): AppSettings = store.current()
+    override suspend fun update(transform: (AppSettings) -> AppSettings) =
+        store.update(transform)
+    override suspend fun replace(settings: AppSettings) = store.replace(settings)
+    override suspend fun restoreCorruptSettings(): Boolean =
+        store.restoreCorruptPayload()
+    override suspend fun discardCorruptSettings() = store.discardCorruptPayload()
+}
+
+class TaskRepositoryAdapter(
+    context: Context,
+    private val database: CassandraDatabase,
+    private val storagePublisher: StoragePublisher,
+    private val json: Json,
+) : TaskRepository {
+    private val appContext = context.applicationContext
+
+    override fun queueSummaries() = database.downloadTasks().observeQueueSummaries()
+    override fun historySummaries() = database.downloadTasks().observeHistorySummaries()
+    override fun recentSummaries() = database.downloadTasks().observeRecentSummaries()
+    override fun storageSummaries() = database.downloadTasks().observeStorageSummaries()
+    override fun activeCount() = database.downloadTasks().observeActiveCount()
+
+    override fun observeTask(taskId: String): Flow<TaskDetailUi?> =
+        database.downloadTasks().observeById(taskId).map { it?.toDetailUi(json) }
+
+    override fun observeLogs(taskId: String): Flow<List<TaskLogUi>> =
+        database.taskLogs().observeForTask(taskId).map { logs ->
+            logs.map { TaskLogUi(it.id, it.taskId, it.level, it.message, it.createdAtMillis) }
+        }
+
+    override suspend fun protectedTaskIds(): Set<String> =
+        database.downloadTasks().getProtectedTaskIds().toSet()
+
+    override suspend fun provenanceJson(taskId: String): String {
+        val task = database.downloadTasks().getById(taskId)
+            ?: return "{\"error\": \"task not found\"}"
+        val spec = runCatching {
+            json.decodeFromString<DownloadSpec>(task.specJson)
+        }.getOrNull()
+        val checksum = withContext(Dispatchers.IO) {
+            if (task.outputUri.isBlank()) {
+                ""
+            } else {
+                runCatching {
+                    val digest = java.security.MessageDigest.getInstance("SHA-256")
+                    appContext.contentResolver
+                        .openInputStream(Uri.parse(task.outputUri))
+                        ?.use { stream ->
+                            val buffer = ByteArray(64 * 1024)
+                            while (true) {
+                                val read = stream.read(buffer)
+                                if (read <= 0) break
+                                digest.update(buffer, 0, read)
+                            }
+                        }
+                    digest.digest().joinToString("") { byte ->
+                        "%02x".format(byte.toInt() and 0xff)
+                    }
+                }.getOrDefault("")
+            }
+        }
+        fun esc(value: String): String = value
+            .replace("\\", "\\\\")
+            .replace("\"", "\\\"")
+            .replace("\n", " ")
+        val incognito = task.incognito
+        return buildString {
+            appendLine("{")
+            appendLine("  \"schema\": \"cassandra-provenance/1\",")
+            appendLine("  \"title\": \"${esc(if (incognito) "" else task.title)}\",")
+            appendLine("  \"sourceUrl\": \"${esc(if (incognito) "" else task.url)}\",")
+            appendLine("  \"extractor\": \"${esc(if (incognito) "" else task.extractor)}\",")
+            appendLine("  \"mediaId\": \"${esc(if (incognito) "" else task.mediaId)}\",")
+            appendLine(
+                "  \"uploader\": \"${esc(if (incognito) "" else spec?.uploader.orEmpty())}\",",
+            )
+            appendLine("  \"durationSeconds\": ${if (incognito) 0 else spec?.durationSeconds ?: 0},")
+            appendLine(
+                "  \"thumbnailUrl\": \"${esc(if (incognito) "" else task.thumbnailUrl)}\",",
+            )
+            appendLine("  \"mode\": \"${spec?.options?.mode?.name.orEmpty()}\",")
+            appendLine("  \"preset\": \"${spec?.options?.preset?.name.orEmpty()}\",")
+            appendLine("  \"captions\": ${spec?.options?.writeSubtitles == true || spec?.options?.embedSubtitles == true},")
+            appendLine("  \"outputName\": \"${esc(if (incognito) "" else task.outputName)}\",")
+            appendLine("  \"outputMimeType\": \"${esc(task.outputMimeType)}\",")
+            appendLine("  \"outputSizeBytes\": ${task.outputSizeBytes},")
+            appendLine("  \"sha256\": \"$checksum\",")
+            appendLine("  \"completedAtMillis\": ${task.completedAtMillis}")
+            append("}")
+        }
+    }
+
+    override suspend fun clearHistory() = database.downloadTasks().clearHistory()
+    override suspend fun clearLogs() = database.taskLogs().clearAll()
+    override suspend fun clearTaskLogs(taskId: String) =
+        database.taskLogs().deleteForTask(taskId)
+
+    override suspend fun clearDownloadArchive() {
+        database.downloadArchive().clearAll()
+        withContext(Dispatchers.IO) { storagePublisher.legacyArchiveFile().delete() }
+    }
+}
+
+fun DownloadTaskEntity.toDetailUi(json: Json): TaskDetailUi = TaskDetailUi(
+    id = id,
+    parentId = parentId,
+    url = url,
+    title = title,
+    thumbnailUrl = thumbnailUrl,
+    extractor = extractor,
+    mediaId = mediaId,
+    spec = runCatching { json.decodeFromString<DownloadSpec>(specJson) }.getOrNull(),
+    status = com.wyzro.cassandra.core.model.TaskStatuses.parse(status)
+        ?: com.wyzro.cassandra.core.model.TaskStatus.INTERRUPTED,
+    phase = com.wyzro.cassandra.core.model.TaskStatuses.parsePhase(phase),
+    progressPercent = progressPercent,
+    downloadedBytes = downloadedBytes,
+    totalBytes = totalBytes,
+    speedBytesPerSecond = speedBytesPerSecond,
+    etaSeconds = etaSeconds,
+    attemptCount = attemptCount,
+    outputUri = outputUri,
+    outputName = outputName,
+    outputMimeType = outputMimeType,
+    outputSizeBytes = outputSizeBytes,
+    errorKind = com.wyzro.cassandra.core.model.TaskStatuses.parseErrorKind(errorKind),
+    errorMessage = errorMessage,
+    scheduledAtMillis = scheduledAtMillis,
+    wifiOnly = wifiOnly,
+    chargingOnly = chargingOnly,
+    incognito = incognito,
+    sortOrder = sortOrder,
+    createdAtMillis = createdAtMillis,
+    updatedAtMillis = updatedAtMillis,
+    startedAtMillis = startedAtMillis,
+    completedAtMillis = completedAtMillis,
+)
+
+class CookieRepositoryAdapter(
+    private val vault: CookieVault,
+) : CookieRepository {
+    override fun observeProfiles(): Flow<List<CookieProfileUi>> =
+        vault.observeProfiles().map { profiles -> profiles.map { it.toUi() } }
+
+    override suspend fun profile(profileId: String): CookieProfileUi? =
+        vault.profile(profileId)?.toUi()
+
+    override suspend fun saveProfile(
+        existingId: String?,
+        label: String,
+        siteKey: String,
+        records: List<CookieRecord>,
+        captureMode: String,
+        isDefaultForSite: Boolean,
+    ) {
+        vault.saveProfile(existingId, label, siteKey, records, captureMode, isDefaultForSite)
+    }
+
+    override suspend fun resolveProfileId(explicitProfileId: String?, url: String) =
+        vault.resolveProfileId(explicitProfileId, url)
+
+    override suspend fun materialize(profileId: String, jobId: String) =
+        vault.materialize(profileId, jobId)
+
+    override suspend fun readBackAndDelete(profileId: String, file: File) =
+        vault.readBackAndDelete(profileId, file)
+
+    override suspend fun exportText(profileId: String) = vault.exportText(profileId)
+    override suspend fun markStatus(profileId: String, status: String) =
+        vault.markStatus(profileId, status)
+    override suspend fun setDefault(profileId: String, isDefault: Boolean) =
+        vault.setDefault(profileId, isDefault)
+    override suspend fun delete(profileId: String) = vault.delete(profileId)
+    override suspend fun clearAll() = vault.clearAll()
+}
+
+fun CookieProfileEntity.toUi(): CookieProfileUi = CookieProfileUi(
+    id = id,
+    label = label,
+    siteKey = siteKey,
+    cookieCount = cookieCount,
+    earliestExpiryMillis = earliestExpiryMillis,
+    status = status,
+    captureMode = captureMode,
+    isDefaultForSite = isDefaultForSite,
+    createdAtMillis = createdAtMillis,
+    updatedAtMillis = updatedAtMillis,
+    lastValidatedAtMillis = lastValidatedAtMillis,
+)
+
+class TemplateRepositoryAdapter(
+    private val database: CassandraDatabase,
+    private val json: Json,
+) : TemplateRepository {
+    override fun observeAll(): Flow<List<TemplateUi>> =
+        database.commandTemplates().observeAll().map { templates ->
+            templates.map { it.toUi(json) }
+        }
+
+    override suspend fun getAll(): List<TemplateUi> =
+        database.commandTemplates().getAll().map { it.toUi(json) }
+
+    override suspend fun save(
+        id: String?,
+        name: String,
+        arguments: String,
+        options: DownloadOptions?,
+    ) {
+        val now = System.currentTimeMillis()
+        val existing = id?.let { database.commandTemplates().getById(it) }
+        database.commandTemplates().insert(
+            CommandTemplateEntity(
+                id = id ?: UUID.randomUUID().toString(),
+                name = name,
+                arguments = SecretVault.protect(
+                    SecretVault.TEMPLATE_ARGUMENTS_FIELD,
+                    arguments,
+                ),
+                optionsJson = options?.let { json.encodeToString(it) }.orEmpty(),
+                createdAtMillis = existing?.createdAtMillis ?: now,
+                updatedAtMillis = now,
+            ),
+        )
+    }
+
+    override suspend fun delete(id: String) =
+        database.commandTemplates().deleteById(id)
+}
+
+fun CommandTemplateEntity.decryptedArguments(): String {
+    return runCatching {
+        SecretVault.reveal(SecretVault.TEMPLATE_ARGUMENTS_FIELD, arguments)
+    }.getOrDefault("")
+}
+
+fun CommandTemplateEntity.toUi(json: Json): TemplateUi = TemplateUi(
+    id = id,
+    name = name,
+    arguments = decryptedArguments(),
+    options = optionsJson.takeIf { it.isNotBlank() }?.let {
+        runCatching { json.decodeFromString<DownloadOptions>(it) }.getOrNull()
+    },
+    createdAtMillis = createdAtMillis,
+    updatedAtMillis = updatedAtMillis,
+)
+
+class ObservedSourceRepositoryAdapter(
+    private val database: CassandraDatabase,
+    private val json: Json,
+) : ObservedSourceRepository {
+    override fun observeAll(): Flow<List<ObservedSourceUi>> =
+        database.observedSources().observeAll().map { sources ->
+            sources.map { it.toUi(json) }
+        }
+
+    override suspend fun getAll(): List<ObservedSourceUi> =
+        database.observedSources().getAll().map { it.toUi(json) }
+
+    override suspend fun save(
+        id: String?,
+        label: String,
+        url: String,
+        options: DownloadOptions,
+        destinationUri: String,
+        intervalMinutes: Long,
+        wifiOnly: Boolean,
+        chargingOnly: Boolean,
+        enabled: Boolean,
+    ) {
+        val now = System.currentTimeMillis()
+        val existing = id?.let { database.observedSources().getById(it) }
+        database.observedSources().insert(
+            ObservedSourceEntity(
+                id = id ?: UUID.randomUUID().toString(),
+                label = label,
+                url = url,
+                optionsJson = json.encodeToString(options),
+                destinationUri = destinationUri,
+                enabled = enabled,
+                intervalMinutes = intervalMinutes,
+                wifiOnly = wifiOnly,
+                chargingOnly = chargingOnly,
+                lastCheckedAtMillis = existing?.lastCheckedAtMillis ?: 0,
+                nextCheckAtMillis = existing?.nextCheckAtMillis ?: now,
+                lastError = existing?.lastError.orEmpty(),
+                createdAtMillis = existing?.createdAtMillis ?: now,
+                updatedAtMillis = now,
+                claimOwner = existing?.claimOwner.orEmpty(),
+                claimExpiresAtMillis = existing?.claimExpiresAtMillis ?: 0,
+            ),
+        )
+    }
+
+    override suspend fun delete(id: String) =
+        database.observedSources().deleteById(id)
+}
+
+fun ObservedSourceEntity.toUi(json: Json): ObservedSourceUi = ObservedSourceUi(
+    id = id,
+    label = label,
+    url = url,
+    options = runCatching { json.decodeFromString<DownloadOptions>(optionsJson) }.getOrNull(),
+    destinationUri = destinationUri,
+    enabled = enabled,
+    intervalMinutes = intervalMinutes,
+    wifiOnly = wifiOnly,
+    chargingOnly = chargingOnly,
+    lastCheckedAtMillis = lastCheckedAtMillis,
+    nextCheckAtMillis = nextCheckAtMillis,
+    lastError = lastError,
+    createdAtMillis = createdAtMillis,
+    updatedAtMillis = updatedAtMillis,
+)
+
+class EngineGatewayAdapter(
+    private val engine: YtDlpEngine,
+) : EngineGateway {
+    override val state = engine.state
+    override fun version(): String = engine.version()
+    override fun isStale(version: String): Boolean = YtDlpEngine.isStale(version)
+    override suspend fun initialize() = engine.initialize()
+    override suspend fun probe(
+        url: String,
+        flatPlaylist: Boolean,
+        options: DownloadOptions,
+        cookieFile: File?,
+        processId: String,
+        potProvider: com.wyzro.cassandra.core.engine.PotProviderInjection?,
+    ) = engine.probe(url, flatPlaylist, options, cookieFile, processId, potProvider)
+    override fun potProviderInjection(
+        settings: AppSettings,
+        url: String,
+        extractor: String,
+        options: DownloadOptions,
+        incognito: Boolean,
+    ) = engine.potProviderInjection(settings, url, extractor, options, incognito)
+    override fun cancel(processId: String): Boolean = engine.cancel(processId)
+    override suspend fun update(channel: com.wyzro.cassandra.core.model.UpdateChannel) =
+        engine.update(channel)
+    override suspend fun ensureFresh(channel: com.wyzro.cassandra.core.model.UpdateChannel) =
+        engine.ensureFresh(channel)
+}
+
+class DownloadGatewayAdapter(
+    private val manager: DownloadManager,
+) : DownloadGateway {
+    override suspend fun enqueueNow(
+        specs: List<DownloadSpec>,
+        scheduledAtMillis: Long,
+        wifiOnly: Boolean?,
+        chargingOnly: Boolean?,
+    ): List<String> = manager.enqueueNow(specs, scheduledAtMillis, wifiOnly, chargingOnly)
+    override fun startService() = manager.startService()
+    override fun pause(taskId: String) = manager.pause(taskId)
+    override fun resume(taskId: String) = manager.resume(taskId)
+    override fun cancel(taskId: String) = manager.cancel(taskId)
+    override fun retry(taskId: String) = manager.retry(taskId)
+    override fun remove(taskId: String, deleteFile: Boolean) =
+        manager.remove(taskId, deleteFile)
+    override fun reorder(taskId: String, direction: Int) = manager.reorder(taskId, direction)
+    override fun pauseAll() = manager.pauseAll()
+    override fun resumeAll() = manager.resumeAll()
+    override fun cancelAll() = manager.cancelAll()
+    override suspend fun runningCount(): Int = manager.runningCount()
+}
+
+class AndroidPlatformActions(context: Context) : PlatformActions {
+    private val appContext = context.applicationContext
+
+    override fun string(resId: Int, vararg args: Any): String =
+        appContext.getString(resId, *args)
+
+    override fun isMeteredNetwork(): Boolean {
+        val connectivity = appContext.getSystemService(ConnectivityManager::class.java)
+        return connectivity?.isActiveNetworkMetered == true
+    }
+
+    override fun scheduleDownload(
+        scheduledAtMillis: Long,
+        wifiOnly: Boolean,
+        chargingOnly: Boolean,
+    ) = WorkScheduler.scheduleDownload(appContext, scheduledAtMillis, wifiOnly, chargingOnly)
+
+    override fun cancelScheduledDownload() =
+        WorkScheduler.cancelScheduledDownload(appContext)
+
+    override fun schedulePeriodic() = WorkScheduler.schedulePeriodic(appContext)
+    override fun checkObservedSourcesNow() = WorkScheduler.checkObservedSourcesNow(appContext)
+}
+
+class AndroidTemporaryFileCleaner(context: Context) : TemporaryFileCleaner {
+    private val appContext = context.applicationContext
+
+    override suspend fun clear(protectedTaskIds: Set<String>) {
+        withContext(Dispatchers.IO) {
+            appContext.cacheDir.listFiles()?.forEach { it.deleteRecursively() }
+            appContext.externalCacheDir?.listFiles()?.forEach { it.deleteRecursively() }
+            val downloadsRoot = File(
+                appContext.getExternalFilesDir(null) ?: appContext.filesDir,
+                "downloads",
+            )
+            downloadsRoot.listFiles()
+                ?.filter { it.name !in protectedTaskIds }
+                ?.forEach { it.deleteRecursively() }
+            if (protectedTaskIds.isEmpty()) {
+                File(appContext.noBackupFilesDir, "cookie-jobs")
+                    .listFiles()
+                    ?.forEach { it.delete() }
+            }
+        }
+    }
+}
+
+class AndroidBackupFileStore(context: Context) : BackupFileStore {
+    private val appContext = context.applicationContext
+
+    override suspend fun write(uri: String, text: String) {
+        withContext(Dispatchers.IO) {
+            appContext.contentResolver.openOutputStream(Uri.parse(uri), "w")
+                ?.bufferedWriter()
+                ?.use { it.write(text) }
+                ?: error("Could not open the backup file.")
+        }
+    }
+
+    override suspend fun read(uri: String): String = withContext(Dispatchers.IO) {
+        appContext.contentResolver.openInputStream(Uri.parse(uri))
+            ?.bufferedReader()
+            ?.use { it.readText() }
+            .orEmpty()
+    }
+}
+
+class AppUpdateGatewayAdapter(context: Context) : AppUpdateGateway {
+    private val appContext = context.applicationContext
+
+    override suspend fun check(
+        currentVersion: String,
+        channel: com.wyzro.cassandra.core.model.AppUpdateChannel,
+    ): UpdateInfo? = withContext(Dispatchers.IO) {
+        AppUpdater.checkForUpdate(currentVersion, channel)
+    }
+
+    override suspend fun download(
+        info: UpdateInfo,
+        onProgress: (Float) -> Unit,
+    ): File = withContext(Dispatchers.IO) {
+        AppUpdater.downloadApk(appContext, info, onProgress)
+    }
+}

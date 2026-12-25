@@ -1,0 +1,372 @@
+package com.wyzro.cassandra
+
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.wyzro.cassandra.core.data.CassandraDatabase
+import com.wyzro.cassandra.core.data.DownloadTaskEntity
+import com.wyzro.cassandra.core.engine.DownloadManager
+import com.wyzro.cassandra.core.engine.ProbeParser
+import com.wyzro.cassandra.core.engine.QueueOutcome
+import com.wyzro.cassandra.core.engine.YtDlpEngine
+import com.wyzro.cassandra.core.model.DownloadSpec
+import com.wyzro.cassandra.core.model.TaskStatus
+import com.wyzro.cassandra.core.security.AesGcmSecretCipher
+import com.wyzro.cassandra.core.security.CookieVault
+import com.wyzro.cassandra.core.security.SecretVault
+import com.wyzro.cassandra.core.settings.AppSettings
+import com.wyzro.cassandra.core.settings.SettingsStore
+import com.wyzro.cassandra.core.storage.StoragePublisher
+import com.wyzro.cassandra.notification.NotificationHelper
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.Json
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.File
+import java.util.concurrent.TimeUnit
+import javax.crypto.KeyGenerator
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class DownloadManagerLifecycleTest {
+    private val json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+        explicitNulls = false
+    }
+
+    private lateinit var context: Context
+    private lateinit var database: CassandraDatabase
+    private lateinit var gateway: FakeEngineGateway
+    private lateinit var manager: DownloadManager
+    @Volatile private var canRun = true
+    @Volatile private var serviceStarts = 0
+
+    @Before
+    fun setUp() = runBlocking {
+        val key = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+        SecretVault.cipher = AesGcmSecretCipher { key }
+        context = ApplicationProvider.getApplicationContext()
+        database = Room.inMemoryDatabaseBuilder(context, CassandraDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        val settingsStore = SettingsStore(context, json)
+        gateway = FakeEngineGateway()
+        manager = DownloadManager(
+            context = context,
+            database = database,
+            settingsStore = settingsStore,
+            cookieVault = CookieVault(context, database.cookieProfiles(), json),
+            storagePublisher = StoragePublisher(context),
+            engine = YtDlpEngine(ProbeParser(json), gateway),
+            notifications = NotificationHelper(context),
+            json = json,
+            canRunCheck = { _, _ -> canRun },
+            serviceStarter = { serviceStarts += 1 },
+            settingsProvider = {
+                AppSettings(
+                    notificationsEnabled = false,
+                    autoRetry = false,
+                    maxConcurrentDownloads = 1,
+                )
+            },
+            settingsUpdater = {},
+        )
+    }
+
+    @After
+    fun tearDown() {
+        gateway.executeRelease.countDown()
+        gateway.updateRelease.countDown()
+        database.close()
+        SecretVault.cipher = SecretVault.keystoreCipher()
+    }
+
+    private suspend fun enqueue(url: String = "https://example.test/watch?v=1"): String =
+        manager.enqueueNow(listOf(DownloadSpec(url = url, title = "Video"))).single()
+
+    private suspend fun task(id: String): DownloadTaskEntity? =
+        database.downloadTasks().getById(id)
+
+    private suspend fun awaitStatus(id: String, status: TaskStatus) {
+        withTimeout(5_000) {
+            while (task(id)?.status != status.name) delay(20)
+        }
+    }
+
+    private fun insertTask(id: String, status: TaskStatus, processId: String = "") =
+        runBlocking {
+            database.downloadTasks().insert(
+                DownloadTaskEntity(
+                    id = id,
+                    url = "https://example.test/watch?v=$id",
+                    title = id,
+                    specJson = json.encodeToString(
+                        DownloadSpec.serializer(),
+                        DownloadSpec(url = "https://example.test/watch?v=$id"),
+                    ),
+                    specHash = id,
+                    status = status.name,
+                    phase = "QUEUED",
+                    processId = processId,
+                    createdAtMillis = 1,
+                    updatedAtMillis = 1,
+                ),
+            )
+        }
+
+    @Test
+    fun pauseRunningDestroysProcessAndKeepsPartialFiles() = runBlocking {
+        gateway.blockExecute = true
+        gateway.createPartialFile = true
+        val id = enqueue()
+        val queue = async(Dispatchers.Default) { manager.processQueue() }
+        assertTrue(gateway.executeStarted.await(5, TimeUnit.SECONDS))
+        awaitStatus(id, TaskStatus.RUNNING)
+        val tempDirectory = task(id)!!.tempDirectory
+        assertTrue(File(tempDirectory, "video.mp4.part").exists())
+
+        withTimeout(5_000) { manager.pauseNow(id) }
+
+        val paused = task(id)!!
+        assertEquals(TaskStatus.PAUSED.name, paused.status)
+        assertEquals("", paused.processId)
+        assertTrue("partial files are kept for resume", File(tempDirectory).exists())
+        assertTrue(gateway.destroyedSnapshot().isNotEmpty())
+        assertEquals(QueueOutcome.DRAINED, withTimeout(5_000) { queue.await() })
+    }
+
+    @Test
+    fun pauseJoinsJobEvenWhenDestroyDoesNotUnblock() = runBlocking {
+        gateway.blockExecute = true
+        gateway.destroyUnblocks = false
+        val id = enqueue()
+        val queue = async(Dispatchers.Default) { manager.processQueue() }
+        assertTrue(gateway.executeStarted.await(5, TimeUnit.SECONDS))
+        awaitStatus(id, TaskStatus.RUNNING)
+
+        val pause = async(Dispatchers.Default) { manager.pauseNow(id) }
+        delay(300)
+        assertFalse("pause must join the job, not return early", pause.isCompleted)
+        assertEquals(TaskStatus.RUNNING.name, task(id)!!.status)
+
+        gateway.executeRelease.countDown()
+        withTimeout(5_000) { pause.await() }
+        assertEquals(TaskStatus.PAUSED.name, task(id)!!.status)
+        assertEquals(QueueOutcome.DRAINED, withTimeout(5_000) { queue.await() })
+    }
+
+    @Test
+    fun cancelHonorsDeletePartialFiles() = runBlocking {
+        gateway.blockExecute = true
+        gateway.createPartialFile = true
+        val keepId = enqueue("https://example.test/watch?v=keep")
+        val queue = async(Dispatchers.Default) { manager.processQueue() }
+        assertTrue(gateway.executeStarted.await(5, TimeUnit.SECONDS))
+        awaitStatus(keepId, TaskStatus.RUNNING)
+        val keepTemp = task(keepId)!!.tempDirectory
+        withTimeout(5_000) {
+            while (!File(keepTemp, "video.mp4.part").exists()) delay(20)
+        }
+
+        withTimeout(5_000) { manager.cancelNow(keepId, deletePartialFiles = false) }
+        assertEquals(TaskStatus.CANCELED.name, task(keepId)!!.status)
+        assertTrue(File(keepTemp, "video.mp4.part").exists())
+        assertEquals(QueueOutcome.DRAINED, withTimeout(5_000) { queue.await() })
+
+        gateway.executeRelease = java.util.concurrent.CountDownLatch(1)
+        val deleteId = enqueue("https://example.test/watch?v=delete")
+        val queue2 = async(Dispatchers.Default) { manager.processQueue() }
+        awaitStatus(deleteId, TaskStatus.RUNNING)
+        val deleteTemp = task(deleteId)!!.tempDirectory
+        withTimeout(5_000) {
+            while (!File(deleteTemp, "video.mp4.part").exists()) delay(20)
+        }
+
+        withTimeout(5_000) { manager.cancelNow(deleteId, deletePartialFiles = true) }
+        assertEquals(TaskStatus.CANCELED.name, task(deleteId)!!.status)
+        assertFalse("partial files must be deleted", File(deleteTemp).exists())
+        assertEquals(QueueOutcome.DRAINED, withTimeout(5_000) { queue2.await() })
+    }
+
+    @Test
+    fun removeRunningJoinsJobBeforeDeletingRowAndFiles() = runBlocking {
+        gateway.blockExecute = true
+        gateway.destroyUnblocks = false
+        gateway.createPartialFile = true
+        val id = enqueue()
+        val queue = async(Dispatchers.Default) { manager.processQueue() }
+        assertTrue(gateway.executeStarted.await(5, TimeUnit.SECONDS))
+        awaitStatus(id, TaskStatus.RUNNING)
+        val tempDirectory = task(id)!!.tempDirectory
+
+        val remove = async(Dispatchers.Default) { manager.removeNow(id, deleteDownloadedFile = false) }
+        delay(300)
+        assertFalse("remove must join the job instead of delaying", remove.isCompleted)
+        assertNotNull(task(id))
+
+        gateway.executeRelease.countDown()
+        withTimeout(5_000) { remove.await() }
+        assertNull(task(id))
+        assertFalse(File(tempDirectory).exists())
+        assertTrue(database.taskLogs().getForTask(id).isEmpty())
+        assertEquals(QueueOutcome.DRAINED, withTimeout(5_000) { queue.await() })
+    }
+
+    @Test
+    fun resumeGuardsByStatus() = runBlocking {
+        insertTask("completed", TaskStatus.COMPLETED)
+        insertTask("running", TaskStatus.RUNNING)
+        insertTask("paused", TaskStatus.PAUSED)
+        insertTask("failed", TaskStatus.FAILED)
+
+        manager.resumeNow("completed")
+        assertEquals(TaskStatus.COMPLETED.name, task("completed")!!.status)
+
+        // A stale RUNNING row from a previous process is recovered to
+        // INTERRUPTED before resume evaluates it, then requeued.
+        manager.resumeNow("running")
+        assertEquals(TaskStatus.QUEUED.name, task("running")!!.status)
+
+        manager.resumeNow("paused")
+        assertEquals(TaskStatus.QUEUED.name, task("paused")!!.status)
+        manager.resumeNow("failed")
+        assertEquals(TaskStatus.QUEUED.name, task("failed")!!.status)
+        assertTrue(serviceStarts > 0)
+    }
+
+    @Test
+    fun pauseAndCancelGuardsByStatus() = runBlocking {
+        insertTask("completed", TaskStatus.COMPLETED)
+        insertTask("failed", TaskStatus.FAILED)
+        insertTask("queued", TaskStatus.QUEUED)
+
+        manager.pauseNow("completed")
+        assertEquals(TaskStatus.COMPLETED.name, task("completed")!!.status)
+        manager.cancelNow("completed")
+        assertEquals(TaskStatus.COMPLETED.name, task("completed")!!.status)
+        manager.cancelNow("failed")
+        assertEquals(TaskStatus.FAILED.name, task("failed")!!.status)
+
+        manager.pauseNow("queued")
+        assertEquals(TaskStatus.PAUSED.name, task("queued")!!.status)
+        manager.cancelNow("queued")
+        assertEquals(TaskStatus.CANCELED.name, task("queued")!!.status)
+        // Cancel is idempotent.
+        manager.cancelNow("queued")
+        assertEquals(TaskStatus.CANCELED.name, task("queued")!!.status)
+    }
+
+    @Test
+    fun recoveryNeverTouchesLiveTask() = runBlocking {
+        gateway.blockExecute = true
+        val liveId = enqueue()
+        val queue = async(Dispatchers.Default) { manager.processQueue() }
+        assertTrue(gateway.executeStarted.await(5, TimeUnit.SECONDS))
+        awaitStatus(liveId, TaskStatus.RUNNING)
+        val liveProcessId = task(liveId)!!.processId
+        assertTrue(liveProcessId.isNotBlank())
+        insertTask("stale", TaskStatus.RUNNING, processId = "stale-proc")
+
+        manager.recoverInterrupted()
+        manager.recoverInterrupted()
+
+        val live = task(liveId)!!
+        assertEquals(TaskStatus.RUNNING.name, live.status)
+        assertEquals(liveProcessId, live.processId)
+        val stale = task("stale")!!
+        assertEquals(TaskStatus.INTERRUPTED.name, stale.status)
+        assertEquals("", stale.processId)
+
+        withTimeout(5_000) { manager.cancelNow(liveId) }
+        assertEquals(QueueOutcome.DRAINED, withTimeout(5_000) { queue.await() })
+    }
+
+    @Test
+    fun timeoutCancelsProcessJoinsJobThenInterrupts() = runBlocking {
+        gateway.blockExecute = true
+        val id = enqueue()
+        val queue = async(Dispatchers.Default) { manager.processQueue() }
+        assertTrue(gateway.executeStarted.await(5, TimeUnit.SECONDS))
+        awaitStatus(id, TaskStatus.RUNNING)
+
+        withTimeout(5_000) { manager.stopActiveTasksForTimeout() }
+
+        val interrupted = task(id)!!
+        assertEquals(TaskStatus.INTERRUPTED.name, interrupted.status)
+        assertEquals("", interrupted.processId)
+        assertTrue(gateway.destroyedSnapshot().isNotEmpty())
+        assertEquals(QueueOutcome.HALTED, withTimeout(5_000) { queue.await() })
+
+        // Idempotent, and the task can be resumed afterwards.
+        manager.stopActiveTasksForTimeout()
+        assertEquals(TaskStatus.INTERRUPTED.name, task(id)!!.status)
+        manager.resumeNow(id)
+        assertEquals(TaskStatus.QUEUED.name, task(id)!!.status)
+        manager.cancelNow(id)
+        assertEquals(TaskStatus.CANCELED.name, task(id)!!.status)
+    }
+
+    @Test
+    fun blockedQueueReportsBlockedAndLaterDrains() = runBlocking {
+        canRun = false
+        val id = enqueue()
+        assertEquals(
+            QueueOutcome.BLOCKED,
+            withContext(Dispatchers.Default) {
+                withTimeout(5_000) { manager.processQueue() }
+            },
+        )
+        assertEquals(TaskStatus.QUEUED.name, task(id)!!.status)
+        assertEquals(0, gateway.executeCount.get())
+
+        canRun = true
+        assertEquals(
+            QueueOutcome.DRAINED,
+            withContext(Dispatchers.Default) {
+                withTimeout(5_000) { manager.processQueue() }
+            },
+        )
+        // Fake engine produced no file, so the task fails instead of
+        // stranding in QUEUED.
+        assertEquals(TaskStatus.FAILED.name, task(id)!!.status)
+        assertEquals(1, gateway.executeCount.get())
+    }
+
+    @Test
+    fun enqueueDuringRunningQueueIsNotStranded() = runBlocking {
+        gateway.blockExecute = true
+        val firstId = enqueue("https://example.test/watch?v=first")
+        val queue = async(Dispatchers.Default) { manager.processQueue() }
+        assertTrue(gateway.executeStarted.await(5, TimeUnit.SECONDS))
+        awaitStatus(firstId, TaskStatus.RUNNING)
+
+        val secondId = enqueue("https://example.test/watch?v=second")
+        // A second queue caller waits for ownership instead of returning
+        // a false drained/success result.
+        val secondOwner = async(Dispatchers.Default) { manager.processQueue() }
+        delay(300)
+        assertFalse(secondOwner.isCompleted)
+
+        gateway.executeRelease.countDown()
+        assertEquals(QueueOutcome.DRAINED, withTimeout(5_000) { queue.await() })
+        assertEquals(QueueOutcome.DRAINED, withTimeout(5_000) { secondOwner.await() })
+        assertEquals(2, gateway.executeCount.get())
+        assertEquals(TaskStatus.FAILED.name, task(firstId)!!.status)
+        assertEquals(TaskStatus.FAILED.name, task(secondId)!!.status)
+    }
+}

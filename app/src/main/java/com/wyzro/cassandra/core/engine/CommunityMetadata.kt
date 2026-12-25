@@ -1,0 +1,182 @@
+package com.wyzro.cassandra.core.engine
+
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+
+/** One SponsorBlock segment, in seconds from the start of the video. */
+data class SponsorSegment(
+    val startSeconds: Double,
+    val endSeconds: Double,
+    val category: String,
+    val actionType: String = "skip",
+)
+
+/** Community replacement title and thumbnail for a video, when trusted. */
+data class DeArrowBranding(
+    val title: String? = null,
+    val thumbnailUrl: String? = null,
+)
+
+/**
+ * Read-only SponsorBlock and DeArrow lookups for the media preview.
+ *
+ * Every call is fail-soft: offline, a non-YouTube video, an unknown
+ * video, or a malformed response yields an empty result and the preview
+ * keeps the original metadata. Only the video ID is sent, and only when
+ * the matching option is enabled in the preview.
+ */
+object CommunityMetadata {
+    const val DEFAULT_API_BASE = "https://sponsor.ajay.app"
+    private const val THUMBNAIL_BASE = "https://dearrow-thumb.ajay.app"
+    private val VIDEO_ID = Regex("[A-Za-z0-9_-]{11}")
+    private val CATEGORY = Regex("[a-z_]+")
+
+    private val json = Json { ignoreUnknownKeys = true }
+
+    /**
+     * The YouTube video ID for a preview, from the probed media ID when
+     * the extractor is YouTube, otherwise from the URL. Null for other
+     * sites, playlists, and unrecognized URLs.
+     */
+    fun youtubeVideoId(url: String, extractor: String, mediaId: String): String? {
+        if (extractor.contains("youtube", ignoreCase = true) && VIDEO_ID.matches(mediaId)) {
+            return mediaId
+        }
+        val patterns = listOf(
+            Regex("""[?&]v=([A-Za-z0-9_-]{11})"""),
+            Regex("""youtu\.be/([A-Za-z0-9_-]{11})"""),
+            Regex("""youtube(?:-nocookie)?\.com/(?:shorts|live|embed|v)/([A-Za-z0-9_-]{11})"""),
+        )
+        for (pattern in patterns) {
+            pattern.find(url)?.groupValues?.get(1)?.let { return it }
+        }
+        return null
+    }
+
+    fun fetchSegments(
+        videoId: String,
+        categories: String,
+        apiBase: String = "",
+    ): List<SponsorSegment> {
+        if (!VIDEO_ID.matches(videoId)) return emptyList()
+        val wanted = categories.split(',')
+            .map { it.trim().lowercase() }
+            .filter { CATEGORY.matches(it) }
+            .ifEmpty { listOf("sponsor") }
+        val encodedCategories = URLEncoder.encode(
+            wanted.joinToString(",", prefix = "[", postfix = "]") { "\"$it\"" },
+            "UTF-8",
+        )
+        val body = get(
+            "${base(apiBase)}/api/skipSegments?videoID=$videoId" +
+                "&categories=$encodedCategories",
+        ) ?: return emptyList()
+        return parseSegments(body)
+    }
+
+    fun fetchBranding(videoId: String, apiBase: String = ""): DeArrowBranding? {
+        if (!VIDEO_ID.matches(videoId)) return null
+        val body = get("${base(apiBase)}/api/branding?videoID=$videoId") ?: return null
+        return parseBranding(body, videoId)
+    }
+
+    fun parseSegments(body: String): List<SponsorSegment> {
+        val root = runCatching { json.parseToJsonElement(body) }.getOrNull() ?: return emptyList()
+        val array = root as? JsonArray ?: return emptyList()
+        return array.mapNotNull { element ->
+            val item = element as? JsonObject ?: return@mapNotNull null
+            val range = (item["segment"] as? JsonArray)
+                ?.mapNotNull { it.jsonPrimitive.doubleOrNull }
+                ?: return@mapNotNull null
+            if (range.size < 2) return@mapNotNull null
+            val category = item["category"]?.jsonPrimitive?.contentOrNull
+                ?.takeIf { CATEGORY.matches(it) } ?: return@mapNotNull null
+            val start = range[0].coerceAtLeast(0.0)
+            val end = range[1]
+            if (end <= start) return@mapNotNull null
+            SponsorSegment(
+                startSeconds = start,
+                endSeconds = end,
+                category = category,
+                actionType = item["actionType"]?.jsonPrimitive?.contentOrNull ?: "skip",
+            )
+        }.sortedBy { it.startSeconds }
+    }
+
+    /**
+     * Picks the first trusted community title and thumbnail. The API
+     * returns submissions in order; an entry is trusted when it is
+     * locked or has non-negative votes. Original entries mean "keep the
+     * original", so they never replace the preview metadata.
+     */
+    fun parseBranding(body: String, videoId: String): DeArrowBranding? {
+        val root = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull()
+            ?: return null
+        val title = (root["titles"] as? JsonArray)
+            ?.mapNotNull { it as? JsonObject }
+            ?.firstOrNull { it.isTrustedReplacement() }
+            ?.get("title")?.jsonPrimitive?.contentOrNull
+            ?.trim()?.takeIf { it.isNotEmpty() }
+        val timestamp = (root["thumbnails"] as? JsonArray)
+            ?.mapNotNull { it as? JsonObject }
+            ?.firstOrNull { it.isTrustedReplacement() }
+            ?.get("timestamp")?.jsonPrimitive?.doubleOrNull
+            ?.takeIf { it >= 0 }
+        if (title == null && timestamp == null) return null
+        return DeArrowBranding(
+            title = title,
+            thumbnailUrl = timestamp?.let {
+                "$THUMBNAIL_BASE/api/v1/getThumbnail?videoID=$videoId&time=$it"
+            },
+        )
+    }
+
+    private fun JsonObject.isTrustedReplacement(): Boolean {
+        if (this["original"]?.jsonPrimitive?.booleanOrNull == true) return false
+        val locked = this["locked"]?.jsonPrimitive?.booleanOrNull == true
+        val votes = this["votes"]?.jsonPrimitive?.intOrNull ?: 0
+        return locked || votes >= 0
+    }
+
+    private fun base(apiBase: String): String {
+        val trimmed = apiBase.trim().trimEnd('/')
+        return if (trimmed.startsWith("https://") || trimmed.startsWith("http://")) {
+            trimmed
+        } else {
+            DEFAULT_API_BASE
+        }
+    }
+
+    private fun get(url: String): String? {
+        var connection: HttpURLConnection? = null
+        return try {
+            connection = (URL(url).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 5_000
+                readTimeout = 5_000
+                setRequestProperty("Accept", "application/json")
+            }
+            if (connection.responseCode != HttpURLConnection.HTTP_OK) return null
+            connection.inputStream.bufferedReader().use { reader ->
+                val text = reader.readText()
+                text.takeIf { it.length <= MAX_BODY_CHARS }
+            }
+        } catch (error: Exception) {
+            null
+        } finally {
+            connection?.disconnect()
+        }
+    }
+
+    private const val MAX_BODY_CHARS = 512 * 1024
+}
