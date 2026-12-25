@@ -80,6 +80,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.allowRgb565
+import coil3.request.crossfade
+import coil3.size.Precision
+import coil3.size.Scale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import com.wyzro.cassandra.ui.theme.CassandraSpacing
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -417,17 +424,41 @@ fun MediaThumbnail(
     contentDescription: String?,
     modifier: Modifier = Modifier,
 ) {
-    Box(
+    BoxWithConstraints(
         modifier = modifier
             .clip(MaterialTheme.shapes.medium)
             .background(MaterialTheme.colorScheme.surfaceVariant),
         contentAlignment = Alignment.Center,
     ) {
-        if (url.isBlank()) {
-            Icon(Icons.Filled.Image, contentDescription = contentDescription)
-        } else {
+        Icon(Icons.Filled.Image, contentDescription = contentDescription)
+        if (url.isNotBlank()) {
+            val context = LocalContext.current
+            val density = LocalDensity.current
+            val targetWidth = thumbnailBucket(
+                with(density) {
+                    if (maxWidth.value.isFinite()) maxWidth.roundToPx() else 640
+                },
+            )
+            val targetHeight = thumbnailBucket(
+                with(density) {
+                    if (maxHeight.value.isFinite()) maxHeight.roundToPx() else 360
+                },
+            ).coerceAtMost(720)
+            val displayUrl = thumbnailUrlForWidth(url, targetWidth)
+            val request = remember(context, displayUrl, targetWidth, targetHeight) {
+                ImageRequest.Builder(context)
+                    .data(displayUrl)
+                    .size(targetWidth, targetHeight)
+                    .scale(Scale.FILL)
+                    .precision(Precision.INEXACT)
+                    .memoryCacheKey("$displayUrl@${targetWidth}x$targetHeight")
+                    .diskCacheKey(displayUrl)
+                    .allowRgb565(true)
+                    .crossfade(false)
+                    .build()
+            }
             AsyncImage(
-                model = url,
+                model = request,
                 contentDescription = contentDescription,
                 modifier = Modifier.matchParentSize(),
                 contentScale = ContentScale.Crop,
