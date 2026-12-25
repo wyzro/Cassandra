@@ -159,8 +159,10 @@ fun CassandraApp(
     onRequestedSharedTextHandled: () -> Unit,
     onExit: () -> Unit,
 ) {
-    val settings by viewModel.settings.collectAsStateWithLifecycle()
     val settingsState by viewModel.settingsState.collectAsStateWithLifecycle()
+    val secureScreen by viewModel.secureScreen.collectAsStateWithLifecycle()
+    val reduceMotion by viewModel.reduceMotion.collectAsStateWithLifecycle()
+    val notificationsEnabled by viewModel.notificationsEnabled.collectAsStateWithLifecycle()
     val activeCount by viewModel.activeCount.collectAsStateWithLifecycle()
     val backStack = rememberNavBackStack(HomeRoute)
     val snackbarHostState = remember { SnackbarHostState() }
@@ -173,7 +175,7 @@ fun CassandraApp(
     val resources = androidx.compose.ui.platform.LocalResources.current
     SideEffect {
         val window = activity?.window ?: return@SideEffect
-        if (settings.secureScreen) {
+        if (secureScreen) {
             window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         } else {
             window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
@@ -206,10 +208,10 @@ fun CassandraApp(
         }
     }
 
-    LaunchedEffect(activeCount, settings.notificationsEnabled) {
+    LaunchedEffect(activeCount, notificationsEnabled) {
         if (
             activeCount > 0 &&
-            settings.notificationsEnabled &&
+            notificationsEnabled &&
             !notificationPermissionRequested &&
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(
@@ -397,7 +399,7 @@ fun CassandraApp(
                         }
                         entry<SearchRoute>(
                             metadata = metadata {
-                                val duration = if (settings.reduceMotion) 0 else 280
+                                val duration = if (reduceMotion) 0 else 280
                                 put(NavDisplay.TransitionKey) {
                                     if (duration == 0) {
                                         EnterTransition.None togetherWith ExitTransition.None
@@ -457,7 +459,7 @@ fun CassandraApp(
                             }
                         }
                         entry<DownloadsRoute>(
-                            metadata = sharedAxisMetadata(settings.reduceMotion),
+                            metadata = sharedAxisMetadata(reduceMotion),
                         ) {
                             DownloadsScreen(
                                 viewModel = viewModel,
@@ -470,7 +472,7 @@ fun CassandraApp(
                             )
                         }
                         entry<SettingsRoute>(
-                            metadata = sharedAxisMetadata(settings.reduceMotion),
+                            metadata = sharedAxisMetadata(reduceMotion),
                         ) {
                             SettingsScreen(
                                 viewModel = viewModel,
@@ -481,7 +483,7 @@ fun CassandraApp(
                             )
                         }
                         entry<CookieProfilesRoute>(
-                            metadata = sharedAxisMetadata(settings.reduceMotion),
+                            metadata = sharedAxisMetadata(reduceMotion),
                         ) {
                             CookieProfilesScreen(
                                 viewModel = viewModel,
@@ -491,7 +493,7 @@ fun CassandraApp(
                             )
                         }
                         entry<TaskDetailRoute>(
-                            metadata = sharedAxisMetadata(settings.reduceMotion),
+                            metadata = sharedAxisMetadata(reduceMotion),
                         ) { route ->
                             TaskDetailScreen(
                                 viewModel = viewModel,

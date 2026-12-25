@@ -6,8 +6,7 @@ import com.wyzro.cassandra.core.domain.PlatformActions
 import com.wyzro.cassandra.core.domain.SettingsRepository
 import com.wyzro.cassandra.core.model.CookieProfileUi
 import com.wyzro.cassandra.core.model.DownloadOptions
-import com.wyzro.cassandra.core.security.CookieRecord
-import com.wyzro.cassandra.core.security.NetscapeCookies
+import com.wyzro.cassandra.core.model.CookieRecord
 import com.wyzro.cassandra.core.util.Urls
 import com.wyzro.cassandra.feature.MessageSink
 import kotlinx.coroutines.CoroutineScope
@@ -65,7 +64,7 @@ class CookiesController(
     ) {
         scope.launch {
             runCatching {
-                val preview = NetscapeCookies.preview(text)
+                val preview = cookies.previewImport(text)
                 val records = if (domainFilter.isBlank()) {
                     preview.records
                 } else {
@@ -94,6 +93,8 @@ class CookiesController(
             }
         }
     }
+
+    fun previewImport(text: String) = cookies.previewImport(text)
 
     suspend fun exportCookies(profileId: String): String = cookies.exportText(profileId)
 

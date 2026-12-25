@@ -5,13 +5,19 @@ import com.wyzro.cassandra.core.domain.DownloadGateway
 import com.wyzro.cassandra.core.domain.TaskRepository
 import com.wyzro.cassandra.core.model.TaskDetailUi
 import com.wyzro.cassandra.core.model.TaskLogUi
+import com.wyzro.cassandra.core.model.TaskStatus
+import com.wyzro.cassandra.core.model.TaskStatuses
 import com.wyzro.cassandra.core.model.TaskSummary
+import com.wyzro.cassandra.core.util.LibraryInsights
 import com.wyzro.cassandra.feature.MessageSink
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -42,6 +48,34 @@ class DownloadsController(
     val activeCount: StateFlow<Int> = tasks.activeCount()
         .distinctUntilChanged()
         .stateIn(scope, SharingStarted.WhileSubscribed(5_000), 0)
+
+    val activeQueueTasks: StateFlow<List<TaskSummary>> = queueTasks
+        .map { tasks -> tasks.filter { it.status in TaskStatuses.active } }
+        .flowOn(Dispatchers.Default)
+        .stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val historyDerived: StateFlow<DownloadsDerived> = historyTasks
+        .map { history ->
+            val duplicates = LibraryInsights.duplicateGroups(history)
+            DownloadsDerived(
+                completed = history.filter { it.status == TaskStatus.COMPLETED },
+                failed = history.filter {
+                    it.status == TaskStatus.FAILED || it.status == TaskStatus.CANCELED
+                },
+                duplicateRemovable = duplicates.flatMap { it.removable },
+            )
+        }
+        .flowOn(Dispatchers.Default)
+        .stateIn(scope, SharingStarted.WhileSubscribed(5_000), DownloadsDerived())
+
+    fun visibleTasks(
+        queue: Boolean,
+        search: String,
+        filter: DownloadsFilterState,
+    ): Flow<List<TaskSummary>> =
+        (if (queue) queueTasks else historyTasks)
+            .map { DownloadsFilter.apply(it, search, filter) }
+            .flowOn(Dispatchers.Default)
 
     fun task(taskId: String): Flow<TaskDetailUi?> = tasks.observeTask(taskId)
 
@@ -84,3 +118,9 @@ class DownloadsController(
         }
     }
 }
+
+data class DownloadsDerived(
+    val completed: List<TaskSummary> = emptyList(),
+    val failed: List<TaskSummary> = emptyList(),
+    val duplicateRemovable: List<TaskSummary> = emptyList(),
+)

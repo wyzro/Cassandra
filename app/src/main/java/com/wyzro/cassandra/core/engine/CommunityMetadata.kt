@@ -1,5 +1,8 @@
 package com.wyzro.cassandra.core.engine
 
+import com.wyzro.cassandra.core.model.DeArrowBranding
+import com.wyzro.cassandra.core.model.SponsorSegment
+
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -15,20 +18,6 @@ import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
-
-/** One SponsorBlock segment, in seconds from the start of the video. */
-data class SponsorSegment(
-    val startSeconds: Double,
-    val endSeconds: Double,
-    val category: String,
-    val actionType: String = "skip",
-)
-
-/** Community replacement title and thumbnail for a video, when trusted. */
-data class DeArrowBranding(
-    val title: String? = null,
-    val thumbnailUrl: String? = null,
-)
 
 /**
  * Read-only SponsorBlock and DeArrow lookups for the media preview.

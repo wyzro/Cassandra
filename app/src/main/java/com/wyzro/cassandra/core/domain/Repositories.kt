@@ -1,8 +1,8 @@
 package com.wyzro.cassandra.core.domain
 
-import com.wyzro.cassandra.core.engine.EngineFreshnessResult
-import com.wyzro.cassandra.core.engine.EngineState
-import com.wyzro.cassandra.core.engine.PotProviderInjection
+import com.wyzro.cassandra.core.model.EngineFreshnessResult
+import com.wyzro.cassandra.core.model.EngineState
+import com.wyzro.cassandra.core.model.PotProviderInjection
 import com.wyzro.cassandra.core.model.CookieProfileUi
 import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.model.DownloadSpec
@@ -13,10 +13,17 @@ import com.wyzro.cassandra.core.model.TaskLogUi
 import com.wyzro.cassandra.core.model.TaskSummary
 import com.wyzro.cassandra.core.model.TemplateUi
 import com.wyzro.cassandra.core.model.UpdateChannel
-import com.wyzro.cassandra.core.security.CookieRecord
+import com.wyzro.cassandra.core.model.CookieRecord
 import com.wyzro.cassandra.core.settings.AppSettings
 import com.wyzro.cassandra.core.settings.SettingsRecoveryState
-import com.wyzro.cassandra.core.update.UpdateInfo
+import com.wyzro.cassandra.core.model.UpdateInfo
+import com.wyzro.cassandra.core.model.ClassifiedError
+import com.wyzro.cassandra.core.model.CookieImportPreview
+import com.wyzro.cassandra.core.model.DeArrowBranding
+import com.wyzro.cassandra.core.model.ErrorKind
+import com.wyzro.cassandra.core.model.PotPingResult
+import com.wyzro.cassandra.core.model.SponsorSegment
+import com.wyzro.cassandra.core.util.LinkImportOutcome
 import java.io.File
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -74,6 +81,8 @@ interface CookieRepository {
     suspend fun materialize(profileId: String, jobId: String): File
     suspend fun readBackAndDelete(profileId: String, file: File)
     suspend fun exportText(profileId: String): String
+    fun previewImport(text: String): CookieImportPreview =
+        CookieImportPreview(emptyList(), emptyList(), 0)
     suspend fun markStatus(profileId: String, status: String)
     suspend fun setDefault(profileId: String, isDefault: Boolean)
     suspend fun delete(profileId: String)
@@ -134,6 +143,33 @@ interface EngineGateway {
         options: DownloadOptions,
         incognito: Boolean,
     ): PotProviderInjection? = null
+    fun probeFingerprint(
+        options: DownloadOptions,
+        cookieProfileId: String?,
+        potProviderEnabled: Boolean,
+        potProviderBaseUrl: String,
+    ): String = listOf(
+        options.hashCode().toString(),
+        cookieProfileId.orEmpty(),
+        potProviderEnabled.toString(),
+        potProviderBaseUrl,
+    ).joinToString("\u0000")
+    fun classifyError(output: String, exitCode: Int): ClassifiedError =
+        ClassifiedError(ErrorKind.UNKNOWN, "Download failed.", output.takeLast(500))
+    fun classifyLocalError(error: Throwable): ClassifiedError =
+        ClassifiedError(ErrorKind.UNKNOWN, error.message ?: "Download failed.")
+    suspend fun pingPotProvider(baseUrl: String): PotPingResult = PotPingResult.UNREACHABLE
+    fun normalizePotProviderUrl(baseUrl: String): String? = baseUrl.trim().ifBlank { null }
+    suspend fun communitySegments(
+        videoId: String,
+        categories: String,
+        apiBase: String,
+    ): List<SponsorSegment> = emptyList()
+    suspend fun communityBranding(
+        videoId: String,
+        apiBase: String,
+    ): DeArrowBranding? = null
+    fun communityVideoId(url: String, extractor: String, mediaId: String): String? = null
     fun cancel(processId: String): Boolean
     suspend fun update(channel: UpdateChannel): String
     suspend fun ensureFresh(channel: UpdateChannel): EngineFreshnessResult
@@ -167,6 +203,21 @@ interface PlatformActions {
     fun cancelScheduledDownload() = Unit
     fun schedulePeriodic()
     fun checkObservedSourcesNow()
+    suspend fun readLinkImport(uri: String): LinkImportOutcome =
+        LinkImportOutcome.Failure(com.wyzro.cassandra.core.util.LinkImportError.UNREADABLE)
+    suspend fun writeTextDocument(uri: String, text: String): Boolean = false
+    suspend fun readTextDocument(uri: String): String = ""
+    fun canInstallPackages(): Boolean = false
+    fun openPackageInstaller(apkPath: String): Boolean = false
+    fun openInstallPermissionSettings(): Boolean = false
+    fun clearWebViewData() = Unit
+}
+
+/** Narrow settings surface for feature controllers that only update settings. */
+interface SettingsUpdater {
+    val settings: StateFlow<AppSettings>
+    fun updateSettings(transform: (AppSettings) -> AppSettings)
+    suspend fun ensureEngineFresh()
 }
 
 /** Deletes cache/temp files while protecting active task directories. */

@@ -98,15 +98,16 @@ import com.wyzro.cassandra.core.model.DownloadMode
 import com.wyzro.cassandra.core.model.QualityPreset
 import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.model.MediaMetadata
+import com.wyzro.cassandra.core.model.DeArrowBranding
 import com.wyzro.cassandra.core.model.PlaylistEntry
+import com.wyzro.cassandra.core.model.SponsorSegment
 import com.wyzro.cassandra.core.util.Formatting
 import com.wyzro.cassandra.core.util.SearchSource
 import com.wyzro.cassandra.core.util.LinkImportError
 import com.wyzro.cassandra.core.util.LinkImportOutcome
-import com.wyzro.cassandra.core.util.LinkImportParser
 import com.wyzro.cassandra.core.util.LinkImportResult
 import com.wyzro.cassandra.core.util.Urls
-import com.wyzro.cassandra.feature.CassandraViewModel
+import com.wyzro.cassandra.feature.HomeRoute
 import com.wyzro.cassandra.feature.ProbeState
 import com.wyzro.cassandra.feature.SearchState
 import com.wyzro.cassandra.ui.AdaptivePage
@@ -141,12 +142,41 @@ internal class HomeActions(
     val initializeEngine: () -> Unit,
     val updateSettings: ((AppSettings) -> AppSettings) -> Unit,
     val showMessage: (String) -> Unit,
+    val importLinks: suspend (String) -> LinkImportOutcome,
+    val communityVideoId: (String, String, String) -> String?,
+    val communitySegments: suspend (String, String, String) -> List<SponsorSegment>,
+    val communityBranding: suspend (String, String) -> DeArrowBranding?,
 )
+
+@Composable
+internal fun rememberHomeActions(viewModel: HomeRoute): HomeActions = remember(viewModel) {
+    HomeActions(
+        analyze = { raw, opts, entry -> viewModel.analyze(raw, opts, entry) },
+        search = viewModel::search,
+        clearSearchResults = viewModel::clearSearchResults,
+        clearProbe = viewModel::clearProbe,
+        cancelProbe = viewModel::cancelProbe,
+        cancelSearch = viewModel::cancelSearch,
+        enqueueUrls = { raw, opts, at, remember, notify, ordered, perItem ->
+            viewModel.enqueueUrls(raw, opts, at, remember, notify, ordered, perItem)
+        },
+        enqueueMetadata = { url, metadata, entries, opts, at, wifi, charging, perItem ->
+            viewModel.enqueueMetadata(url, metadata, entries, opts, at, wifi, charging, perItem)
+        },
+        initializeEngine = viewModel::initializeEngine,
+        updateSettings = viewModel::updateSettings,
+        showMessage = viewModel::showMessage,
+        importLinks = viewModel::importLinks,
+        communityVideoId = viewModel::communityVideoId,
+        communitySegments = viewModel::communitySegments,
+        communityBranding = viewModel::communityBranding,
+    )
+}
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun HomeScreen(
-    viewModel: CassandraViewModel,
+    viewModel: HomeRoute,
     initialInput: String = "",
     onInitialInputHandled: () -> Unit = {},
     activeCount: Int = 0,
@@ -157,7 +187,7 @@ fun HomeScreen(
     onOpenSearch: (String) -> Unit = {},
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
-    val queueTasks by viewModel.queueTasks.collectAsStateWithLifecycle()
+    val activeTasks by viewModel.activeQueueTasks.collectAsStateWithLifecycle()
     val recentTasks by viewModel.recentTasks.collectAsStateWithLifecycle()
     val settingsState by viewModel.settingsState.collectAsStateWithLifecycle()
     val probeState by viewModel.probeState.collectAsStateWithLifecycle()
@@ -165,29 +195,7 @@ fun HomeScreen(
     val cookieProfiles by viewModel.cookieProfiles.collectAsStateWithLifecycle()
     val templates by viewModel.templates.collectAsStateWithLifecycle()
     val clipboard = LocalClipboardManager.current
-    val actions = remember(viewModel) {
-        HomeActions(
-            analyze = { raw, opts, entry -> viewModel.analyze(raw, opts, entry) },
-            search = viewModel::search,
-            clearSearchResults = viewModel::clearSearchResults,
-            clearProbe = viewModel::clearProbe,
-            cancelProbe = viewModel::cancelProbe,
-            cancelSearch = viewModel::cancelSearch,
-            enqueueUrls = { raw, opts, at, remember, notify, ordered, perItem ->
-                viewModel.enqueueUrls(
-                    raw, opts, at, remember, notify, ordered, perItem,
-                )
-            },
-            enqueueMetadata = { url, metadata, entries, opts, at, wifi, charging, perItem ->
-                viewModel.enqueueMetadata(
-                    url, metadata, entries, opts, at, wifi, charging, perItem,
-                )
-            },
-            initializeEngine = viewModel::initializeEngine,
-            updateSettings = viewModel::updateSettings,
-            showMessage = viewModel::showMessage,
-        )
-    }
+    val actions = rememberHomeActions(viewModel)
     val context = LocalContext.current
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
@@ -241,23 +249,7 @@ fun HomeScreen(
     ) { uri ->
         if (uri != null) {
             scope.launch {
-                val outcome = withContext(Dispatchers.IO) {
-                    runCatching {
-                        val stream = context.contentResolver.openInputStream(uri)
-                            ?: return@runCatching LinkImportOutcome.Failure(
-                                LinkImportError.UNREADABLE,
-                            )
-                        stream.use {
-                            val bytes = LinkImportParser.readCapped(it)
-                                ?: return@use LinkImportOutcome.Failure(
-                                    LinkImportError.TOO_LARGE,
-                                )
-                            LinkImportParser.parse(bytes)
-                        }
-                    }.getOrElse {
-                        LinkImportOutcome.Failure(LinkImportError.UNREADABLE)
-                    }
-                }
+                val outcome = actions.importLinks(uri.toString())
                 when (outcome) {
                     is LinkImportOutcome.Success -> importPreview = outcome.result
                     is LinkImportOutcome.Failure -> viewModel.showMessage(
@@ -281,9 +273,6 @@ fun HomeScreen(
         }
     }
 
-    val activeTasks = remember(queueTasks) {
-        queueTasks.filter { it.status in TaskStatuses.active }
-    }
     val detectedUrls = remember(input) { Urls.extract(input) }
 
     LaunchedEffect(viewModel) {
@@ -982,106 +971,6 @@ internal fun LazyListScope.homeProbeSection(
     }
 }
 
-internal fun LazyListScope.homeSearchSection(
-    settings: AppSettings,
-    searchState: SearchState,
-    options: DownloadOptions,
-    actions: HomeActions,
-) {
-    when (val state = searchState) {
-            is SearchState.Searching -> item {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            stringResource(R.string.search_searching),
-                            style = MaterialTheme.typography.titleMedium,
-                            modifier = Modifier.weight(1f),
-                            maxLines = 1,
-                        )
-                        TextButton(onClick = actions.cancelSearch,
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                        ) {
-                            Text(stringResource(R.string.cancel), maxLines = 1)
-                        }
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    SkeletonList(rows = 3, reduceMotion = settings.reduceMotion)
-                }
-            }
-            is SearchState.Failed -> item {
-                Text(
-                    state.message,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.error,
-                )
-            }
-            is SearchState.Results -> {
-                if (state.entries.isEmpty()) {
-                    item {
-                        Text(
-                            stringResource(R.string.search_no_results_title),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                } else {
-                    item { SectionTitle(stringResource(R.string.search_results)) }
-                    items(state.entries, key = { it.id.ifBlank { it.url } + it.index }) { entry ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    val target = when {
-                                        entry.url.startsWith("http") -> entry.url
-                                        state.source == SearchSource.YOUTUBE && entry.id.isNotBlank() ->
-                                            "https://www.youtube.com/watch?v=${entry.id}"
-                                        else -> entry.url
-                                    }
-                                    if (target.isNotBlank()) actions.analyze(target, options, entry)
-                                }
-                                .padding(vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            if (settings.showThumbnails) {
-                                MediaThumbnail(
-                                    url = entry.thumbnailUrl,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(width = 92.dp, height = 56.dp),
-                                )
-                                Spacer(Modifier.width(14.dp))
-                            }
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    entry.title,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    buildList {
-                                        if (entry.uploader.isNotBlank()) add(entry.uploader)
-                                        if (entry.durationSeconds > 0) {
-                                            add(Formatting.duration(entry.durationSeconds))
-                                        }
-                                        add(state.source.label)
-                                    }.joinToString(" · "),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-            SearchState.Idle -> Unit
-        }
-}
-
 internal fun LazyListScope.homeActiveTasksSection(
     settings: AppSettings,
     activeTasks: List<TaskSummary>,
@@ -1343,6 +1232,9 @@ internal fun HomePreviewSheet(
                 reduceMotion = settings.reduceMotion,
                 onDismiss = actions.clearProbe,
                 onMessage = actions.showMessage,
+                communityVideoId = actions.communityVideoId,
+                communitySegments = actions.communitySegments,
+                communityBranding = actions.communityBranding,
                 onDownload = { selectedEntries, selectedOptions, scheduledAt, wifiOnly, chargingOnly, effectiveMetadata, perItem ->
                     options = selectedOptions
                     actions.enqueueMetadata(

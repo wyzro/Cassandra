@@ -13,6 +13,8 @@ import com.wyzro.cassandra.core.model.ObservedSourceUi
 import com.wyzro.cassandra.core.model.TemplateUi
 import com.wyzro.cassandra.core.security.AesGcmSecretCipher
 import com.wyzro.cassandra.core.security.PrivacyMigration
+import com.wyzro.cassandra.core.model.SecretProtection
+import com.wyzro.cassandra.core.model.SecretProtector
 import com.wyzro.cassandra.core.security.SecretVault
 import com.wyzro.cassandra.core.security.shouldRunPrivacyMigration
 import com.wyzro.cassandra.core.settings.AppSettings
@@ -40,15 +42,20 @@ class BackupImportTest {
         explicitNulls = false
     }
 
+    private lateinit var secretVault: SecretVault
+    private var previousProtector: SecretProtector? = null
+
     @Before
     fun installTestCipher() {
         val key = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
-        SecretVault.cipher = AesGcmSecretCipher { key }
+        secretVault = SecretVault(AesGcmSecretCipher { key })
+        previousProtector = SecretProtection.protector
+        SecretProtection.protector = secretVault
     }
 
     @After
     fun restoreCipher() {
-        SecretVault.cipher = SecretVault.keystoreCipher()
+        SecretProtection.protector = previousProtector
     }
 
     private fun backupText(

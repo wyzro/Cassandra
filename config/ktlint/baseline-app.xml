@@ -1,0 +1,330 @@
+<?xml version="1.0" encoding="utf-8"?>
+<baseline version="1.0">
+    <file name="build.gradle.kts">
+        <error line="1" column="1" source="standard:import-ordering" />
+    </file>
+    <file name="src/main/java/com/wyzro/cassandra/AppContainer.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+    </file>
+    <file name="src/main/java/com/wyzro/cassandra/MainActivity.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+        <error line="106" column="1" source="standard:no-consecutive-blank-lines" />
+    </file>
+    <file name="src/main/java/com/wyzro/cassandra/QuickDownloadActivity.kt">
+        <error line="2" column="1" source="standard:import-ordering" />
+    </file>
+    <file name="src/main/java/com/wyzro/cassandra/core/data/Database.kt">
+        <error line="178" column="1" source="standard:no-consecutive-blank-lines" />
+        <error line="268" column="121" source="standard:max-line-length" />
+        <error line="275" column="121" source="standard:max-line-length" />
+        <error line="285" column="121" source="standard:max-line-length" />
+        <error line="289" column="121" source="standard:max-line-length" />
+        <error line="292" column="121" source="standard:max-line-length" />
+        <error line="301" column="121" source="standard:max-line-length" />
+        <error line="310" column="121" source="standard:max-line-length" />
+        <error line="314" column="121" source="standard:max-line-length" />
+        <error line="475" column="1" source="standard:no-consecutive-blank-lines" />
+        <error line="491" column="1" source="standard:no-consecutive-blank-lines" />
+        <error line="666" column="1" source="standard:no-consecutive-blank-lines" />
+        <error line="787" column="120" source="standard:max-line-length" />
+        <error line="880" column="1" source="standard:no-consecutive-blank-lines" />
+    </file>
+    <file name="src/main/java/com/wyzro/cassandra/core/data/Repositories.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+        <error line="160" column="121" source="standard:max-line-length" />
+    </file>
+    <file name="src/main/java/com/wyzro/cassandra/core/domain/Repositories.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+    </file>
+    <file name="src/main/java/com/wyzro/cassandra/core/engine/CommandBuilder.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+    </file>
+    <file name="src/main/java/com/wyzro/cassandra/core/engine/CommunityMetadata.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+        <error line="208" column="5" source="standard:spacing-between-declarations-with-comments" />
+    </file>
+    <file name="src/main/java/com/wyzro/cassandra/core/engine/CoverArt.kt">
+        <error line="73" column="29" source="standard:trailing-comma-on-declaration-site" />
+    </file>
+    <file name="src/main/java/com/wyzro/cassandra/core/engine/DownloadManager.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+        <error line="995" column="1" source="standard:no-consecutive-blank-lines" />
+    </file>
+    <file name="src/main/java/com/wyzro/cassandra/core/engine/DownloadPostProcessor.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+        <error line="252" column="5" source="standard:kdoc" />
+    </file>
+    <file name="src/main/java/com/wyzro/cassandra/core/engine/EngineGate.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+    </file>
+    <file name="src/main/java/com/wyzro/cassandra/core/engine/ErrorClassifier.kt">
+        <error line="153" column="13" source="standard:mixed-condition-operators" />
+        <error line="176" column="121" source="standard:max-line-length" />
+        <error line="185" column="121" source="standard:max-line-length" />
+        <error line="191" column="13" source="standard:mixed-condition-operators" />
+        <error line="191" column="13" source="standard:mixed-condition-operators" />
+        <error line="213" column="121" source="standard:max-line-length" />
+        <error line="240" column="13" source="standard:mixed-condition-operators" />
+        <error line="240" column="13" source="standard:mixed-condition-operators" />
+        <error line="249" column="13" source="standard:mixed-condition-operators" />
+        <error line="249" column="13" source="standard:mixed-condition-operators" />
+    </file>
+    <file name="src/main/java/com/wyzro/cassandra/core/engine/PotProvider.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+        <error line="18" column="1" source="standard:kdoc" />
+        <error line="220" column="63" source="standard:trailing-comma-on-call-site" />
+    </file>
+    <file name="src/main/java/com/wyzro/cassandra/core/engine/ProgressParser.kt">
+        <error line="37" column="13" source="standard:mixed-condition-operators" />
+    </file>
+    <file name="src/main/java/com/wyzro/cassandra/core/engine/TaskProgressReporter.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+    </file>
+    <file name="src/main/java/com/wyzro/cassandra/core/engine/TaskStateStore.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+    </file>
+    <file name="src/main/java/com/wyzro/cassandra/core/engine/YtDlpEngine.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+        <error line="48" column="1" source="standard:no-consecutive-blank-lines" />
+        <error line="89" column="1" source="standard:no-consecutive-blank-lines" />
+        <error line="491" column="1" source="standard:no-consecutive-blank-lines" />
+    </file>
+    <file name="src/main/java/com/wyzro/cassandra/core/security/CookieVault.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+        <error line="547" column="1" source="standard:no-blank-line-before-rbrace" />
+        <error line="548" column="1" source="standard:no-consecutive-blank-lines" />
+    </file>
+    <file name="src/main/java/com/wyzro/cassandra/core/security/SecretVault.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+        <error line="185" column="1" source="standard:no-consecutive-blank-lines" />
+    </file>
+    <file name="src/main/java/com/wyzro/cassandra/core/storage/StoragePublisher.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+        <error line="146" column="1" source="standard:no-consecutive-blank-lines" />
+    </file>
+    <file name="src/main/java/com/wyzro/cassandra/core/update/AppUpdater.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+    </file>
+    <file name="src/main/java/com/wyzro/cassandra/core/util/Arguments.kt">
+        <error line="681" column="1" source="standard:no-blank-line-before-rbrace" />
+    </file>
+    <file name="src/main/java/com/wyzro/cassandra/core/util/LibraryInsights.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+        <error line="54" column="121" source="standard:max-line-length" />
+    </file>
+    <file name="src/main/java/com/wyzro/cassandra/core/util/SearchSources.kt">
+        <error line="1" column="1" source="standard:filename" />
+        <error line="10" column="5" source="standard:spacing-between-declarations-with-comments" />
+    </file>
+    <file name="src/main/java/com/wyzro/cassandra/feature/CassandraViewModel.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+        <error line="287" column="121" source="standard:max-line-length" />
+        <error line="369" column="1" source="standard:no-consecutive-blank-lines" />
+    </file>
+    <file name="src/main/java/com/wyzro/cassandra/feature/RouteContracts.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+    </file>
+    <file name="src/main/java/com/wyzro/cassandra/feature/cookies/CookieDialogs.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+        <error line="265" column="61" source="standard:semicolon" />
+        <error line="269" column="61" source="standard:semicolon" />
+        <error line="273" column="61" source="standard:semicolon" />
+    </file>
+    <file name="src/main/java/com/wyzro/cassandra/feature/cookies/CookieLoginScreen.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+    </file>
+    <file name="src/main/java/com/wyzro/cassandra/feature/cookies/CookieProfilesScreen.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+        <error line="194" column="1" source="standard:no-consecutive-blank-lines" />
+        <error line="197" column="121" source="standard:max-line-length" />
+        <error line="297" column="121" source="standard:max-line-length" />
+        <error line="359" column="1" source="standard:no-blank-line-before-rbrace" />
+    </file>
+    <file name="src/main/java/com/wyzro/cassandra/feature/cookies/CookiesController.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+    </file>
+    <file name="src/main/java/com/wyzro/cassandra/feature/downloads/DownloadsCards.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+    </file>
+    <file name="src/main/java/com/wyzro/cassandra/feature/downloads/DownloadsScreen.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+        <error line="472" column="39" source="standard:paren-spacing" />
+    </file>
+    <file name="src/main/java/com/wyzro/cassandra/feature/downloads/TaskDetailScreen.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+    </file>
+    <file name="src/main/java/com/wyzro/cassandra/feature/downloads/TaskDetailSections.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+    </file>
+    <file name="src/main/java/com/wyzro/cassandra/feature/home/HomeController.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+        <error line="736" column="1" source="standard:no-blank-line-before-rbrace" />
+    </file>
+    <file name="src/main/java/com/wyzro/cassandra/feature/home/HomePreview.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+        <error line="325" column="121" source="standard:max-line-length" />
+        <error line="372" column="121" source="standard:max-line-length" />
+        <error line="374" column="121" source="standard:max-line-length" />
+        <error line="490" column="121" source="standard:max-line-length" />
+    </file>
+    <file name="src/main/java/com/wyzro/cassandra/feature/home/HomeScreen.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+        <error line="397" column="1" source="standard:no-blank-line-before-rbrace" />
+        <error line="399" column="1" source="standard:no-blank-line-before-rbrace" />
+        <error line="954" column="121" source="standard:max-line-length" />
+        <error line="1238" column="121" source="standard:max-line-length" />
+    </file>
+    <file name="src/main/java/com/wyzro/cassandra/feature/options/AdvancedOptions.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+        <error line="134" column="121" source="standard:max-line-length" />
+        <error line="140" column="121" source="standard:max-line-length" />
+        <error line="147" column="121" source="standard:max-line-length" />
+        <error line="149" column="121" source="standard:max-line-length" />
+        <error line="154" column="121" source="standard:max-line-length" />
+        <error line="163" column="121" source="standard:max-line-length" />
+        <error line="168" column="121" source="standard:max-line-length" />
+        <error line="175" column="121" source="standard:max-line-length" />
+        <error line="177" column="121" source="standard:max-line-length" />
+        <error line="182" column="121" source="standard:max-line-length" />
+        <error line="184" column="121" source="standard:max-line-length" />
+    </file>
+    <file name="src/main/java/com/wyzro/cassandra/feature/options/CommonOptions.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+    </file>
+    <file name="src/main/java/com/wyzro/cassandra/feature/options/DownloadOptionsEditor.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+        <error line="179" column="1" source="standard:no-consecutive-blank-lines" />
+        <error line="203" column="1" source="standard:no-consecutive-blank-lines" />
+        <error line="212" column="1" source="standard:no-consecutive-blank-lines" />
+        <error line="238" column="1" source="standard:no-consecutive-blank-lines" />
+    </file>
+    <file name="src/main/java/com/wyzro/cassandra/feature/options/OptionsPickers.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+    </file>
+    <file name="src/main/java/com/wyzro/cassandra/feature/settings/SettingsAbout.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+    </file>
+    <file name="src/main/java/com/wyzro/cassandra/feature/settings/SettingsCategorySections.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+        <error line="167" column="1" source="standard:no-consecutive-blank-lines" />
+        <error line="1242" column="1" source="standard:no-consecutive-blank-lines" />
+    </file>
+    <file name="src/main/java/com/wyzro/cassandra/feature/settings/SettingsDialogs.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+    </file>
+    <file name="src/main/java/com/wyzro/cassandra/feature/settings/SettingsLibrarySections.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+        <error line="167" column="1" source="standard:no-consecutive-blank-lines" />
+        <error line="336" column="97" source="standard:paren-spacing" />
+        <error line="553" column="1" source="standard:no-consecutive-blank-lines" />
+    </file>
+    <file name="src/main/java/com/wyzro/cassandra/feature/settings/SettingsScreen.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+        <error line="167" column="1" source="standard:no-consecutive-blank-lines" />
+        <error line="527" column="1" source="standard:no-blank-line-before-rbrace" />
+    </file>
+    <file name="src/main/java/com/wyzro/cassandra/feature/settings/SettingsSections.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+    </file>
+    <file name="src/main/java/com/wyzro/cassandra/notification/Notifications.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+    </file>
+    <file name="src/main/java/com/wyzro/cassandra/service/DownloadService.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+        <error line="46" column="121" source="standard:max-line-length" />
+    </file>
+    <file name="src/main/java/com/wyzro/cassandra/ui/Components.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+        <error line="160" column="1" source="standard:no-consecutive-blank-lines" />
+        <error line="237" column="1" source="standard:no-consecutive-blank-lines" />
+        <error line="304" column="121" source="standard:max-line-length" />
+        <error line="305" column="121" source="standard:max-line-length" />
+        <error line="350" column="121" source="standard:max-line-length" />
+        <error line="351" column="121" source="standard:max-line-length" />
+        <error line="747" column="1" source="standard:no-consecutive-blank-lines" />
+    </file>
+    <file name="src/main/java/com/wyzro/cassandra/ui/TaskLabels.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+    </file>
+    <file name="src/main/java/com/wyzro/cassandra/ui/theme/Theme.kt">
+        <error line="87" column="5" source="standard:spacing-between-declarations-with-comments" />
+    </file>
+    <file name="src/test/java/com/wyzro/cassandra/ArchitectureTest.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+    </file>
+    <file name="src/test/java/com/wyzro/cassandra/BackupImportTest.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+    </file>
+    <file name="src/test/java/com/wyzro/cassandra/CassandraScreenshotTest.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+        <error line="518" column="1" source="standard:no-blank-line-before-rbrace" />
+    </file>
+    <file name="src/test/java/com/wyzro/cassandra/CookieLeaseTest.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+    </file>
+    <file name="src/test/java/com/wyzro/cassandra/CoreLogicTest.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+        <error line="644" column="1" source="standard:no-consecutive-blank-lines" />
+    </file>
+    <file name="src/test/java/com/wyzro/cassandra/DataReliabilityTest.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+        <error line="564" column="62" source="standard:trailing-comma-on-call-site" />
+    </file>
+    <file name="src/test/java/com/wyzro/cassandra/DownloadManagerLifecycleTest.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+        <error line="58" column="1" source="standard:spacing-between-declarations-with-annotations" />
+        <error line="59" column="1" source="standard:spacing-between-declarations-with-annotations" />
+    </file>
+    <file name="src/test/java/com/wyzro/cassandra/EfficiencyTest.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+    </file>
+    <file name="src/test/java/com/wyzro/cassandra/EngineGateTest.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+        <error line="118" column="1" source="standard:spacing-between-declarations-with-annotations" />
+        <error line="120" column="1" source="standard:spacing-between-declarations-with-annotations" />
+        <error line="123" column="1" source="standard:spacing-between-declarations-with-annotations" />
+        <error line="124" column="1" source="standard:spacing-between-declarations-with-annotations" />
+        <error line="129" column="1" source="standard:spacing-between-declarations-with-annotations" />
+        <error line="130" column="1" source="standard:spacing-between-declarations-with-annotations" />
+        <error line="131" column="1" source="standard:spacing-between-declarations-with-annotations" />
+    </file>
+    <file name="src/test/java/com/wyzro/cassandra/IncognitoCleanupTest.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+        <error line="256" column="1" source="standard:no-blank-line-before-rbrace" />
+    </file>
+    <file name="src/test/java/com/wyzro/cassandra/PotProviderTest.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+    </file>
+    <file name="src/test/java/com/wyzro/cassandra/PrivacyTest.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+    </file>
+    <file name="src/test/java/com/wyzro/cassandra/ReliabilityTest.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+    </file>
+    <file name="src/test/java/com/wyzro/cassandra/RiskyComponentsTest.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+    </file>
+    <file name="src/test/java/com/wyzro/cassandra/ScreenshotFixture.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+        <error line="77" column="1" source="standard:no-consecutive-blank-lines" />
+    </file>
+    <file name="src/test/java/com/wyzro/cassandra/ShowcaseScreenshotTest.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+    </file>
+    <file name="src/test/java/com/wyzro/cassandra/StateHandlingTest.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+        <error line="167" column="51" source="standard:semicolon" />
+    </file>
+    <file name="src/test/java/com/wyzro/cassandra/TaskRemovalTest.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+    </file>
+    <file name="src/test/java/com/wyzro/cassandra/ThemeContrastTest.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+        <error line="66" column="1" source="standard:spacing-between-declarations-with-annotations" />
+    </file>
+    <file name="src/test/java/com/wyzro/cassandra/UiFlowLogicTest.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+        <error line="111" column="51" source="standard:semicolon" />
+        <error line="128" column="51" source="standard:semicolon" />
+    </file>
+</baseline>

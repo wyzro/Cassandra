@@ -7,10 +7,8 @@ import com.wyzro.cassandra.core.domain.DownloadGateway
 import com.wyzro.cassandra.core.domain.EngineGateway
 import com.wyzro.cassandra.core.domain.PlatformActions
 import com.wyzro.cassandra.core.domain.SettingsRepository
-import com.wyzro.cassandra.core.engine.EngineCanceledException
-import com.wyzro.cassandra.core.engine.CommandBuilder
-import com.wyzro.cassandra.core.engine.EngineExecutionException
-import com.wyzro.cassandra.core.engine.ErrorClassifier
+import com.wyzro.cassandra.core.model.EngineCanceledException
+import com.wyzro.cassandra.core.model.EngineExecutionException
 import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.model.DownloadSpec
 import com.wyzro.cassandra.core.model.MediaMetadata
@@ -25,7 +23,7 @@ import com.wyzro.cassandra.feature.ProcessRegistry
 import com.wyzro.cassandra.feature.ProbeState
 import com.wyzro.cassandra.feature.QueuedEvent
 import com.wyzro.cassandra.feature.SearchState
-import com.wyzro.cassandra.feature.settings.SettingsController
+import com.wyzro.cassandra.core.domain.SettingsUpdater
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -35,6 +33,16 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+
+/** One planned enqueue with its scheduling and notification choices. */
+internal data class EnqueueRequest(
+    val plan: EnqueueDownloads.Plan,
+    val scheduledAtMillis: Long = 0,
+    val chargingOnly: Boolean? = null,
+    val notify: Boolean = true,
+    val changeUrl: String? = null,
+    val restoreInput: String = "",
+)
 
 enum class SearchSubmitOutcome {
     BLANK,
@@ -50,7 +58,8 @@ enum class SearchSubmitOutcome {
 class HomeController(
     private val scope: CoroutineScope,
     private val settingsRepository: SettingsRepository,
-    private val settingsController: SettingsController,
+    private val settingsController: SettingsUpdater,
+    private val clock: () -> Long = System::currentTimeMillis,
     private val engine: EngineGateway,
     private val cookies: CookieRepository,
     private val downloads: DownloadGateway,
@@ -72,26 +81,7 @@ class HomeController(
     private var searchJob: Job? = null
     private val searchRegistry = ProcessRegistry("search")
 
-    private data class ProbeKey(val url: String, val fingerprint: String)
-
-    private data class CachedProbe(
-        val metadata: MediaMetadata,
-        val storedAtMillis: Long,
-    )
-
-    private class ProbeRun(
-        val key: ProbeKey,
-        val processIds: List<String>,
-        val retainResult: Boolean,
-    ) {
-        var job: Job? = null
-    }
-
-    private val probeRuns = linkedMapOf<ProbeKey, ProbeRun>()
-    private val probeCache = linkedMapOf<ProbeKey, CachedProbe>()
-    private var visibleProbeKey: ProbeKey? = null
-    private var probeSequence = 0L
-    private val probeSlots = Semaphore(2)
+    private val probes = ProbeCoordinator(clock)
 
     /** Preview/screenshot seam: set probe state without reflection. */
     fun showProbePreview(state: ProbeState) {
@@ -104,6 +94,17 @@ class HomeController(
     }
 
     fun isMeteredNetwork(): Boolean = platform.isMeteredNetwork()
+
+    suspend fun importLinks(uri: String) = platform.readLinkImport(uri)
+
+    fun communityVideoId(url: String, extractor: String, mediaId: String) =
+        engine.communityVideoId(url, extractor, mediaId)
+
+    suspend fun communitySegments(videoId: String, categories: String, apiBase: String) =
+        engine.communitySegments(videoId, categories, apiBase)
+
+    suspend fun communityBranding(videoId: String, apiBase: String) =
+        engine.communityBranding(videoId, apiBase)
 
     fun search(source: SearchSource, rawQuery: String, options: DownloadOptions? = null) {
         val query = rawQuery.trim()
@@ -153,8 +154,8 @@ class HomeController(
                 if (searchRegistry.isCurrent(run)) {
                     val classified = when (error) {
                         is EngineExecutionException ->
-                            ErrorClassifier.classify(error.output, error.exitCode)
-                        else -> ErrorClassifier.classifyLocal(error)
+                            engine.classifyError(error.output, error.exitCode)
+                        else -> engine.classifyLocalError(error)
                     }
                     _searchState.value = SearchState.Failed(source, query, classified.message)
                 }
@@ -242,7 +243,7 @@ class HomeController(
     ) {
         val url = Urls.first(rawInput) ?: rawInput.trim()
         if (!Urls.isSupportedInput(url)) {
-            visibleProbeKey = null
+            probes.visibleKey = null
             _probeState.value = ProbeState.Failed(
                 url,
                 platform.string(R.string.msg_enter_valid_link),
@@ -252,31 +253,31 @@ class HomeController(
         }
         val settings = settingsController.settings.value
         val effectiveOptions = options ?: settings.defaultOptions
-        val key = ProbeKey(
+        val key = ProbeCoordinator.Key(
             url = url,
             fingerprint = probeFingerprint(effectiveOptions, settings),
         )
-        visibleProbeKey = key
+        probes.visibleKey = key
         if (!settings.incognito) {
-            cachedProbe(key)?.let { metadata ->
+            probes.cached(key)?.let { metadata ->
                 _probeState.value = ProbeState.Ready(url, metadata)
                 return
             }
         }
-        if (probeRuns.containsKey(key)) {
+        if (probes.runs.containsKey(key)) {
             _probeState.value = ProbeState.Analyzing(url, previewEntry)
             return
         }
 
-        probeSequence += 1
-        val run = ProbeRun(
+        val sequence = probes.nextSequence()
+        val run = ProbeCoordinator.Run(
             key = key,
             processIds = (0 until 3).map { stage ->
-                "probe-$probeSequence-$stage-${java.util.UUID.randomUUID()}"
+                "probe-$sequence-$stage-${java.util.UUID.randomUUID()}"
             },
             retainResult = !settings.incognito,
         )
-        probeRuns[key] = run
+        probes.runs[key] = run
         _probeState.value = ProbeState.Analyzing(url, previewEntry)
         run.job = scope.launch {
             var cookieFile: File? = null
@@ -284,7 +285,7 @@ class HomeController(
             try {
                 settingsController.ensureEngineFresh()
                 val currentSettings = settingsRepository.current()
-                val metadata = probeSlots.withPermit {
+                val metadata = probes.slots.withPermit {
                     val runOptions = options ?: currentSettings.defaultOptions
                     val potProvider = engine.potProviderInjection(
                         settings = currentSettings,
@@ -313,14 +314,14 @@ class HomeController(
                     )
                 }
                 if (run.retainResult && !currentSettings.incognito) {
-                    storeProbe(key, metadata)
+                    probes.store(key, metadata)
                 }
-                if (visibleProbeKey == key) {
+                if (probes.visibleKey == key) {
                     _probeState.value = ProbeState.Ready(url, metadata)
                 }
             } catch (_: EngineCanceledException) {
-                if (visibleProbeKey == key) {
-                    visibleProbeKey = null
+                if (probes.visibleKey == key) {
+                    probes.visibleKey = null
                     _probeState.value = ProbeState.Idle
                 }
             } catch (error: kotlinx.coroutines.CancellationException) {
@@ -329,15 +330,15 @@ class HomeController(
                 if (error.isProgrammingError()) throw error
                 val classified = when (error) {
                     is EngineExecutionException ->
-                        ErrorClassifier.classify(error.output, error.exitCode)
-                    else -> ErrorClassifier.classifyLocal(error)
+                        engine.classifyError(error.output, error.exitCode)
+                    else -> engine.classifyLocalError(error)
                 }
                 if (classified.kind == com.wyzro.cassandra.core.model.ErrorKind.COOKIE_INVALID &&
                     cookieProfileId != null
                 ) {
                     cookies.markStatus(cookieProfileId, "needs-login")
                 }
-                if (visibleProbeKey == key) {
+                if (probes.visibleKey == key) {
                     _probeState.value = ProbeState.Failed(
                         url = url,
                         message = classified.message,
@@ -346,8 +347,8 @@ class HomeController(
                     )
                 }
             } finally {
-                if (probeRuns[key] === run) {
-                    probeRuns.remove(key)
+                if (probes.runs[key] === run) {
+                    probes.runs.remove(key)
                 }
                 if (cookieProfileId != null && cookieFile != null) {
                     cookies.readBackAndDelete(cookieProfileId, cookieFile)
@@ -364,7 +365,7 @@ class HomeController(
         options: DownloadOptions,
         cookieFile: File?,
         processIds: List<String>,
-        potProvider: com.wyzro.cassandra.core.engine.PotProviderInjection?,
+        potProvider: com.wyzro.cassandra.core.model.PotProviderInjection?,
     ): MediaMetadata {
         if (previewEntry != null || isSingleMediaUrl(url)) {
             return engine.probe(
@@ -423,42 +424,12 @@ class HomeController(
     private fun probeFingerprint(
         options: DownloadOptions,
         settings: com.wyzro.cassandra.core.settings.AppSettings,
-    ): String {
-        val arguments = runCatching {
-            CommandBuilder.probeArguments(
-                flatPlaylist = true,
-                options = options,
-            ).joinToString("\u0000")
-        }.getOrElse { options.hashCode().toString() }
-        val material = listOf(
-            arguments,
-            options.cookieProfileId.orEmpty(),
-            settings.potProviderEnabled.toString(),
-            settings.potProviderBaseUrl,
-        ).joinToString("\u0000")
-        return java.security.MessageDigest.getInstance("SHA-256")
-            .digest(material.toByteArray())
-            .joinToString("") { "%02x".format(it) }
-    }
-
-    private fun cachedProbe(key: ProbeKey): MediaMetadata? {
-        val cached = probeCache[key] ?: return null
-        if (System.currentTimeMillis() - cached.storedAtMillis > PROBE_CACHE_TTL_MILLIS) {
-            probeCache.remove(key)
-            return null
-        }
-        probeCache.remove(key)
-        probeCache[key] = cached
-        return cached.metadata
-    }
-
-    private fun storeProbe(key: ProbeKey, metadata: MediaMetadata) {
-        probeCache.remove(key)
-        probeCache[key] = CachedProbe(metadata, System.currentTimeMillis())
-        while (probeCache.size > PROBE_CACHE_MAX_ENTRIES) {
-            probeCache.remove(probeCache.keys.first())
-        }
-    }
+    ): String = engine.probeFingerprint(
+        options = options,
+        cookieProfileId = options.cookieProfileId,
+        potProviderEnabled = settings.potProviderEnabled,
+        potProviderBaseUrl = settings.potProviderBaseUrl,
+    )
 
     private fun isSingleMediaUrl(url: String): Boolean {
         val lower = url.lowercase()
@@ -470,16 +441,16 @@ class HomeController(
     }
 
     fun cancelProbe() {
-        val key = visibleProbeKey
-        visibleProbeKey = null
+        val key = probes.visibleKey
+        probes.visibleKey = null
         _probeState.value = ProbeState.Idle
-        val run = key?.let { probeRuns.remove(it) } ?: return
+        val run = key?.let { probes.runs.remove(it) } ?: return
         run.processIds.forEach(engine::cancel)
         run.job?.cancel()
     }
 
     private fun hideProbe() {
-        visibleProbeKey = null
+        probes.visibleKey = null
         _probeState.value = ProbeState.Idle
     }
 
@@ -557,10 +528,12 @@ class HomeController(
         )
         rememberLastChoices(options)
         return enqueuePlanNow(
+            EnqueueRequest(
             plan = plan,
             scheduledAtMillis = scheduledAtMillis,
             chargingOnly = chargingOnly,
             notify = notify,
+            ),
         )
     }
 
@@ -623,11 +596,13 @@ class HomeController(
         )
         if (rememberChoices) rememberLastChoices(effectiveInputOptions)
         val event = enqueuePlanNow(
+            EnqueueRequest(
             plan = plan,
             scheduledAtMillis = scheduledAtMillis,
             notify = notify,
             changeUrl = resolvedUrls.singleOrNull(),
             restoreInput = rawInput,
+            ),
         )
         if (rememberQuickPreset &&
             effectiveInputOptions.preset != QualityPreset.CUSTOM_FORMAT
@@ -691,23 +666,24 @@ class HomeController(
             effectiveOptions = specs.first().options,
         )
         return enqueuePlanNow(
+            EnqueueRequest(
             plan = plan,
             scheduledAtMillis = scheduledAtMillis,
             chargingOnly = chargingOnly,
             notify = notify,
             changeUrl = changeUrl,
             restoreInput = restoreInput,
+            ),
         )
     }
 
-    private suspend fun enqueuePlanNow(
-        plan: EnqueueDownloads.Plan,
-        scheduledAtMillis: Long = 0,
-        chargingOnly: Boolean? = null,
-        notify: Boolean = true,
-        changeUrl: String? = null,
-        restoreInput: String = "",
-    ): QueuedEvent? {
+    private suspend fun enqueuePlanNow(request: EnqueueRequest): QueuedEvent? {
+        val plan = request.plan
+        val scheduledAtMillis = request.scheduledAtMillis
+        val chargingOnly = request.chargingOnly
+        val notify = request.notify
+        val changeUrl = request.changeUrl
+        val restoreInput = request.restoreInput
         if (plan.specs.isEmpty()) {
             messages.showRes(R.string.ui_select_at_least_one_item_to_download)
             return null
@@ -725,7 +701,7 @@ class HomeController(
             changeUrl = changeUrl,
             restoreInput = restoreInput,
         )
-        if (scheduledAtMillis > System.currentTimeMillis()) {
+        if (scheduledAtMillis > clock()) {
             platform.scheduleDownload(
                 scheduledAtMillis = scheduledAtMillis,
                 wifiOnly = plan.wifiOnly ?: settings.wifiOnly,
@@ -758,8 +734,4 @@ class HomeController(
         }
     }
 
-    private companion object {
-        const val PROBE_CACHE_TTL_MILLIS = 15 * 60 * 1000L
-        const val PROBE_CACHE_MAX_ENTRIES = 16
-    }
 }

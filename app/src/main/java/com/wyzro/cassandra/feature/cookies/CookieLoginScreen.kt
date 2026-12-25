@@ -48,8 +48,8 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.wyzro.cassandra.R
-import com.wyzro.cassandra.core.security.CookieCapture
-import com.wyzro.cassandra.core.security.CookieRecord
+import com.wyzro.cassandra.feature.cookies.CookieCapture
+import com.wyzro.cassandra.core.model.CookieRecord
 import com.wyzro.cassandra.core.util.Formatting
 import com.wyzro.cassandra.core.util.Urls
 import com.wyzro.cassandra.ui.PageTopBar

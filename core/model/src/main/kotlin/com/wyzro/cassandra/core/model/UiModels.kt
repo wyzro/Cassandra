@@ -1,5 +1,8 @@
 package com.wyzro.cassandra.core.model
 
+import kotlinx.serialization.Serializable
+import java.io.File
+
 /**
  * Lightweight task projection for lists, badges, and notifications. It
  * deliberately excludes the stored specification and process/temp internals
@@ -122,3 +125,108 @@ data class ObservedSourceUi(
     val createdAtMillis: Long,
     val updatedAtMillis: Long,
 )
+
+/** One SponsorBlock segment, in seconds from the start of the video. */
+data class SponsorSegment(
+    val startSeconds: Double,
+    val endSeconds: Double,
+    val category: String,
+    val actionType: String = "skip",
+)
+
+/** Community replacement title and thumbnail for a video, when trusted. */
+data class DeArrowBranding(
+    val title: String? = null,
+    val thumbnailUrl: String? = null,
+)
+
+enum class PotPingResult {
+    OK,
+    INVALID_URL,
+    UNREACHABLE,
+    BAD_RESPONSE,
+}
+
+data class UpdateInfo(
+    val version: String,
+    val notes: String,
+    val apkUrl: String,
+    val apkName: String,
+    val checksumUrl: String? = null,
+    val expectedSha256: String? = null,
+)
+
+enum class UpdateErrorKind {
+    NETWORK,
+    HTTP,
+    INVALID_ASSET,
+    NO_ASSET,
+    CHECKSUM,
+    PACKAGE,
+    BUSY,
+}
+
+class UpdateException(
+    val kind: UpdateErrorKind,
+    message: String,
+    cause: Throwable? = null,
+) : Exception(message, cause)
+
+@Serializable
+data class CookieRecord(
+    val domain: String,
+    val includeSubdomains: Boolean = true,
+    val path: String = "/",
+    val secure: Boolean = true,
+    val expiresAtSeconds: Long = 0,
+    val name: String,
+    val value: String,
+    val httpOnly: Boolean = false,
+)
+
+data class CookieImportPreview(
+    val records: List<CookieRecord>,
+    val domains: List<String>,
+    val earliestExpiryMillis: Long,
+)
+
+enum class EngineState {
+    NOT_INITIALIZED,
+    INITIALIZING,
+    READY,
+    UPDATING,
+    UPDATE_STUCK,
+    FAILED,
+}
+
+enum class EngineFreshnessStatus {
+    CURRENT,
+    UPDATED,
+    FAILED,
+}
+
+data class EngineFreshnessResult(
+    val status: EngineFreshnessStatus,
+    val versionBefore: String,
+    val versionAfter: String,
+    val message: String,
+) {
+    val canRetryAfterEngineUpdate: Boolean
+        get() = status != EngineFreshnessStatus.FAILED
+}
+
+class EngineCanceledException : Exception("Download canceled.")
+
+class EngineExecutionException(
+    val output: String,
+    val exitCode: Int = 1,
+    cause: Throwable? = null,
+) : Exception(output.lineSequence().lastOrNull { it.isNotBlank() } ?: "Download engine failed.", cause)
+
+/** Provider plugin location and address passed to the engine. */
+data class PotProviderInjection(
+    val pluginDir: File,
+    val baseUrl: String,
+) {
+    override fun toString(): String = "PotProviderInjection(pluginDir=$pluginDir)"
+}

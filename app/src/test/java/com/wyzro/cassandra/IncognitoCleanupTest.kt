@@ -12,6 +12,8 @@ import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.model.DownloadSpec
 import com.wyzro.cassandra.core.security.AesGcmSecretCipher
 import com.wyzro.cassandra.core.security.PrivacyMigration
+import com.wyzro.cassandra.core.model.SecretProtection
+import com.wyzro.cassandra.core.model.SecretProtector
 import com.wyzro.cassandra.core.security.SecretVault
 import com.wyzro.cassandra.core.data.decryptedArguments
 import com.wyzro.cassandra.core.settings.SettingsStore
@@ -41,10 +43,15 @@ class IncognitoCleanupTest {
 
     private lateinit var database: CassandraDatabase
 
+    private lateinit var secretVault: SecretVault
+    private var previousProtector: SecretProtector? = null
+
     @Before
     fun setUp() {
         val key = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
-        SecretVault.cipher = AesGcmSecretCipher { key }
+        secretVault = SecretVault(AesGcmSecretCipher { key })
+        previousProtector = SecretProtection.protector
+        SecretProtection.protector = secretVault
         val context = ApplicationProvider.getApplicationContext<Context>()
         database = Room.inMemoryDatabaseBuilder(context, CassandraDatabase::class.java)
             .allowMainThreadQueries()
@@ -54,7 +61,7 @@ class IncognitoCleanupTest {
     @After
     fun tearDown() {
         database.close()
-        SecretVault.cipher = SecretVault.keystoreCipher()
+        SecretProtection.protector = previousProtector
     }
 
     private fun task(
@@ -183,7 +190,7 @@ class IncognitoCleanupTest {
             ),
         )
 
-        PrivacyMigration(database, SettingsStore(context, json), json).run()
+        PrivacyMigration(database, SettingsStore(context, json), json, secretVault).run()
 
         val paused = database.downloadTasks().getById("paused-incognito")!!
         assertEquals("https://example.test/watch?v=secret-id", paused.url)
@@ -224,7 +231,7 @@ class IncognitoCleanupTest {
         )
 
         // A second pass is a no-op for already migrated rows.
-        PrivacyMigration(database, SettingsStore(context, json), json).run()
+        PrivacyMigration(database, SettingsStore(context, json), json, secretVault).run()
         assertEquals(
             paused.specJson,
             database.downloadTasks().getById("paused-incognito")!!.specJson,

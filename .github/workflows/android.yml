@@ -71,11 +71,20 @@ jobs:
                 case "$file" in
                   app/src/main/java/com/wyzro/cassandra/feature/*|\
                   app/src/main/java/com/wyzro/cassandra/ui/*|\
+                  app/src/main/java/com/wyzro/cassandra/MainActivity.kt|\
+                  app/src/main/java/com/wyzro/cassandra/QuickDownloadActivity.kt|\
+                  app/src/main/java/com/wyzro/cassandra/CassandraApplication.kt|\
+                  app/src/main/java/com/wyzro/cassandra/AppContainer.kt|\
+                  app/src/main/AndroidManifest.xml|\
+                  core/model/src/main/kotlin/com/wyzro/cassandra/core/model/UiModels.kt|\
+                  core/model/src/main/kotlin/com/wyzro/cassandra/core/settings/AppSettings.kt|\
+                  gradle/libs.versions.toml|app/build.gradle.kts|\
                   app/src/main/res/*|app/src/test/snapshots/*|\
                   *ScreenshotTest.kt|*ScreenshotFixture.kt)
                     ui=true; code=true; app=true ;;
                   app/src/main/*|app/src/androidTest/*|core/*|\
-                  *.kts|gradle/*|gradle.properties|scripts/ci-emulator.sh)
+                  *.kts|gradle/*|gradle.properties|config/*|.editorconfig|\
+                  scripts/ci-emulator.sh)
                     code=true; app=true ;;
                   app/src/test/*|scripts/check_translations.py)
                     code=true ;;
@@ -115,22 +124,26 @@ jobs:
       - uses: gradle/actions/setup-gradle@0b6dd653ba04f4f93bf581ec31e66cbd7dcb644d # v4
         with:
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
-      - name: Unit tests
-        timeout-minutes: 10
+      - name: Unit tests and coverage
+        timeout-minutes: 12
         run: >-
-          ./gradlew :core:model:test
-          :app:testDebugUnitTest -PexcludeScreenshotTests --stacktrace
-      - name: Screenshot tests
-        if: needs.changes.outputs.ui == 'true'
-        continue-on-error: true
-        timeout-minutes: 15
-        run: ./gradlew :app:verifyRoborazziDebug --stacktrace
+          ./gradlew :core:model:koverXmlReport
+          :app:koverXmlReportDebug -PexcludeScreenshotTests --stacktrace
       - name: Lint
         timeout-minutes: 10
         run: ./gradlew :app:lintDebug :app:lintRelease --stacktrace
+      - name: Static analysis
+        timeout-minutes: 10
+        run: >-
+          ./gradlew :app:detekt :core:model:detekt
+          :app:ktlintCheck :core:model:ktlintCheck --stacktrace
       - name: Debug APK
         timeout-minutes: 10
         run: ./gradlew :app:assembleDebug --stacktrace
+      - name: Screenshot tests
+        if: needs.changes.outputs.ui == 'true'
+        timeout-minutes: 15
+        run: ./gradlew :app:verifyRoborazziDebug --stacktrace
       - name: Release ABI APKs
         if: needs.changes.outputs.full == 'true'
         timeout-minutes: 20
@@ -143,6 +156,15 @@ jobs:
           path: |
             app/build/outputs/roborazzi/**
             app/build/reports/tests/**
+          if-no-files-found: ignore
+      - name: Upload coverage reports
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: coverage-reports
+          path: |
+            app/build/reports/kover/**
+            core/model/build/reports/kover/**
           if-no-files-found: ignore
       - name: Upload unsigned release APKs and mapping
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -312,7 +334,10 @@ jobs:
           :core:model:test :app:verifyRoborazziDebug
           :app:lintDebug :app:lintRelease
           :app:assembleDebug :app:assembleRelease
-          :app:assembleDebugAndroidTest --stacktrace
+          :app:assembleDebugAndroidTest
+          :core:model:koverXmlReport :app:koverXmlReportDebug
+          :app:detekt :core:model:detekt
+          :app:ktlintCheck :core:model:ktlintCheck --stacktrace
       - name: Upload metadata to commit
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()

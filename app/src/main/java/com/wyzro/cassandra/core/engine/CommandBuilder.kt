@@ -1,5 +1,7 @@
 package com.wyzro.cassandra.core.engine
 
+import com.wyzro.cassandra.core.model.PotProviderInjection
+
 import com.wyzro.cassandra.core.model.DownloadMode
 import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.model.DownloadSpec

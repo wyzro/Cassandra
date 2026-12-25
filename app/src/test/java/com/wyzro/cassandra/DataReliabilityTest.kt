@@ -19,7 +19,7 @@ import com.wyzro.cassandra.core.data.ObservedSourceEntity
 import com.wyzro.cassandra.core.data.TaskLogEntity
 import com.wyzro.cassandra.core.data.cassandraInMemoryDatabase
 import com.wyzro.cassandra.core.engine.DownloadManager
-import com.wyzro.cassandra.core.engine.EngineExecutionException
+import com.wyzro.cassandra.core.model.EngineExecutionException
 import com.wyzro.cassandra.core.engine.EngineGateway
 import com.wyzro.cassandra.core.engine.ErrorClassifier
 import com.wyzro.cassandra.core.engine.GatewayResponse

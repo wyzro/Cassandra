@@ -69,10 +69,8 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.unit.dp
 import com.wyzro.cassandra.R
 import com.wyzro.cassandra.core.model.CookieProfileUi
-import com.wyzro.cassandra.core.security.CookieCapture
-import com.wyzro.cassandra.core.security.CookieImportPreview
-import com.wyzro.cassandra.core.security.NetscapeCookies
-import com.wyzro.cassandra.feature.CassandraViewModel
+import com.wyzro.cassandra.core.model.CookieImportPreview
+import com.wyzro.cassandra.feature.CookiesRoute
 import com.wyzro.cassandra.ui.EmptyState
 import com.wyzro.cassandra.ui.AdaptivePage
 import com.wyzro.cassandra.ui.PageTopBar
@@ -216,7 +214,7 @@ internal class CookieActions(
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun CookieProfilesScreen(
-    viewModel: CassandraViewModel,
+    viewModel: CookiesRoute,
     onBack: () -> Unit,
     showBack: Boolean = true,
     onOpenHome: () -> Unit,
@@ -269,13 +267,8 @@ fun CookieProfilesScreen(
     ) { uri ->
         if (uri != null) {
             scope.launch {
-                val text = withContext(Dispatchers.IO) {
-                    context.contentResolver.openInputStream(uri)
-                        ?.bufferedReader()
-                        ?.use { it.readText() }
-                        .orEmpty()
-                }
-                runCatching { NetscapeCookies.preview(text) }
+                val text = viewModel.readTextDocument(uri.toString())
+                runCatching { viewModel.previewCookieImport(text) }
                     .onSuccess { preview ->
                         importText = text
                         importPreview = preview
@@ -297,12 +290,8 @@ fun CookieProfilesScreen(
         if (uri != null && profileId != null) {
             scope.launch {
                 runCatching {
-                    val text = viewModel.exportCookies(profileId)
-                    withContext(Dispatchers.IO) {
-                        context.contentResolver.openOutputStream(uri, "w")
-                            ?.bufferedWriter()
-                            ?.use { it.write(text) }
-                            ?: error("Could not open the export file.")
+                    check(viewModel.exportCookiesTo(uri.toString(), profileId)) {
+                        "Could not open the export file."
                     }
                 }.onSuccess {
                     viewModel.showMessage(resources.getString(R.string.ui_cookie_profile_exported_keep_the_file_private))
@@ -374,19 +363,21 @@ fun CookieProfilesScreen(
 
     CookieDialogsHost(
         loginSetup = loginSetup,
-        loginSetupLabelState = loginSetupLabelState,
         existingLoginSetup = existingLoginSetup,
-        existingLoginSetupIdState = existingLoginSetupIdState,
-        activeLoginState = activeLoginState,
-        importTextState = importTextState,
-        importPreviewState = importPreviewState,
         pendingExport = pendingExport,
-        pendingExportDialogIdState = pendingExportDialogIdState,
-        pendingExportIdState = pendingExportIdState,
         pendingDelete = pendingDelete,
-        pendingDeleteIdState = pendingDeleteIdState,
-        showClearAllState = showClearAllState,
-        showSiteListState = showSiteListState,
+        state = CookieDialogState(
+            loginSetupLabel = loginSetupLabelState,
+            existingLoginSetupId = existingLoginSetupIdState,
+            activeLogin = activeLoginState,
+            importText = importTextState,
+            importPreview = importPreviewState,
+            pendingExportDialogId = pendingExportDialogIdState,
+            pendingExportId = pendingExportIdState,
+            pendingDeleteId = pendingDeleteIdState,
+            showClearAll = showClearAllState,
+            showSiteList = showSiteListState,
+        ),
         exportLauncher = exportLauncher,
         actions = actions,
     )
@@ -437,7 +428,7 @@ internal fun CookieProfilesTopBar(
                             },
                             onClick = {
                                 menuExpanded = false
-                                CookieCapture.clearAllWebViewData(context)
+                                viewModel.clearWebViewData()
                                 actions.showMessage(
                                     resources.getString(
                                         R.string.ui_login_browser_data_cleared,
@@ -552,35 +543,39 @@ internal fun LazyListScope.cookieProfilesSection(
     }
 }
 
+internal class CookieDialogState(
+    val loginSetupLabel: MutableState<String?>,
+    val existingLoginSetupId: MutableState<String?>,
+    val activeLogin: MutableState<LoginRequest?>,
+    val importText: MutableState<String>,
+    val importPreview: MutableState<CookieImportPreview?>,
+    val pendingExportDialogId: MutableState<String?>,
+    val pendingExportId: MutableState<String?>,
+    val pendingDeleteId: MutableState<String?>,
+    val showClearAll: MutableState<Boolean>,
+    val showSiteList: MutableState<Boolean>,
+)
+
 @Composable
 internal fun CookieDialogsHost(
     loginSetup: LoginPreset?,
-    loginSetupLabelState: MutableState<String?>,
     existingLoginSetup: CookieProfileUi?,
-    existingLoginSetupIdState: MutableState<String?>,
-    activeLoginState: MutableState<LoginRequest?>,
-    importTextState: MutableState<String>,
-    importPreviewState: MutableState<CookieImportPreview?>,
     pendingExport: CookieProfileUi?,
-    pendingExportDialogIdState: MutableState<String?>,
-    pendingExportIdState: MutableState<String?>,
     pendingDelete: CookieProfileUi?,
-    pendingDeleteIdState: MutableState<String?>,
-    showClearAllState: MutableState<Boolean>,
-    showSiteListState: MutableState<Boolean>,
+    state: CookieDialogState,
     exportLauncher: ManagedActivityResultLauncher<String, Uri?>,
     actions: CookieActions,
 ) {
-    var loginSetupLabel by loginSetupLabelState
-    var existingLoginSetupId by existingLoginSetupIdState
-    var activeLogin by activeLoginState
-    var importText by importTextState
-    var importPreview by importPreviewState
-    var pendingExportDialogId by pendingExportDialogIdState
-    var pendingExportId by pendingExportIdState
-    var pendingDeleteId by pendingDeleteIdState
-    var showClearAll by showClearAllState
-    var showSiteList by showSiteListState
+    var loginSetupLabel by state.loginSetupLabel
+    var existingLoginSetupId by state.existingLoginSetupId
+    var activeLogin by state.activeLogin
+    var importText by state.importText
+    var importPreview by state.importPreview
+    var pendingExportDialogId by state.pendingExportDialogId
+    var pendingExportId by state.pendingExportId
+    var pendingDeleteId by state.pendingDeleteId
+    var showClearAll by state.showClearAll
+    var showSiteList by state.showSiteList
     if (showSiteList) {
         SiteListDialog(
             onDismiss = { showSiteList = false },

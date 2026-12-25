@@ -2,8 +2,6 @@ package com.wyzro.cassandra
 
 import android.app.Application
 import androidx.work.Configuration
-import com.wyzro.cassandra.core.model.SecretProtection
-import com.wyzro.cassandra.core.security.SecretVault
 import com.wyzro.cassandra.worker.WorkScheduler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -23,7 +21,6 @@ class CassandraApplication : Application(), Configuration.Provider {
 
     override fun onCreate() {
         super.onCreate()
-        SecretProtection.protector = SecretVault
         container = AppContainer(this)
         container.notifications.createChannels()
         WorkScheduler.schedulePeriodic(this)

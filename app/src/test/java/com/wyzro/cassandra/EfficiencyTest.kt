@@ -12,10 +12,10 @@ import com.wyzro.cassandra.core.domain.SettingsRepository
 import com.wyzro.cassandra.core.domain.TaskRepository
 import com.wyzro.cassandra.core.domain.TemplateRepository
 import com.wyzro.cassandra.core.domain.TemporaryFileCleaner
-import com.wyzro.cassandra.core.engine.EngineFreshnessResult
-import com.wyzro.cassandra.core.engine.EngineFreshnessStatus
-import com.wyzro.cassandra.core.engine.EngineState
-import com.wyzro.cassandra.core.engine.PotProviderInjection
+import com.wyzro.cassandra.core.model.EngineFreshnessResult
+import com.wyzro.cassandra.core.model.EngineFreshnessStatus
+import com.wyzro.cassandra.core.model.EngineState
+import com.wyzro.cassandra.core.model.PotProviderInjection
 import com.wyzro.cassandra.core.model.CookieProfileUi
 import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.model.DownloadSpec
@@ -27,9 +27,9 @@ import com.wyzro.cassandra.core.model.TaskLogUi
 import com.wyzro.cassandra.core.model.TaskSummary
 import com.wyzro.cassandra.core.model.TemplateUi
 import com.wyzro.cassandra.core.model.UpdateChannel
-import com.wyzro.cassandra.core.security.CookieRecord
+import com.wyzro.cassandra.core.model.CookieRecord
 import com.wyzro.cassandra.core.settings.AppSettings
-import com.wyzro.cassandra.core.update.UpdateInfo
+import com.wyzro.cassandra.core.model.UpdateInfo
 import com.wyzro.cassandra.feature.MessageSink
 import com.wyzro.cassandra.feature.ProbeState
 import com.wyzro.cassandra.core.util.SearchSource

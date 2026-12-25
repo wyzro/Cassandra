@@ -1,5 +1,113 @@
 package com.wyzro.cassandra.feature.settings
 
+import com.wyzro.cassandra.core.model.TaskStatus
+import com.wyzro.cassandra.core.settings.AppSettings
+import com.wyzro.cassandra.core.model.TaskSummary
+import com.wyzro.cassandra.core.model.CookieProfileUi
+import androidx.compose.runtime.MutableState
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.activity.compose.ManagedActivityResultLauncher
+import android.content.res.Resources
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Archive
+import androidx.compose.material.icons.filled.BatteryChargingFull
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.CleaningServices
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Circle
+import androidx.compose.material.icons.filled.Cookie
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Engineering
+import androidx.compose.material.icons.filled.FileDownload
+import androidx.compose.material.icons.filled.FileUpload
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.filled.Terminal
+import androidx.compose.material.icons.filled.Subtitles
+import androidx.compose.material.icons.filled.ViewAgenda
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.filled.Wifi
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Slider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.documentfile.provider.DocumentFile
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.wyzro.cassandra.ui.BackgroundActivity
+import com.wyzro.cassandra.ui.theme.AccentChoices
+import com.wyzro.cassandra.core.model.EngineState
+import com.wyzro.cassandra.core.model.PotPingResult
+import com.wyzro.cassandra.core.model.QualityPreset
+import com.wyzro.cassandra.core.model.ThemeMode
+import com.wyzro.cassandra.core.model.UpdateChannel
+import com.wyzro.cassandra.core.util.AppLanguage
+import com.wyzro.cassandra.core.util.Formatting
+import com.wyzro.cassandra.core.util.LibraryInsights
+import com.wyzro.cassandra.feature.SettingsRoute
+import com.wyzro.cassandra.feature.SettingsState
+import com.wyzro.cassandra.ui.StockSearchField
+import com.wyzro.cassandra.ui.AdaptivePage
+import com.wyzro.cassandra.ui.EmptyState
+import com.wyzro.cassandra.ui.MediaThumbnail
+import com.wyzro.cassandra.ui.SectionTitle
+import com.wyzro.cassandra.ui.SettingSwitch
+import com.wyzro.cassandra.ui.SettingsGroup
+import com.wyzro.cassandra.ui.StatusChip
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.ui.text.input.KeyboardType
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.TopAppBarScrollBehavior
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.material3.ElevatedCard
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -316,4 +424,279 @@ internal fun EditorSwitch(
             .fillMaxWidth()
             .clickable(role = Role.Switch) { onCheckedChange(!checked) },
     )
+}
+
+@Composable
+internal fun SettingsDialogsHost(
+    settings: AppSettings,
+    cookieProfiles: List<CookieProfileUi>,
+    templates: List<TemplateUi>,
+    observedSources: List<ObservedSourceUi>,
+    context: Context,
+    tasks: List<TaskSummary>,
+    clearAction: ClearAction?,
+    state: SettingsDialogState,
+    actions: SettingsActions,
+) {
+    var templateEditorId by state.templateEditorId
+    var creatingTemplate by state.creatingTemplate
+    var observedEditorId by state.observedEditorId
+    var creatingObserved by state.creatingObserved
+    var clearActionName by state.clearActionName
+    var showDeleteDuplicates by state.showDeleteDuplicates
+    var showLicense by state.showLicense
+    var showNotices by state.showNotices
+    val templateEditor = templates.firstOrNull { it.id == templateEditorId }
+    if (creatingTemplate || templateEditor != null) {
+        TemplateEditorDialog(
+            template = templateEditor,
+            initialOptions = settings.defaultOptions,
+            cookieProfiles = cookieProfiles,
+            onDismiss = {
+                creatingTemplate = false
+                templateEditorId = null
+            },
+            onSave = { name, arguments, options ->
+                actions.saveTemplate(
+                    templateEditor?.id,
+                    name,
+                    arguments,
+                    options,
+                )
+                creatingTemplate = false
+                templateEditorId = null
+            },
+        )
+    }
+
+    val observedEditor = observedSources.firstOrNull { it.id == observedEditorId }
+    if (creatingObserved || observedEditor != null) {
+        ObservedSourceEditorDialog(
+            source = observedEditor,
+            initialOptions = settings.defaultOptions,
+            cookieProfiles = cookieProfiles,
+            templates = templates,
+            onDismiss = {
+                creatingObserved = false
+                observedEditorId = null
+            },
+            onSave = { label, url, options, interval, wifiOnly, chargingOnly, enabled ->
+                actions.saveObservedSource(
+                    observedEditor?.id,
+                    label,
+                    url,
+                    options,
+                    interval,
+                    wifiOnly,
+                    chargingOnly,
+                    enabled,
+                )
+                creatingObserved = false
+                observedEditorId = null
+            },
+        )
+    }
+
+    if (showDeleteDuplicates) {
+        AlertDialog(
+            onDismissRequest = { showDeleteDuplicates = false },
+            title = { Text(stringResource(R.string.duplicates_confirm_title)) },
+            text = { Text(stringResource(R.string.duplicates_confirm_body)) },
+            confirmButton = {
+                TextButton(onClick = {
+                        LibraryInsights.duplicateGroups(tasks).forEach { group ->
+                            group.removable.forEach {
+                                actions.remove(it.id, true)
+                            }
+                        }
+                        showDeleteDuplicates = false
+                    },
+                ) { Text(stringResource(R.string.duplicates_delete_others)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteDuplicates = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
+    }
+
+    clearAction?.let { action ->
+        val title = when (action) {
+            ClearAction.HISTORY -> "Clear download history?"
+            ClearAction.LOGS -> "Clear all task logs?"
+            ClearAction.ARCHIVE -> "Clear download archive?"
+            ClearAction.TEMPORARY -> "Clear cache and temporary files?"
+        }
+        val message = when (action) {
+            ClearAction.HISTORY -> "Finished entries will be removed. Files stay in storage."
+            ClearAction.LOGS -> "Stored engine output for every task will be removed."
+            ClearAction.ARCHIVE -> "Previously downloaded items may be queued again."
+            ClearAction.TEMPORARY ->
+                "Cache and finished temporary files will be removed. Active and paused " +
+                    "partial downloads are kept."
+        }
+        AlertDialog(
+            onDismissRequest = { clearActionName = null },
+            title = { Text(title) },
+            text = { Text(message) },
+            confirmButton = {
+                TextButton(onClick = {
+                        when (action) {
+                            ClearAction.HISTORY -> actions.clearHistory()
+                            ClearAction.LOGS -> actions.clearLogs()
+                            ClearAction.ARCHIVE -> actions.clearDownloadArchive()
+                            ClearAction.TEMPORARY -> actions.clearTemporaryFiles()
+                        }
+                        clearActionName = null
+                    },
+                ) {
+                    Text(stringResource(R.string.bulk_clear_selection))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { clearActionName = null }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
+    }
+
+    if (showLicense) {
+        AlertDialog(
+            onDismissRequest = { showLicense = false },
+            title = {
+                Text(
+                    stringResource(R.string.about_license) + " · " +
+                        stringResource(R.string.about_license_value),
+                )
+            },
+            text = { Text(stringResource(R.string.about_license_body)) },
+            confirmButton = {
+                TextButton(onClick = {
+                        runCatching {
+                            context.startActivity(
+                                Intent(
+                                    Intent.ACTION_VIEW,
+                                    Uri.parse(
+                                        "https://github.com/wyzro/Cassandra/blob/main/LICENSE",
+                                    ),
+                                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                            )
+                        }
+                    },
+                ) {
+                    Text(stringResource(R.string.about_license_open))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showLicense = false }) {
+                    Text(stringResource(R.string.ui_close))
+                }
+            },
+        )
+    }
+
+    if (showNotices) {
+        AlertDialog(
+            onDismissRequest = { showNotices = false },
+            title = { Text(stringResource(R.string.ui_third_party_notices)) },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        "Cassandra includes or uses the following open-source components. " +
+                            "Each component remains under its own license.",
+                    )
+                    listOf(
+                        "yt-dlp — Unlicense",
+                        "youtubedl-android — GPL-3.0",
+                        "FFmpeg — LGPL/GPL components depending on build configuration",
+                        "aria2 — GPL-2.0-or-later",
+                        "Python — Python Software Foundation License",
+                        "QuickJS — MIT",
+                        "AndroidX and Jetpack Compose — Apache-2.0",
+                        "Kotlin and kotlinx libraries — Apache-2.0",
+                        "Coil — Apache-2.0",
+                        "Jackson, Commons IO, and Commons Compress — Apache-2.0",
+                    ).forEach { notice ->
+                        Text("• $notice", style = MaterialTheme.typography.bodyMedium)
+                    }
+                    Text(
+                        "Source code and license texts are available from each project. " +
+                            "Cassandra source is available under GPL-3.0.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showNotices = false }) {
+                    Text(stringResource(R.string.ui_close))
+                }
+            },
+        )
+    }
+}
+
+internal class SettingsLaunchers(
+    val destination: ManagedActivityResultLauncher<Uri?, Uri?>,
+    val backupExport: ManagedActivityResultLauncher<String, Uri?>,
+    val backupImport: ManagedActivityResultLauncher<Array<String>, Uri?>,
+)
+
+@Composable
+internal fun rememberSettingsLaunchers(
+    context: Context,
+    resources: Resources,
+    destinationTargetState: MutableState<String>,
+    actions: SettingsActions,
+): SettingsLaunchers {
+    var destinationTarget by destinationTargetState
+        val destinationLauncher = rememberLauncherForActivityResult(
+            ActivityResultContracts.OpenDocumentTree(),
+        ) { uri ->
+            if (uri != null) {
+                val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                    Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                runCatching {
+                    context.contentResolver.takePersistableUriPermission(uri, flags)
+                }
+                val label = DocumentFile.fromTreeUri(context, uri)?.name
+                    ?: uri.lastPathSegment
+                    ?: "Selected folder"
+                actions.updateSettings {
+                    when (destinationTarget) {
+                        "video" -> it.copy(
+                            videoDestinationUri = uri.toString(),
+                            videoDestinationLabel = label,
+                        )
+                        "audio" -> it.copy(
+                            audioDestinationUri = uri.toString(),
+                            audioDestinationLabel = label,
+                        )
+                        else -> it.copy(
+                            destinationUri = uri.toString(),
+                            destinationLabel = label,
+                        )
+                    }
+                }
+                actions.showMessage(resources.getString(R.string.ui_download_folder_updated))
+            }
+        }
+
+        val backupExportLauncher = rememberLauncherForActivityResult(
+            ActivityResultContracts.CreateDocument("application/json"),
+        ) { uri ->
+            actions.writePendingBackup(uri?.toString())
+        }
+
+        val backupImportLauncher = rememberLauncherForActivityResult(
+            ActivityResultContracts.OpenDocument(),
+        ) { uri ->
+            if (uri != null) actions.importBackupFrom(uri.toString())
+        }
+    return SettingsLaunchers(destinationLauncher, backupExportLauncher, backupImportLauncher)
 }

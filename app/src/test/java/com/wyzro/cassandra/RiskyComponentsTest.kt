@@ -11,8 +11,8 @@ import androidx.work.testing.TestListenableWorkerBuilder
 import com.wyzro.cassandra.core.data.DownloadTaskEntity
 import com.wyzro.cassandra.core.data.TaskLogEntity
 import com.wyzro.cassandra.core.data.cassandraInMemoryDatabase
-import com.wyzro.cassandra.core.security.CookieCapture
-import com.wyzro.cassandra.core.security.CookieRecord
+import com.wyzro.cassandra.feature.cookies.CookieCapture
+import com.wyzro.cassandra.core.model.CookieRecord
 import com.wyzro.cassandra.core.security.CookieVault
 import com.wyzro.cassandra.core.settings.SettingsStore
 import com.wyzro.cassandra.core.storage.StoragePublisher

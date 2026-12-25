@@ -77,6 +77,15 @@ enum class QueueOutcome {
     HALTED,
 }
 
+internal class DownloadAttemptState(var currentSpec: DownloadSpec) {
+    var freshRetries = 0
+    var engineUpdateRetried = false
+    var musicMetadataRetried = false
+    var potProviderRetried = false
+    var potProviderDisabled = false
+    var mediaBytesSeen = false
+}
+
 class DownloadManager(
     context: Context,
     private val database: CassandraDatabase,
@@ -129,6 +138,9 @@ class DownloadManager(
     private val deletePartialRequests = ConcurrentHashMap<String, Boolean>()
     private val activeProcessIds = ConcurrentHashMap<String, MutableSet<String>>()
     private val controlLocks = RefCountedMutexMap()
+    private val postProcessor = DownloadPostProcessor(appContext, lyricsFetcher) { id, level, message, incognito ->
+        log(id, level, message, incognito)
+    }
 
     // While the foreground service is alive it owns the active
     // notification; progress writes then skip their own rebuild.
@@ -1040,7 +1052,7 @@ class DownloadManager(
                 cookieFile = cookieVault.materialize(cookieProfileId, taskId)
             }
             val outputTemplate = storagePublisher.outputTemplate(taskId, spec.options.filenameTemplate)
-            val music = prepareMusic(taskId, spec, tempDirectory)
+            val music = postProcessor.prepareMusic(taskId, spec, tempDirectory)
             val (result, currentSpec) = downloadWithRetries(
                 taskId = taskId,
                 spec = spec,
@@ -1050,8 +1062,8 @@ class DownloadManager(
                 settings = settings,
                 lyrics = music.lyrics,
             )
-            applyMusicFiles(taskId, currentSpec, result, music)
-            applyBurnSubtitles(taskId, currentSpec, result)
+            postProcessor.applyMusicFiles(taskId, currentSpec, result, music)
+            postProcessor.applyBurnSubtitles(taskId, currentSpec, result)
             if (desiredTerminalStatus[taskId] != null) {
                 // Pause/cancel landed after the download finished but
                 // before publishing; honor it and keep partial files for
@@ -1105,13 +1117,7 @@ class DownloadManager(
         settings: AppSettings,
         lyrics: LyricsResult? = null,
     ): Pair<EngineResult, DownloadSpec> {
-        var currentSpec = spec
-        var freshRetries = 0
-        var engineUpdateRetried = false
-        var musicMetadataRetried = false
-        var potProviderRetried = false
-        var potProviderDisabled = false
-        var mediaBytesSeen = false
+        val attempt = DownloadAttemptState(spec)
         var lastNotificationWrite = 0L
         val reporter = TaskProgressReporter(
             applyProgress = { progress ->
@@ -1154,10 +1160,10 @@ class DownloadManager(
             try {
                 while (true) {
                     val attemptProcessId = when {
-                        musicMetadataRetried -> "$processId-musicless"
-                        freshRetries > 0 -> "$processId-fresh$freshRetries"
-                        engineUpdateRetried -> "$processId-engine"
-                        potProviderRetried -> "$processId-potless"
+                        attempt.musicMetadataRetried -> "$processId-musicless"
+                        attempt.freshRetries > 0 -> "$processId-fresh${attempt.freshRetries}"
+                        attempt.engineUpdateRetried -> "$processId-engine"
+                        attempt.potProviderRetried -> "$processId-potless"
                         else -> processId
                     }
                     // Resolved per attempt from the current settings,
@@ -1170,40 +1176,40 @@ class DownloadManager(
                     } catch (error: Exception) {
                         settings
                     }
-                    val potProvider = if (potProviderDisabled) {
+                    val potProvider = if (attempt.potProviderDisabled) {
                         null
                     } else {
                         engine.potProviderInjection(
                             settings = attemptSettings,
-                            url = currentSpec.url,
-                            extractor = currentSpec.extractor,
-                            options = currentSpec.options,
-                            incognito = currentSpec.incognito ||
+                            url = attempt.currentSpec.url,
+                            extractor = attempt.currentSpec.extractor,
+                            options = attempt.currentSpec.options,
+                            incognito = attempt.currentSpec.incognito ||
                                 attemptSettings.incognito,
                         )
                     }
                     try {
                         val result = withActiveProcess(taskId, attemptProcessId) {
                             engine.download(
-                                spec = currentSpec,
+                                spec = attempt.currentSpec,
                                 processId = attemptProcessId,
                                 context = CommandContext(
                                     outputTemplate = outputTemplate,
                                     cookieFile = cookieFile,
                                     potProvider = potProvider,
-                                    lyrics = if (musicMetadataRetried) null else lyrics,
-                                    includeMusicMetadata = !musicMetadataRetried,
+                                    lyrics = if (attempt.musicMetadataRetried) null else lyrics,
+                                    includeMusicMetadata = !attempt.musicMetadataRetried,
                                 ),
                                 onProgress = { progress ->
                                     if (progress.downloadedBytes > 0) {
-                                        mediaBytesSeen = true
+                                        attempt.mediaBytesSeen = true
                                     }
                                     reporter.onProgress(progress)
                                 },
                                 onLog = reporter::onLog,
                             )
                         }
-                        return@supervisorScope result to currentSpec
+                        return@supervisorScope result to attempt.currentSpec
                     } catch (error: CancellationException) {
                         throw error
                     } catch (error: EngineCanceledException) {
@@ -1216,18 +1222,18 @@ class DownloadManager(
                             else -> ErrorClassifier.classifyLocal(error)
                         }
                         val musicEntries = CommandBuilder.musicMetadataEntries(
-                            currentSpec.options,
+                            attempt.currentSpec.options,
                             lyrics,
                         )
                         val outputText = (error as? EngineExecutionException)
                             ?.output.orEmpty()
-                        if (!musicMetadataRetried && musicEntries.isNotEmpty() &&
+                        if (!attempt.musicMetadataRetried && musicEntries.isNotEmpty() &&
                             desiredTerminalStatus[taskId] == null &&
                             (classified.kind == ErrorKind.POST_PROCESSING ||
                                 "[Metadata]" in outputText ||
                                 "Adding metadata" in outputText)
                         ) {
-                            musicMetadataRetried = true
+                            attempt.musicMetadataRetried = true
                             log(
                                 taskId,
                                 "warning",
@@ -1239,16 +1245,16 @@ class DownloadManager(
                         }
                         if (DownloadRetryPolicy.shouldRetryWithoutPotProvider(
                                 usedPotProvider = potProvider != null,
-                                alreadyRetried = potProviderRetried,
-                                mediaBytesSeen = mediaBytesSeen,
+                                alreadyRetried = attempt.potProviderRetried,
+                                mediaBytesSeen = attempt.mediaBytesSeen,
                                 stopRequested = desiredTerminalStatus[taskId] != null,
                                 classified = classified,
                                 output = (error as? EngineExecutionException)
                                     ?.output.orEmpty(),
                             )
                         ) {
-                            potProviderRetried = true
-                            potProviderDisabled = true
+                            attempt.potProviderRetried = true
+                            attempt.potProviderDisabled = true
                             log(
                                 taskId,
                                 "warning",
@@ -1261,13 +1267,13 @@ class DownloadManager(
                         when (
                             val decision = DownloadRetryPolicy.decide(
                                 classified = classified,
-                                freshRetries = freshRetries,
-                                engineUpdateRetried = engineUpdateRetried,
+                                freshRetries = attempt.freshRetries,
+                                engineUpdateRetried = attempt.engineUpdateRetried,
                                 stopRequested = desiredTerminalStatus[taskId] != null,
                             )
                         ) {
                             DownloadRetryPolicy.Decision.EngineUpdate -> {
-                                engineUpdateRetried = true
+                                attempt.engineUpdateRetried = true
                                 if (activeCount() > 1) throw error
                                 log(
                                     taskId,
@@ -1287,36 +1293,36 @@ class DownloadManager(
                                 log(taskId, "info", freshness.message, spec.incognito)
                             }
                             is DownloadRetryPolicy.Decision.Fresh -> {
-                                freshRetries = decision.retryNumber
+                                attempt.freshRetries = decision.retryNumber
                                 log(
                                     taskId,
                                     "warning",
                                     if (decision.finalRetry) {
                                         "Media URL rejected. Re-analyzing and trying a compatible format " +
-                                            "(attempt $freshRetries of ${ErrorClassifier.MAX_FRESH_RETRIES})."
+                                            "(attempt ${attempt.freshRetries} of ${ErrorClassifier.MAX_FRESH_RETRIES})."
                                     } else {
                                         "Media URL rejected. Re-analyzing for fresh formats " +
-                                            "(attempt $freshRetries of ${ErrorClassifier.MAX_FRESH_RETRIES})."
+                                            "(attempt ${attempt.freshRetries} of ${ErrorClassifier.MAX_FRESH_RETRIES})."
                                     },
                                     spec.incognito,
                                 )
-                                val probeProcessId = "$processId-probe$freshRetries"
+                                val probeProcessId = "$processId-probe${attempt.freshRetries}"
                                 val fresh = withActiveProcess(taskId, probeProcessId) {
                                     engine.probe(
-                                        url = currentSpec.url,
+                                        url = attempt.currentSpec.url,
                                         flatPlaylist = false,
-                                        options = currentSpec.options,
+                                        options = attempt.currentSpec.options,
                                         cookieFile = cookieFile,
                                         processId = probeProcessId,
                                         potProvider = potProvider,
                                     )
                                 }
-                                currentSpec = DownloadRetryPolicy.refreshedSpec(
-                                    current = currentSpec,
+                                attempt.currentSpec = DownloadRetryPolicy.refreshedSpec(
+                                    current = attempt.currentSpec,
                                     fresh = fresh,
                                     finalRetry = decision.finalRetry,
                                 )
-                                val refreshed = currentSpec.scrubbedForIncognito()
+                                val refreshed = attempt.currentSpec.scrubbedForIncognito()
                                 stateStore.updateIfStatus(
                                     taskId,
                                     setOf(TaskStatus.RUNNING, TaskStatus.PROBING),
@@ -1361,185 +1367,6 @@ class DownloadManager(
      * download proceeds without them. Incognito tasks never send the
      * track identity to a lyrics provider or fetch a cover address.
      */
-    private suspend fun prepareMusic(
-        taskId: String,
-        spec: DownloadSpec,
-        tempDirectory: File,
-    ): MusicPrep {
-        val options = spec.options
-        val wantsLyrics = options.lyricsMode != LyricsMode.OFF &&
-            options.mode != DownloadMode.SUBTITLES &&
-            options.mode != DownloadMode.CUSTOM
-        val wantsCover = options.coverArtUrl.isNotBlank() &&
-            options.mode == DownloadMode.AUDIO
-        if (spec.incognito || (!wantsLyrics && !wantsCover)) return MusicPrep()
-        return withContext(Dispatchers.IO) {
-            var lyrics: LyricsResult? = null
-            if (wantsLyrics) {
-                lyrics = runCatching {
-                    lyricsFetcher.fetch(LyricsQuery.fromSpec(spec))
-                }.getOrNull()
-                if (lyrics != null) {
-                    log(
-                        taskId,
-                        "info",
-                        "Lyrics found via ${lyrics.provider}.",
-                        spec.incognito,
-                    )
-                } else {
-                    log(
-                        taskId,
-                        "warning",
-                        "Lyrics not found; continuing without them.",
-                        spec.incognito,
-                    )
-                }
-            }
-            var coverFile: File? = null
-            if (wantsCover) {
-                coverFile = runCatching {
-                    CoverArt.download(options.coverArtUrl, tempDirectory)
-                }.getOrNull()
-                if (coverFile == null) {
-                    log(
-                        taskId,
-                        "warning",
-                        "Cover art could not be fetched; " +
-                            "continuing without it.",
-                        spec.incognito,
-                    )
-                }
-            }
-            MusicPrep(lyrics = lyrics, coverFile = coverFile)
-        }
-    }
-
-    /**
-     * Writes the .lrc sidecar beside the finished media file (so the
-     * publisher picks it up with the same base name) and remuxes the
-     * custom cover into audio. Failures only log a warning.
-     */
-    private suspend fun applyMusicFiles(
-        taskId: String,
-        spec: DownloadSpec,
-        result: EngineResult,
-        music: MusicPrep,
-    ) {
-        val options = spec.options
-        val wantsSidecar = options.lyricsMode == LyricsMode.SIDECAR ||
-            options.lyricsMode == LyricsMode.BOTH
-        if (!wantsSidecar && music.coverFile == null) return
-        withContext(Dispatchers.IO) {
-            try {
-                val mediaExtensions = setOf(
-                    "mp4", "mkv", "webm", "mov", "m4v",
-                    "m4a", "mp3", "opus", "ogg", "flac", "wav",
-                )
-                val primary = result.outputPaths
-                    .map { File(it) }
-                    .filter {
-                        it.isFile && it.length() > 0 &&
-                            it.extension.lowercase() in mediaExtensions
-                    }
-                    .maxByOrNull { it.length() }
-                if (primary == null) return@withContext
-                if (wantsSidecar) {
-                    val sidecarText = music.lyrics?.sidecarText.orEmpty()
-                    if (sidecarText.isNotBlank()) {
-                        runCatching {
-                            File(
-                                primary.parentFile,
-                                primary.nameWithoutExtension + ".lrc",
-                            ).writeText(sidecarText + "\n")
-                        }.onFailure {
-                            log(
-                                taskId,
-                                "warning",
-                                "Lyrics sidecar could not be written.",
-                                spec.incognito,
-                            )
-                        }
-                    }
-                }
-                val coverFile = music.coverFile
-                if (coverFile != null && options.mode == DownloadMode.AUDIO) {
-                    val ffmpegPath = File(
-                        appContext.applicationInfo.nativeLibraryDir,
-                        "libffmpeg.so",
-                    ).absolutePath
-                    val embedded = runCatching {
-                        CoverArt.embed(ffmpegPath, primary, coverFile)
-                    }.getOrDefault(false)
-                    if (!embedded) {
-                        log(
-                            taskId,
-                            "warning",
-                            "Cover art could not be embedded; " +
-                                "the audio file is unchanged.",
-                            spec.incognito,
-                        )
-                    }
-                }
-            } finally {
-                music.coverFile?.delete()
-            }
-        }
-    }
-
-    /**
-     * Burns the downloaded subtitle track into the video picture
-     * before publishing. Failures only log a warning; the original
-     * video and subtitle file are published unchanged.
-     */
-    private suspend fun applyBurnSubtitles(
-        taskId: String,
-        spec: DownloadSpec,
-        result: EngineResult,
-    ) {
-        val options = spec.options
-        if (!options.burnSubtitles || options.mode != DownloadMode.VIDEO) return
-        withContext(Dispatchers.IO) {
-            val picked = BurnSubtitles.pickFiles(result.outputPaths)
-            if (picked == null) {
-                log(
-                    taskId,
-                    "warning",
-                    "No subtitle track was downloaded, so nothing " +
-                        "was burned into the video.",
-                    spec.incognito,
-                )
-                return@withContext
-            }
-            val (video, subtitle) = picked
-            val ffmpegPath = File(
-                appContext.applicationInfo.nativeLibraryDir,
-                "libffmpeg.so",
-            ).absolutePath
-            val burned = runCatching {
-                BurnSubtitles.burn(ffmpegPath, video, subtitle)
-            }.getOrDefault(false)
-            if (burned) {
-                // The subtitle file was fetched only for burning;
-                // drop it unless the user also asked to keep or
-                // embed subtitle files.
-                if (!options.writeSubtitles && !options.writeAutoSubtitles &&
-                    !options.embedSubtitles
-                ) {
-                    subtitle.delete()
-                }
-            } else {
-                log(
-                    taskId,
-                    "warning",
-                    "Subtitles could not be burned into the video; " +
-                        "the original file is unchanged.",
-                    spec.incognito,
-                )
-            }
-        }
-    }
-
-    /** Returns false when pause/cancel/remove won the race during publish. */
     private suspend fun publishResult(
         taskId: String,
         currentSpec: DownloadSpec,

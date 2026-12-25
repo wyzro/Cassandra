@@ -14,7 +14,12 @@ import com.wyzro.cassandra.core.domain.SettingsRepository
 import com.wyzro.cassandra.core.domain.TaskRepository
 import com.wyzro.cassandra.core.domain.TemplateRepository
 import com.wyzro.cassandra.core.domain.TemporaryFileCleaner
+import com.wyzro.cassandra.core.engine.CommandBuilder
+import com.wyzro.cassandra.core.engine.CommunityMetadata
 import com.wyzro.cassandra.core.engine.DownloadManager
+import com.wyzro.cassandra.core.engine.ErrorClassifier
+import com.wyzro.cassandra.core.engine.PotProviderPing
+import com.wyzro.cassandra.core.engine.PotProviderUrl
 import com.wyzro.cassandra.core.engine.YtDlpEngine
 import com.wyzro.cassandra.core.model.CookieProfileUi
 import com.wyzro.cassandra.core.model.DownloadOptions
@@ -23,14 +28,18 @@ import com.wyzro.cassandra.core.model.ObservedSourceUi
 import com.wyzro.cassandra.core.model.TaskDetailUi
 import com.wyzro.cassandra.core.model.TaskLogUi
 import com.wyzro.cassandra.core.model.TemplateUi
-import com.wyzro.cassandra.core.security.CookieRecord
+import com.wyzro.cassandra.core.model.CookieRecord
 import com.wyzro.cassandra.core.security.CookieVault
+import com.wyzro.cassandra.core.security.NetscapeCookies
 import com.wyzro.cassandra.core.security.SecretVault
 import com.wyzro.cassandra.core.settings.AppSettings
 import com.wyzro.cassandra.core.settings.SettingsStore
 import com.wyzro.cassandra.core.storage.StoragePublisher
 import com.wyzro.cassandra.core.update.AppUpdater
-import com.wyzro.cassandra.core.update.UpdateInfo
+import com.wyzro.cassandra.core.model.UpdateInfo
+import com.wyzro.cassandra.core.util.LinkImportError
+import com.wyzro.cassandra.core.util.LinkImportOutcome
+import com.wyzro.cassandra.core.util.LinkImportParser
 import com.wyzro.cassandra.worker.WorkScheduler
 import java.io.File
 import java.util.UUID
@@ -238,6 +247,7 @@ class CookieRepositoryAdapter(
         vault.readBackAndDelete(profileId, file)
 
     override suspend fun exportText(profileId: String) = vault.exportText(profileId)
+    override fun previewImport(text: String) = NetscapeCookies.preview(text)
     override suspend fun markStatus(profileId: String, status: String) =
         vault.markStatus(profileId, status)
     override suspend fun setDefault(profileId: String, isDefault: Boolean) =
@@ -263,14 +273,15 @@ fun CookieProfileEntity.toUi(): CookieProfileUi = CookieProfileUi(
 class TemplateRepositoryAdapter(
     private val database: CassandraDatabase,
     private val json: Json,
+    private val secretVault: SecretVault,
 ) : TemplateRepository {
     override fun observeAll(): Flow<List<TemplateUi>> =
         database.commandTemplates().observeAll().map { templates ->
-            templates.map { it.toUi(json) }
+            templates.map { it.toUi(json, secretVault) }
         }
 
     override suspend fun getAll(): List<TemplateUi> =
-        database.commandTemplates().getAll().map { it.toUi(json) }
+        database.commandTemplates().getAll().map { it.toUi(json, secretVault) }
 
     override suspend fun save(
         id: String?,
@@ -284,7 +295,7 @@ class TemplateRepositoryAdapter(
             CommandTemplateEntity(
                 id = id ?: UUID.randomUUID().toString(),
                 name = name,
-                arguments = SecretVault.protect(
+                arguments = secretVault.protect(
                     SecretVault.TEMPLATE_ARGUMENTS_FIELD,
                     arguments,
                 ),
@@ -299,16 +310,16 @@ class TemplateRepositoryAdapter(
         database.commandTemplates().deleteById(id)
 }
 
-fun CommandTemplateEntity.decryptedArguments(): String {
+fun CommandTemplateEntity.decryptedArguments(secretVault: SecretVault): String {
     return runCatching {
-        SecretVault.reveal(SecretVault.TEMPLATE_ARGUMENTS_FIELD, arguments)
+        secretVault.reveal(SecretVault.TEMPLATE_ARGUMENTS_FIELD, arguments)
     }.getOrDefault("")
 }
 
-fun CommandTemplateEntity.toUi(json: Json): TemplateUi = TemplateUi(
+fun CommandTemplateEntity.toUi(json: Json, secretVault: SecretVault): TemplateUi = TemplateUi(
     id = id,
     name = name,
-    arguments = decryptedArguments(),
+    arguments = decryptedArguments(secretVault),
     options = optionsJson.takeIf { it.isNotBlank() }?.let {
         runCatching { json.decodeFromString<DownloadOptions>(it) }.getOrNull()
     },
@@ -397,7 +408,7 @@ class EngineGatewayAdapter(
         options: DownloadOptions,
         cookieFile: File?,
         processId: String,
-        potProvider: com.wyzro.cassandra.core.engine.PotProviderInjection?,
+        potProvider: com.wyzro.cassandra.core.model.PotProviderInjection?,
     ) = engine.probe(url, flatPlaylist, options, cookieFile, processId, potProvider)
     override fun potProviderInjection(
         settings: AppSettings,
@@ -406,6 +417,40 @@ class EngineGatewayAdapter(
         options: DownloadOptions,
         incognito: Boolean,
     ) = engine.potProviderInjection(settings, url, extractor, options, incognito)
+    override fun probeFingerprint(
+        options: DownloadOptions,
+        cookieProfileId: String?,
+        potProviderEnabled: Boolean,
+        potProviderBaseUrl: String,
+    ): String {
+        val arguments = runCatching {
+            CommandBuilder.probeArguments(flatPlaylist = true, options = options)
+                .joinToString("\u0000")
+        }.getOrElse { options.hashCode().toString() }
+        val material = listOf(
+            arguments,
+            cookieProfileId.orEmpty(),
+            potProviderEnabled.toString(),
+            potProviderBaseUrl,
+        ).joinToString("\u0000")
+        return java.security.MessageDigest.getInstance("SHA-256")
+            .digest(material.toByteArray())
+            .joinToString("") { "%02x".format(it) }
+    }
+    override fun classifyError(output: String, exitCode: Int) =
+        ErrorClassifier.classify(output, exitCode)
+    override fun classifyLocalError(error: Throwable) =
+        ErrorClassifier.classifyLocal(error)
+    override suspend fun pingPotProvider(baseUrl: String) =
+        withContext(Dispatchers.IO) { PotProviderPing.ping(baseUrl) }
+    override fun normalizePotProviderUrl(baseUrl: String): String? =
+        PotProviderUrl.normalize(baseUrl)
+    override suspend fun communitySegments(videoId: String, categories: String, apiBase: String) =
+        withContext(Dispatchers.IO) { CommunityMetadata.fetchSegments(videoId, categories, apiBase) }
+    override suspend fun communityBranding(videoId: String, apiBase: String) =
+        withContext(Dispatchers.IO) { CommunityMetadata.fetchBranding(videoId, apiBase) }
+    override fun communityVideoId(url: String, extractor: String, mediaId: String) =
+        CommunityMetadata.youtubeVideoId(url, extractor, mediaId)
     override fun cancel(processId: String): Boolean = engine.cancel(processId)
     override suspend fun update(channel: com.wyzro.cassandra.core.model.UpdateChannel) =
         engine.update(channel)
@@ -458,6 +503,57 @@ class AndroidPlatformActions(context: Context) : PlatformActions {
 
     override fun schedulePeriodic() = WorkScheduler.schedulePeriodic(appContext)
     override fun checkObservedSourcesNow() = WorkScheduler.checkObservedSourcesNow(appContext)
+
+    override suspend fun readLinkImport(uri: String): LinkImportOutcome =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val stream = appContext.contentResolver.openInputStream(Uri.parse(uri))
+                    ?: return@runCatching LinkImportOutcome.Failure(LinkImportError.UNREADABLE)
+                stream.use {
+                    val bytes = LinkImportParser.readCapped(it)
+                        ?: return@use LinkImportOutcome.Failure(LinkImportError.TOO_LARGE)
+                    LinkImportParser.parse(bytes)
+                }
+            }.getOrElse { LinkImportOutcome.Failure(LinkImportError.UNREADABLE) }
+        }
+
+    override suspend fun writeTextDocument(uri: String, text: String): Boolean =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                appContext.contentResolver.openOutputStream(Uri.parse(uri), "w")
+                    ?.bufferedWriter()?.use { it.write(text) } != null
+            }.getOrDefault(false)
+        }
+
+    override suspend fun readTextDocument(uri: String): String =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                appContext.contentResolver.openInputStream(Uri.parse(uri))
+                    ?.bufferedReader()?.use { it.readText() }.orEmpty()
+            }.getOrDefault("")
+        }
+
+    override fun canInstallPackages(): Boolean = AppUpdater.canInstall(appContext)
+
+    override fun openPackageInstaller(apkPath: String): Boolean = runCatching {
+        appContext.startActivity(
+            AppUpdater.installIntent(appContext, File(apkPath))
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+        true
+    }.getOrDefault(false)
+
+    override fun openInstallPermissionSettings(): Boolean = runCatching {
+        appContext.startActivity(
+            AppUpdater.installPermissionIntent(appContext)
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+        true
+    }.getOrDefault(false)
+
+    override fun clearWebViewData() {
+        com.wyzro.cassandra.feature.cookies.CookieCapture.clearAllWebViewData(appContext)
+    }
 }
 
 class AndroidTemporaryFileCleaner(context: Context) : TemporaryFileCleaner {
