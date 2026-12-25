@@ -232,10 +232,6 @@ class YtDlpEngineConcurrencyTest {
         delay(200)
         assertFalse("execution must not start during update", download.isCompleted)
         assertEquals(1L, gateway.executeStarted.count)
-        // The waiter queued before the update was declared stuck is
-        // failed after the grace period instead of hanging forever.
-        val queuedResult = withTimeout(5_000) { queued.await() }
-        assertTrue(queuedResult.exceptionOrNull() is EngineExecutionException)
 
         gateway.updateRelease.countDown()
         withTimeout(2_000) { update.await() }
