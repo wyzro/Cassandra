@@ -188,6 +188,32 @@ internal class TaskStateStore(
     }
 
     /**
+     * Writes volatile progress fields with a targeted update, without
+     * loading or rewriting the whole row. Only a running task accepts
+     * progress, so a pause or cancel that landed first wins.
+     */
+    suspend fun updateProgress(
+        taskId: String,
+        phase: String,
+        progressPercent: Float,
+        downloadedBytes: Long,
+        totalBytes: Long,
+        speedBytesPerSecond: Long,
+        etaSeconds: Long,
+    ): Boolean = withTaskLock(taskId) {
+        taskDao.updateProgress(
+            id = taskId,
+            phase = phase,
+            progressPercent = progressPercent,
+            downloadedBytes = downloadedBytes,
+            totalBytes = totalBytes,
+            speedBytesPerSecond = speedBytesPerSecond,
+            etaSeconds = etaSeconds,
+            now = clock(),
+        ) > 0
+    }
+
+    /**
      * Inserts a log row only while the task row still exists, under the same
      * per-task lock removal uses, so logs never outlive their task.
      */

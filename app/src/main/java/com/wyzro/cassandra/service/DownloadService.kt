@@ -36,6 +36,7 @@ class DownloadService : Service() {
     override fun onCreate() {
         super.onCreate()
         val container = (application as CassandraApplication).container
+        container.downloadManager.setNotificationOwnerActive(true)
         container.notifications.createChannels()
         startForegroundWith(emptyList())
         notificationJob = scope.launch {
@@ -149,6 +150,8 @@ class DownloadService : Service() {
     }
 
     override fun onDestroy() {
+        val container = (application as CassandraApplication).container
+        container.downloadManager.setNotificationOwnerActive(false)
         notificationJob?.cancel()
         // Canceling the queue owner releases its ownership refcount; when
         // no other owner (scheduled worker) remains, the manager cancels

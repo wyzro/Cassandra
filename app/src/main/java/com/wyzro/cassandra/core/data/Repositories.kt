@@ -69,8 +69,27 @@ class TaskRepositoryAdapter(
     override fun storageSummaries() = database.downloadTasks().observeStorageSummaries()
     override fun activeCount() = database.downloadTasks().observeActiveCount()
 
-    override fun observeTask(taskId: String): Flow<TaskDetailUi?> =
-        database.downloadTasks().observeById(taskId).map { it?.toDetailUi(json) }
+    override fun observeTask(taskId: String): Flow<TaskDetailUi?> {
+        // Progress emissions reuse the decoded spec; it is only
+        // re-decoded when the stored JSON actually changes.
+        var lastSpecJson: String? = null
+        var lastSpec: DownloadSpec? = null
+        return database.downloadTasks().observeById(taskId).map { task ->
+            if (task == null) {
+                lastSpecJson = null
+                lastSpec = null
+                null
+            } else {
+                if (task.specJson != lastSpecJson) {
+                    lastSpecJson = task.specJson
+                    lastSpec = runCatching {
+                        json.decodeFromString<DownloadSpec>(task.specJson)
+                    }.getOrNull()
+                }
+                task.toDetailUi(lastSpec)
+            }
+        }
+    }
 
     override fun observeLogs(taskId: String): Flow<List<TaskLogUi>> =
         database.taskLogs().observeForTask(taskId).map { logs ->
@@ -139,7 +158,11 @@ class TaskRepositoryAdapter(
         }
     }
 
-    override suspend fun clearHistory() = database.downloadTasks().clearHistory()
+    override suspend fun clearHistory() {
+        val ids = database.downloadTasks().getHistoryIds()
+        database.downloadTasks().clearHistory()
+        ids.forEach { storagePublisher.deleteTaskFiles(it) }
+    }
     override suspend fun clearLogs() = database.taskLogs().clearAll()
     override suspend fun clearTaskLogs(taskId: String) =
         database.taskLogs().deleteForTask(taskId)
@@ -150,7 +173,7 @@ class TaskRepositoryAdapter(
     }
 }
 
-fun DownloadTaskEntity.toDetailUi(json: Json): TaskDetailUi = TaskDetailUi(
+fun DownloadTaskEntity.toDetailUi(decodedSpec: DownloadSpec?): TaskDetailUi = TaskDetailUi(
     id = id,
     parentId = parentId,
     url = url,
@@ -158,7 +181,7 @@ fun DownloadTaskEntity.toDetailUi(json: Json): TaskDetailUi = TaskDetailUi(
     thumbnailUrl = thumbnailUrl,
     extractor = extractor,
     mediaId = mediaId,
-    spec = runCatching { json.decodeFromString<DownloadSpec>(specJson) }.getOrNull(),
+    spec = decodedSpec,
     status = com.wyzro.cassandra.core.model.TaskStatuses.parse(status)
         ?: com.wyzro.cassandra.core.model.TaskStatus.INTERRUPTED,
     phase = com.wyzro.cassandra.core.model.TaskStatuses.parsePhase(phase),
@@ -473,10 +496,25 @@ class AndroidBackupFileStore(context: Context) : BackupFileStore {
     }
 
     override suspend fun read(uri: String): String = withContext(Dispatchers.IO) {
-        appContext.contentResolver.openInputStream(Uri.parse(uri))
-            ?.bufferedReader()
-            ?.use { it.readText() }
-            .orEmpty()
+        val stream = appContext.contentResolver.openInputStream(Uri.parse(uri))
+            ?: return@withContext ""
+        stream.bufferedReader().use { reader ->
+            val text = StringBuilder()
+            val buffer = CharArray(8192)
+            while (true) {
+                val read = reader.read(buffer)
+                if (read < 0) break
+                text.append(buffer, 0, read)
+                require(text.length <= MAX_BACKUP_CHARS) {
+                    "The backup file is too large."
+                }
+            }
+            text.toString()
+        }
+    }
+
+    private companion object {
+        const val MAX_BACKUP_CHARS = 4 * 1024 * 1024 + 1024
     }
 }
 
@@ -493,7 +531,5 @@ class AppUpdateGatewayAdapter(context: Context) : AppUpdateGateway {
     override suspend fun download(
         info: UpdateInfo,
         onProgress: (Float) -> Unit,
-    ): File = withContext(Dispatchers.IO) {
-        AppUpdater.downloadApk(appContext, info, onProgress)
-    }
+    ): File = AppUpdater.downloadApkCancellable(appContext, info, onProgress)
 }

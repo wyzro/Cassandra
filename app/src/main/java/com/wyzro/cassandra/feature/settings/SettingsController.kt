@@ -1,6 +1,7 @@
 package com.wyzro.cassandra.feature.settings
 
 import com.wyzro.cassandra.core.util.isProgrammingError
+import com.wyzro.cassandra.core.util.runCatchingCancellable
 import com.wyzro.cassandra.R
 import com.wyzro.cassandra.core.domain.BackupManager
 import com.wyzro.cassandra.core.domain.AppUpdateGateway
@@ -464,7 +465,7 @@ class SettingsController(
             it.copy(phase = "downloading", errorKind = "", progress = 0f)
         }
         scope.launch {
-            runCatching {
+            runCatchingCancellable {
                 appUpdates.download(info) { progress ->
                     _appUpdateState.update { it.copy(progress = progress) }
                 }

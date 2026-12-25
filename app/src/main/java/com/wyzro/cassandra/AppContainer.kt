@@ -22,6 +22,7 @@ import com.wyzro.cassandra.core.engine.ProbeParser
 import com.wyzro.cassandra.core.engine.YtDlpEngine
 import com.wyzro.cassandra.core.security.CookieVault
 import com.wyzro.cassandra.core.security.PrivacyMigration
+import com.wyzro.cassandra.core.security.SharedPreferencesPrivacyMigrationFlagStore
 import com.wyzro.cassandra.core.settings.SettingsStore
 import com.wyzro.cassandra.core.storage.StoragePublisher
 import com.wyzro.cassandra.feature.CassandraViewModel
@@ -47,7 +48,12 @@ class AppContainer(context: Context) {
     val database: CassandraDatabase = cassandraDatabase(appContext)
 
     val settingsStore = SettingsStore(appContext, json)
-    val privacyMigration = PrivacyMigration(database, settingsStore, json)
+    val privacyMigration = PrivacyMigration(
+        database,
+        settingsStore,
+        json,
+        SharedPreferencesPrivacyMigrationFlagStore(appContext),
+    )
     val cookieVault = CookieVault(appContext, database.cookieProfiles(), json)
     val storagePublisher = StoragePublisher(appContext)
     val engine = YtDlpEngine(appContext, ProbeParser(json))

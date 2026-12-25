@@ -77,9 +77,9 @@ internal object BurnSubtitles {
                 output.delete()
                 return false
             }
-            if (!output.renameTo(video)) {
-                output.copyTo(video, overwrite = true)
+            if (!AtomicFileReplace.replace(output, video)) {
                 output.delete()
+                return false
             }
             true
         } catch (error: Exception) {

@@ -6,6 +6,7 @@ import com.wyzro.cassandra.core.data.CookieProfileDao
 import com.wyzro.cassandra.core.data.CookieProfileEntity
 import com.wyzro.cassandra.core.util.Urls
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
@@ -123,6 +124,88 @@ object NetscapeCookies {
     }
 }
 
+/** Outcome of releasing one reference to a materialized cookie file. */
+internal enum class CookieLeaseRelease {
+    STILL_LEASED,
+    LAST_CURRENT,
+    LAST_STALE,
+    UNLEASED,
+}
+
+/**
+ * Reference counts for materialized cookie files, keyed by file name.
+ *
+ * Deleting or clearing a profile invalidates its generation instead of
+ * removing files active jobs still hold: leased files stay on disk until
+ * their last release, and a stale generation never writes rotated
+ * cookies back, even if the profile id is created again meanwhile.
+ */
+internal class CookieLeaseRegistry {
+    private class Entry(
+        val profileId: String,
+        var generation: Long,
+        var references: Int,
+    )
+
+    private val entries = mutableMapOf<String, Entry>()
+    private val generations = mutableMapOf<String, Long>()
+    private val deletedProfiles = mutableSetOf<String>()
+
+    @Synchronized
+    fun acquire(fileName: String, profileId: String) {
+        val generation = generations[profileId] ?: 0L
+        val entry = entries[fileName]
+        if (entry == null) {
+            entries[fileName] = Entry(profileId, generation, 1)
+        } else {
+            entry.references += 1
+            entry.generation = generation
+        }
+    }
+
+    @Synchronized
+    fun release(fileName: String): CookieLeaseRelease {
+        val entry = entries[fileName] ?: return CookieLeaseRelease.UNLEASED
+        if (entry.references > 1) {
+            entry.references -= 1
+            return CookieLeaseRelease.STILL_LEASED
+        }
+        entries.remove(fileName)
+        val current = entry.profileId !in deletedProfiles &&
+            entry.generation == (generations[entry.profileId] ?: 0L)
+        return if (current) {
+            CookieLeaseRelease.LAST_CURRENT
+        } else {
+            CookieLeaseRelease.LAST_STALE
+        }
+    }
+
+    @Synchronized
+    fun invalidate(profileId: String) {
+        generations[profileId] = (generations[profileId] ?: 0L) + 1
+        deletedProfiles += profileId
+    }
+
+    /** Invalidates [profileIds] and every profile with a leased file. */
+    @Synchronized
+    fun invalidateAll(profileIds: Collection<String>) {
+        (profileIds + entries.values.map { it.profileId })
+            .distinct()
+            .forEach { invalidate(it) }
+    }
+
+    /** Marks a profile created again after deletion as current. */
+    @Synchronized
+    fun revive(profileId: String) {
+        deletedProfiles.remove(profileId)
+    }
+
+    /** The subset of [fileNames] no active job holds. */
+    @Synchronized
+    fun deletable(fileNames: Collection<String>): List<String> =
+        fileNames.filter { it !in entries }
+}
+
 class CookieVault(
     context: Context,
     private val dao: CookieProfileDao,
@@ -161,8 +244,21 @@ class CookieVault(
         }
     }
 
-    /** Serializes whole-vault operations against per-profile ones. */
+    /**
+     * Serializes saves against [clearAll]: a profile is either in the
+     * clear snapshot or created after the clear finishes, never inserted
+     * during it and removed by it. Lock order is vault, then profile,
+     * then [materializedFilesMutex] wherever more than one is held.
+     */
     private val vaultMutex = Mutex()
+
+    private val leases = CookieLeaseRegistry()
+
+    /** Serializes cookie-jobs directory changes against the stale sweep. */
+    private val materializedFilesMutex = Mutex()
+
+    private fun cookieJobsDirectory(): File =
+        File(appContext.noBackupFilesDir, "cookie-jobs")
 
     fun observeProfiles(): Flow<List<CookieProfileEntity>> = dao.observeAll()
 
@@ -177,9 +273,11 @@ class CookieVault(
         isDefaultForSite: Boolean,
     ): CookieProfileSummary {
         val id = existingId ?: UUID.randomUUID().toString()
-        return withProfileLock(id) {
-            withContext(Dispatchers.IO) {
-                saveProfileLocked(id, label, siteKey, records, captureMode, isDefaultForSite)
+        return vaultMutex.withLock {
+            withProfileLock(id) {
+                withContext(Dispatchers.IO) {
+                    saveProfileLocked(id, label, siteKey, records, captureMode, isDefaultForSite)
+                }
             }
         }
     }
@@ -221,6 +319,7 @@ class CookieVault(
         // One transaction: clearing the old default and writing this
         // profile are never observable separately.
         dao.saveAsDefault(entity)
+        leases.revive(id)
         return entity.toSummary(json)
     }
 
@@ -234,64 +333,104 @@ class CookieVault(
     }
 
     /**
-     * Writes the profile payload to a job-private file. The payload
-     * version is encoded in the file name so read-back can prove the file
-     * still represents the current profile version before overwriting it.
+     * Writes the profile payload to a job-private file and leases it to
+     * the caller until [readBackAndDelete] releases it, so deleting or
+     * clearing the profile cannot remove the file under an active job.
+     * The payload version is encoded in the file name so read-back can
+     * prove the file still represents the current profile version before
+     * overwriting it.
+     *
+     * Runs to completion once started, so cancellation cannot take a
+     * lease without the caller receiving the file to release.
      */
     suspend fun materialize(profileId: String, jobId: String): File =
-        withProfileLock(profileId) {
-            withContext(Dispatchers.IO) {
-                val entity = dao.getById(profileId)
-                    ?: throw IllegalArgumentException("Cookie profile was not found.")
-                val records = decrypt(entity)
-                val directory = File(appContext.noBackupFilesDir, "cookie-jobs")
-                    .apply { mkdirs() }
-                val safeJobId = jobId.replace(Regex("[^A-Za-z0-9._-]"), "_")
-                val file = File(directory, "$profileId-$safeJobId-v${entity.version}.txt")
-                file.writeText(NetscapeCookies.generate(records))
-                file.setReadable(false, false)
-                file.setReadable(true, true)
-                file.setWritable(false, false)
-                file.setWritable(true, true)
-                file
+        withContext(NonCancellable) {
+            withProfileLock(profileId) {
+                withContext(Dispatchers.IO) {
+                    val entity = dao.getById(profileId)
+                        ?: throw IllegalArgumentException(
+                            "Cookie profile was not found.",
+                        )
+                    val records = decrypt(entity)
+                    val directory = cookieJobsDirectory().apply { mkdirs() }
+                    val safeJobId = jobId.replace(Regex("[^A-Za-z0-9._-]"), "_")
+                    val file = File(
+                        directory,
+                        "$profileId-$safeJobId-v${entity.version}.txt",
+                    )
+                    materializedFilesMutex.withLock {
+                        leases.acquire(file.name, profileId)
+                        try {
+                            file.writeText(NetscapeCookies.generate(records))
+                            file.setReadable(false, false)
+                            file.setReadable(true, true)
+                            file.setWritable(false, false)
+                            file.setWritable(true, true)
+                        } catch (error: Exception) {
+                            if (leases.release(file.name) !=
+                                CookieLeaseRelease.STILL_LEASED
+                            ) {
+                                file.delete()
+                            }
+                            throw error
+                        }
+                    }
+                    file
+                }
             }
         }
 
     /**
-     * Reads rotated cookies back only when the materialized version is
-     * still the profile's current version. A newer save or read-back in
-     * the meantime wins; the stale file is deleted either way.
+     * Releases one lease on a materialized file. Only the last release
+     * reads rotated cookies back, and only while the profile generation
+     * and payload version are still current; a newer save, a delete, or
+     * a clear in the meantime wins. The file is deleted on last release
+     * either way. Runs to completion once started, so a cancelled job
+     * still releases its lease from its cleanup path.
      */
     suspend fun readBackAndDelete(profileId: String, file: File) {
-        withProfileLock(profileId) {
-            withContext(Dispatchers.IO) {
-                try {
-                    if (!file.exists()) return@withContext
-                    val materializedVersion = versionFromFileName(file.name)
-                        ?: return@withContext
-                    val records = runCatching {
-                        NetscapeCookies.parse(file.readText())
-                    }.getOrDefault(emptyList())
-                    if (records.isEmpty()) return@withContext
-                    val encrypted = encrypt(profileId, records)
-                    dao.updatePayloadIfVersion(
-                        id = profileId,
-                        expectedVersion = materializedVersion,
-                        payload = encrypted.first,
-                        iv = encrypted.second,
-                        cookieCount = records.size,
-                        earliestExpiryMillis = records
-                            .map { it.expiresAtSeconds }
-                            .filter { it > 0 }
-                            .minOrNull()
-                            ?.times(1000)
-                            ?: 0,
-                        now = System.currentTimeMillis(),
-                    )
-                } finally {
-                    file.delete()
+        withContext(NonCancellable) {
+            withProfileLock(profileId) {
+                withContext(Dispatchers.IO) {
+                    materializedFilesMutex.withLock {
+                        when (leases.release(file.name)) {
+                            CookieLeaseRelease.STILL_LEASED -> Unit
+                            CookieLeaseRelease.LAST_STALE -> file.delete()
+                            CookieLeaseRelease.LAST_CURRENT,
+                            CookieLeaseRelease.UNLEASED,
+                            -> readBackAndDeleteLocked(profileId, file)
+                        }
+                    }
                 }
             }
+        }
+    }
+
+    private suspend fun readBackAndDeleteLocked(profileId: String, file: File) {
+        try {
+            if (!file.exists()) return
+            val materializedVersion = versionFromFileName(file.name) ?: return
+            val records = runCatching {
+                NetscapeCookies.parse(file.readText())
+            }.getOrDefault(emptyList())
+            if (records.isEmpty()) return
+            val encrypted = encrypt(profileId, records)
+            dao.updatePayloadIfVersion(
+                id = profileId,
+                expectedVersion = materializedVersion,
+                payload = encrypted.first,
+                iv = encrypted.second,
+                cookieCount = records.size,
+                earliestExpiryMillis = records
+                    .map { it.expiresAtSeconds }
+                    .filter { it > 0 }
+                    .minOrNull()
+                    ?.times(1000)
+                    ?: 0,
+                now = System.currentTimeMillis(),
+            )
+        } finally {
+            file.delete()
         }
     }
 
@@ -318,18 +457,29 @@ class CookieVault(
         }
     }
 
+    /**
+     * Deletes the profile. Materialized files still leased to active
+     * jobs stay until their last release; unleased files are removed
+     * now.
+     */
     suspend fun delete(profileId: String) {
         withProfileLock(profileId) {
             dao.deleteById(profileId)
+            leases.invalidate(profileId)
             withContext(Dispatchers.IO) {
-                File(appContext.noBackupFilesDir, "cookie-jobs")
-                    .listFiles()
-                    ?.filter { it.name.startsWith("$profileId-") }
-                    ?.forEach { it.delete() }
+                materializedFilesMutex.withLock {
+                    deleteUnleasedFiles { it.name.startsWith("$profileId-") }
+                }
             }
         }
     }
 
+    /**
+     * Deletes every profile. Saves serialize on [vaultMutex], so a
+     * profile created while a clear runs is created after it and
+     * survives. Leased materialized files stay until their last
+     * release; unleased files are removed now.
+     */
     suspend fun clearAll() {
         vaultMutex.withLock {
             // Serialize against in-flight per-profile work: profile
@@ -340,17 +490,45 @@ class CookieVault(
         }
     }
 
-    private suspend fun clearAllLocked(profileIds: List<String>) {
+    private suspend fun clearAllLocked(
+        profileIds: List<String>,
+        allProfileIds: List<String> = profileIds,
+    ) {
         if (profileIds.isEmpty()) {
             dao.clearAll()
+            leases.invalidateAll(allProfileIds)
             withContext(Dispatchers.IO) {
-                File(appContext.noBackupFilesDir, "cookie-jobs").deleteRecursively()
+                materializedFilesMutex.withLock {
+                    deleteUnleasedFiles()
+                    // Succeeds only when no leased file remains.
+                    cookieJobsDirectory().delete()
+                }
             }
             return
         }
         withProfileLock(profileIds.first()) {
-            clearAllLocked(profileIds.drop(1))
+            clearAllLocked(profileIds.drop(1), allProfileIds)
         }
+    }
+
+    /**
+     * Deletes materialized files no active job holds, such as plaintext
+     * left behind by a process death. Leased files are never touched,
+     * so this is safe to run while downloads are active. Returns the
+     * number of files deleted.
+     */
+    suspend fun sweepStaleMaterializedFiles(): Int =
+        withContext(Dispatchers.IO) {
+            materializedFilesMutex.withLock { deleteUnleasedFiles() }
+        }
+
+    /** Caller holds [materializedFilesMutex]. */
+    private fun deleteUnleasedFiles(filter: (File) -> Boolean = { true }): Int {
+        val files = cookieJobsDirectory().listFiles()
+            ?.filter { it.isFile && filter(it) }
+            ?: return 0
+        val deletable = leases.deletable(files.map { it.name }).toSet()
+        return files.count { it.name in deletable && it.delete() }
     }
 
     companion object {

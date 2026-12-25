@@ -78,6 +78,9 @@ data class DownloadTaskEntity(
      * not-yet-identified tasks, so history never blocks a re-download.
      */
     val activeKey: String? = null,
+    /** Newline-separated URIs of every file published for this task,
+     * including sidecars, so removal can delete them all. */
+    @ColumnInfo(defaultValue = "''") val publishedUris: String = "",
 )
 
 @Entity(
@@ -393,15 +396,81 @@ interface DownloadTaskDao {
     @Query("SELECT COUNT(*) FROM download_tasks WHERE status = 'RUNNING'")
     suspend fun runningCount(): Int
 
+    @Query("SELECT COUNT(*) FROM download_tasks WHERE status IN (:statuses)")
+    suspend fun countByStatuses(statuses: List<String>): Int
+
+    @Query(
+        "SELECT id FROM download_tasks WHERE status IN (:statuses) " +
+            "ORDER BY sortOrder ASC, createdAtMillis ASC",
+    )
+    suspend fun getIdsByStatuses(statuses: List<String>): List<String>
+
+    @Query("SELECT id FROM download_tasks")
+    suspend fun getAllTaskIds(): List<String>
+
+    @Query(
+        "SELECT id FROM download_tasks " +
+            "WHERE status IN ('COMPLETED', 'CANCELED', 'FAILED') AND incognito = 0",
+    )
+    suspend fun getHistoryIds(): List<String>
+
+    @Query(
+        """
+        SELECT id FROM download_tasks
+        WHERE status IN ('COMPLETED', 'CANCELED', 'FAILED')
+        AND incognito = 0
+        AND id NOT IN (
+            SELECT id FROM download_tasks
+            WHERE status IN ('COMPLETED', 'CANCELED', 'FAILED')
+            AND incognito = 0
+            ORDER BY updatedAtMillis DESC
+            LIMIT :limit
+        )
+        """,
+    )
+    suspend fun getTrimHistoryIds(limit: Int): List<String>
+
+    @Query(
+        "SELECT id FROM download_tasks WHERE incognito = 1 " +
+            "AND status IN ('COMPLETED', 'CANCELED', 'FAILED')",
+    )
+    suspend fun getTerminalIncognitoIds(): List<String>
+
+    @Query(
+        """
+        UPDATE download_tasks
+        SET phase = :phase, progressPercent = :progressPercent,
+            downloadedBytes = :downloadedBytes, totalBytes = :totalBytes,
+            speedBytesPerSecond = :speedBytesPerSecond,
+            etaSeconds = :etaSeconds, updatedAtMillis = :now
+        WHERE id = :id AND status = 'RUNNING'
+        """,
+    )
+    suspend fun updateProgress(
+        id: String,
+        phase: String,
+        progressPercent: Float,
+        downloadedBytes: Long,
+        totalBytes: Long,
+        speedBytesPerSecond: Long,
+        etaSeconds: Long,
+        now: Long,
+    ): Int
+
     @Query(
         """
         SELECT * FROM download_tasks
         WHERE extractor = :extractor AND mediaId = :mediaId AND specHash = :specHash
-        AND status NOT IN ('CANCELED', 'FAILED')
+        AND status IN (:statuses)
         LIMIT 1
         """,
     )
-    suspend fun findDuplicate(extractor: String, mediaId: String, specHash: String): DownloadTaskEntity?
+    suspend fun findDuplicate(
+        extractor: String,
+        mediaId: String,
+        specHash: String,
+        statuses: List<String> = TaskStatuses.names(TaskStatuses.queue),
+    ): DownloadTaskEntity?
 
 
 
@@ -762,6 +831,18 @@ interface ObservedSourceDao {
         lastError: String,
     ): Int
 
+    /** Extends a live claim lease; only the current owner can renew. */
+    @Query(
+        "UPDATE observed_sources SET claimExpiresAtMillis = :expiresAtMillis " +
+            "WHERE id = :id AND claimOwner = :owner AND claimExpiresAtMillis > :now",
+    )
+    suspend fun extendClaim(
+        id: String,
+        owner: String,
+        now: Long,
+        expiresAtMillis: Long,
+    ): Int
+
     /** Releases a claim without recording a check (cancellation). */
     @Query(
         "UPDATE observed_sources SET claimOwner = '', claimExpiresAtMillis = 0 " +
@@ -818,7 +899,7 @@ interface DownloadArchiveDao {
         ObservedSourceEntity::class,
         DownloadArchiveEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 @TypeConverters(TaskEnumConverters::class)
@@ -926,13 +1007,22 @@ val MIGRATION_1_2 = object : Migration(1, 2) {
     }
 }
 
+/** v2 to v3: record every published file URI on the task row. */
+val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "ALTER TABLE download_tasks ADD COLUMN publishedUris TEXT NOT NULL DEFAULT ''",
+        )
+    }
+}
+
 /** Production database: migrations registered, no destructive fallback. */
 fun cassandraDatabase(context: Context): CassandraDatabase =
     Room.databaseBuilder(
         context.applicationContext,
         CassandraDatabase::class.java,
         "cassandra.db",
-    ).addMigrations(MIGRATION_1_2)
+    ).addMigrations(MIGRATION_1_2, MIGRATION_2_3)
         .addCallback(activeKeyCallback)
         .build()
 

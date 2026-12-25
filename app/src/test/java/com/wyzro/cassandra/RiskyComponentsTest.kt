@@ -139,10 +139,13 @@ class RiskyComponentsTest {
         assertEquals(second.id, vault.resolveProfileId(null, "https://youtube.com/"))
         assertFalse(database.cookieProfiles().getById(first.id)!!.isDefaultForSite)
 
-        // Delete removes the profile and its materialized job files.
+        // Delete removes the profile; a materialized file still in use
+        // stays until its job releases it.
         val orphan = vault.materialize(second.id, "job-3")
         vault.delete(second.id)
         assertNull(database.cookieProfiles().getById(second.id))
+        assertTrue(orphan.exists())
+        vault.readBackAndDelete(second.id, orphan)
         assertFalse(orphan.exists())
         database.close()
     }

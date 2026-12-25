@@ -250,7 +250,7 @@ class ShowcaseScreenshotTest {
         waitForText("About")
         composeTestRule.onNodeWithText("About").performClick()
         waitForText("Wyzro")
-        waitForText("Version 1.0.3")
+        waitForText("Version 1.0.4")
         capture("showcase-about")
     }
 
