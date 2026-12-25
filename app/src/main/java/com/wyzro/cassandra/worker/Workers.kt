@@ -17,21 +17,26 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import com.wyzro.cassandra.AppContainer
 import com.wyzro.cassandra.CassandraApplication
+import com.wyzro.cassandra.core.data.DownloadArchiveEntity
+import com.wyzro.cassandra.core.data.ObservedSourceEntity
 import com.wyzro.cassandra.core.engine.QueueOutcome
 import com.wyzro.cassandra.core.engine.YtDlpEngine
 import com.wyzro.cassandra.core.model.DownloadOptions
+import com.wyzro.cassandra.core.model.DownloadSpec
+import com.wyzro.cassandra.core.model.PlaylistEntry
 import com.wyzro.cassandra.core.util.Arguments
 import com.wyzro.cassandra.core.util.ErrorCategory
 import com.wyzro.cassandra.core.util.errorCategory
 import com.wyzro.cassandra.core.util.isProgrammingError
 import com.wyzro.cassandra.core.util.redactedMessage
-import com.wyzro.cassandra.core.data.DownloadArchiveEntity
-import com.wyzro.cassandra.core.model.DownloadSpec
 import com.wyzro.cassandra.notification.NotificationHelper
-import java.util.concurrent.TimeUnit
+import java.io.File
 import java.util.UUID
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withContext
@@ -45,6 +50,7 @@ class RecoveryWorker(
         val container = (applicationContext as CassandraApplication).container
         return try {
             container.downloadManager.recoverInterrupted()
+            container.cookieVault.sweepStaleMaterializedFiles()
             container.database.downloadTasks()
                 .releaseDueScheduled(System.currentTimeMillis())
             container.downloadManager.refreshQueueWakeup()
@@ -109,6 +115,12 @@ class ScheduledDownloadWorker(
  * columns, preserving user edits made during the probe. Every source
  * has its own timeout and cookie file, and errors are recorded redacted
  * with a category-based next-check interval.
+ *
+ * Ownership is rechecked before each enqueue chunk: if the lease
+ * expired or another run took over, this run stops without finishing
+ * the claim, and the worker retries so the source is reconciled by its
+ * owner or a later run. Enqueue dedupe makes a partially enqueued
+ * check safe to redo.
  */
 class ObservedSourcesWorker(
     appContext: Context,
@@ -116,78 +128,109 @@ class ObservedSourcesWorker(
 ) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result {
         val container = (applicationContext as CassandraApplication).container
-        val now = System.currentTimeMillis()
         val runId = UUID.randomUUID().toString()
-        val dueSources = container.database.observedSources().getDue(now)
+        val dueSources = container.database.observedSources()
+            .getDue(System.currentTimeMillis())
         var enqueued = 0
         var sawProgrammingError = false
+        var lostOwnership = false
         for (source in dueSources) {
-            val claimed = container.database.observedSources().claimDue(
-                id = source.id,
-                owner = runId,
-                now = now,
-                expiresAtMillis = now + CLAIM_LEASE_MILLIS,
-            )
-            if (claimed == 0) continue
-            var cookieFile: java.io.File? = null
-            var cookieProfileId: String? = null
-            val probeProcessId = "observed-$runId-${source.id}"
-            try {
-                val options = try {
-                    container.json.decodeFromString<DownloadOptions>(source.optionsJson)
-                } catch (error: Exception) {
-                    if (error.isProgrammingError()) throw error
-                    throw IllegalArgumentException(
-                        "Saved options for this source could not be read.",
-                        error,
-                    )
-                }
-                Arguments.validateOptions(options)?.let {
-                    throw IllegalArgumentException(it)
-                }
-                cookieProfileId = container.cookieVault.resolveProfileId(
-                    options.cookieProfileId,
-                    source.url,
+            val outcome = checkSource(container, source, runId)
+            enqueued += outcome.enqueued
+            sawProgrammingError = sawProgrammingError || outcome.programmingError
+            lostOwnership = lostOwnership || outcome.lostOwnership
+        }
+        if (enqueued > 0) container.downloadManager.startService()
+        return when {
+            sawProgrammingError -> Result.failure()
+            lostOwnership -> Result.retry()
+            else -> Result.success()
+        }
+    }
+
+    private data class CheckOutcome(
+        val enqueued: Int = 0,
+        val lostOwnership: Boolean = false,
+        val programmingError: Boolean = false,
+    )
+
+    private suspend fun checkSource(
+        container: AppContainer,
+        source: ObservedSourceEntity,
+        runId: String,
+    ): CheckOutcome {
+        val claimedAtMillis = System.currentTimeMillis()
+        val claimed = container.database.observedSources().claimDue(
+            id = source.id,
+            owner = runId,
+            now = claimedAtMillis,
+            expiresAtMillis = claimedAtMillis + CLAIM_LEASE_MILLIS,
+        )
+        if (claimed == 0) return CheckOutcome()
+        var cookieFile: File? = null
+        var cookieProfileId: String? = null
+        var enqueued = 0
+        val probeProcessId = "observed-$runId-${source.id}"
+        try {
+            val options = try {
+                container.json.decodeFromString<DownloadOptions>(source.optionsJson)
+            } catch (error: Exception) {
+                if (error.isProgrammingError()) throw error
+                throw IllegalArgumentException(
+                    "Saved options for this source could not be read.",
+                    error,
                 )
-                if (cookieProfileId != null) {
-                    cookieFile = container.cookieVault.materialize(
-                        cookieProfileId,
-                        "observed-${source.id}-$runId",
+            }
+            Arguments.validateOptions(options)?.let {
+                throw IllegalArgumentException(it)
+            }
+            cookieProfileId = container.cookieVault.resolveProfileId(
+                options.cookieProfileId,
+                source.url,
+            )
+            if (cookieProfileId != null) {
+                cookieFile = container.cookieVault.materialize(
+                    cookieProfileId,
+                    "observed-${source.id}-$runId",
+                )
+            }
+            val metadata = try {
+                withTimeout(SOURCE_TIMEOUT_MILLIS) {
+                    container.engine.probe(
+                        url = source.url,
+                        flatPlaylist = true,
+                        options = options,
+                        cookieFile = cookieFile,
+                        processId = probeProcessId,
                     )
                 }
-                val metadata = try {
-                    withTimeout(SOURCE_TIMEOUT_MILLIS) {
-                        container.engine.probe(
-                            url = source.url,
-                            flatPlaylist = true,
-                            options = options,
-                            cookieFile = cookieFile,
-                            processId = probeProcessId,
-                        )
+            } catch (error: TimeoutCancellationException) {
+                container.engine.cancel(probeProcessId)
+                throw IllegalStateException(
+                    "Checking this source timed out.",
+                    error,
+                )
+            }
+            val entries = metadata.playlistEntries.ifEmpty {
+                listOf(
+                    PlaylistEntry(
+                        id = metadata.id,
+                        url = metadata.webpageUrl.ifBlank { source.url },
+                        title = metadata.title,
+                        thumbnailUrl = metadata.thumbnailUrl,
+                        durationSeconds = metadata.durationSeconds,
+                        uploader = metadata.uploader,
+                        index = 1,
+                    ),
+                )
+            }.take(MAX_ENTRIES_PER_CHECK)
+            if (source.lastCheckedAtMillis == 0L) {
+                val incognito = container.settingsStore.current().incognito
+                for (chunk in entries.chunked(ENQUEUE_CHUNK_SIZE)) {
+                    if (!renewClaim(container, source.id, runId)) {
+                        return CheckOutcome(enqueued, lostOwnership = true)
                     }
-                } catch (error: TimeoutCancellationException) {
-                    container.engine.cancel(probeProcessId)
-                    throw IllegalStateException(
-                        "Checking this source timed out.",
-                        error,
-                    )
-                }
-                val entries = metadata.playlistEntries.ifEmpty {
-                    listOf(
-                        com.wyzro.cassandra.core.model.PlaylistEntry(
-                            id = metadata.id,
-                            url = metadata.webpageUrl.ifBlank { source.url },
-                            title = metadata.title,
-                            thumbnailUrl = metadata.thumbnailUrl,
-                            durationSeconds = metadata.durationSeconds,
-                            uploader = metadata.uploader,
-                            index = 1,
-                        ),
-                    )
-                }
-                if (source.lastCheckedAtMillis == 0L) {
-                    val incognito = container.settingsStore.current().incognito
-                    entries.forEach { entry ->
+                    chunk.forEach { entry ->
                         if (!incognito && metadata.extractor.isNotBlank() &&
                             entry.id.isNotBlank()
                         ) {
@@ -196,79 +239,138 @@ class ObservedSourcesWorker(
                                     extractor = metadata.extractor,
                                     mediaId = entry.id,
                                     title = entry.title,
-                                    downloadedAtMillis = now,
+                                    downloadedAtMillis = System.currentTimeMillis(),
                                 ),
                             )
                         }
                     }
-                } else {
-                    val specs = entries.map { entry ->
-                        DownloadSpec(
-                            url = entry.url,
-                            title = entry.title,
-                            thumbnailUrl = entry.thumbnailUrl,
-                            extractor = metadata.extractor,
-                            mediaId = entry.id,
-                            uploader = entry.uploader,
-                            durationSeconds = entry.durationSeconds,
-                            playlistId = metadata.playlistId,
-                            playlistTitle = metadata.playlistTitle,
-                            playlistIndex = entry.index,
-                            options = options.copy(downloadArchive = true),
-                            destinationUri = source.destinationUri,
-                        )
+                }
+            } else {
+                val specs = entries.map { entry ->
+                    DownloadSpec(
+                        url = entry.url,
+                        title = entry.title,
+                        thumbnailUrl = entry.thumbnailUrl,
+                        extractor = metadata.extractor,
+                        mediaId = entry.id,
+                        uploader = entry.uploader,
+                        durationSeconds = entry.durationSeconds,
+                        playlistId = metadata.playlistId,
+                        playlistTitle = metadata.playlistTitle,
+                        playlistIndex = entry.index,
+                        options = options.copy(downloadArchive = true),
+                        destinationUri = source.destinationUri,
+                    )
+                }
+                for (chunk in specs.chunked(ENQUEUE_CHUNK_SIZE)) {
+                    if (!renewClaim(container, source.id, runId)) {
+                        return CheckOutcome(enqueued, lostOwnership = true)
                     }
                     enqueued += container.downloadManager.enqueueNow(
-                        specs = specs,
+                        specs = chunk,
                         wifiOnly = source.wifiOnly,
                         chargingOnly = source.chargingOnly,
                     ).size
                 }
-                container.database.observedSources().finishClaim(
-                    id = source.id,
-                    owner = runId,
-                    lastCheckedAtMillis = now,
-                    nextCheckAtMillis = now +
-                        source.intervalMinutes.coerceAtLeast(15) * 60_000,
-                    lastError = "",
-                )
-            } catch (error: CancellationException) {
-                withContext(NonCancellable) {
+            }
+            val finishedAtMillis = System.currentTimeMillis()
+            val finished = finishClaim(
+                container = container,
+                source = source,
+                runId = runId,
+                finishedAtMillis = finishedAtMillis,
+                nextCheckAtMillis = finishedAtMillis +
+                    source.intervalMinutes.coerceAtLeast(15) * 60_000,
+                lastError = "",
+            )
+            return if (finished == 0) {
+                CheckOutcome(enqueued, lostOwnership = true)
+            } else {
+                CheckOutcome(enqueued)
+            }
+        } catch (error: CancellationException) {
+            withContext(NonCancellable) {
+                runCatching {
                     container.database.observedSources()
                         .releaseClaim(source.id, runId)
                 }
-                throw error
-            } catch (error: Exception) {
-                if (error.isProgrammingError()) sawProgrammingError = true
-                val transient = error.errorCategory() == ErrorCategory.TRANSIENT ||
-                    error is IllegalStateException
-                val retryMinutes = if (transient) {
-                    minOf(source.intervalMinutes.coerceAtLeast(15), 30)
-                } else {
-                    source.intervalMinutes.coerceAtLeast(15)
-                }
-                container.database.observedSources().finishClaim(
-                    id = source.id,
-                    owner = runId,
-                    lastCheckedAtMillis = now,
-                    nextCheckAtMillis = now + retryMinutes * 60_000,
-                    lastError = error.redactedMessage(500),
-                )
-            } finally {
-                if (cookieProfileId != null && cookieFile != null) {
-                    container.cookieVault.readBackAndDelete(cookieProfileId, cookieFile)
-                } else {
-                    cookieFile?.delete()
+            }
+            throw error
+        } catch (error: Exception) {
+            val transient = error.errorCategory() == ErrorCategory.TRANSIENT ||
+                error is IllegalStateException
+            val retryMinutes = if (transient) {
+                minOf(source.intervalMinutes.coerceAtLeast(15), 30)
+            } else {
+                source.intervalMinutes.coerceAtLeast(15)
+            }
+            val finishedAtMillis = System.currentTimeMillis()
+            val finished = finishClaim(
+                container = container,
+                source = source,
+                runId = runId,
+                finishedAtMillis = finishedAtMillis,
+                nextCheckAtMillis = finishedAtMillis + retryMinutes * 60_000,
+                lastError = error.redactedMessage(500),
+            )
+            return CheckOutcome(
+                enqueued = enqueued,
+                lostOwnership = finished == 0,
+                programmingError = error.isProgrammingError(),
+            )
+        } finally {
+            withContext(NonCancellable) {
+                runCatching {
+                    if (cookieProfileId != null && cookieFile != null) {
+                        container.cookieVault.readBackAndDelete(
+                            cookieProfileId,
+                            cookieFile,
+                        )
+                    } else {
+                        cookieFile?.delete()
+                    }
                 }
             }
         }
-        if (enqueued > 0) container.downloadManager.startService()
-        return if (sawProgrammingError) Result.failure() else Result.success()
+    }
+
+    /** Renews the claim lease before each chunk of work. */
+    private suspend fun renewClaim(
+        container: AppContainer,
+        sourceId: String,
+        runId: String,
+    ): Boolean {
+        val now = System.currentTimeMillis()
+        return container.database.observedSources().extendClaim(
+            id = sourceId,
+            owner = runId,
+            now = now,
+            expiresAtMillis = now + CLAIM_LEASE_MILLIS,
+        ) > 0
+    }
+
+    private suspend fun finishClaim(
+        container: AppContainer,
+        source: ObservedSourceEntity,
+        runId: String,
+        finishedAtMillis: Long,
+        nextCheckAtMillis: Long,
+        lastError: String,
+    ): Int = withContext(NonCancellable) {
+        container.database.observedSources().finishClaim(
+            id = source.id,
+            owner = runId,
+            lastCheckedAtMillis = finishedAtMillis,
+            nextCheckAtMillis = nextCheckAtMillis,
+            lastError = lastError,
+        )
     }
 
     private companion object {
         const val CLAIM_LEASE_MILLIS = 10 * 60_000L
         const val SOURCE_TIMEOUT_MILLIS = 120_000L
+        const val MAX_ENTRIES_PER_CHECK = 500
+        const val ENQUEUE_CHUNK_SIZE = 100
     }
 }
 
@@ -345,14 +447,43 @@ class CleanupWorker(
             val cutoff = System.currentTimeMillis() -
                 settings.logRetentionDays.coerceIn(1, 365) * 24L * 60L * 60L * 1000L
             container.database.taskLogs().deleteOlderThan(cutoff)
-            container.database.downloadTasks().clearFinishedIncognito()
-            if (settings.keepHistory) {
-                container.database.downloadTasks().trimHistory(
-                    settings.historyLimit.coerceIn(1, 10_000),
+            val tasks = container.database.downloadTasks()
+            val historyLimit = settings.historyLimit.coerceIn(1, 10_000)
+            // Snapshot the rows this run removes before deleting them,
+            // then confirm each row is really gone before removing its
+            // temporary directory: a task that became resumable in the
+            // meantime keeps both its row and its files.
+            val removedIds = buildList {
+                addAll(tasks.getTerminalIncognitoIds())
+                addAll(
+                    if (settings.keepHistory) {
+                        tasks.getTrimHistoryIds(historyLimit)
+                    } else {
+                        tasks.getHistoryIds()
+                    },
                 )
+            }.distinct()
+            tasks.clearFinishedIncognito()
+            if (settings.keepHistory) {
+                tasks.trimHistory(historyLimit)
             } else {
-                container.database.downloadTasks().clearHistory()
+                tasks.clearHistory()
             }
+            val remainingIds = tasks.getAllTaskIds().toSet()
+            withContext(Dispatchers.IO) {
+                removedIds.filter { it !in remainingIds }.forEach { taskId ->
+                    try {
+                        container.storagePublisher.deleteTaskFiles(taskId)
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (_: Exception) {
+                        // The orphan pass below retries directories whose
+                        // row is gone.
+                    }
+                }
+                deleteOrphanTaskDirectories(container)
+            }
+            container.cookieVault.sweepStaleMaterializedFiles()
             Result.success()
         } catch (error: CancellationException) {
             throw error
@@ -362,6 +493,54 @@ class CleanupWorker(
                 else -> Result.failure()
             }
         }
+    }
+
+    /**
+     * Deletes downloads/<taskId> directories whose task row no longer
+     * exists. A directory is only removed when it is at least a day old
+     * and its row is still absent on a recheck immediately before
+     * deletion, so reconciliation cannot race a task being created or
+     * resumed. Rows that exist, including protected active statuses,
+     * always keep their directory.
+     */
+    private suspend fun deleteOrphanTaskDirectories(container: AppContainer) {
+        val root = File(
+            applicationContext.getExternalFilesDir(null)
+                ?: applicationContext.filesDir,
+            "downloads",
+        )
+        val cutoffMillis = System.currentTimeMillis() - ORPHAN_MIN_AGE_MILLIS
+        val candidates = root.listFiles()?.filter {
+            it.isDirectory && it.lastModified() < cutoffMillis
+        } ?: return
+        if (candidates.isEmpty()) return
+        val existingIds = container.database.downloadTasks()
+            .getAllTaskIds()
+            .toSet()
+        val rootPath = root.canonicalPath
+        candidates
+            .filter { it.name !in existingIds }
+            .forEach { directory ->
+                if (directory.canonicalFile.parentFile?.canonicalPath != rootPath) {
+                    return@forEach
+                }
+                if (container.database.downloadTasks()
+                        .getById(directory.name) != null
+                ) {
+                    return@forEach
+                }
+                try {
+                    directory.deleteRecursively()
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    // Retried by the next cleanup run.
+                }
+            }
+    }
+
+    private companion object {
+        const val ORPHAN_MIN_AGE_MILLIS = 24L * 60L * 60L * 1000L
     }
 }
 

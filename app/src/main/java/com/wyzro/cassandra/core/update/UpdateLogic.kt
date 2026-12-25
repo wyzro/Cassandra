@@ -84,6 +84,10 @@ object UpdateLogic {
             }
     }
 
+    /** An update APK must carry a strictly higher version code than installed. */
+    fun isVersionCodeUpgrade(archiveVersionCode: Long, installedVersionCode: Long): Boolean =
+        archiveVersionCode > installedVersionCode
+
     fun isNewer(latest: String, current: String): Boolean {
         val comparison = compareVersions(latest, current) ?: return false
         return comparison > 0
@@ -259,5 +263,46 @@ object UpdateLogic {
             .trim()
         if (cleaned.length <= maxChars) return cleaned
         return cleaned.take(maxChars).trimEnd() + "…"
+    }
+}
+
+enum class DownloadProgressState {
+    OK,
+    STALLED,
+    DEADLINE_EXCEEDED,
+}
+
+/**
+ * Bounds a download by an overall deadline and a minimum throughput: at
+ * least [minBytesPerWindow] must arrive in every [stallWindowMillis]
+ * window, so a connection trickling a few bytes at a time still ends.
+ * Times are supplied by the caller to keep the rules testable.
+ */
+class DownloadProgressTracker(
+    private val startMillis: Long,
+    private val deadlineMillis: Long,
+    private val stallWindowMillis: Long,
+    private val minBytesPerWindow: Long,
+) {
+    private var windowStartMillis = startMillis
+    private var windowBytes = 0L
+
+    fun onBytes(count: Int, nowMillis: Long): DownloadProgressState {
+        windowBytes += count
+        return check(nowMillis)
+    }
+
+    fun check(nowMillis: Long): DownloadProgressState {
+        if (nowMillis - startMillis > deadlineMillis) {
+            return DownloadProgressState.DEADLINE_EXCEEDED
+        }
+        if (nowMillis - windowStartMillis >= stallWindowMillis) {
+            if (windowBytes < minBytesPerWindow) {
+                return DownloadProgressState.STALLED
+            }
+            windowStartMillis = nowMillis
+            windowBytes = 0
+        }
+        return DownloadProgressState.OK
     }
 }

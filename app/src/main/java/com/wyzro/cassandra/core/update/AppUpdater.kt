@@ -15,6 +15,13 @@ import java.net.URI
 import java.net.URL
 import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -36,6 +43,10 @@ object AppUpdater {
     private const val MAX_CHECKSUM_BYTES = 64L * 1024
     private const val MAX_APK_BYTES = 600L * 1024 * 1024
     private const val MAX_REDIRECTS = 5
+    private const val DOWNLOAD_DEADLINE_MILLIS = 15L * 60 * 1000
+    private const val CHECKSUM_DEADLINE_MILLIS = 2L * 60 * 1000
+    private const val STALL_WINDOW_MILLIS = 60L * 1000
+    private const val MIN_BYTES_PER_STALL_WINDOW = 16L * 1024
 
     private val downloading = AtomicBoolean(false)
 
@@ -119,14 +130,101 @@ object AppUpdater {
         context: Context,
         update: UpdateInfo,
         onProgress: (Float) -> Unit,
+    ): File = downloadApk(context, update, onProgress, DownloadSession(job = null))
+
+    /**
+     * Cancellable [downloadApk]: cancelling the calling coroutine
+     * disconnects the active connection, deletes the partial file, and
+     * throws [CancellationException] instead of an [UpdateException].
+     */
+    suspend fun downloadApkCancellable(
+        context: Context,
+        update: UpdateInfo,
+        onProgress: (Float) -> Unit,
+    ): File = withContext(Dispatchers.IO) {
+        val job = currentCoroutineContext()[Job]
+        val session = DownloadSession(job)
+        val disconnectOnCancel = job?.invokeOnCompletion { cause ->
+            if (cause is CancellationException) session.disconnect()
+        }
+        try {
+            downloadApk(context, update, onProgress, session)
+        } finally {
+            disconnectOnCancel?.dispose()
+        }
+    }
+
+    private fun downloadApk(
+        context: Context,
+        update: UpdateInfo,
+        onProgress: (Float) -> Unit,
+        session: DownloadSession,
     ): File {
         if (!downloading.compareAndSet(false, true)) {
             throw UpdateException(UpdateErrorKind.BUSY, "An update download is already running.")
         }
         try {
-            return downloadVerified(context, update, onProgress)
+            return downloadVerified(context, update, onProgress, session)
         } finally {
             downloading.set(false)
+        }
+    }
+
+    /**
+     * State shared by one download: the connection currently in use, so
+     * cancellation can disconnect it from another thread, plus the
+     * deadline and stall checks applied while bytes arrive.
+     */
+    private class DownloadSession(private val job: Job?) {
+        private val connection = AtomicReference<HttpURLConnection?>()
+        private var tracker: DownloadProgressTracker? = null
+
+        fun start(deadlineMillis: Long) {
+            tracker = DownloadProgressTracker(
+                startMillis = System.currentTimeMillis(),
+                deadlineMillis = deadlineMillis,
+                stallWindowMillis = STALL_WINDOW_MILLIS,
+                minBytesPerWindow = MIN_BYTES_PER_STALL_WINDOW,
+            )
+        }
+
+        fun register(active: HttpURLConnection) {
+            connection.set(active)
+            if (job?.isCancelled == true) active.disconnect()
+        }
+
+        fun unregister(active: HttpURLConnection) {
+            connection.compareAndSet(active, null)
+        }
+
+        fun disconnect() {
+            connection.get()?.disconnect()
+        }
+
+        val isCancelled: Boolean get() = job?.isCancelled == true
+
+        fun ensureActive() {
+            job?.ensureActive()
+            checkProgress(tracker?.check(System.currentTimeMillis()))
+        }
+
+        fun onBytes(count: Int) {
+            job?.ensureActive()
+            checkProgress(tracker?.onBytes(count, System.currentTimeMillis()))
+        }
+
+        private fun checkProgress(state: DownloadProgressState?) {
+            when (state) {
+                DownloadProgressState.STALLED -> throw UpdateException(
+                    UpdateErrorKind.NETWORK,
+                    "Download stalled and was stopped.",
+                )
+                DownloadProgressState.DEADLINE_EXCEEDED -> throw UpdateException(
+                    UpdateErrorKind.NETWORK,
+                    "Download took too long and was stopped.",
+                )
+                else -> Unit
+            }
         }
     }
 
@@ -134,20 +232,22 @@ object AppUpdater {
         context: Context,
         update: UpdateInfo,
         onProgress: (Float) -> Unit,
+        session: DownloadSession,
     ): File {
         val apkName = UpdateLogic.sanitizeApkName(update.apkName)
             ?: throw UpdateException(UpdateErrorKind.INVALID_ASSET, "Invalid APK name.")
         if (!UpdateLogic.isAllowedAssetUrl(update.apkUrl)) {
             throw UpdateException(UpdateErrorKind.INVALID_ASSET, "Invalid APK download URL.")
         }
-        val expectedSha256 = resolveExpectedChecksum(update, apkName)
+        val expectedSha256 = resolveExpectedChecksum(update, apkName, session)
 
         val directory = File(context.cacheDir, "updates").apply { mkdirs() }
         val target = File(directory, apkName)
         val part = File(directory, "$apkName.part")
         part.delete()
         try {
-            val connection = openValidated(update.apkUrl)
+            session.start(DOWNLOAD_DEADLINE_MILLIS)
+            val connection = openValidated(update.apkUrl, session = session)
             try {
                 val total = connection.contentLengthLong
                 if (total > MAX_APK_BYTES) {
@@ -158,8 +258,10 @@ object AppUpdater {
                     part.outputStream().use { output ->
                         val buffer = ByteArray(64 * 1024)
                         while (true) {
+                            session.ensureActive()
                             val read = input.read(buffer)
                             if (read <= 0) break
+                            session.onBytes(read)
                             downloaded += read
                             if (downloaded > MAX_APK_BYTES) {
                                 throw UpdateException(
@@ -186,7 +288,9 @@ object AppUpdater {
                 }
             } finally {
                 connection.disconnect()
+                session.unregister(connection)
             }
+            session.ensureActive()
 
             if (!UpdateLogic.verifyChecksum(part, expectedSha256)) {
                 throw UpdateException(
@@ -201,28 +305,40 @@ object AppUpdater {
                 part.copyTo(target, overwrite = true)
                 part.delete()
             }
+            session.ensureActive()
             onProgress(1f)
             return target
+        } catch (error: CancellationException) {
+            part.delete()
+            throw error
         } catch (error: UpdateException) {
             part.delete()
+            if (session.isCancelled) throw CancellationException()
             throw error
         } catch (error: IOException) {
             part.delete()
+            if (session.isCancelled) throw CancellationException()
             throw UpdateException(UpdateErrorKind.NETWORK, "Download failed: ${error.message}", error)
         }
     }
 
-    private fun resolveExpectedChecksum(update: UpdateInfo, apkName: String): String {
+    private fun resolveExpectedChecksum(
+        update: UpdateInfo,
+        apkName: String,
+        session: DownloadSession,
+    ): String {
         var fromFile: String? = null
         update.checksumUrl?.let { url ->
             if (!UpdateLogic.isAllowedAssetUrl(url)) {
                 throw UpdateException(UpdateErrorKind.INVALID_ASSET, "Invalid checksum URL.")
             }
-            val connection = openValidated(url)
+            session.start(CHECKSUM_DEADLINE_MILLIS)
+            val connection = openValidated(url, session = session)
             val text = try {
-                readLimited(connection, MAX_CHECKSUM_BYTES)
+                readLimited(connection, MAX_CHECKSUM_BYTES, session)
             } finally {
                 connection.disconnect()
+                session.unregister(connection)
             }
             fromFile = UpdateLogic.parseSha256Sums(text)[apkName]
                 ?: throw UpdateException(
@@ -243,6 +359,25 @@ object AppUpdater {
 
     /** The staged APK must be this app, at the release version, same signer. */
     private fun verifyPackage(context: Context, apk: File, update: UpdateInfo) {
+        val archive = verifyInstallable(context, apk)
+        val archiveVersion = archive.versionName.orEmpty()
+        if (UpdateLogic.compareVersions(archiveVersion, update.version) != 0) {
+            throw UpdateException(
+                UpdateErrorKind.PACKAGE,
+                "Update version $archiveVersion does not match release ${update.version}.",
+            )
+        }
+    }
+
+    /**
+     * The APK must be this app, signed with the installed app's key, and
+     * carry a strictly higher version code than the installed app, so a
+     * stale or downgraded APK is never handed to the installer.
+     */
+    private fun verifyInstallable(
+        context: Context,
+        apk: File,
+    ): android.content.pm.PackageInfo {
         val packageManager = context.packageManager
         val archive = archivePackageInfo(packageManager, apk)
             ?: throw UpdateException(UpdateErrorKind.PACKAGE, "Downloaded file is not a valid APK.")
@@ -252,16 +387,23 @@ object AppUpdater {
                 "Update package does not match Cassandra.",
             )
         }
-        val archiveVersion = archive.versionName.orEmpty()
-        if (UpdateLogic.compareVersions(archiveVersion, update.version) != 0) {
+        val installed = installedPackageInfo(packageManager, context.packageName)
+            ?: throw UpdateException(
+                UpdateErrorKind.PACKAGE,
+                "Could not read the installed app.",
+            )
+        if (!UpdateLogic.isVersionCodeUpgrade(
+                versionCode(archive),
+                versionCode(installed),
+            )
+        ) {
             throw UpdateException(
                 UpdateErrorKind.PACKAGE,
-                "Update version $archiveVersion does not match release ${update.version}.",
+                "Update is not newer than the installed app.",
             )
         }
-        val installed = installedPackageInfo(packageManager, context.packageName)
         val archiveSigners = signerDigests(archive)
-        val installedSigners = installed?.let { signerDigests(it) }.orEmpty()
+        val installedSigners = signerDigests(installed)
         if (archiveSigners.isEmpty() || installedSigners.isEmpty() ||
             archiveSigners.intersect(installedSigners).isEmpty()
         ) {
@@ -270,7 +412,16 @@ object AppUpdater {
                 "Update is signed with a different key than the installed app.",
             )
         }
+        return archive
     }
+
+    private fun versionCode(info: android.content.pm.PackageInfo): Long =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            info.longVersionCode
+        } else {
+            @Suppress("DEPRECATION")
+            info.versionCode.toLong()
+        }
 
     private fun archivePackageInfo(
         packageManager: PackageManager,
@@ -332,9 +483,14 @@ object AppUpdater {
      * Opens [url] following redirects manually so every hop stays on HTTPS
      * and an allowed GitHub host, and the final status must be 200.
      */
-    private fun openValidated(url: String, apiRequest: Boolean = false): HttpURLConnection {
+    private fun openValidated(
+        url: String,
+        apiRequest: Boolean = false,
+        session: DownloadSession? = null,
+    ): HttpURLConnection {
         var current = url
         repeat(MAX_REDIRECTS + 1) { hop ->
+            session?.ensureActive()
             val allowed = if (apiRequest && hop == 0) {
                 current == RELEASES_URL
             } else if (hop == 0) {
@@ -353,6 +509,7 @@ object AppUpdater {
             connection.instanceFollowRedirects = false
             connection.connectTimeout = 15_000
             connection.readTimeout = 30_000
+            session?.register(connection)
             connection.setRequestProperty("User-Agent", "Cassandra")
             if (apiRequest) {
                 connection.setRequestProperty("Accept", "application/vnd.github+json")
@@ -361,6 +518,8 @@ object AppUpdater {
                 connection.responseCode
             } catch (error: IOException) {
                 connection.disconnect()
+                session?.unregister(connection)
+                if (session?.isCancelled == true) throw CancellationException()
                 throw UpdateException(UpdateErrorKind.NETWORK, "Could not connect.", error)
             }
             when {
@@ -368,6 +527,7 @@ object AppUpdater {
                 status in REDIRECT_STATUSES -> {
                     val location = connection.getHeaderField("Location")
                     connection.disconnect()
+                    session?.unregister(connection)
                     if (location.isNullOrBlank() || hop == MAX_REDIRECTS) {
                         throw UpdateException(
                             UpdateErrorKind.HTTP,
@@ -384,6 +544,7 @@ object AppUpdater {
                 }
                 else -> {
                     connection.disconnect()
+                    session?.unregister(connection)
                     throw UpdateException(
                         UpdateErrorKind.HTTP,
                         "Download failed (HTTP $status).",
@@ -394,7 +555,11 @@ object AppUpdater {
         throw UpdateException(UpdateErrorKind.HTTP, "Too many download redirects.")
     }
 
-    private fun readLimited(connection: HttpURLConnection, maxBytes: Long): String {
+    private fun readLimited(
+        connection: HttpURLConnection,
+        maxBytes: Long,
+        session: DownloadSession? = null,
+    ): String {
         val declared = connection.contentLengthLong
         if (declared > maxBytes) {
             throw UpdateException(UpdateErrorKind.INVALID_ASSET, "Response is too large.")
@@ -404,8 +569,10 @@ object AppUpdater {
             val output = java.io.ByteArrayOutputStream()
             var total = 0L
             while (true) {
+                session?.ensureActive()
                 val read = input.read(buffer)
                 if (read <= 0) break
+                session?.onBytes(read)
                 total += read
                 if (total > maxBytes) {
                     throw UpdateException(UpdateErrorKind.INVALID_ASSET, "Response is too large.")
@@ -431,6 +598,7 @@ object AppUpdater {
 
     fun installIntent(context: Context, apk: File): Intent {
         require(apk.isFile) { "Update APK is missing." }
+        verifyInstallable(context, apk)
         val uri = FileProvider.getUriForFile(
             context,
             "${context.packageName}.fileprovider",

@@ -10,6 +10,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.security.KeyStore
+import java.util.concurrent.ConcurrentHashMap
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -51,7 +52,35 @@ class AesGcmSecretCipher(
     }
 }
 
-internal fun keystoreSecretKey(alias: String): SecretKey {
+/**
+ * Creates each key once, even when several threads ask for the same
+ * alias at the same time, and serves later calls from memory. A failed
+ * creation is not cached, so the next call can retry.
+ */
+internal class SynchronizedKeyCache<T> {
+    private val locks = ConcurrentHashMap<String, Any>()
+    private val keys = ConcurrentHashMap<String, T>()
+
+    fun getOrCreate(alias: String, create: () -> T): T {
+        keys[alias]?.let { return it }
+        return synchronized(lockFor(alias)) {
+            keys[alias] ?: create().also { keys[alias] = it }
+        }
+    }
+
+    private fun lockFor(alias: String): Any {
+        locks[alias]?.let { return it }
+        val created = Any()
+        return locks.putIfAbsent(alias, created) ?: created
+    }
+}
+
+private val keystoreKeys = SynchronizedKeyCache<SecretKey>()
+
+internal fun keystoreSecretKey(alias: String): SecretKey =
+    keystoreKeys.getOrCreate(alias) { loadOrGenerateKeystoreKey(alias) }
+
+private fun loadOrGenerateKeystoreKey(alias: String): SecretKey {
     val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
     (keyStore.getEntry(alias, null) as? KeyStore.SecretKeyEntry)?.let { return it.secretKey }
     val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)

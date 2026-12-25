@@ -130,6 +130,15 @@ class DownloadManager(
     private val activeProcessIds = ConcurrentHashMap<String, MutableSet<String>>()
     private val controlLocks = RefCountedMutexMap()
 
+    // While the foreground service is alive it owns the active
+    // notification; progress writes then skip their own rebuild.
+    @Volatile
+    private var notificationOwnerActive = false
+
+    fun setNotificationOwnerActive(active: Boolean) {
+        notificationOwnerActive = active
+    }
+
     private val queueMutex = Mutex()
     private val queueStateLock = Any()
     private val queueHalted = AtomicBoolean(false)
@@ -747,30 +756,30 @@ class DownloadManager(
 
     fun pauseAll() {
         scope.launch {
-            database.downloadTasks().getByStatuses(
+            database.downloadTasks().getIdsByStatuses(
                 listOf(TaskStatus.QUEUED.name, TaskStatus.RUNNING.name, TaskStatus.SCHEDULED.name),
-            ).forEach { pause(it.id) }
+            ).forEach { pause(it) }
         }
     }
 
     fun resumeAll() {
         scope.launch {
-            database.downloadTasks().getByStatuses(
+            database.downloadTasks().getIdsByStatuses(
                 listOf(TaskStatus.PAUSED.name, TaskStatus.INTERRUPTED.name, TaskStatus.FAILED.name),
-            ).forEach { resume(it.id) }
+            ).forEach { resume(it) }
         }
     }
 
     fun cancelAll() {
         scope.launch {
-            database.downloadTasks().getByStatuses(
+            database.downloadTasks().getIdsByStatuses(
                 listOf(
                     TaskStatus.QUEUED.name,
                     TaskStatus.RUNNING.name,
                     TaskStatus.SCHEDULED.name,
                     TaskStatus.PAUSED.name,
                 ),
-            ).forEach { cancel(it.id) }
+            ).forEach { cancel(it) }
         }
     }
 
@@ -820,9 +829,19 @@ class DownloadManager(
             // instead of losing track of a destination.
             if (!rollbackManifestQuietly(taskId)) return
         }
-        if (deleteDownloadedFile && fresh.outputUri.isNotBlank()) {
-            runCatching {
-                appContext.contentResolver.delete(android.net.Uri.parse(fresh.outputUri), null, null)
+        if (deleteDownloadedFile) {
+            val publishedUris = (fresh.publishedUris.split('\n') + fresh.outputUri)
+                .filter { it.isNotBlank() }
+                .distinct()
+            publishedUris.forEach { value ->
+                runCatching {
+                    val uri = android.net.Uri.parse(value)
+                    if (uri.scheme == "file") {
+                        uri.path?.let { File(it).delete() }
+                    } else {
+                        appContext.contentResolver.delete(uri, null, null)
+                    }
+                }
             }
         }
         storagePublisher.deleteTaskFiles(taskId)
@@ -950,16 +969,16 @@ class DownloadManager(
     }
 
     suspend fun runningCount(): Int =
-        database.downloadTasks().getByStatuses(
+        database.downloadTasks().countByStatuses(
             listOf(TaskStatus.RUNNING.name, TaskStatus.PROBING.name),
-        ).size
+        )
 
     suspend fun queuedCount(): Int = database.downloadTasks().countQueued()
 
     suspend fun activeCount(): Int =
-        database.downloadTasks().getByStatuses(
+        database.downloadTasks().countByStatuses(
             TaskStatuses.names(TaskStatuses.active),
-        ).size
+        )
 
 
     private suspend fun runTask(taskId: String) {
@@ -1096,18 +1115,18 @@ class DownloadManager(
         var lastNotificationWrite = 0L
         val reporter = TaskProgressReporter(
             applyProgress = { progress ->
-                val updated = stateStore.updateIfStatus(taskId, setOf(TaskStatus.RUNNING)) { task ->
-                    task.copy(
-                        phase = progress.phase.name,
-                        progressPercent = progress.percent,
-                        downloadedBytes = progress.downloadedBytes,
-                        totalBytes = progress.totalBytes,
-                        speedBytesPerSecond = progress.speedBytesPerSecond,
-                        etaSeconds = progress.etaSeconds,
-                    )
-                }
+                val updated = stateStore.updateProgress(
+                    taskId = taskId,
+                    phase = progress.phase.name,
+                    progressPercent = progress.percent,
+                    downloadedBytes = progress.downloadedBytes,
+                    totalBytes = progress.totalBytes,
+                    speedBytesPerSecond = progress.speedBytesPerSecond,
+                    etaSeconds = progress.etaSeconds,
+                )
                 val now = System.currentTimeMillis()
-                if (updated != null && now - lastNotificationWrite >= 1000 &&
+                if (updated && !notificationOwnerActive &&
+                    now - lastNotificationWrite >= 1000 &&
                     settings.notificationsEnabled
                 ) {
                     lastNotificationWrite = now
@@ -1553,6 +1572,9 @@ class DownloadManager(
                     etaSeconds = 0,
                     processId = "",
                     outputUri = primary.uri.toString(),
+                    publishedUris = publishedFiles.joinToString("\n") {
+                        it.uri.toString()
+                    },
                     outputName = primary.name,
                     outputMimeType = primary.mimeType,
                     outputSizeBytes = primary.sizeBytes,

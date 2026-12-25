@@ -156,9 +156,9 @@ object CoverArt {
                 output.delete()
                 return false
             }
-            if (!output.renameTo(media)) {
-                output.copyTo(media, overwrite = true)
+            if (!AtomicFileReplace.replace(output, media)) {
                 output.delete()
+                return false
             }
             true
         } catch (error: Exception) {
