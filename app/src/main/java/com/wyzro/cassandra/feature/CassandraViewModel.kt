@@ -59,6 +59,7 @@ class CassandraViewModel(
         val platform: PlatformActions,
     )
 
+    private val platform = dependencies.platform
     private val messageEvents = OneShotEvents<UiMessage>()
     val messages = messageEvents.flow
 
@@ -318,7 +319,7 @@ class CassandraViewModel(
         records: List<CookieRecord>,
         captureMode: String,
         isDefaultForSite: Boolean,
-        onComplete: (Boolean) -> Unit = {},
+        onComplete: (Boolean) -> Unit,
     ) = cookiesController.saveCookieProfile(
         existingId, label, siteKey, records, captureMode, isDefaultForSite, onComplete,
     )
@@ -357,12 +358,12 @@ class CassandraViewModel(
     override fun openInstallPermissionSettings(): Boolean =
         settingsController.openInstallPermissionSettings()
     override suspend fun exportLog(uri: String, text: String): Boolean =
-        dependencies.platform.writeTextDocument(uri, text)
+        platform.writeTextDocument(uri, text)
     override fun previewCookieImport(text: String) = cookiesController.previewImport(text)
-    override suspend fun readTextDocument(uri: String): String = dependencies.platform.readTextDocument(uri)
-    override fun clearWebViewData() = dependencies.platform.clearWebViewData()
+    override suspend fun readTextDocument(uri: String): String = platform.readTextDocument(uri)
+    override fun clearWebViewData() = platform.clearWebViewData()
     override suspend fun exportCookiesTo(uri: String, profileId: String): Boolean =
-        dependencies.platform.writeTextDocument(uri, cookiesController.exportCookies(profileId))
+        platform.writeTextDocument(uri, cookiesController.exportCookies(profileId))
 
     override fun showMessage(message: String) = messageSink.show(message)
 
