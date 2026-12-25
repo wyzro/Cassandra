@@ -45,6 +45,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -330,11 +331,11 @@ class DownloadManager(
      * before the owner stops.
      */
     suspend fun processQueue(): QueueOutcome {
-        ensureRecovered()
-        registerConstraintWakeups()
         synchronized(queueStateLock) { queueOwners += 1 }
         var acquired = false
         try {
+            ensureRecovered()
+            registerConstraintWakeups()
             queueMutex.lock()
             acquired = true
             // A new owner after a timeout halt may accept work again. The
@@ -427,6 +428,32 @@ class DownloadManager(
         job = scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
             try {
                 runTask(taskId)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                lastBackgroundError = error.redactedMessage()
+                if (desiredTerminalStatus[taskId] == null) {
+                    runCatching {
+                        stateStore.updateIfStatus(
+                            taskId,
+                            setOf(
+                                TaskStatus.QUEUED,
+                                TaskStatus.RUNNING,
+                                TaskStatus.PROBING,
+                            ),
+                        ) {
+                            it.copy(
+                                status = TaskStatus.FAILED.name,
+                                phase = DownloadPhase.FAILED.name,
+                                processId = "",
+                                speedBytesPerSecond = 0,
+                                etaSeconds = 0,
+                                errorMessage =
+                                    "The download could not start. Retry it.",
+                            )
+                        }
+                    }
+                }
             } finally {
                 jobs.remove(taskId, job)
                 notifyQueueChanged()
@@ -455,6 +482,9 @@ class DownloadManager(
         // owner's coroutine may already be canceled.
         scope.launch {
             orphaned.values.joinAll()
+            val orphanedProcessIds = orphaned.keys.associateWith { taskId ->
+                database.downloadTasks().getById(taskId)?.processId
+            }
             orphaned.forEach { (taskId, orphanedJob) ->
                 // A new owner may have relaunched this task meanwhile;
                 // never settle state owned by the replacement job.
@@ -466,7 +496,11 @@ class DownloadManager(
                     taskId,
                     setOf(TaskStatus.RUNNING, TaskStatus.PROBING, TaskStatus.CANCELING),
                 ) {
-                    it.copy(
+                    // A replacement claim writes a fresh process id; a
+                    // mismatch means this row belongs to the new job.
+                    if (it.processId != orphanedProcessIds[taskId]) {
+                        it
+                    } else it.copy(
                         status = TaskStatus.INTERRUPTED.name,
                         phase = DownloadPhase.QUEUED.name,
                         processId = "",
@@ -523,10 +557,22 @@ class DownloadManager(
                 appContext.registerReceiver(chargingReceiver, filter)
             }
         }
-        scope.launch {
-            settingsStore.settings
-                .distinctUntilChanged()
-                .collect { notifyQueueChanged() }
+        scope.launch { collectSettingsWakeups(settingsStore.settings) }
+    }
+
+    internal suspend fun collectSettingsWakeups(
+        settings: Flow<AppSettings>,
+        retryDelayMillis: Long = 1_000,
+    ) {
+        while (true) {
+            try {
+                settings.distinctUntilChanged().collect { notifyQueueChanged() }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                lastBackgroundError = error.redactedMessage()
+                delay(retryDelayMillis)
+            }
         }
     }
 
@@ -559,6 +605,16 @@ class DownloadManager(
     }
 
     private suspend fun pauseLocked(taskId: String) {
+        try {
+            pauseLockedInner(taskId)
+        } finally {
+            if (jobs[taskId]?.isActive != true) {
+                desiredTerminalStatus.remove(taskId, TaskStatus.PAUSED)
+            }
+        }
+    }
+
+    private suspend fun pauseLockedInner(taskId: String) {
         val task = database.downloadTasks().getById(taskId) ?: return
         val status = TaskTransitions.parse(task.status) ?: return
         if (status !in TaskTransitions.pausable) return
@@ -651,6 +707,20 @@ class DownloadManager(
     }
 
     private suspend fun cancelLocked(taskId: String, deletePartialFiles: Boolean) {
+        try {
+            cancelLockedInner(taskId, deletePartialFiles)
+        } finally {
+            if (jobs[taskId]?.isActive != true) {
+                desiredTerminalStatus.remove(taskId, TaskStatus.CANCELED)
+                deletePartialRequests.remove(taskId)
+            }
+        }
+    }
+
+    private suspend fun cancelLockedInner(
+        taskId: String,
+        deletePartialFiles: Boolean,
+    ) {
         val task = database.downloadTasks().getById(taskId) ?: return
         val status = TaskTransitions.parse(task.status) ?: return
         if (status !in TaskTransitions.cancelable) return
@@ -714,6 +784,17 @@ class DownloadManager(
     }
 
     private suspend fun removeLocked(taskId: String, deleteDownloadedFile: Boolean) {
+        try {
+            removeLockedInner(taskId, deleteDownloadedFile)
+        } finally {
+            keepPublishedOnRemove -= taskId
+        }
+    }
+
+    private suspend fun removeLockedInner(
+        taskId: String,
+        deleteDownloadedFile: Boolean,
+    ) {
         val task = database.downloadTasks().getById(taskId) ?: return
         if (!deleteDownloadedFile) {
             keepPublishedOnRemove += taskId
@@ -734,8 +815,10 @@ class DownloadManager(
         }
         if (deleteDownloadedFile) {
             // Published-but-uncommitted destinations are only in the
-            // manifest; the committed primary is in outputUri.
-            storagePublisher.rollbackManifest(taskId)
+            // manifest; the committed primary is in outputUri. Keep the
+            // row and manifest when rollback fails so removal can retry
+            // instead of losing track of a destination.
+            if (!rollbackManifestQuietly(taskId)) return
         }
         if (deleteDownloadedFile && fresh.outputUri.isNotBlank()) {
             runCatching {
@@ -1030,6 +1113,9 @@ class DownloadManager(
                     lastNotificationWrite = now
                     notifications.showActive(database.downloadTasks().getNotificationSummaries())
                 }
+            },
+            onError = { error ->
+                lastBackgroundError = error.redactedMessage()
             },
             applyLogs = { lines ->
                 logBatch(
@@ -1474,9 +1560,9 @@ class DownloadManager(
                 ),
             )
         } ?: run {
-            // Pause keeps published files for adoption on resume. Cancel
-            // and remove-with-delete roll them back so no destination is
-            // left without a task row pointing at it.
+            // Cancel and remove-with-delete roll published files back
+            // so no destination is left without a task row pointing at
+            // it. Other lost commits keep them for adoption.
             val desired = desiredTerminalStatus[taskId]
             val currentStatus = database.downloadTasks().getById(taskId)?.status
             val rollBack = taskId !in keepPublishedOnRemove &&
@@ -1485,7 +1571,7 @@ class DownloadManager(
                     currentStatus == null)
             if (rollBack) {
                 withContext(NonCancellable) {
-                    publisher.rollback(taskId, publishedFiles)
+                    rollbackPublishedQuietly(taskId, publishedFiles)
                 }
             }
             return false
@@ -1734,6 +1820,28 @@ class DownloadManager(
         }
     }
 
+    private suspend fun rollbackManifestQuietly(taskId: String): Boolean =
+        try {
+            storagePublisher.rollbackManifest(taskId)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            lastBackgroundError = error.redactedMessage()
+            false
+        }
+
+    private suspend fun rollbackPublishedQuietly(
+        taskId: String,
+        published: List<com.wyzro.cassandra.core.storage.PublishedFile>,
+    ): Boolean = try {
+        publisher.rollback(taskId, published)
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: Exception) {
+        lastBackgroundError = error.redactedMessage()
+        false
+    }
+
     private suspend fun finishCanceled(
         taskId: String,
         deletePartialFiles: Boolean? = null,
@@ -1754,16 +1862,17 @@ class DownloadManager(
         }
         val status = updated?.status
             ?: database.downloadTasks().getById(taskId)?.status
+        var rolledBack = true
         if (status == TaskStatus.CANCELED.name &&
             taskId !in keepPublishedOnRemove
         ) {
             // Covers cancellation that interrupted publish itself, where
             // adopted destinations from an earlier attempt may remain.
-            withContext(NonCancellable) {
-                storagePublisher.rollbackManifest(taskId)
+            rolledBack = withContext(NonCancellable) {
+                rollbackManifestQuietly(taskId)
             }
         }
-        if (deletePartial && status == TaskStatus.CANCELED.name) {
+        if (deletePartial && status == TaskStatus.CANCELED.name && rolledBack) {
             storagePublisher.deleteTaskFiles(taskId)
         }
     }

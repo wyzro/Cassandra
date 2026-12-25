@@ -232,6 +232,10 @@ class YtDlpEngineConcurrencyTest {
         delay(200)
         assertFalse("execution must not start during update", download.isCompleted)
         assertEquals(1L, gateway.executeStarted.count)
+        // The waiter queued before the update was declared stuck is
+        // failed after the grace period instead of hanging forever.
+        val queuedResult = withTimeout(5_000) { queued.await() }
+        assertTrue(queuedResult.exceptionOrNull() is EngineExecutionException)
 
         gateway.updateRelease.countDown()
         withTimeout(2_000) { update.await() }
@@ -245,9 +249,19 @@ class YtDlpEngineConcurrencyTest {
             currentVersion = "2020.01.01"
         }
         val engine = engine(gateway)
-        val result = withTimeout(5_000) {
-            engine.ensureFresh(UpdateChannel.STABLE, force = true, timeoutMillis = 150)
+        val update = async(Dispatchers.Default) {
+            engine.ensureFresh(
+                UpdateChannel.STABLE,
+                force = true,
+                timeoutMillis = 300,
+                stuckGraceMillis = 100,
+            )
         }
+        assertTrue(gateway.updateStarted.await(2, TimeUnit.SECONDS))
+        val queued = async(Dispatchers.Default) {
+            runCatching { download(engine, "proc-queued") }
+        }
+        val result = withTimeout(5_000) { update.await() }
         assertEquals(EngineFreshnessStatus.FAILED, result.status)
         assertFalse(gateway.updateFinished.get())
         assertEquals(EngineState.UPDATE_STUCK, engine.state.value)
@@ -261,6 +275,10 @@ class YtDlpEngineConcurrencyTest {
             assertTrue(expected.output.contains("stuck"))
         }
         assertEquals(1L, gateway.executeStarted.count)
+        // The waiter queued before the update was declared stuck is
+        // failed after the grace period instead of hanging forever.
+        val queuedResult = withTimeout(5_000) { queued.await() }
+        assertTrue(queuedResult.exceptionOrNull() is EngineExecutionException)
 
         gateway.updateRelease.countDown()
         withTimeout(2_000) {

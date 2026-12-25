@@ -108,34 +108,40 @@ class StoragePublisher(private val context: Context) {
      * fails stay in the manifest so a later cancel or remove can retry
      * instead of losing track of the destination.
      */
-    suspend fun rollbackPublished(taskId: String, published: List<PublishedFile>) =
+    suspend fun rollbackPublished(
+        taskId: String,
+        published: List<PublishedFile>,
+    ): Boolean = withContext(Dispatchers.IO) {
+        val root = taskDirectory(taskId)
+        val manifestFile = File(root, PUBLISH_MANIFEST_NAME)
+        val entries = PublishManifest.load(manifestFile)
+        val deletedUris = mutableSetOf<String>()
+        for (file in published.asReversed()) {
+            if (deletePublished(file.uri) || !publishedExists(file.uri)) {
+                deletedUris += file.uri.toString()
+            }
+        }
+        if (deletedUris.isNotEmpty()) {
+            entries.removeAll { it.uri in deletedUris }
+            PublishManifest.save(manifestFile, entries)
+        }
+        deletedUris.size == published.size
+    }
+
+    /** Rolls back every destination recorded in the task manifest. */
+    suspend fun rollbackManifest(taskId: String): Boolean =
         withContext(Dispatchers.IO) {
             val root = taskDirectory(taskId)
             val manifestFile = File(root, PUBLISH_MANIFEST_NAME)
             val entries = PublishManifest.load(manifestFile)
-            val deletedUris = mutableSetOf<String>()
-            for (file in published.asReversed()) {
-                if (deletePublished(file.uri)) {
-                    deletedUris += file.uri.toString()
-                }
+            if (entries.isEmpty()) return@withContext true
+            val remaining = entries.filter { entry ->
+                val uri = Uri.parse(entry.uri)
+                !deletePublished(uri) && publishedExists(uri)
             }
-            if (deletedUris.isNotEmpty()) {
-                entries.removeAll { it.uri in deletedUris }
-                PublishManifest.save(manifestFile, entries)
-            }
+            PublishManifest.save(manifestFile, remaining)
+            remaining.isEmpty()
         }
-
-    /** Rolls back every destination recorded in the task manifest. */
-    suspend fun rollbackManifest(taskId: String) = withContext(Dispatchers.IO) {
-        val root = taskDirectory(taskId)
-        val manifestFile = File(root, PUBLISH_MANIFEST_NAME)
-        val entries = PublishManifest.load(manifestFile)
-        if (entries.isEmpty()) return@withContext
-        val remaining = entries.filter { entry ->
-            !deletePublished(Uri.parse(entry.uri))
-        }
-        PublishManifest.save(manifestFile, remaining)
-    }
 
 
     private fun publishToDownloads(file: File, relativePath: String): PublishedFile {

@@ -29,6 +29,7 @@ internal class EngineGate {
     private val waiters = ArrayDeque<Waiter>()
     private var activeShared = 0
     private var exclusiveActive = false
+    private var closedCause: Throwable? = null
 
     inner class Permit internal constructor(private val kind: Kind) {
         private val released = AtomicBoolean(false)
@@ -47,12 +48,34 @@ internal class EngineGate {
         }
     }
 
+    /**
+     * Fails every queued waiter and rejects new arrivals until [reopen].
+     * Active permits are untouched: a stuck exclusive holder keeps its
+     * permit until its blocking call actually returns.
+     */
+    suspend fun failWaiters(cause: Throwable) {
+        mutex.withLock {
+            closedCause = cause
+            val queued = waiters.toList()
+            waiters.clear()
+            queued.forEach { it.granted.completeExceptionally(cause) }
+        }
+    }
+
+    suspend fun reopen() {
+        mutex.withLock {
+            closedCause = null
+            grantNextLocked()
+        }
+    }
+
     suspend fun acquireShared(): Permit = acquire(Kind.SHARED)
 
     suspend fun acquireExclusive(): Permit = acquire(Kind.EXCLUSIVE)
 
     private suspend fun acquire(kind: Kind): Permit {
         val waiter = mutex.withLock {
+            closedCause?.let { throw it }
             if (canGrantImmediatelyLocked(kind)) {
                 markActiveLocked(kind)
                 return Permit(kind)
@@ -67,7 +90,9 @@ internal class EngineGate {
             // so hand it back instead of leaking it.
             withContext(NonCancellable) {
                 mutex.withLock {
-                    if (waiter.granted.isCompleted) {
+                    if (waiter.granted.isCompleted &&
+                        waiter.granted.getCompletionExceptionOrNull() == null
+                    ) {
                         when (kind) {
                             Kind.SHARED -> activeShared -= 1
                             Kind.EXCLUSIVE -> exclusiveActive = false

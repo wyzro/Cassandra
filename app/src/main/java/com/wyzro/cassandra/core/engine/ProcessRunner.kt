@@ -14,6 +14,9 @@ internal data class ProcessOutcome(
  * Runs a short-lived helper process with a hard deadline. Output is
  * drained concurrently into a bounded tail, so a chatty or hung process
  * can neither block on a full pipe nor grow memory without limit.
+ * On API 24-25 there is no destroyForcibly, so a process ignoring
+ * SIGTERM can outlive the deadline; the outcome still reports the
+ * timeout with a null exit code.
  */
 internal object ProcessRunner {
     private const val DEFAULT_MAX_OUTPUT_BYTES = 64 * 1024
@@ -28,28 +31,33 @@ internal object ProcessRunner {
         val process = ProcessBuilder(command)
             .redirectErrorStream(true)
             .start()
+        runCatching { process.outputStream.close() }
         val tail = BoundedTail(maxOutputBytes)
         val drain = Thread { drain(process.inputStream, tail) }
         drain.isDaemon = true
         drain.start()
-        val deadline = System.currentTimeMillis() + timeoutMillis
-        var exitCode = pollExit(process, deadline)
+        var interrupted = false
+        var exitCode: Int? = null
+        try {
+            exitCode = pollExit(process, deadlineNanos(timeoutMillis))
+        } catch (error: InterruptedException) {
+            interrupted = true
+        }
         val timedOut = exitCode == null
         if (timedOut) {
             process.destroy()
-            exitCode = pollExit(
-                process,
-                System.currentTimeMillis() + DESTROY_GRACE_MILLIS,
-            )
+            exitCode = pollExitQuietly(process, DESTROY_GRACE_MILLIS)
             if (exitCode == null && Build.VERSION.SDK_INT >= 26) {
                 process.destroyForcibly()
-                exitCode = pollExit(
-                    process,
-                    System.currentTimeMillis() + DESTROY_GRACE_MILLIS,
-                )
+                exitCode = pollExitQuietly(process, DESTROY_GRACE_MILLIS)
             }
         }
-        drain.join(DESTROY_GRACE_MILLIS)
+        try {
+            drain.join(DESTROY_GRACE_MILLIS)
+        } catch (error: InterruptedException) {
+            interrupted = true
+        }
+        if (interrupted) Thread.currentThread().interrupt()
         return ProcessOutcome(
             exitCode = exitCode,
             outputTail = tail.text(),
@@ -57,14 +65,26 @@ internal object ProcessRunner {
         )
     }
 
-    private fun pollExit(process: Process, deadlineMillis: Long): Int? {
+    private fun deadlineNanos(timeoutMillis: Long): Long =
+        System.nanoTime() + timeoutMillis * 1_000_000L
+
+    private fun pollExitQuietly(process: Process, timeoutMillis: Long): Int? =
+        try {
+            pollExit(process, deadlineNanos(timeoutMillis))
+        } catch (error: InterruptedException) {
+            Thread.currentThread().interrupt()
+            runCatching { process.exitValue() }.getOrNull()
+        }
+
+    private fun pollExit(process: Process, deadlineNanos: Long): Int? {
         while (true) {
             try {
                 return process.exitValue()
             } catch (stillRunning: IllegalThreadStateException) {
-                val remaining = deadlineMillis - System.currentTimeMillis()
-                if (remaining <= 0) return null
-                Thread.sleep(minOf(POLL_MILLIS, remaining))
+                val remainingMillis =
+                    (deadlineNanos - System.nanoTime()) / 1_000_000L
+                if (remainingMillis <= 0) return null
+                Thread.sleep(minOf(POLL_MILLIS, remainingMillis))
             }
         }
     }
@@ -94,7 +114,7 @@ internal object ProcessRunner {
                 return
             }
             bytes.write(source, 0, length)
-            if (bytes.size() > maxBytes) {
+            if (bytes.size() > maxBytes * 2) {
                 val kept = bytes.toByteArray()
                 bytes.reset()
                 bytes.write(kept, kept.size - maxBytes, maxBytes)
@@ -102,6 +122,14 @@ internal object ProcessRunner {
         }
 
         @Synchronized
-        fun text(): String = bytes.toString(Charsets.UTF_8.name())
+        fun text(): String {
+            val all = bytes.toByteArray()
+            val kept = if (all.size > maxBytes) {
+                all.copyOfRange(all.size - maxBytes, all.size)
+            } else {
+                all
+            }
+            return String(kept, Charsets.UTF_8)
+        }
     }
 }
