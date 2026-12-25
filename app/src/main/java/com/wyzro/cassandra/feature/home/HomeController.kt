@@ -8,6 +8,7 @@ import com.wyzro.cassandra.core.domain.EngineGateway
 import com.wyzro.cassandra.core.domain.PlatformActions
 import com.wyzro.cassandra.core.domain.SettingsRepository
 import com.wyzro.cassandra.core.engine.EngineCanceledException
+import com.wyzro.cassandra.core.engine.CommandBuilder
 import com.wyzro.cassandra.core.engine.EngineExecutionException
 import com.wyzro.cassandra.core.engine.ErrorClassifier
 import com.wyzro.cassandra.core.model.DownloadOptions
@@ -32,6 +33,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 
 /**
  * Search, probe, and enqueue state for Home and Quick Download. All
@@ -61,8 +64,27 @@ class HomeController(
 
     private var searchJob: Job? = null
     private val searchRegistry = ProcessRegistry("search")
-    private var probeJob: Job? = null
-    private val probeRegistry = ProcessRegistry("probe")
+
+    private data class ProbeKey(val url: String, val fingerprint: String)
+
+    private data class CachedProbe(
+        val metadata: MediaMetadata,
+        val storedAtMillis: Long,
+    )
+
+    private class ProbeRun(
+        val key: ProbeKey,
+        val processIds: List<String>,
+        val retainResult: Boolean,
+    ) {
+        var job: Job? = null
+    }
+
+    private val probeRuns = linkedMapOf<ProbeKey, ProbeRun>()
+    private val probeCache = linkedMapOf<ProbeKey, CachedProbe>()
+    private var visibleProbeKey: ProbeKey? = null
+    private var probeSequence = 0L
+    private val probeSlots = Semaphore(2)
 
     /** Preview/screenshot seam: set probe state without reflection. */
     fun showProbePreview(state: ProbeState) {
@@ -80,7 +102,7 @@ class HomeController(
         val query = rawQuery.trim()
         if (query.isBlank()) return
         settingsController.updateSettings { it.copy(lastSearchSource = source.name) }
-        cancelProbe()
+        hideProbe()
         searchJob?.cancel()
         searchRegistry.cancelAll(engine::cancel)
         val run = searchRegistry.begin(stageCount = 1)
@@ -154,6 +176,7 @@ class HomeController(
     ) {
         val url = Urls.first(rawInput) ?: rawInput.trim()
         if (!Urls.isSupportedInput(url)) {
+            visibleProbeKey = null
             _probeState.value = ProbeState.Failed(
                 url,
                 platform.string(R.string.msg_enter_valid_link),
@@ -161,96 +184,94 @@ class HomeController(
             )
             return
         }
-        probeJob?.cancel()
-        probeRegistry.cancelAll(engine::cancel)
-        val run = probeRegistry.begin(stageCount = 3)
-        probeJob = scope.launch {
+        val settings = settingsController.settings.value
+        val effectiveOptions = options ?: settings.defaultOptions
+        val key = ProbeKey(
+            url = url,
+            fingerprint = probeFingerprint(effectiveOptions, settings),
+        )
+        visibleProbeKey = key
+        if (!settings.incognito) {
+            cachedProbe(key)?.let { metadata ->
+                _probeState.value = ProbeState.Ready(url, metadata)
+                return
+            }
+        }
+        if (probeRuns.containsKey(key)) {
             _probeState.value = ProbeState.Analyzing(url, previewEntry)
+            return
+        }
+
+        probeSequence += 1
+        val run = ProbeRun(
+            key = key,
+            processIds = (0 until 3).map { stage ->
+                "probe-$probeSequence-$stage-${java.util.UUID.randomUUID()}"
+            },
+            retainResult = !settings.incognito,
+        )
+        probeRuns[key] = run
+        _probeState.value = ProbeState.Analyzing(url, previewEntry)
+        run.job = scope.launch {
             var cookieFile: File? = null
             var cookieProfileId: String? = null
             try {
                 settingsController.ensureEngineFresh()
-                val settings = settingsRepository.current()
-                val effectiveOptions = options ?: settings.defaultOptions
-                val potProvider = engine.potProviderInjection(
-                    settings = settings,
-                    url = url,
-                    extractor = "",
-                    options = effectiveOptions,
-                    incognito = settings.incognito,
-                )
-                cookieProfileId = cookies.resolveProfileId(
-                    effectiveOptions.cookieProfileId,
-                    url,
-                )
-                if (cookieProfileId != null) {
-                    cookieFile = cookies.materialize(
-                        cookieProfileId,
-                        run.stage(0),
+                val currentSettings = settingsRepository.current()
+                val metadata = probeSlots.withPermit {
+                    val runOptions = options ?: currentSettings.defaultOptions
+                    val potProvider = engine.potProviderInjection(
+                        settings = currentSettings,
+                        url = url,
+                        extractor = "",
+                        options = runOptions,
+                        incognito = currentSettings.incognito,
+                    )
+                    cookieProfileId = cookies.resolveProfileId(
+                        runOptions.cookieProfileId,
+                        url,
+                    )
+                    if (cookieProfileId != null) {
+                        cookieFile = cookies.materialize(
+                            cookieProfileId,
+                            run.processIds[0],
+                        )
+                    }
+                    probeMedia(
+                        url = url,
+                        previewEntry = previewEntry,
+                        options = runOptions,
+                        cookieFile = cookieFile,
+                        processIds = run.processIds,
+                        potProvider = potProvider,
                     )
                 }
-                val flat = engine.probe(
-                    url = url,
-                    flatPlaylist = true,
-                    options = effectiveOptions,
-                    cookieFile = cookieFile,
-                    processId = run.stage(0),
-                    potProvider = potProvider,
-                )
-                val metadata = if (flat.playlistEntries.size == 1 && flat.formats.isEmpty()) {
-                    val entry = flat.playlistEntries.first()
-                    runCatching {
-                        engine.probe(
-                            url = entry.url.ifBlank { url },
-                            flatPlaylist = false,
-                            options = effectiveOptions,
-                            cookieFile = cookieFile,
-                            processId = run.stage(1),
-                            potProvider = potProvider,
-                        )
-                    }.getOrElse { error ->
-                        if (error is kotlinx.coroutines.CancellationException) throw error
-                        flat
-                    }
-                } else if (flat.playlistEntries.isEmpty() && flat.formats.isEmpty()) {
-                    runCatching {
-                        engine.probe(
-                            url = url,
-                            flatPlaylist = false,
-                            options = effectiveOptions,
-                            cookieFile = cookieFile,
-                            processId = run.stage(2),
-                            potProvider = potProvider,
-                        )
-                    }.getOrElse { error ->
-                        if (error is kotlinx.coroutines.CancellationException) throw error
-                        flat
-                    }
-                } else {
-                    flat
+                if (run.retainResult && !currentSettings.incognito) {
+                    storeProbe(key, metadata)
                 }
-                if (probeRegistry.isCurrent(run)) {
+                if (visibleProbeKey == key) {
                     _probeState.value = ProbeState.Ready(url, metadata)
                 }
             } catch (_: EngineCanceledException) {
-                if (probeRegistry.isCurrent(run)) {
+                if (visibleProbeKey == key) {
+                    visibleProbeKey = null
                     _probeState.value = ProbeState.Idle
                 }
             } catch (error: kotlinx.coroutines.CancellationException) {
                 throw error
             } catch (error: Exception) {
                 if (error.isProgrammingError()) throw error
-                if (probeRegistry.isCurrent(run)) {
-                    val classified = when (error) {
-                        is EngineExecutionException ->
-                            ErrorClassifier.classify(error.output, error.exitCode)
-                        else -> ErrorClassifier.classifyLocal(error)
-                    }
-                    if (classified.kind == com.wyzro.cassandra.core.model.ErrorKind.COOKIE_INVALID &&
-                        cookieProfileId != null
-                    ) {
-                        cookies.markStatus(cookieProfileId, "needs-login")
-                    }
+                val classified = when (error) {
+                    is EngineExecutionException ->
+                        ErrorClassifier.classify(error.output, error.exitCode)
+                    else -> ErrorClassifier.classifyLocal(error)
+                }
+                if (classified.kind == com.wyzro.cassandra.core.model.ErrorKind.COOKIE_INVALID &&
+                    cookieProfileId != null
+                ) {
+                    cookies.markStatus(cookieProfileId, "needs-login")
+                }
+                if (visibleProbeKey == key) {
                     _probeState.value = ProbeState.Failed(
                         url = url,
                         message = classified.message,
@@ -259,7 +280,9 @@ class HomeController(
                     )
                 }
             } finally {
-                probeRegistry.finish(run)
+                if (probeRuns[key] === run) {
+                    probeRuns.remove(key)
+                }
                 if (cookieProfileId != null && cookieFile != null) {
                     cookies.readBackAndDelete(cookieProfileId, cookieFile)
                 } else {
@@ -269,14 +292,133 @@ class HomeController(
         }
     }
 
+    private suspend fun probeMedia(
+        url: String,
+        previewEntry: PlaylistEntry?,
+        options: DownloadOptions,
+        cookieFile: File?,
+        processIds: List<String>,
+        potProvider: com.wyzro.cassandra.core.engine.PotProviderInjection?,
+    ): MediaMetadata {
+        if (previewEntry != null || isSingleMediaUrl(url)) {
+            return engine.probe(
+                url = url,
+                flatPlaylist = false,
+                options = options,
+                cookieFile = cookieFile,
+                processId = processIds[0],
+                potProvider = potProvider,
+            )
+        }
+        val flat = engine.probe(
+            url = url,
+            flatPlaylist = true,
+            options = options,
+            cookieFile = cookieFile,
+            processId = processIds[0],
+            potProvider = potProvider,
+        )
+        return when {
+            flat.playlistEntries.size == 1 && flat.formats.isEmpty() -> {
+                val entry = flat.playlistEntries.first()
+                runCatching {
+                    engine.probe(
+                        url = entry.url.ifBlank { url },
+                        flatPlaylist = false,
+                        options = options,
+                        cookieFile = cookieFile,
+                        processId = processIds[1],
+                        potProvider = potProvider,
+                    )
+                }.getOrElse { error ->
+                    if (error is kotlinx.coroutines.CancellationException) throw error
+                    flat
+                }
+            }
+            flat.playlistEntries.isEmpty() && flat.formats.isEmpty() -> {
+                runCatching {
+                    engine.probe(
+                        url = url,
+                        flatPlaylist = false,
+                        options = options,
+                        cookieFile = cookieFile,
+                        processId = processIds[2],
+                        potProvider = potProvider,
+                    )
+                }.getOrElse { error ->
+                    if (error is kotlinx.coroutines.CancellationException) throw error
+                    flat
+                }
+            }
+            else -> flat
+        }
+    }
+
+    private fun probeFingerprint(
+        options: DownloadOptions,
+        settings: com.wyzro.cassandra.core.settings.AppSettings,
+    ): String {
+        val arguments = runCatching {
+            CommandBuilder.probeArguments(
+                flatPlaylist = true,
+                options = options,
+            ).joinToString("\u0000")
+        }.getOrElse { options.hashCode().toString() }
+        val material = listOf(
+            arguments,
+            options.cookieProfileId.orEmpty(),
+            settings.potProviderEnabled.toString(),
+            settings.potProviderBaseUrl,
+        ).joinToString("\u0000")
+        return java.security.MessageDigest.getInstance("SHA-256")
+            .digest(material.toByteArray())
+            .joinToString("") { "%02x".format(it) }
+    }
+
+    private fun cachedProbe(key: ProbeKey): MediaMetadata? {
+        val cached = probeCache[key] ?: return null
+        if (System.currentTimeMillis() - cached.storedAtMillis > PROBE_CACHE_TTL_MILLIS) {
+            probeCache.remove(key)
+            return null
+        }
+        probeCache.remove(key)
+        probeCache[key] = cached
+        return cached.metadata
+    }
+
+    private fun storeProbe(key: ProbeKey, metadata: MediaMetadata) {
+        probeCache.remove(key)
+        probeCache[key] = CachedProbe(metadata, System.currentTimeMillis())
+        while (probeCache.size > PROBE_CACHE_MAX_ENTRIES) {
+            probeCache.remove(probeCache.keys.first())
+        }
+    }
+
+    private fun isSingleMediaUrl(url: String): Boolean {
+        val lower = url.lowercase()
+        if ("list=" in lower) return false
+        return Regex(
+            """^https?://(?:www\.|m\.|music\.)?youtube\.com/(?:watch\?|shorts/|live/)""" +
+                """|^https?://youtu\.be/""",
+        ).containsMatchIn(lower)
+    }
+
     fun cancelProbe() {
-        probeRegistry.cancelAll(engine::cancel)
-        probeJob?.cancel()
+        val key = visibleProbeKey
+        visibleProbeKey = null
+        _probeState.value = ProbeState.Idle
+        val run = key?.let { probeRuns.remove(it) } ?: return
+        run.processIds.forEach(engine::cancel)
+        run.job?.cancel()
+    }
+
+    private fun hideProbe() {
+        visibleProbeKey = null
         _probeState.value = ProbeState.Idle
     }
 
     fun clearProbe() {
-        cancelProbe()
+        hideProbe()
     }
 
     fun rememberLastChoices(options: DownloadOptions) {
@@ -537,7 +679,7 @@ class HomeController(
                 queuedEvents.emit(event)
             }
         }
-        _probeState.value = ProbeState.Idle
+        hideProbe()
         return event
     }
 
@@ -548,5 +690,10 @@ class HomeController(
                 messages.show(error.message ?: platform.string(R.string.msg_options_not_supported))
             else -> messages.showRes(R.string.msg_could_not_queue)
         }
+    }
+
+    private companion object {
+        const val PROBE_CACHE_TTL_MILLIS = 15 * 60 * 1000L
+        const val PROBE_CACHE_MAX_ENTRIES = 16
     }
 }
