@@ -65,6 +65,11 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 
+internal data class MusicPrep(
+    val lyrics: LyricsResult? = null,
+    val coverFile: File? = null,
+)
+
 /** Music metadata, lyrics, cover art, and subtitle burn-in after download. */
 internal class DownloadPostProcessor(
     private val appContext: android.content.Context,

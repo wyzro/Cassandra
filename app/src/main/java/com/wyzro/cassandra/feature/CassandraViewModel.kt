@@ -121,8 +121,8 @@ class CassandraViewModel(
     // Settings
     override val settingsState get() = settingsController.settingsState
     override val settingsRecovery get() = settingsController.settingsRecovery
-    fun restoreCorruptSettings() = settingsController.restoreCorruptSettings()
-    fun discardCorruptSettings() = settingsController.discardCorruptSettings()
+    override fun restoreCorruptSettings() = settingsController.restoreCorruptSettings()
+    override fun discardCorruptSettings() = settingsController.discardCorruptSettings()
     override val settings get() = settingsController.settings
     val secureScreen get() = settingsController.secureScreen
     val reduceMotion get() = settingsController.reduceMotion
@@ -180,7 +180,7 @@ class CassandraViewModel(
     val downloadStarted get() = homeController.downloadStarted
     fun showProbePreview(state: ProbeState) = homeController.showProbePreview(state)
     fun showSearchPreview(state: SearchState) = homeController.showSearchPreview(state)
-    override fun search(source: SearchSource, rawQuery: String, options: DownloadOptions? = null) =
+    override fun search(source: SearchSource, rawQuery: String, options: DownloadOptions?) =
         homeController.search(source, rawQuery, options)
     override fun submitSearch(
         source: SearchSource,
@@ -196,8 +196,8 @@ class CassandraViewModel(
     override fun cancelSearch() = homeController.cancelSearch()
     override fun analyze(
         rawInput: String,
-        options: DownloadOptions? = null,
-        previewEntry: PlaylistEntry? = null,
+        options: DownloadOptions?,
+        previewEntry: PlaylistEntry?,
     ) = homeController.analyze(rawInput, options, previewEntry)
     override fun cancelProbe() = homeController.cancelProbe()
     override fun clearProbe() = homeController.clearProbe()
@@ -208,10 +208,10 @@ class CassandraViewModel(
         metadata: MediaMetadata,
         selectedEntries: List<PlaylistEntry>,
         options: DownloadOptions,
-        scheduledAtMillis: Long = 0,
-        wifiOnly: Boolean? = null,
-        chargingOnly: Boolean? = null,
-        perItemOptions: Map<String, DownloadOptions> = emptyMap(),
+        scheduledAtMillis: Long,
+        wifiOnly: Boolean?,
+        chargingOnly: Boolean?,
+        perItemOptions: Map<String, DownloadOptions>,
     ) = homeController.enqueueMetadata(
         url, metadata, selectedEntries, options, scheduledAtMillis, wifiOnly,
         chargingOnly, perItemOptions,
@@ -232,25 +232,25 @@ class CassandraViewModel(
     )
     override fun enqueueUrls(
         rawInput: String,
-        options: DownloadOptions? = null,
-        scheduledAtMillis: Long = 0,
-        rememberChoices: Boolean = true,
-        notify: Boolean = true,
-        orderedUrls: List<String>? = null,
-        perItemOptions: Map<String, DownloadOptions> = emptyMap(),
+        options: DownloadOptions?,
+        scheduledAtMillis: Long,
+        rememberChoices: Boolean,
+        notify: Boolean,
+        orderedUrls: List<String>?,
+        perItemOptions: Map<String, DownloadOptions>,
     ) = homeController.enqueueUrls(
         rawInput, options, scheduledAtMillis, rememberChoices, notify,
         orderedUrls, perItemOptions,
     )
     override suspend fun enqueueUrlsNow(
         rawInput: String,
-        urls: List<String>? = null,
-        options: DownloadOptions? = null,
-        scheduledAtMillis: Long = 0,
-        rememberChoices: Boolean = true,
-        notify: Boolean = true,
-        titleFallback: (String) -> String = { it },
-        rememberQuickPreset: Boolean = false,
+        urls: List<String>?,
+        options: DownloadOptions?,
+        scheduledAtMillis: Long,
+        rememberChoices: Boolean,
+        notify: Boolean,
+        titleFallback: (String) -> String,
+        rememberQuickPreset: Boolean,
     ): QueuedEvent? = homeController.enqueueUrlsNow(
         rawInput, urls, options, scheduledAtMillis,
         rememberChoices, notify, titleFallback, rememberQuickPreset,
@@ -357,12 +357,12 @@ class CassandraViewModel(
     override fun openInstallPermissionSettings(): Boolean =
         settingsController.openInstallPermissionSettings()
     override suspend fun exportLog(uri: String, text: String): Boolean =
-        platform.writeTextDocument(uri, text)
+        dependencies.platform.writeTextDocument(uri, text)
     override fun previewCookieImport(text: String) = cookiesController.previewImport(text)
-    override suspend fun readTextDocument(uri: String): String = platform.readTextDocument(uri)
-    override fun clearWebViewData() = platform.clearWebViewData()
+    override suspend fun readTextDocument(uri: String): String = dependencies.platform.readTextDocument(uri)
+    override fun clearWebViewData() = dependencies.platform.clearWebViewData()
     override suspend fun exportCookiesTo(uri: String, profileId: String): Boolean =
-        platform.writeTextDocument(uri, cookiesController.exportCookies(profileId))
+        dependencies.platform.writeTextDocument(uri, cookiesController.exportCookies(profileId))
 
     override fun showMessage(message: String) = messageSink.show(message)
 

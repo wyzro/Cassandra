@@ -209,6 +209,7 @@ internal class CookieActions(
     val importCookies: (String, String, String, Boolean) -> Unit,
     val deleteCookieProfile: (String) -> Unit,
     val clearCookieProfiles: () -> Unit,
+    val clearWebViewData: () -> Unit,
 )
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -231,6 +232,7 @@ fun CookieProfilesScreen(
             importCookies = viewModel::importCookies,
             deleteCookieProfile = viewModel::deleteCookieProfile,
             clearCookieProfiles = viewModel::clearCookieProfiles,
+            clearWebViewData = viewModel::clearWebViewData,
         )
     }
     val loginSetupLabelState = rememberSaveable { mutableStateOf<String?>(null) }
@@ -428,7 +430,7 @@ internal fun CookieProfilesTopBar(
                             },
                             onClick = {
                                 menuExpanded = false
-                                viewModel.clearWebViewData()
+                                actions.clearWebViewData()
                                 actions.showMessage(
                                     resources.getString(
                                         R.string.ui_login_browser_data_cleared,

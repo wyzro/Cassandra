@@ -1,5 +1,13 @@
 package com.wyzro.cassandra.core.engine
 
+import com.wyzro.cassandra.core.model.EngineFreshnessStatus
+
+import com.wyzro.cassandra.core.model.EngineFreshnessResult
+
+import com.wyzro.cassandra.core.model.EngineExecutionException
+
+import com.wyzro.cassandra.core.model.EngineCanceledException
+
 import android.content.Context
 import android.content.Intent
 import android.net.ConnectivityManager
@@ -1356,17 +1364,6 @@ class DownloadManager(
         }
     }
 
-    private data class MusicPrep(
-        val lyrics: LyricsResult? = null,
-        val coverFile: File? = null,
-    )
-
-    /**
-     * Fetches lyrics and cover art before the download starts. Both are
-     * best-effort: a miss or a network failure is logged and the
-     * download proceeds without them. Incognito tasks never send the
-     * track identity to a lyrics provider or fetch a cover address.
-     */
     private suspend fun publishResult(
         taskId: String,
         currentSpec: DownloadSpec,

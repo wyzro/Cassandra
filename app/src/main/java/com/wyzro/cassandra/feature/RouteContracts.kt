@@ -123,6 +123,8 @@ interface TaskDetailRoute {
 }
 
 interface SettingsRoute : SettingsRouteState {
+    fun restoreCorruptSettings()
+    fun discardCorruptSettings()
     val settingsRecovery: StateFlow<SettingsRecoveryState>
     val cookieProfiles: StateFlow<List<CookieProfileUi>>
     val templates: StateFlow<List<TemplateUi>>

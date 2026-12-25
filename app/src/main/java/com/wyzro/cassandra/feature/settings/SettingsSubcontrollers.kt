@@ -225,9 +225,7 @@ class BackupController(
 ) {
     suspend fun exportBackup(): String = backupManager.export()
 
-    private var pendingBackupText: String? = null
-
-/** Export text held across the document-picker round trip. */
+    /** Export text held across the document-picker round trip. */
     private var pendingBackupText: String? = null
 
     fun prepareBackupExport(onReady: () -> Unit) {
