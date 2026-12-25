@@ -129,7 +129,7 @@ internal fun SearchInputRow(
                 }
             },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            onSearch = onSubmit,
+            onSearch = { onSubmit() },
             )
         }
     }
@@ -401,7 +401,7 @@ internal fun LazyListScope.searchSearchingSection(
     reduceMotion: Boolean,
     onCancelSearch: () -> Unit,
 ) {
-    is SearchState.Searching -> item {
+    item {
         Column {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -427,7 +427,7 @@ internal fun LazyListScope.searchFailedSection(
     onRetry: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    is SearchState.Failed -> item {
+    item {
         EmptyState(
             modifier = Modifier.fillParentMaxHeight(0.62f),
             icon = Icons.Filled.ErrorOutline,
