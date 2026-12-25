@@ -133,8 +133,9 @@ object ErrorClassifier {
 
     fun classify(output: String, exitCode: Int): ClassifiedError {
         val sample = boundedSample(output)
-        val detail = Redaction.redact(sample.takeLast(DETAIL_SCAN_CHARS).trim())
-            .takeLast(6000)
+        // Redact before cutting: cutting first could leave the tail of a
+        // secret whose keyword fell outside the retained window.
+        val detail = Redaction.redact(sample.trim()).takeLast(6000)
         if (exitCode == 0) {
             return ClassifiedError(
                 kind = ErrorKind.NONE,

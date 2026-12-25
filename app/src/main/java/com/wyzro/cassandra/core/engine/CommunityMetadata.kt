@@ -10,6 +10,8 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -92,6 +94,7 @@ object CommunityMetadata {
     }
 
     fun parseSegments(body: String): List<SponsorSegment> {
+        if (body.length > MAX_BODY_CHARS) return emptyList()
         val root = runCatching { json.parseToJsonElement(body) }.getOrNull() ?: return emptyList()
         val array = root as? JsonArray ?: return emptyList()
         return array.take(MAX_SEGMENTS).mapNotNull { element ->
@@ -121,6 +124,7 @@ object CommunityMetadata {
      * original", so they never replace the preview metadata.
      */
     fun parseBranding(body: String, videoId: String): DeArrowBranding? {
+        if (body.length > MAX_BODY_CHARS) return null
         val root = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull()
             ?: return null
         val title = (root["titles"] as? JsonArray)
@@ -182,16 +186,8 @@ object CommunityMetadata {
             if (connection.responseCode != HttpURLConnection.HTTP_OK) return null
             if (connection.contentLengthLong > MAX_BODY_BYTES) return null
             val bytes = connection.inputStream.use { input ->
-                val buffer = ByteArray(MAX_BODY_BYTES + 1)
-                var total = 0
-                while (total < buffer.size) {
-                    val read = input.read(buffer, total, buffer.size - total)
-                    if (read < 0) break
-                    total += read
-                }
-                if (total > MAX_BODY_BYTES) return null
-                buffer.copyOf(total)
-            }
+                readBounded(input, MAX_BODY_BYTES, MAX_READ_MILLIS)
+            } ?: return null
             bytes.toString(Charsets.UTF_8)
                 .takeIf { it.length <= MAX_BODY_CHARS }
         } catch (error: Exception) {
@@ -201,8 +197,29 @@ object CommunityMetadata {
         }
     }
 
+    internal fun readBounded(
+        input: InputStream,
+        maxBytes: Int,
+        maxMillis: Long,
+    ): ByteArray? {
+        val deadline = System.nanoTime() + maxMillis * 1_000_000L
+        val output = ByteArrayOutputStream()
+        val buffer = ByteArray(8 * 1024)
+        while (true) {
+            if (System.nanoTime() > deadline) return null
+            val read = input.read(buffer)
+            if (read < 0) break
+            if (output.size() + read > maxBytes) return null
+            output.write(buffer, 0, read)
+        }
+        return output.toByteArray()
+    }
+
     private const val MAX_BODY_CHARS = 512 * 1024
-    private const val MAX_BODY_BYTES = 1024 * 1024
+    // 512K UTF-8 chars can need up to about 1.5 MiB; keep every body the
+    // character cap would have accepted.
+    private const val MAX_BODY_BYTES = 2 * 1024 * 1024
+    private const val MAX_READ_MILLIS = 15_000L
     private const val MAX_SEGMENTS = 1_000
     private const val MAX_BRANDING_ENTRIES = 100
 }

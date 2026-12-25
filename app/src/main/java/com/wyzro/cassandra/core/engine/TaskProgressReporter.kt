@@ -27,6 +27,7 @@ internal class TaskProgressReporter(
     private val clock: () -> Long = System::currentTimeMillis,
     private val logBatchSize: Int = LOG_BATCH_SIZE,
     private val logBatchWindowMillis: Long = LOG_BATCH_WINDOW_MILLIS,
+    private val onError: (Throwable) -> Unit = {},
 ) {
     private val progressChannel = Channel<EngineProgress>(Channel.CONFLATED)
     private val logChannel = Channel<String>(LOG_BUFFER_CAPACITY)
@@ -45,9 +46,9 @@ internal class TaskProgressReporter(
                     } catch (error: CancellationException) {
                         throw error
                     } catch (error: Exception) {
-                        // A failed progress write disables this writer
-                        // instead of crashing the download.
-                        return@launch
+                        // Report and keep writing later updates instead
+                        // of crashing or silently stopping progress.
+                        onError(error)
                     }
                 }
             }
@@ -83,7 +84,7 @@ internal class TaskProgressReporter(
                 } catch (error: CancellationException) {
                     throw error
                 } catch (error: Exception) {
-                    return@launch
+                    onError(error)
                 }
             }
         }

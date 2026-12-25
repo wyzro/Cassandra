@@ -23,9 +23,10 @@ internal class TaskPublisher(
     ): List<PublishedFile> =
         storagePublisher.publish(taskId, result.outputPaths, spec.destinationUri)
 
-    suspend fun rollback(taskId: String, published: List<PublishedFile>) {
-        storagePublisher.rollbackPublished(taskId, published)
-    }
+    suspend fun rollback(
+        taskId: String,
+        published: List<PublishedFile>,
+    ): Boolean = storagePublisher.rollbackPublished(taskId, published)
 
     suspend fun recordAndCleanUp(
         taskId: String,

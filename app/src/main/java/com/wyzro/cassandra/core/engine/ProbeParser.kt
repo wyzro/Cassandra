@@ -14,25 +14,35 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.longOrNull
 
-private const val MAX_OUTPUT_CHARS = 16 * 1024 * 1024
-private const val MAX_ENTRIES = 5_000
-private const val MAX_FORMATS = 500
-private const val MAX_CHAPTERS = 1_000
-private const val MAX_SUBTITLE_LANGUAGES = 500
-private const val MAX_SUBTITLE_VARIANTS = 50
+private const val MAX_SINGLE_OUTPUT_CHARS = 16 * 1024 * 1024
+private const val MAX_FLAT_OUTPUT_CHARS = 64 * 1024 * 1024
+private const val MAX_ENTRIES = 50_000
+private const val MAX_FORMATS = 2_000
+private const val MAX_CHAPTERS = 10_000
+private const val MAX_SUBTITLE_LANGUAGES = 1_000
+private const val MAX_SUBTITLE_VARIANTS = 100
 private const val MAX_THUMBNAILS = 100
-private const val MAX_DESCRIPTION_CHARS = 20_000
+private const val MAX_DESCRIPTION_CHARS = 100_000
 
 class ProbeParser(private val json: Json) {
-    fun parse(output: String): MediaMetadata {
-        if (output.length > MAX_OUTPUT_CHARS) {
+    fun parse(output: String, flatPlaylist: Boolean = false): MediaMetadata {
+        val maxChars = if (flatPlaylist) {
+            MAX_FLAT_OUTPUT_CHARS
+        } else {
+            MAX_SINGLE_OUTPUT_CHARS
+        }
+        if (output.length > maxChars) {
             throw IllegalArgumentException("The download engine returned too much metadata.")
         }
         val jsonText = extractJsonObject(output)
             ?: throw IllegalArgumentException("The download engine did not return media metadata.")
         val root = json.parseToJsonElement(jsonText) as? JsonObject
             ?: throw IllegalArgumentException("The download engine returned invalid metadata.")
-        val entries = root.array("entries").take(MAX_ENTRIES)
+        val rawEntries = root.array("entries")
+        require(rawEntries.size <= MAX_ENTRIES) {
+            "This playlist is too large to analyze (${rawEntries.size} items)."
+        }
+        val entries = rawEntries
             .mapIndexedNotNull { index, element ->
                 val entry = element as? JsonObject ?: return@mapIndexedNotNull null
                 val url = entry.string("webpage_url")

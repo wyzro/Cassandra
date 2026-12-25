@@ -95,40 +95,9 @@ internal data class GatewayResponse(
     val elapsedMillis: Long,
 )
 
-internal const val MAX_ENGINE_OUTPUT_CHARS = 16 * 1024 * 1024
+internal const val MAX_RETAINED_OUTPUT_CHARS = 128 * 1024
 internal const val MAX_ERROR_OUTPUT_CHARS = 128 * 1024
-
-/**
- * Caps retained engine output. The head keeps probe JSON usable and the
- * tail keeps final file paths and error lines; anything beyond the cap
- * is dropped instead of copied into a second unbounded string.
- */
-internal fun boundEngineOutput(out: String, err: String): String {
-    val parts = listOf(out, err).filter { it.isNotBlank() }
-    if (parts.isEmpty()) return ""
-    val total = parts.sumOf { it.length.toLong() } + parts.size - 1
-    if (total <= MAX_ENGINE_OUTPUT_CHARS) return parts.joinToString("\n")
-    val headChars = MAX_ENGINE_OUTPUT_CHARS * 3 / 4
-    val tailChars = MAX_ENGINE_OUTPUT_CHARS - headChars
-    val head = StringBuilder(headChars)
-    for (part in parts) {
-        if (head.isNotEmpty() && head.length < headChars) head.append('\n')
-        val remaining = headChars - head.length
-        if (remaining <= 0) break
-        head.append(part, 0, minOf(part.length, remaining))
-    }
-    val tail = StringBuilder(tailChars)
-    for (part in parts.asReversed()) {
-        if (tail.isNotEmpty() && tail.length < tailChars) {
-            tail.insert(0, '\n')
-        }
-        val remaining = tailChars - tail.length
-        if (remaining <= 0) break
-        val take = minOf(part.length, remaining)
-        tail.insert(0, part.substring(part.length - take))
-    }
-    return head.toString() + "\n" + tail.toString()
-}
+private const val MAX_CALLBACK_LINE_CHARS = 16 * 1024
 
 private class YoutubeDlGateway(context: Context) : EngineGateway {
     private val appContext = context.applicationContext
@@ -164,10 +133,9 @@ private class YoutubeDlGateway(context: Context) : EngineGateway {
             val response = YoutubeDL.execute(request, processId) { progress, etaSeconds, line ->
                 onProgress(progress, etaSeconds, line)
             }
-            val output = boundEngineOutput(
-                response.out.orEmpty(),
-                response.err.orEmpty(),
-            )
+            val output = listOf(response.out.orEmpty(), response.err.orEmpty())
+                .filter { it.isNotBlank() }
+                .joinToString("\n")
             return GatewayResponse(
                 exitCode = response.exitCode,
                 output = output,
@@ -281,8 +249,15 @@ class YtDlpEngine internal constructor(
             options = options,
             potProvider = potProvider,
         )
-        val result = execute(url, arguments, processId, null, null)
-        return probeParser.parse(result.output)
+        val result = execute(
+            url,
+            arguments,
+            processId,
+            null,
+            null,
+            retainFullOutput = true,
+        )
+        return probeParser.parse(result.output, flatPlaylist)
     }
 
     suspend fun download(
@@ -339,6 +314,7 @@ class YtDlpEngine internal constructor(
         force: Boolean = false,
         timeoutMillis: Long = UPDATE_TIMEOUT_MILLIS,
         nowMillis: Long = System.currentTimeMillis(),
+        stuckGraceMillis: Long = UPDATE_STUCK_GRACE_MILLIS,
     ): EngineFreshnessResult {
         initialize()
         val versionBefore = version()
@@ -351,22 +327,16 @@ class YtDlpEngine internal constructor(
             )
         }
         if (_state.value == EngineState.UPDATE_STUCK) {
-            return failedUpdate(
-                versionBefore,
-                versionBefore,
-                "yt-dlp update is stuck; restart Cassandra to recover the engine.",
-                nowMillis,
-            )
+            return stuckResult(versionBefore)
         }
-        val permit = withTimeoutOrNull(timeoutMillis) {
+        val permit = try {
             gate.acquireExclusive()
-        } ?: return failedUpdate(
-            versionBefore,
-            version(),
-            "yt-dlp update could not start while downloads are running; " +
-                "active version is still ${version()}.",
-            nowMillis,
-        )
+        } catch (error: EngineExecutionException) {
+            if (_state.value == EngineState.UPDATE_STUCK) {
+                return stuckResult(versionBefore)
+            }
+            throw error
+        }
         var permitTransferred = false
         try {
             val currentVersion = version()
@@ -402,20 +372,24 @@ class YtDlpEngine internal constructor(
                 withTimeoutOrNull(timeoutMillis) { updateJob.await() }
             } catch (error: CancellationException) {
                 permitTransferred = true
-                releasePermitWhenUpdateFinishes(updateJob, permit, timeoutMillis)
+                releasePermitWhenUpdateFinishes(
+                    updateJob,
+                    permit,
+                    stuckAfterMillis = timeoutMillis,
+                    graceMillis = stuckGraceMillis,
+                )
                 throw error
             }
             if (outcome == null && !updateJob.isCompleted) {
                 permitTransferred = true
                 _state.value = EngineState.UPDATE_STUCK
-                releasePermitWhenUpdateFinishes(updateJob, permit, timeoutMillis)
-                return failedUpdate(
-                    versionBefore,
-                    version(),
-                    "yt-dlp update timed out and is stuck; restart Cassandra " +
-                        "if it does not recover. Active version is still ${version()}.",
-                    nowMillis,
+                releasePermitWhenUpdateFinishes(
+                    updateJob,
+                    permit,
+                    stuckAfterMillis = 0,
+                    graceMillis = stuckGraceMillis,
                 )
+                return stuckResult(versionBefore)
             }
             // Surface a library failure that landed exactly at the timeout.
             updateJob.await()
@@ -468,20 +442,43 @@ class YtDlpEngine internal constructor(
         }
     }
 
+    private fun stuckResult(versionBefore: String): EngineFreshnessResult =
+        EngineFreshnessResult(
+            status = EngineFreshnessStatus.FAILED,
+            versionBefore = versionBefore,
+            versionAfter = version(),
+            message = "yt-dlp update is stuck; restart Cassandra to recover " +
+                "the engine. Active version is still ${version()}.",
+        )
+
     private fun releasePermitWhenUpdateFinishes(
         updateJob: kotlinx.coroutines.Deferred<*>,
         permit: EngineGate.Permit,
-        watchdogMillis: Long,
+        stuckAfterMillis: Long,
+        graceMillis: Long,
     ) {
         updateScope.launch {
-            val finished = withTimeoutOrNull(watchdogMillis) {
+            val finished = withTimeoutOrNull(stuckAfterMillis) {
                 runCatching { updateJob.await() }
                 true
             }
             if (finished == null && !updateJob.isCompleted) {
                 _state.value = EngineState.UPDATE_STUCK
-                runCatching { updateJob.await() }
+                val finishedInGrace = withTimeoutOrNull(graceMillis) {
+                    runCatching { updateJob.await() }
+                    true
+                }
+                if (finishedInGrace == null && !updateJob.isCompleted) {
+                    gate.failWaiters(
+                        EngineExecutionException(
+                            "The download engine update is stuck. " +
+                                "Restart Cassandra and retry.",
+                        ),
+                    )
+                    runCatching { updateJob.await() }
+                }
             }
+            gate.reopen()
             if (_state.value == EngineState.UPDATING ||
                 _state.value == EngineState.UPDATE_STUCK
             ) {
@@ -522,6 +519,7 @@ class YtDlpEngine internal constructor(
         processId: String,
         onLine: ((String) -> Unit)?,
         onLibraryProgress: ((Float, Long, String) -> Unit)?,
+        retainFullOutput: Boolean = false,
     ): EngineResult {
         if (_state.value == EngineState.UPDATE_STUCK) {
             throw EngineExecutionException(
@@ -530,12 +528,7 @@ class YtDlpEngine internal constructor(
         }
         // Shared permit is held for the whole process so an engine update
         // can never replace the binary while yt-dlp is running.
-        val permit = withTimeoutOrNull(EXECUTE_ACQUIRE_TIMEOUT_MILLIS) {
-            gate.acquireShared()
-        } ?: throw EngineExecutionException(
-            "The download engine is busy updating. Retry in a moment, or " +
-                "restart Cassandra if the update does not finish.",
-        )
+        val permit = gate.acquireShared()
         try {
             currentCoroutineContext().ensureActive()
             return coroutineScope {
@@ -559,7 +552,8 @@ class YtDlpEngine internal constructor(
                                 url,
                                 arguments,
                                 processId,
-                            ) { progress, etaSeconds, line ->
+                            ) { progress, etaSeconds, rawLine ->
+                                val line = rawLine.take(MAX_CALLBACK_LINE_CHARS)
                                 if (line.isNotBlank()) onLine?.invoke(line)
                                 onLibraryProgress?.invoke(progress, etaSeconds, line)
                             }
@@ -577,7 +571,15 @@ class YtDlpEngine internal constructor(
                             }
                             EngineResult(
                                 exitCode = response.exitCode,
-                                output = response.output,
+                                // Paths are parsed from the full output
+                                // first; only a bounded tail is retained.
+                                output = if (retainFullOutput) {
+                                    response.output
+                                } else {
+                                    response.output.takeLast(
+                                        MAX_RETAINED_OUTPUT_CHARS,
+                                    )
+                                },
                                 outputPaths = parseOutputPaths(response.output),
                                 elapsedMillis = response.elapsedMillis,
                             )
@@ -616,7 +618,7 @@ class YtDlpEngine internal constructor(
         const val BUNDLED_YTDLP_VERSION = "2025.11.12"
         private const val STALE_AFTER_MILLIS = 60L * 24 * 60 * 60 * 1000
         private const val UPDATE_TIMEOUT_MILLIS = 120_000L
-        private const val EXECUTE_ACQUIRE_TIMEOUT_MILLIS = 180_000L
+        private const val UPDATE_STUCK_GRACE_MILLIS = 60_000L
         private const val UPDATE_FAILURE_COOLDOWN_MILLIS = 15L * 60 * 1000
 
         fun shouldAttemptUpdate(
