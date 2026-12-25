@@ -3,7 +3,9 @@ package com.wyzro.cassandra
 import com.wyzro.cassandra.core.engine.CommandContext
 import com.wyzro.cassandra.core.engine.EngineCanceledException
 import com.wyzro.cassandra.core.engine.EngineFreshnessStatus
+import com.wyzro.cassandra.core.engine.EngineExecutionException
 import com.wyzro.cassandra.core.engine.EngineGate
+import com.wyzro.cassandra.core.engine.EngineState
 import com.wyzro.cassandra.core.engine.EngineGateway
 import com.wyzro.cassandra.core.engine.GatewayResponse
 import com.wyzro.cassandra.core.engine.ProbeParser
@@ -248,17 +250,24 @@ class YtDlpEngineConcurrencyTest {
         }
         assertEquals(EngineFreshnessStatus.FAILED, result.status)
         assertFalse(gateway.updateFinished.get())
+        assertEquals(EngineState.UPDATE_STUCK, engine.state.value)
 
-        // The caller timed out, but executions must still wait for the
-        // blocking update thread to actually return.
-        val download = async(Dispatchers.Default) { download(engine, "proc-3") }
-        delay(250)
-        assertFalse(download.isCompleted)
+        // Executions fail fast with a clear error instead of queueing
+        // behind a stuck update for the rest of the process lifetime.
+        try {
+            withTimeout(2_000) { download(engine, "proc-3") }
+            fail("stuck update must fail executions fast")
+        } catch (expected: EngineExecutionException) {
+            assertTrue(expected.output.contains("stuck"))
+        }
         assertEquals(1L, gateway.executeStarted.count)
 
         gateway.updateRelease.countDown()
-        withTimeout(2_000) { download.await() }
+        withTimeout(2_000) {
+            while (engine.state.value != EngineState.READY) delay(10)
+        }
         assertTrue(gateway.updateFinished.get())
+        withTimeout(2_000) { download(engine, "proc-3b") }
     }
 
     @Test
@@ -334,5 +343,30 @@ class YtDlpEngineConcurrencyTest {
         assertTrue(engine.cancel("proc-6"))
         val error = withTimeout(2_000) { download.await() }
         assertTrue(error is EngineCanceledException)
+    }
+
+    @Test
+    fun updateAcquisitionTimesOutBehindRunningExecution(): Unit = runBlocking {
+        val gateway = FakeEngineGateway().apply {
+            blockExecute = true
+            currentVersion = "2020.01.01"
+        }
+        val engine = engine(gateway)
+        val download = async(Dispatchers.Default) { download(engine, "proc-7") }
+        assertTrue(gateway.executeStarted.await(2, TimeUnit.SECONDS))
+
+        val result = withTimeout(5_000) {
+            engine.ensureFresh(
+                UpdateChannel.STABLE,
+                force = true,
+                timeoutMillis = 200,
+            )
+        }
+        assertEquals(EngineFreshnessStatus.FAILED, result.status)
+        assertTrue(result.message.contains("could not start"))
+        assertEquals(1L, gateway.updateStarted.count)
+
+        gateway.executeRelease.countDown()
+        withTimeout(2_000) { download.await() }
     }
 }

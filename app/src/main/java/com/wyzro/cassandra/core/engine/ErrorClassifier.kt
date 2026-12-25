@@ -132,7 +132,9 @@ object ErrorClassifier {
         "b[height<=$height]/bv*[height<=$height]+ba/b[height<=$height]"
 
     fun classify(output: String, exitCode: Int): ClassifiedError {
-        val detail = Redaction.redact(output.trim()).takeLast(6000)
+        val sample = boundedSample(output)
+        val detail = Redaction.redact(sample.takeLast(DETAIL_SCAN_CHARS).trim())
+            .takeLast(6000)
         if (exitCode == 0) {
             return ClassifiedError(
                 kind = ErrorKind.NONE,
@@ -140,7 +142,7 @@ object ErrorClassifier {
                 technicalDetail = detail,
             )
         }
-        val lower = output.lowercase()
+        val lower = sample.lowercase()
         return when {
             "drm" in lower && ("protected" in lower || "not supported" in lower) -> ClassifiedError(
                 kind = ErrorKind.DRM,
@@ -273,4 +275,15 @@ object ErrorClassifier {
             )
         }
     }
+
+    private fun boundedSample(output: String): String {
+        if (output.length <= MAX_SCAN_CHARS) return output
+        return output.take(HEAD_SCAN_CHARS) +
+            "\n" +
+            output.takeLast(MAX_SCAN_CHARS - HEAD_SCAN_CHARS)
+    }
+
+    private const val MAX_SCAN_CHARS = 128 * 1024
+    private const val HEAD_SCAN_CHARS = 32 * 1024
+    private const val DETAIL_SCAN_CHARS = 16 * 1024
 }

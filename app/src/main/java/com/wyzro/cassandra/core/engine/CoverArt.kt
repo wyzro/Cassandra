@@ -4,7 +4,6 @@ import com.wyzro.cassandra.core.util.Urls
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
-import java.util.concurrent.TimeUnit
 
 /**
  * Custom cover art for audio downloads. yt-dlp only embeds the
@@ -17,6 +16,7 @@ object CoverArt {
     const val INTERNAL_PREFIX = ".cassandra-"
     private const val MAX_COVER_BYTES = 10 * 1024 * 1024
     private const val MAX_REDIRECTS = 3
+    private const val EMBED_TIMEOUT_MILLIS = 120_000L
 
     /** Image extension from magic bytes, or null when not an image. */
     internal fun imageExtension(bytes: ByteArray): String? = when {
@@ -135,25 +135,6 @@ object CoverArt {
         return base + tail + output.absolutePath
     }
 
-    /** Polls for exit; Process.waitFor(timeout) needs API 26. */
-    private fun awaitExit(process: Process, timeoutMillis: Long): Boolean {
-        val deadline = System.currentTimeMillis() + timeoutMillis
-        while (System.currentTimeMillis() < deadline) {
-            try {
-                process.exitValue()
-                return true
-            } catch (stillRunning: IllegalThreadStateException) {
-                Thread.sleep(250)
-            }
-        }
-        return try {
-            process.exitValue()
-            true
-        } catch (stillRunning: IllegalThreadStateException) {
-            false
-        }
-    }
-
     /**
      * Replaces [media] with a covered copy on success. The original is
      * kept whenever ffmpeg is missing, fails, or produces nothing.
@@ -168,16 +149,8 @@ object CoverArt {
         val command = embedCommand(ffmpegPath, media, cover, output)
             ?: return false
         return try {
-            val process = ProcessBuilder(command)
-                .redirectErrorStream(true)
-                .start()
-            process.inputStream.readBytes()
-            if (!awaitExit(process, TimeUnit.SECONDS.toMillis(120))) {
-                process.destroy()
-                output.delete()
-                return false
-            }
-            if (process.exitValue() != 0 || !output.isFile ||
+            val outcome = ProcessRunner.run(command, EMBED_TIMEOUT_MILLIS)
+            if (outcome.timedOut || outcome.exitCode != 0 || !output.isFile ||
                 output.length() == 0L
             ) {
                 output.delete()

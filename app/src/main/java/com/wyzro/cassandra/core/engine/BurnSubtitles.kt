@@ -1,7 +1,6 @@
 package com.wyzro.cassandra.core.engine
 
 import java.io.File
-import java.util.concurrent.TimeUnit
 
 /**
  * Renders a downloaded subtitle file into the video picture with the
@@ -13,6 +12,7 @@ import java.util.concurrent.TimeUnit
 internal object BurnSubtitles {
     private val videoExtensions = setOf("mp4", "mkv", "mov", "m4v")
     private val subtitleExtensions = setOf("srt", "vtt", "ass", "ssa")
+    private const val BURN_TIMEOUT_MILLIS = 30L * 60 * 1000
 
     /** Largest video file and first subtitle file among [outputPaths]. */
     internal fun pickFiles(outputPaths: List<String>): Pair<File, File>? {
@@ -54,25 +54,6 @@ internal object BurnSubtitles {
         output.absolutePath,
     )
 
-    /** Polls for exit; Process.waitFor(timeout) needs API 26. */
-    private fun awaitExit(process: Process, timeoutMillis: Long): Boolean {
-        val deadline = System.currentTimeMillis() + timeoutMillis
-        while (System.currentTimeMillis() < deadline) {
-            try {
-                process.exitValue()
-                return true
-            } catch (stillRunning: IllegalThreadStateException) {
-                Thread.sleep(250)
-            }
-        }
-        return try {
-            process.exitValue()
-            true
-        } catch (stillRunning: IllegalThreadStateException) {
-            false
-        }
-    }
-
     /**
      * Replaces [video] with a subtitled copy on success. The original
      * is kept whenever ffmpeg is missing, fails, times out, or
@@ -86,21 +67,11 @@ internal object BurnSubtitles {
             ".cassandra-burn-out.${video.extension}",
         )
         return try {
-            val process = ProcessBuilder(
+            val outcome = ProcessRunner.run(
                 burnCommand(ffmpegPath, video, subtitle, output),
+                BURN_TIMEOUT_MILLIS,
             )
-                .redirectErrorStream(true)
-                .start()
-            // Drain output so a chatty ffmpeg cannot block on a full pipe.
-            val drain = Thread { process.inputStream.readBytes() }
-            drain.isDaemon = true
-            drain.start()
-            if (!awaitExit(process, TimeUnit.MINUTES.toMillis(30))) {
-                process.destroy()
-                output.delete()
-                return false
-            }
-            if (process.exitValue() != 0 || !output.isFile ||
+            if (outcome.timedOut || outcome.exitCode != 0 || !output.isFile ||
                 output.length() == 0L
             ) {
                 output.delete()

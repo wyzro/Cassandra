@@ -36,6 +36,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 
+enum class SearchSubmitOutcome {
+    BLANK,
+    BULK,
+    ANALYZE,
+    SEARCH,
+}
+
 /**
  * Search, probe, and enqueue state for Home and Quick Download. All
  * dependencies are seams; unit tests drive it with fakes.
@@ -154,6 +161,65 @@ class HomeController(
             } finally {
                 searchRegistry.finish(run)
             }
+        }
+    }
+
+    /**
+     * Routes one submitted input: bulk links stay in the bulk section, a
+     * single link or search-prefix input is analyzed, and plain text is
+     * searched with history recorded unless incognito is on.
+     */
+    fun submitSearch(
+        source: SearchSource,
+        rawQuery: String,
+        options: DownloadOptions,
+    ): SearchSubmitOutcome {
+        val clean = rawQuery.trim()
+        if (clean.isBlank()) return SearchSubmitOutcome.BLANK
+        val urls = Urls.extract(clean)
+        return when {
+            urls.size > 1 -> SearchSubmitOutcome.BULK
+            urls.size == 1 || SearchSource.isSearchInput(clean) -> {
+                clearSearchResults()
+                analyze(urls.firstOrNull() ?: clean, options, null)
+                SearchSubmitOutcome.ANALYZE
+            }
+            else -> {
+                settingsController.updateSettings { current ->
+                    current.copy(
+                        lastSearchSource = source.name,
+                        searchHistory = if (current.incognito) {
+                            current.searchHistory
+                        } else {
+                            SearchHistory.add(current.searchHistory, source, clean)
+                        },
+                    )
+                }
+                search(source, clean, options)
+                SearchSubmitOutcome.SEARCH
+            }
+        }
+    }
+
+    /** Persists the provider; true when visible results should resubmit. */
+    fun selectSearchSource(source: SearchSource, currentQuery: String): Boolean {
+        settingsController.updateSettings {
+            it.copy(lastSearchSource = source.name)
+        }
+        return _searchState.value is SearchState.Results &&
+            currentQuery.isNotBlank() &&
+            Urls.extract(currentQuery).isEmpty()
+    }
+
+    fun clearSearchHistory() {
+        settingsController.updateSettings { it.copy(searchHistory = emptyList()) }
+    }
+
+    fun removeSearchHistory(entry: SearchHistoryEntry) {
+        settingsController.updateSettings { current ->
+            current.copy(
+                searchHistory = SearchHistory.remove(current.searchHistory, entry),
+            )
         }
     }
 

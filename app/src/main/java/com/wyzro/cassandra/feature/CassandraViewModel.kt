@@ -25,6 +25,7 @@ import com.wyzro.cassandra.core.util.SearchSource
 import com.wyzro.cassandra.feature.cookies.CookiesController
 import com.wyzro.cassandra.feature.downloads.DownloadsController
 import com.wyzro.cassandra.feature.home.HomeController
+import com.wyzro.cassandra.feature.home.SearchHistoryEntry
 import com.wyzro.cassandra.feature.settings.AppUpdateState
 import com.wyzro.cassandra.feature.settings.SettingsController
 import java.io.File
@@ -177,6 +178,16 @@ class CassandraViewModel(
     fun showSearchPreview(state: SearchState) = homeController.showSearchPreview(state)
     fun search(source: SearchSource, rawQuery: String, options: DownloadOptions? = null) =
         homeController.search(source, rawQuery, options)
+    fun submitSearch(
+        source: SearchSource,
+        rawQuery: String,
+        options: DownloadOptions,
+    ) = homeController.submitSearch(source, rawQuery, options)
+    fun selectSearchSource(source: SearchSource, currentQuery: String) =
+        homeController.selectSearchSource(source, currentQuery)
+    fun clearSearchHistory() = homeController.clearSearchHistory()
+    fun removeSearchHistory(entry: SearchHistoryEntry) =
+        homeController.removeSearchHistory(entry)
     fun clearSearchResults() = homeController.clearSearchResults()
     fun cancelSearch() = homeController.cancelSearch()
     fun analyze(
