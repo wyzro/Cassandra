@@ -121,8 +121,10 @@ fun TaskDetailScreen(
     onBack: () -> Unit,
     onOpenCookieProfiles: () -> Unit,
 ) {
-    val task by viewModel.task(taskId).collectAsStateWithLifecycle(initialValue = null)
-    val logs by viewModel.logs(taskId).collectAsStateWithLifecycle(initialValue = emptyList())
+    val taskFlow = remember(viewModel, taskId) { viewModel.task(taskId) }
+    val logsFlow = remember(viewModel, taskId) { viewModel.logs(taskId) }
+    val task by taskFlow.collectAsStateWithLifecycle(initialValue = null)
+    val logs by logsFlow.collectAsStateWithLifecycle(initialValue = emptyList())
     val cookieProfiles by viewModel.cookieProfiles.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val context = LocalContext.current

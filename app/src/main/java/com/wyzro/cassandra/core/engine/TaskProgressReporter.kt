@@ -2,6 +2,7 @@ package com.wyzro.cassandra.core.engine
 
 import com.wyzro.cassandra.core.model.EngineProgress
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ClosedReceiveChannelException
@@ -39,7 +40,15 @@ internal class TaskProgressReporter(
                 val now = clock()
                 if (now - lastWrite >= progressIntervalMillis) {
                     lastWrite = now
-                    applyProgress(progress)
+                    try {
+                        applyProgress(progress)
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (error: Exception) {
+                        // A failed progress write disables this writer
+                        // instead of crashing the download.
+                        return@launch
+                    }
                 }
             }
         }
@@ -69,7 +78,13 @@ internal class TaskProgressReporter(
                     } ?: break
                     batch += next
                 }
-                applyLogs(batch)
+                try {
+                    applyLogs(batch)
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    return@launch
+                }
             }
         }
     }

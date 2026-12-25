@@ -37,6 +37,7 @@ import com.wyzro.cassandra.core.util.Redaction
 import com.wyzro.cassandra.core.util.isProgrammingError
 import com.wyzro.cassandra.core.util.redactedMessage
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -62,7 +63,6 @@ import java.util.Collections
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicInteger
 
 /** Explicit result of one queue-owner pass. */
 enum class QueueOutcome {
@@ -103,7 +103,23 @@ class DownloadManager(
     private val lyricsFetcher: LyricsFetcher = LyricsFetcher(),
 ) {
     private val appContext = context.applicationContext
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    @Volatile
+    internal var lastBackgroundError: String? = null
+        private set
+
+    // Fire-and-forget control work must never crash the process: a
+    // validation, storage, or database failure is recorded instead.
+    private val backgroundExceptionHandler = CoroutineExceptionHandler { _, error ->
+        if (error !is CancellationException) {
+            lastBackgroundError = error.redactedMessage()
+        }
+    }
+    private val scope = CoroutineScope(
+        SupervisorJob() + Dispatchers.IO + backgroundExceptionHandler,
+    )
+    private val keepPublishedOnRemove: MutableSet<String> =
+        ConcurrentHashMap.newKeySet()
     private val stateStore = TaskStateStore(database.downloadTasks(), database.taskLogs())
     private val publisher = TaskPublisher(storagePublisher, database.downloadArchive())
     private val jobs = ConcurrentHashMap<String, Job>()
@@ -116,7 +132,11 @@ class DownloadManager(
     private val queueMutex = Mutex()
     private val queueStateLock = Any()
     private val queueHalted = AtomicBoolean(false)
-    private val queueOwners = AtomicInteger(0)
+
+    // Guarded by queueStateLock so the last-owner decrement and the
+    // orphan snapshot are atomic against a new owner launching jobs.
+    @Volatile
+    private var queueOwners = 0
     private val _queueGeneration = MutableStateFlow(0L)
 
     /** Bumped on every enqueue/resume/wakeup so owners recheck before stopping. */
@@ -312,7 +332,7 @@ class DownloadManager(
     suspend fun processQueue(): QueueOutcome {
         ensureRecovered()
         registerConstraintWakeups()
-        queueOwners.incrementAndGet()
+        synchronized(queueStateLock) { queueOwners += 1 }
         var acquired = false
         try {
             queueMutex.lock()
@@ -374,8 +394,16 @@ class DownloadManager(
             }
         } finally {
             if (acquired) queueMutex.unlock()
-            if (queueOwners.decrementAndGet() == 0) {
-                cancelOrphanedJobs()
+            val orphaned = synchronized(queueStateLock) {
+                queueOwners -= 1
+                if (queueOwners == 0) {
+                    jobs.filterValues { it.isActive }
+                } else {
+                    emptyMap()
+                }
+            }
+            if (orphaned.isNotEmpty()) {
+                cancelOrphanedJobs(orphaned)
             }
         }
     }
@@ -415,10 +443,7 @@ class DownloadManager(
      * active, the jobs are canceled and their engine processes destroyed
      * instead of running on without foreground protection.
      */
-    private fun cancelOrphanedJobs() {
-        val orphaned = synchronized(queueStateLock) {
-            jobs.filterValues { it.isActive }
-        }
+    private fun cancelOrphanedJobs(orphaned: Map<String, Job>) {
         if (orphaned.isEmpty()) return
         orphaned.keys.forEach { taskId ->
             activeProcessIds[taskId]?.toList()?.forEach { engine.cancel(it) }
@@ -430,7 +455,13 @@ class DownloadManager(
         // owner's coroutine may already be canceled.
         scope.launch {
             orphaned.values.joinAll()
-            orphaned.keys.forEach { taskId ->
+            orphaned.forEach { (taskId, orphanedJob) ->
+                // A new owner may have relaunched this task meanwhile;
+                // never settle state owned by the replacement job.
+                val current = jobs[taskId]
+                if (current != null && current !== orphanedJob) {
+                    return@forEach
+                }
                 stateStore.updateIfStatus(
                     taskId,
                     setOf(TaskStatus.RUNNING, TaskStatus.PROBING, TaskStatus.CANCELING),
@@ -503,7 +534,7 @@ class DownloadManager(
 
     private fun wakeIfQueued() {
         notifyQueueChanged()
-        if (queueOwners.get() == 0 &&
+        if (queueOwners == 0 &&
             wakeCheckInFlight.compareAndSet(false, true)
         ) {
             scope.launch {
@@ -684,6 +715,9 @@ class DownloadManager(
 
     private suspend fun removeLocked(taskId: String, deleteDownloadedFile: Boolean) {
         val task = database.downloadTasks().getById(taskId) ?: return
+        if (!deleteDownloadedFile) {
+            keepPublishedOnRemove += taskId
+        }
         retryJobs.remove(taskId)?.cancel()
         val status = TaskTransitions.parse(task.status)
         if (status != null && status in TaskTransitions.cancelable) {
@@ -693,13 +727,23 @@ class DownloadManager(
         } else {
             jobs[taskId]?.takeIf { it.isActive }?.join()
         }
-        val fresh = database.downloadTasks().getById(taskId) ?: return
+        val fresh = database.downloadTasks().getById(taskId)
+        if (fresh == null) {
+            keepPublishedOnRemove -= taskId
+            return
+        }
+        if (deleteDownloadedFile) {
+            // Published-but-uncommitted destinations are only in the
+            // manifest; the committed primary is in outputUri.
+            storagePublisher.rollbackManifest(taskId)
+        }
         if (deleteDownloadedFile && fresh.outputUri.isNotBlank()) {
             runCatching {
                 appContext.contentResolver.delete(android.net.Uri.parse(fresh.outputUri), null, null)
             }
         }
         storagePublisher.deleteTaskFiles(taskId)
+        keepPublishedOnRemove -= taskId
         stateStore.deleteTask(taskId)
         desiredTerminalStatus.remove(taskId)
         deletePartialRequests.remove(taskId)
@@ -1405,7 +1449,8 @@ class DownloadManager(
                 etaSeconds = 0,
             )
         }
-        val primary = publisher.publish(taskId, currentSpec, result)
+        val publishedFiles = publisher.publish(taskId, currentSpec, result)
+        val primary = publishedFiles.first()
         val now = System.currentTimeMillis()
         val completed = stateStore.updateIfStatus(
             taskId,
@@ -1428,7 +1473,23 @@ class DownloadManager(
                     completedAtMillis = now,
                 ),
             )
-        } ?: return false
+        } ?: run {
+            // Pause keeps published files for adoption on resume. Cancel
+            // and remove-with-delete roll them back so no destination is
+            // left without a task row pointing at it.
+            val desired = desiredTerminalStatus[taskId]
+            val currentStatus = database.downloadTasks().getById(taskId)?.status
+            val rollBack = taskId !in keepPublishedOnRemove &&
+                (desired == TaskStatus.CANCELED ||
+                    currentStatus == TaskStatus.CANCELING.name ||
+                    currentStatus == null)
+            if (rollBack) {
+                withContext(NonCancellable) {
+                    publisher.rollback(taskId, publishedFiles)
+                }
+            }
+            return false
+        }
         // COMPLETED above is the commit point. Everything below is
         // best-effort: a failure here must not flip the task back to
         // FAILED or trigger a re-publish on retry.
@@ -1691,12 +1752,19 @@ class DownloadManager(
                 ),
             )
         }
-        if (deletePartial) {
-            val status = updated?.status
-                ?: database.downloadTasks().getById(taskId)?.status
-            if (status == TaskStatus.CANCELED.name) {
-                storagePublisher.deleteTaskFiles(taskId)
+        val status = updated?.status
+            ?: database.downloadTasks().getById(taskId)?.status
+        if (status == TaskStatus.CANCELED.name &&
+            taskId !in keepPublishedOnRemove
+        ) {
+            // Covers cancellation that interrupted publish itself, where
+            // adopted destinations from an earlier attempt may remain.
+            withContext(NonCancellable) {
+                storagePublisher.rollbackManifest(taskId)
             }
+        }
+        if (deletePartial && status == TaskStatus.CANCELED.name) {
+            storagePublisher.deleteTaskFiles(taskId)
         }
     }
 

@@ -102,6 +102,41 @@ class StoragePublisher(private val context: Context) {
         taskDirectory(taskId).deleteRecursively()
     }
 
+    /**
+     * Deletes files published for [taskId] whose completion never
+     * committed, and drops their manifest rows. Rows whose deletion
+     * fails stay in the manifest so a later cancel or remove can retry
+     * instead of losing track of the destination.
+     */
+    suspend fun rollbackPublished(taskId: String, published: List<PublishedFile>) =
+        withContext(Dispatchers.IO) {
+            val root = taskDirectory(taskId)
+            val manifestFile = File(root, PUBLISH_MANIFEST_NAME)
+            val entries = PublishManifest.load(manifestFile)
+            val deletedUris = mutableSetOf<String>()
+            for (file in published.asReversed()) {
+                if (deletePublished(file.uri)) {
+                    deletedUris += file.uri.toString()
+                }
+            }
+            if (deletedUris.isNotEmpty()) {
+                entries.removeAll { it.uri in deletedUris }
+                PublishManifest.save(manifestFile, entries)
+            }
+        }
+
+    /** Rolls back every destination recorded in the task manifest. */
+    suspend fun rollbackManifest(taskId: String) = withContext(Dispatchers.IO) {
+        val root = taskDirectory(taskId)
+        val manifestFile = File(root, PUBLISH_MANIFEST_NAME)
+        val entries = PublishManifest.load(manifestFile)
+        if (entries.isEmpty()) return@withContext
+        val remaining = entries.filter { entry ->
+            !deletePublished(Uri.parse(entry.uri))
+        }
+        PublishManifest.save(manifestFile, remaining)
+    }
+
 
     private fun publishToDownloads(file: File, relativePath: String): PublishedFile {
         val mimeType = mimeType(file)

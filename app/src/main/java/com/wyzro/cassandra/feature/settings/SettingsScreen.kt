@@ -1402,6 +1402,7 @@ internal fun SettingsEngineSection(
                         EngineState.INITIALIZING -> "Initializing"
                         EngineState.READY -> "Ready"
                         EngineState.UPDATING -> "Updating"
+                        EngineState.UPDATE_STUCK -> "Update stuck, restart app"
                         EngineState.FAILED -> "Initialization failed"
                     },
                 )

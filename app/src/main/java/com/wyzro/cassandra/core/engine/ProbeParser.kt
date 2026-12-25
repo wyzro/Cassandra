@@ -14,13 +14,25 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.longOrNull
 
+private const val MAX_OUTPUT_CHARS = 16 * 1024 * 1024
+private const val MAX_ENTRIES = 5_000
+private const val MAX_FORMATS = 500
+private const val MAX_CHAPTERS = 1_000
+private const val MAX_SUBTITLE_LANGUAGES = 500
+private const val MAX_SUBTITLE_VARIANTS = 50
+private const val MAX_THUMBNAILS = 100
+private const val MAX_DESCRIPTION_CHARS = 20_000
+
 class ProbeParser(private val json: Json) {
     fun parse(output: String): MediaMetadata {
+        if (output.length > MAX_OUTPUT_CHARS) {
+            throw IllegalArgumentException("The download engine returned too much metadata.")
+        }
         val jsonText = extractJsonObject(output)
             ?: throw IllegalArgumentException("The download engine did not return media metadata.")
         val root = json.parseToJsonElement(jsonText) as? JsonObject
             ?: throw IllegalArgumentException("The download engine returned invalid metadata.")
-        val entries = root.array("entries")
+        val entries = root.array("entries").take(MAX_ENTRIES)
             .mapIndexedNotNull { index, element ->
                 val entry = element as? JsonObject ?: return@mapIndexedNotNull null
                 val url = entry.string("webpage_url")
@@ -41,7 +53,7 @@ class ProbeParser(private val json: Json) {
         return MediaMetadata(
             id = root.string("id"),
             title = root.string("title").ifBlank { root.string("playlist_title") }.ifBlank { "Untitled" },
-            description = root.string("description"),
+            description = root.string("description").take(MAX_DESCRIPTION_CHARS),
             thumbnailUrl = root.thumbnailUrl(),
             uploader = root.string("uploader"),
             channel = root.string("channel"),
@@ -55,9 +67,9 @@ class ProbeParser(private val json: Json) {
             isLive = root.boolean("is_live"),
             wasLive = root.boolean("was_live"),
             availability = root.string("availability"),
-            formats = root.array("formats").mapNotNull { parseFormat(it) },
+            formats = root.array("formats").take(MAX_FORMATS).mapNotNull { parseFormat(it) },
             subtitles = parseSubtitles(root),
-            chapters = root.array("chapters").mapNotNull { element ->
+            chapters = root.array("chapters").take(MAX_CHAPTERS).mapNotNull { element ->
                 val chapter = element as? JsonObject ?: return@mapNotNull null
                 Chapter(
                     title = chapter.string("title").ifBlank { "Chapter" },
@@ -105,8 +117,8 @@ class ProbeParser(private val json: Json) {
     private fun parseSubtitles(root: JsonObject): List<SubtitleTrack> {
         fun tracks(key: String, automatic: Boolean): List<SubtitleTrack> {
             val container = root[key] as? JsonObject ?: return emptyList()
-            return container.entries.map { (language, element) ->
-                val variants = (element as? JsonArray).orEmpty()
+            return container.entries.take(MAX_SUBTITLE_LANGUAGES).map { (language, element) ->
+                val variants = (element as? JsonArray).orEmpty().take(MAX_SUBTITLE_VARIANTS)
                     .mapNotNull { it as? JsonObject }
                 SubtitleTrack(
                     language = language,
@@ -154,7 +166,7 @@ private fun JsonObject.array(key: String): JsonArray = this[key] as? JsonArray ?
 private fun JsonObject.thumbnailUrl(): String {
     val direct = string("thumbnail")
     if (direct.isNotBlank()) return direct
-    return array("thumbnails")
+    return array("thumbnails").take(MAX_THUMBNAILS)
         .mapNotNull { it as? JsonObject }
         .maxByOrNull { it.long("width") * it.long("height") }
         ?.string("url")

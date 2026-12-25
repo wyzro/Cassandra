@@ -1,0 +1,592 @@
+package com.wyzro.cassandra.feature.home
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentPaste
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.NorthWest
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.SearchOff
+import androidx.compose.material3.Button
+import androidx.compose.material3.ElevatedFilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.wyzro.cassandra.R
+import com.wyzro.cassandra.core.model.DownloadMode
+import com.wyzro.cassandra.core.model.DownloadOptions
+import com.wyzro.cassandra.core.model.PlaylistEntry
+import com.wyzro.cassandra.core.model.QualityPreset
+import com.wyzro.cassandra.core.util.Formatting
+import com.wyzro.cassandra.core.util.SearchSource
+import com.wyzro.cassandra.feature.SearchState
+import com.wyzro.cassandra.feature.options.CommonOptions
+import com.wyzro.cassandra.ui.AccentLeadingIcon
+import com.wyzro.cassandra.ui.DropdownField
+import com.wyzro.cassandra.ui.EmptyState
+import com.wyzro.cassandra.ui.MediaThumbnail
+import com.wyzro.cassandra.ui.OptionTextField
+import com.wyzro.cassandra.ui.SectionTitle
+import com.wyzro.cassandra.ui.SkeletonList
+import com.wyzro.cassandra.ui.StockSearchField
+
+@Composable
+internal fun SearchInputRow(
+    query: String,
+    isBulk: Boolean,
+    reduceMotion: Boolean,
+    focusRequester: FocusRequester,
+    onBack: () -> Unit,
+    onQueryChange: (String) -> Unit,
+    onClear: () -> Unit,
+    onSubmit: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        IconButton(onClick = onBack) {
+            Icon(
+                Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = stringResource(R.string.ui_back),
+            )
+        }
+        if (isBulk) {
+            OptionTextField(
+                label = stringResource(R.string.search_or_paste_url),
+                value = query,
+                onValueChange = onQueryChange,
+                modifier = Modifier.weight(1f),
+                singleLine = false,
+                keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri,
+                focusRequester = focusRequester,
+            )
+        } else {
+            StockSearchField(
+            value = query,
+            onValueChange = onQueryChange,
+            modifier = Modifier.weight(1f),
+            autoFocus = true,
+            autoFocusDelayMillis = if (reduceMotion) 0 else 300,
+            placeholder = stringResource(R.string.search_or_paste_url),
+            leadingIcon = {
+                Icon(Icons.Filled.Search, contentDescription = null)
+            },
+            trailingIcon = {
+                Row {
+                    if (query.isNotBlank()) {
+                        IconButton(onClick = onClear) {
+                            Icon(
+                                Icons.Filled.Close,
+                                contentDescription = stringResource(
+                                    R.string.downloads_clear_search,
+                                ),
+                            )
+                        }
+                        IconButton(onClick = onSubmit) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.ArrowForward,
+                                contentDescription = stringResource(
+                                    R.string.search_title,
+                                ),
+                            )
+                        }
+                    }
+                }
+            },
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            onSearch = onSubmit,
+            )
+        }
+    }
+    }
+
+internal fun LazyListScope.searchBulkSection(
+    detectedUrls: List<String>,
+    query: String,
+    bulkFlow: String,
+    onBulkFlowChange: (String) -> Unit,
+    options: DownloadOptions,
+    onOptionsChange: (DownloadOptions) -> Unit,
+    bulkSortName: String,
+    onBulkSortNameChange: (String) -> Unit,
+    bulkOverridesEncoded: List<String>,
+    onBulkOverridesEncodedChange: (List<String>) -> Unit,
+    actions: HomeActions,
+    onEnqueued: () -> Unit,
+) {
+    item {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(
+                stringResource(
+                    R.string.bulk_links_detected,
+                    detectedUrls.size,
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            val bulkFlowOptions = listOf(
+                Triple(
+                    "auto_video",
+                    stringResource(R.string.bulk_flow_auto_video),
+                    stringResource(R.string.bulk_flow_auto_video_sub),
+                ),
+                Triple(
+                    "auto_mp3",
+                    stringResource(R.string.bulk_flow_auto_mp3),
+                    stringResource(R.string.bulk_flow_auto_mp3_sub),
+                ),
+                Triple(
+                    "manual",
+                    stringResource(R.string.bulk_flow_manual),
+                    stringResource(R.string.bulk_flow_manual_sub),
+                ),
+            )
+            DropdownField(
+                label = stringResource(R.string.bulk_flow_title),
+                value = bulkFlow,
+                options = bulkFlowOptions.map { it.first },
+                optionLabel = { flow ->
+                    bulkFlowOptions.first { it.first == flow }.second
+                },
+                onValueChange = onBulkFlowChange,
+                supportingText = bulkFlowOptions
+                    .firstOrNull { it.first == bulkFlow }?.third,
+                optionSupporting = { flow ->
+                    bulkFlowOptions.first { it.first == flow }.third
+                },
+            )
+            if (bulkFlow == "manual") {
+                CommonOptions(
+                    options = options,
+                    onOptionsChange = onOptionsChange,
+                    metadata = null,
+                    showModeAndPreset = true,
+                    showEstimate = false,
+                    showMusic = false,
+                )
+            }
+            BulkPerItemSection(
+                urls = detectedUrls,
+                sort = BulkSort.entries.firstOrNull {
+                    it.name == bulkSortName
+                } ?: BulkSort.ORIGINAL,
+                onSortChange = { onBulkSortNameChange(it.name) },
+                overrides = PerItemOverride.decodeAll(
+                    bulkOverridesEncoded,
+                ),
+                onOverrideChange = { url, override ->
+                    val updated = PerItemOverride.decodeAll(
+                        bulkOverridesEncoded,
+                    ).toMutableMap()
+                    if (override.isEmpty) {
+                        updated.remove(url)
+                    } else {
+                        updated[url] = override
+                    }
+                    onBulkOverridesEncodedChange(
+                                        PerItemOverride.encodeAll(updated),
+                                    )
+                },
+            )
+            Button(
+                onClick = {
+                    val bulkOptions = when (bulkFlow) {
+                        "auto_mp3" -> options.copy(
+                            mode = DownloadMode.AUDIO,
+                            preset = QualityPreset.BEST,
+                            audioFormat = "mp3",
+                            audioQuality = "0",
+                            formatSelector = "",
+                        )
+                        "manual" -> options
+                        else -> options.copy(
+                            mode = DownloadMode.VIDEO,
+                            preset = QualityPreset.BEST,
+                            formatSelector = "",
+                        )
+                    }
+                    val bulkSort = BulkSort.entries.firstOrNull {
+                        it.name == bulkSortName
+                    } ?: BulkSort.ORIGINAL
+                    actions.enqueueUrls(
+                        query,
+                        bulkOptions,
+                        0,
+                        bulkFlow == "manual",
+                        false,
+                        sortBulkUrls(detectedUrls, bulkSort),
+                        perItemOptions(
+                            bulkOptions,
+                            PerItemOverride.decodeAll(
+                                bulkOverridesEncoded,
+                            ),
+                        ),
+                    )
+                    onEnqueued()
+                },
+                modifier = Modifier.fillMaxWidth().height(48.dp),
+            ) {
+                Icon(
+                    Icons.Filled.Download,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    stringResource(
+                        R.string.home_download_all,
+                        detectedUrls.size,
+                    ),
+                )
+            }
+        }
+    }
+}
+
+internal fun LazyListScope.searchIdleSection(
+    clipboardUrl: String?,
+    query: String,
+    history: List<SearchHistoryEntry>,
+    onClipboardClick: (String) -> Unit,
+    onClearHistory: () -> Unit,
+    onFillHistory: (SearchHistoryEntry) -> Unit,
+    onRemoveHistory: (SearchHistoryEntry) -> Unit,
+    onHistoryClick: (SearchHistoryEntry) -> Unit,
+) {
+    if (clipboardUrl != null && query.isBlank()) {
+        item {
+            ListItem(
+                headlineContent = {
+                    Text(
+                        clipboardUrl,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                supportingContent = {
+                    Text(stringResource(R.string.clipboard_link))
+                },
+                leadingContent = {
+                    AccentLeadingIcon(
+                        Icons.Filled.ContentPaste,
+                        toneSeed = "clipboard",
+                    )
+                },
+                modifier = Modifier.clickable {
+                                        onClipboardClick(clipboardUrl)
+                                    },
+            )
+        }
+    }
+    if (history.isEmpty()) {
+        if (clipboardUrl == null || query.isNotBlank()) {
+            item {
+                EmptyState(
+                    icon = Icons.Filled.Search,
+                    title = stringResource(
+                        R.string.search_empty_title,
+                    ),
+                    message = stringResource(
+                        R.string.search_empty_body,
+                    ),
+                    modifier = Modifier.fillParentMaxHeight(0.62f),
+                )
+            }
+        }
+    } else {
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                SectionTitle(
+                    stringResource(R.string.search_recent),
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = onClearHistory) {
+                    Text(stringResource(R.string.search_clear_history))
+                }
+            }
+        }
+        items(
+            history,
+            key = { "${it.source.name}:${it.query.lowercase()}" },
+        ) { entry ->
+            Column {
+            ListItem(
+                headlineContent = {
+                    Text(
+                        entry.query,
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                supportingContent = { Text(entry.source.label, style = MaterialTheme.typography.bodySmall) },
+                leadingContent = {
+                    AccentLeadingIcon(
+                        Icons.Filled.History,
+                        toneSeed = entry.query,
+                    )
+                },
+                trailingContent = {
+                    Row {
+                        IconButton(onClick = {
+                                                onFillHistory(entry)
+                                            }) {
+                            Icon(
+                                Icons.Filled.NorthWest,
+                                contentDescription = stringResource(
+                                    R.string.search_title,
+                                ),
+                            )
+                        }
+                        IconButton(
+                            onClick = { onRemoveHistory(entry) },
+                        ) {
+                            Icon(
+                                Icons.Filled.Close,
+                                contentDescription = stringResource(
+                                    R.string.search_remove_history,
+                                ),
+                            )
+                        }
+                    }
+                },
+                modifier = Modifier.clickable {
+                                        onHistoryClick(entry)
+                                    },
+            )
+            }
+        }
+    }
+}
+
+internal fun LazyListScope.searchSearchingSection(
+    reduceMotion: Boolean,
+    onCancelSearch: () -> Unit,
+) {
+    is SearchState.Searching -> item {
+        Column {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    stringResource(R.string.search_searching),
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = onCancelSearch) {
+                    Text(stringResource(R.string.cancel))
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            SkeletonList(rows = 4, reduceMotion = reduceMotion)
+        }
+    }
+}
+
+internal fun LazyListScope.searchFailedSection(
+    state: SearchState.Failed,
+    onRetry: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    is SearchState.Failed -> item {
+        EmptyState(
+            modifier = Modifier.fillParentMaxHeight(0.62f),
+            icon = Icons.Filled.ErrorOutline,
+            title = stringResource(R.string.search_failed_title),
+            message = state.message,
+            primaryActionLabel = stringResource(R.string.retry),
+            onPrimaryAction = onRetry,
+            secondaryActionLabel = stringResource(R.string.dismiss),
+            onSecondaryAction = onDismiss,
+        )
+    }
+}
+
+internal fun LazyListScope.searchResultsSection(
+    state: SearchState.Results,
+    showThumbnails: Boolean,
+    onSubmit: (SearchSource, String) -> Unit,
+    onClearResults: () -> Unit,
+    onAnalyze: (String, PlaylistEntry) -> Unit,
+) {
+    if (state.entries.isEmpty()) {
+        val other = SearchSource.entries.firstOrNull {
+            it != state.source
+        } ?: SearchSource.YOUTUBE
+        item {
+            EmptyState(
+                modifier = Modifier.fillParentMaxHeight(0.62f),
+                icon = Icons.Filled.SearchOff,
+                title = stringResource(
+                    R.string.search_no_results_title,
+                ),
+                message = stringResource(
+                    R.string.search_no_results_body,
+                ),
+                primaryActionLabel = stringResource(
+                    R.string.search_try_provider,
+                    other.label,
+                ),
+                onPrimaryAction = { onSubmit(other, state.query) },
+                secondaryActionLabel = stringResource(
+                    R.string.downloads_clear_search,
+                ),
+                onSecondaryAction = onClearResults,
+            )
+        }
+    } else {
+        item {
+            SectionTitle(
+                stringResource(
+                    R.string.search_results_for,
+                    state.query,
+                ),
+                subtitle = state.source.label,
+            )
+        }
+        items(
+            state.entries,
+            key = { it.id.ifBlank { it.url } + it.index },
+        ) { entry ->
+            Column {
+            ListItem(
+                headlineContent = {
+                    Text(
+                        entry.title,
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                supportingContent = {
+                    Text(
+                        buildList {
+                            if (entry.uploader.isNotBlank()) {
+                                add(entry.uploader)
+                            }
+                            if (entry.durationSeconds > 0) {
+                                add(
+                                    Formatting.duration(
+                                        entry.durationSeconds,
+                                    ),
+                                )
+                            }
+                            add(state.source.label)
+                        }.joinToString(" · "),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                leadingContent = if (showThumbnails) {
+                    {
+                        MediaThumbnail(
+                            url = entry.thumbnailUrl,
+                            contentDescription = entry.title,
+                            modifier = Modifier.size(
+                                width = 96.dp,
+                                height = 56.dp,
+                            ),
+                        )
+                    }
+                } else {
+                    null
+                },
+                colors = ListItemDefaults.colors(
+                    containerColor = MaterialTheme.colorScheme
+                        .surfaceContainerLow,
+                ),
+                modifier = Modifier
+                    .padding(vertical = 4.dp)
+                    .clip(MaterialTheme.shapes.large)
+                    .clickable {
+                    val target = searchResultTarget(
+                                            state.source,
+                                            entry,
+                                        )
+                                        if (target.isNotBlank()) {
+                                            onAnalyze(target, entry)
+                                        }
+                },
+            )
+            }
+        }
+    }
+}
+
+internal fun searchResultTarget(source: SearchSource, entry: PlaylistEntry): String =
+    when {
+        entry.url.startsWith("http") -> entry.url
+        source == SearchSource.YOUTUBE && entry.id.isNotBlank() ->
+            "https://www.youtube.com/watch?v=${entry.id}"
+        source == SearchSource.YOUTUBE_MUSIC && entry.id.isNotBlank() ->
+            "https://music.youtube.com/watch?v=${entry.id}"
+        else -> entry.url
+    }
+
+@Composable
+internal fun ProviderRow(
+    selected: SearchSource,
+    onSelect: (SearchSource) -> Unit,
+) {
+    val selectedIndex = SearchSource.entries.indexOf(selected).coerceAtLeast(0)
+    val listState = rememberLazyListState(
+        initialFirstVisibleItemIndex = selectedIndex,
+    )
+    LazyRow(
+        state = listState,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        items(SearchSource.entries, key = { it.name }) { source ->
+            ElevatedFilterChip(
+                selected = source == selected,
+                onClick = { onSelect(source) },
+                label = { Text(source.label, maxLines = 1) },
+                leadingIcon = if (source == selected) {
+                    { Icon(Icons.Filled.Check, contentDescription = null) }
+                } else {
+                    null
+                },
+            )
+        }
+    }
+}

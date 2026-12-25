@@ -32,7 +32,9 @@ import com.wyzro.cassandra.core.settings.AppSettings
 import com.wyzro.cassandra.core.update.UpdateInfo
 import com.wyzro.cassandra.feature.MessageSink
 import com.wyzro.cassandra.feature.ProbeState
+import com.wyzro.cassandra.core.util.SearchSource
 import com.wyzro.cassandra.feature.home.HomeController
+import com.wyzro.cassandra.feature.home.SearchSubmitOutcome
 import com.wyzro.cassandra.feature.settings.SettingsController
 import com.wyzro.cassandra.ui.thumbnailBucket
 import com.wyzro.cassandra.ui.thumbnailUrlForWidth
@@ -49,6 +51,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -106,8 +109,66 @@ class EfficiencyTest {
         )
     }
 
-    private fun homeController(engine: EngineGateway): HomeController {
+    @Test
+    fun submitSearchRoutesAndRecordsHistoryUnlessIncognito() = runBlocking {
+        val engine = CountingEngine().apply { gate.complete(Unit) }
         val settings = EfficiencySettingsRepository()
+        val home = homeController(engine, settings)
+
+        assertEquals(
+            SearchSubmitOutcome.BLANK,
+            home.submitSearch(SearchSource.YOUTUBE, "  ", DownloadOptions()),
+        )
+        assertEquals(
+            SearchSubmitOutcome.BULK,
+            home.submitSearch(
+                SearchSource.YOUTUBE,
+                "https://example.test/a https://example.test/b",
+                DownloadOptions(),
+            ),
+        )
+        assertEquals(0, engine.probeCalls)
+        assertEquals(
+            SearchSubmitOutcome.ANALYZE,
+            home.submitSearch(
+                SearchSource.YOUTUBE,
+                "https://www.youtube.com/watch?v=abc",
+                DownloadOptions(),
+            ),
+        )
+        assertTrue(settings.current().searchHistory.isEmpty())
+
+        assertEquals(
+            SearchSubmitOutcome.SEARCH,
+            home.submitSearch(SearchSource.SOUNDCLOUD, "lofi beats", DownloadOptions()),
+        )
+        assertEquals("SOUNDCLOUD", settings.current().lastSearchSource)
+        assertEquals(1, settings.current().searchHistory.size)
+        assertTrue(settings.current().searchHistory.single().contains("lofi beats"))
+
+        settings.replace(settings.current().copy(incognito = true))
+        assertEquals(
+            SearchSubmitOutcome.SEARCH,
+            home.submitSearch(SearchSource.YOUTUBE, "secret query", DownloadOptions()),
+        )
+        assertEquals(1, settings.current().searchHistory.size)
+        assertFalse(
+            settings.current().searchHistory.any { it.contains("secret query") },
+        )
+
+        home.removeSearchHistory(
+            com.wyzro.cassandra.feature.home.SearchHistoryEntry(
+                SearchSource.SOUNDCLOUD,
+                "lofi beats",
+            ),
+        )
+        assertTrue(settings.current().searchHistory.isEmpty())
+    }
+
+    private fun homeController(
+        engine: EngineGateway,
+        settings: EfficiencySettingsRepository = EfficiencySettingsRepository(),
+    ): HomeController {
         val templates = EfficiencyTemplateRepository()
         val observed = EfficiencyObservedRepository()
         val messages = EfficiencyMessageSink()

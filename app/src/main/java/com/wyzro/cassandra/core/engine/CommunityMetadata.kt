@@ -94,7 +94,7 @@ object CommunityMetadata {
     fun parseSegments(body: String): List<SponsorSegment> {
         val root = runCatching { json.parseToJsonElement(body) }.getOrNull() ?: return emptyList()
         val array = root as? JsonArray ?: return emptyList()
-        return array.mapNotNull { element ->
+        return array.take(MAX_SEGMENTS).mapNotNull { element ->
             val item = element as? JsonObject ?: return@mapNotNull null
             val range = (item["segment"] as? JsonArray)
                 ?.mapNotNull { it.jsonPrimitive.doubleOrNull }
@@ -124,12 +124,12 @@ object CommunityMetadata {
         val root = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull()
             ?: return null
         val title = (root["titles"] as? JsonArray)
-            ?.mapNotNull { it as? JsonObject }
+            ?.take(MAX_BRANDING_ENTRIES)?.mapNotNull { it as? JsonObject }
             ?.firstOrNull { it.isTrustedReplacement() }
             ?.get("title")?.jsonPrimitive?.contentOrNull
             ?.trim()?.takeIf { it.isNotEmpty() }
         val timestamp = (root["thumbnails"] as? JsonArray)
-            ?.mapNotNull { it as? JsonObject }
+            ?.take(MAX_BRANDING_ENTRIES)?.mapNotNull { it as? JsonObject }
             ?.firstOrNull { it.isTrustedReplacement() }
             ?.get("timestamp")?.jsonPrimitive?.doubleOrNull
             ?.takeIf { it >= 0 }
@@ -151,11 +151,24 @@ object CommunityMetadata {
 
     private fun base(apiBase: String): String {
         val trimmed = apiBase.trim().trimEnd('/')
-        return if (trimmed.startsWith("https://") || trimmed.startsWith("http://")) {
-            trimmed
-        } else {
-            DEFAULT_API_BASE
+        val host = runCatching { URL(trimmed).host.lowercase() }.getOrNull()
+            ?: return DEFAULT_API_BASE
+        return when {
+            trimmed.startsWith("https://") -> trimmed
+            trimmed.startsWith("http://") && isLocalHost(host) -> trimmed
+            else -> DEFAULT_API_BASE
         }
+    }
+
+    private fun isLocalHost(host: String): Boolean {
+        if (host == "localhost" || host == "::1" || host.endsWith(".local")) {
+            return true
+        }
+        val parts = host.split('.').mapNotNull { it.toIntOrNull() }
+        if (parts.size != 4 || parts.any { it !in 0..255 }) return false
+        return parts[0] == 127 || parts[0] == 10 ||
+            (parts[0] == 172 && parts[1] in 16..31) ||
+            (parts[0] == 192 && parts[1] == 168)
     }
 
     private fun get(url: String): String? {
@@ -167,10 +180,20 @@ object CommunityMetadata {
                 setRequestProperty("Accept", "application/json")
             }
             if (connection.responseCode != HttpURLConnection.HTTP_OK) return null
-            connection.inputStream.bufferedReader().use { reader ->
-                val text = reader.readText()
-                text.takeIf { it.length <= MAX_BODY_CHARS }
+            if (connection.contentLengthLong > MAX_BODY_BYTES) return null
+            val bytes = connection.inputStream.use { input ->
+                val buffer = ByteArray(MAX_BODY_BYTES + 1)
+                var total = 0
+                while (total < buffer.size) {
+                    val read = input.read(buffer, total, buffer.size - total)
+                    if (read < 0) break
+                    total += read
+                }
+                if (total > MAX_BODY_BYTES) return null
+                buffer.copyOf(total)
             }
+            bytes.toString(Charsets.UTF_8)
+                .takeIf { it.length <= MAX_BODY_CHARS }
         } catch (error: Exception) {
             null
         } finally {
@@ -179,4 +202,7 @@ object CommunityMetadata {
     }
 
     private const val MAX_BODY_CHARS = 512 * 1024
+    private const val MAX_BODY_BYTES = 1024 * 1024
+    private const val MAX_SEGMENTS = 1_000
+    private const val MAX_BRANDING_ENTRIES = 100
 }
