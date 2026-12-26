@@ -15,7 +15,7 @@ Cassandra keeps every translation in its own file, so translating does not requi
 3. Keep format placeholders exactly as they are, for example `%1$s` and `%1$d`. They are replaced with values at runtime. A literal percent sign is written `%%`.
 4. Escape apostrophes as `\'` and ampersands as `&amp;`.
 5. You may translate a subset. Missing strings fall back to English automatically.
-6. Add your language tag to `AppLanguage.supported` in `app/src/main/java/com/wyzro/cassandra/core/util/AppLanguage.kt` so it appears in Settings. Use the same tag as the folder suffix, for example `"es"` or `"pt-BR"`. The picker shows the language name in that language automatically.
+6. Add your language tag to `AppLanguage.supported` in `core/domain/src/main/java/com/wyzro/cassandra/core/util/AppLanguage.kt` so it appears in Settings. Use the same tag as the folder suffix, for example `"es"` or `"pt-BR"`. The picker shows the language name in that language automatically.
 7. Run `python3 scripts/check_translations.py` to check duplicate keys, unknown keys, and placeholder mismatches.
 8. Open a pull request with your locale file and the one-line picker entry.
 

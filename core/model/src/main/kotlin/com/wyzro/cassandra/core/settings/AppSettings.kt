@@ -103,6 +103,24 @@ data class GeneralSettings(
 const val ONBOARDING_CURRENT_VERSION = 1
 
 /**
+ * User-visible settings recovery state. [Corrupt] means the stored payload
+ * could not be decoded; the original bytes are preserved under a separate
+ * key and are never silently overwritten, so the user can restore or
+ * discard them from Settings.
+ */
+sealed interface SettingsRecoveryState {
+    data object None : SettingsRecoveryState
+
+    data class Corrupt(
+        val preservedAtMillis: Long,
+        val payloadBytes: Int,
+        /** True when a lenient decode salvaged most values. */
+        val salvaged: Boolean,
+    ) : SettingsRecoveryState
+}
+
+
+/**
  * Grouped value objects are the stored form in memory; the JSON form
  * stays the historical flat object (see AppSettingsSerializer), so existing
  * settings, templates, tasks, and backups decode unchanged and new

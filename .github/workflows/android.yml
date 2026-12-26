@@ -135,8 +135,11 @@ jobs:
       - name: Static analysis
         timeout-minutes: 10
         run: >-
-          ./gradlew :app:detekt :core:model:detekt
-          :app:ktlintCheck :core:model:ktlintCheck --stacktrace
+          ./gradlew :app:detekt :core:model:detekt :core:domain:detekt
+          :core:data:detekt :core:security:detekt :core:engine:detekt
+          :app:ktlintCheck :core:model:ktlintCheck :core:domain:ktlintCheck
+          :core:data:ktlintCheck :core:security:ktlintCheck
+          :core:engine:ktlintCheck --stacktrace
       - name: Debug APK
         timeout-minutes: 10
         run: ./gradlew :app:assembleDebug --stacktrace
@@ -336,8 +339,11 @@ jobs:
           :app:assembleDebug :app:assembleRelease
           :app:assembleDebugAndroidTest
           :core:model:koverXmlReport :app:koverXmlReportDebug
-          :app:detekt :core:model:detekt
-          :app:ktlintCheck :core:model:ktlintCheck --stacktrace
+          :app:detekt :core:model:detekt :core:domain:detekt
+          :core:data:detekt :core:security:detekt :core:engine:detekt
+          :app:ktlintCheck :core:model:ktlintCheck :core:domain:ktlintCheck
+          :core:data:ktlintCheck :core:security:ktlintCheck
+          :core:engine:ktlintCheck --stacktrace
       - name: Upload metadata to commit
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()

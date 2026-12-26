@@ -1,0 +1,11 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>SwallowedException:PrivacyMigration.kt:PrivacyMigration$error: Exception</ID>
+    <ID>TooGenericExceptionCaught:CookieVault.kt:CookieVault$error: Exception</ID>
+    <ID>TooGenericExceptionCaught:PrivacyMigration.kt:PrivacyMigration$error: Exception</ID>
+    <ID>TooGenericExceptionCaught:PrivacyMigration.kt:error: Throwable</ID>
+    <ID>TooGenericExceptionCaught:SecretVault.kt:SecretVault$error: Exception</ID>
+  </CurrentIssues>
+</SmellBaseline>

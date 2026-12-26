@@ -7,6 +7,11 @@ import kotlinx.serialization.descriptors.SerialDescriptor
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.modules.SerializersModule
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.modules.contextual
 
 /**
@@ -43,6 +48,42 @@ object SecretProtection {
         }
         return protector.reveal(field, stored)
     }
+
+    val secretOptionFields: Set<String> = setOf(
+        "sponsorBlockApi",
+        "proxy",
+        "customArguments",
+        "customCommand",
+        "extractorArguments",
+        "poToken",
+        "referer",
+        "httpHeaders",
+        "sourceAddress",
+        "automationToken",
+    )
+
+    fun isProtected(value: String): Boolean = value.startsWith(PREFIX)
+
+    fun hasPlaintext(value: String): Boolean =
+        value.isNotEmpty() && !isProtected(value)
+
+    fun jsonHasPlaintextSecrets(encoded: String): Boolean {
+        val element = runCatching { Json.parseToJsonElement(encoded) }
+            .getOrNull() ?: return false
+        return elementHasPlaintextSecrets(element)
+    }
+
+    private fun elementHasPlaintextSecrets(element: JsonElement): Boolean =
+        when (element) {
+            is JsonObject -> element.entries.any { (key, value) ->
+                val primitive = value as? JsonPrimitive
+                (key in secretOptionFields && primitive?.isString == true &&
+                    hasPlaintext(primitive.content)) ||
+                    elementHasPlaintextSecrets(value)
+            }
+            is JsonArray -> element.any { elementHasPlaintextSecrets(it) }
+            else -> false
+        }
 }
 
 /**

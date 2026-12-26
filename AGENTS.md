@@ -21,17 +21,18 @@ English.
 
 - `:core:model` contains typed download specifications and shared domain
   models. It is a pure Kotlin module with serialization support.
-- `core/domain` defines repository and gateway interfaces used by feature
-  code.
-- `core/data` contains the Room database, entities, and repository
-  implementations.
-- `core/engine` handles yt-dlp probing, typed command construction,
-  execution, progress reporting, and error classification.
-- `core/security` handles encrypted cookie profiles and other credentials.
-- `core/settings` contains DataStore-backed application settings.
-- `core/storage` manages temporary download files and publishing through
-  MediaStore or the Storage Access Framework.
-- `core/update` handles application and download-engine updates.
+- `:core:domain` defines repository and gateway interfaces used by feature
+  code, plus shared utilities. It depends only on `:core:model`.
+- `:core:data` contains the Room database and entities, DataStore-backed
+  application settings, and publishing through MediaStore or the Storage
+  Access Framework. Room schemas live in `core/data/schemas`.
+- `:core:security` handles encrypted cookie profiles and other credentials.
+  It depends on `:core:data` for cookie profile storage.
+- `:core:engine` handles yt-dlp probing, typed command construction,
+  execution, progress reporting, and error classification. It depends on
+  `:core:data` and `:core:security`.
+- The `app` module wires the core modules together, owns the repository
+  adapters and application updates, and contains the Compose UI.
 - `feature` contains Compose screens and feature controllers for Home,
   Search, Downloads, Cookies, Settings, and download options.
 - `service` runs foreground download execution.
