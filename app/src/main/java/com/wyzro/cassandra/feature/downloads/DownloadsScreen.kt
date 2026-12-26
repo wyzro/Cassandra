@@ -362,7 +362,7 @@ fun DownloadsScreen(
                     DownloadsTaskGrid(
                         compactCards = settings.compactCards,
                         showThumbnails = settings.showThumbnails,
-                        meteredAllowed = meteredAllowed,
+                        meteredAllowed = settings.meteredAllowed,
                         queueEnvironment = queueEnvironment,
                         selectedTab = selectedTab,
                         hasAnyTasks = tabTasks.isNotEmpty(),
