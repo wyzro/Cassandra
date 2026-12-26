@@ -53,6 +53,7 @@ jobs:
             app/build/reports/androidTests/**
             app/build/outputs/androidTest-results/**
           if-no-files-found: ignore
+          retention-days: 7
 
   # Full quality suite moved out of the PR/push gate (android.yml):
   # lint, static analysis, coverage, and Roborazzi screenshots.
@@ -104,6 +105,7 @@ jobs:
             core/model/build/reports/kover/**
             app/build/reports/tests/**
           if-no-files-found: ignore
+          retention-days: 7
 
   live-smoke:
     name: Live engine smoke test
