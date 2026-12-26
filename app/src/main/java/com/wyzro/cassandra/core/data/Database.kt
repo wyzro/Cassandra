@@ -261,18 +261,27 @@ data class QueueConstraintNeeds(
     val needsCharging: Boolean,
 )
 
+private const val TASK_SUMMARY_PROJECTION =
+    "SELECT id, parentId, url, title, thumbnailUrl, extractor, mediaId, " +
+        "status, phase, progressPercent, downloadedBytes, totalBytes, " +
+        "speedBytesPerSecond, etaSeconds, outputUri, outputName, " +
+        "outputMimeType, outputSizeBytes, errorKind, errorMessage, " +
+        "scheduledAtMillis, wifiOnly, chargingOnly, incognito, sortOrder, " +
+        "createdAtMillis, updatedAtMillis, startedAtMillis, " +
+        "completedAtMillis FROM download_tasks "
+
 @Dao
 interface DownloadTaskDao {
 
     @Query(
-        "SELECT id, parentId, url, title, thumbnailUrl, extractor, mediaId, status, phase, progressPercent, downloadedBytes, totalBytes, speedBytesPerSecond, etaSeconds, outputUri, outputName, outputMimeType, outputSizeBytes, errorKind, errorMessage, scheduledAtMillis, wifiOnly, chargingOnly, incognito, sortOrder, createdAtMillis, updatedAtMillis, startedAtMillis, completedAtMillis FROM download_tasks " +
+        TASK_SUMMARY_PROJECTION +
             "WHERE status IN (:statuses) " +
             "ORDER BY sortOrder ASC, createdAtMillis ASC",
     )
     fun observeQueueSummaries(statuses: List<String> = TaskStatuses.names(TaskStatuses.queue)): Flow<List<TaskSummary>>
 
     @Query(
-        "SELECT id, parentId, url, title, thumbnailUrl, extractor, mediaId, status, phase, progressPercent, downloadedBytes, totalBytes, speedBytesPerSecond, etaSeconds, outputUri, outputName, outputMimeType, outputSizeBytes, errorKind, errorMessage, scheduledAtMillis, wifiOnly, chargingOnly, incognito, sortOrder, createdAtMillis, updatedAtMillis, startedAtMillis, completedAtMillis FROM download_tasks " +
+        TASK_SUMMARY_PROJECTION +
             "WHERE status IN (:statuses) AND incognito = 0 " +
             "ORDER BY updatedAtMillis DESC LIMIT :limit",
     )
@@ -282,14 +291,14 @@ interface DownloadTaskDao {
     ): Flow<List<TaskSummary>>
 
     @Query(
-        "SELECT id, parentId, url, title, thumbnailUrl, extractor, mediaId, status, phase, progressPercent, downloadedBytes, totalBytes, speedBytesPerSecond, etaSeconds, outputUri, outputName, outputMimeType, outputSizeBytes, errorKind, errorMessage, scheduledAtMillis, wifiOnly, chargingOnly, incognito, sortOrder, createdAtMillis, updatedAtMillis, startedAtMillis, completedAtMillis FROM download_tasks " +
+        TASK_SUMMARY_PROJECTION +
             "WHERE status IN (:statuses) " +
             "ORDER BY updatedAtMillis DESC LIMIT 3",
     )
     fun observeRecentSummaries(statuses: List<String> = TaskStatuses.names(TaskStatuses.recent)): Flow<List<TaskSummary>>
 
     @Query(
-        "SELECT id, parentId, url, title, thumbnailUrl, extractor, mediaId, status, phase, progressPercent, downloadedBytes, totalBytes, speedBytesPerSecond, etaSeconds, outputUri, outputName, outputMimeType, outputSizeBytes, errorKind, errorMessage, scheduledAtMillis, wifiOnly, chargingOnly, incognito, sortOrder, createdAtMillis, updatedAtMillis, startedAtMillis, completedAtMillis FROM download_tasks " +
+        TASK_SUMMARY_PROJECTION +
             "WHERE status IN (:statuses) " +
             "ORDER BY sortOrder ASC, createdAtMillis ASC",
     )
@@ -298,7 +307,7 @@ interface DownloadTaskDao {
     ): Flow<List<TaskSummary>>
 
     @Query(
-        "SELECT id, parentId, url, title, thumbnailUrl, extractor, mediaId, status, phase, progressPercent, downloadedBytes, totalBytes, speedBytesPerSecond, etaSeconds, outputUri, outputName, outputMimeType, outputSizeBytes, errorKind, errorMessage, scheduledAtMillis, wifiOnly, chargingOnly, incognito, sortOrder, createdAtMillis, updatedAtMillis, startedAtMillis, completedAtMillis FROM download_tasks " +
+        TASK_SUMMARY_PROJECTION +
             "WHERE status IN (:statuses) " +
             "ORDER BY sortOrder ASC, createdAtMillis ASC",
     )
@@ -307,7 +316,7 @@ interface DownloadTaskDao {
     ): List<TaskSummary>
 
     @Query(
-        "SELECT id, parentId, url, title, thumbnailUrl, extractor, mediaId, status, phase, progressPercent, downloadedBytes, totalBytes, speedBytesPerSecond, etaSeconds, outputUri, outputName, outputMimeType, outputSizeBytes, errorKind, errorMessage, scheduledAtMillis, wifiOnly, chargingOnly, incognito, sortOrder, createdAtMillis, updatedAtMillis, startedAtMillis, completedAtMillis FROM download_tasks " +
+        TASK_SUMMARY_PROJECTION +
             "WHERE status IN (:statuses) " +
             "ORDER BY sortOrder ASC, createdAtMillis ASC",
     )

@@ -131,7 +131,7 @@ interface SettingsRoute : SettingsRouteState {
     val observedSources: StateFlow<List<ObservedSourceUi>>
     val engineState: StateFlow<EngineState>
     val appUpdateState: StateFlow<AppUpdateState>
-    val storageTasks: StateFlow<List<TaskSummary>>
+    val storageInsights: StateFlow<com.wyzro.cassandra.feature.downloads.StorageInsights>
     fun refreshEngineVersion()
     fun saveTemplate(id: String?, name: String, arguments: String, options: DownloadOptions?)
     fun deleteTemplate(id: String)

@@ -1,6 +1,7 @@
 package com.wyzro.cassandra.core.engine
 
 import com.wyzro.cassandra.core.model.DownloadSpec
+import com.wyzro.cassandra.core.util.BoundedHttp
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -8,7 +9,6 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 
@@ -111,16 +111,8 @@ internal fun httpGetText(url: String): String? {
         }
         if (connection.responseCode != HttpURLConnection.HTTP_OK) return null
         val bytes = connection.inputStream.use { input ->
-            val buffer = ByteArray(MAX_LYRICS_RESPONSE_BYTES + 1)
-            var total = 0
-            while (total < buffer.size) {
-                val read = input.read(buffer, total, buffer.size - total)
-                if (read < 0) break
-                total += read
-            }
-            if (total > MAX_LYRICS_RESPONSE_BYTES) return null
-            buffer.copyOf(total)
-        }
+            BoundedHttp.readBounded(input, MAX_LYRICS_RESPONSE_BYTES.toLong())
+        } ?: return null
         bytes.toString(Charsets.UTF_8)
     } catch (error: Exception) {
         null

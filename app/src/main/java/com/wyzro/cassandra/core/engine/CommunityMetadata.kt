@@ -2,6 +2,7 @@ package com.wyzro.cassandra.core.engine
 
 import com.wyzro.cassandra.core.model.DeArrowBranding
 import com.wyzro.cassandra.core.model.SponsorSegment
+import com.wyzro.cassandra.core.util.BoundedHttp
 
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -10,11 +11,8 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import java.io.ByteArrayOutputStream
-import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -175,7 +173,11 @@ object CommunityMetadata {
             if (connection.responseCode != HttpURLConnection.HTTP_OK) return null
             if (connection.contentLengthLong > MAX_BODY_BYTES) return null
             val bytes = connection.inputStream.use { input ->
-                readBounded(input, MAX_BODY_BYTES, MAX_READ_MILLIS)
+                BoundedHttp.readBounded(
+                    input,
+                    MAX_BODY_BYTES.toLong(),
+                    maxMillis = MAX_READ_MILLIS,
+                )
             } ?: return null
             bytes.toString(Charsets.UTF_8)
                 .takeIf { it.length <= MAX_BODY_CHARS }
@@ -184,24 +186,6 @@ object CommunityMetadata {
         } finally {
             connection?.disconnect()
         }
-    }
-
-    internal fun readBounded(
-        input: InputStream,
-        maxBytes: Int,
-        maxMillis: Long,
-    ): ByteArray? {
-        val deadline = System.nanoTime() + maxMillis * 1_000_000L
-        val output = ByteArrayOutputStream()
-        val buffer = ByteArray(8 * 1024)
-        while (true) {
-            if (System.nanoTime() > deadline) return null
-            val read = input.read(buffer)
-            if (read < 0) break
-            if (output.size() + read > maxBytes) return null
-            output.write(buffer, 0, read)
-        }
-        return output.toByteArray()
     }
 
     private const val MAX_BODY_CHARS = 512 * 1024

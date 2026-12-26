@@ -2,61 +2,34 @@ package com.wyzro.cassandra
 
 import com.wyzro.cassandra.core.domain.BackupLimits
 import com.wyzro.cassandra.core.domain.BackupManager
+import com.wyzro.cassandra.fakes.FakeObservedSourceRepository
+import com.wyzro.cassandra.fakes.FakeSettingsRepository
+import com.wyzro.cassandra.fakes.FakeTemplateRepository
+import com.wyzro.cassandra.fakes.testJson
+import com.wyzro.cassandra.fakes.testSecretVault
 import com.wyzro.cassandra.core.domain.BackupObservedSource
 import com.wyzro.cassandra.core.domain.BackupTemplate
 import com.wyzro.cassandra.core.domain.CassandraBackup
-import com.wyzro.cassandra.core.domain.ObservedSourceRepository
-import com.wyzro.cassandra.core.domain.SettingsRepository
-import com.wyzro.cassandra.core.domain.TemplateRepository
 import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.model.ObservedSourceUi
 import com.wyzro.cassandra.core.model.TemplateUi
-import com.wyzro.cassandra.core.security.AesGcmSecretCipher
 import com.wyzro.cassandra.core.security.PrivacyMigration
-import com.wyzro.cassandra.core.model.SecretProtection
-import com.wyzro.cassandra.core.model.SecretProtector
-import com.wyzro.cassandra.core.security.SecretVault
 import com.wyzro.cassandra.core.security.shouldRunPrivacyMigration
 import com.wyzro.cassandra.core.settings.AppSettings
 import com.wyzro.cassandra.core.update.DownloadProgressState
 import com.wyzro.cassandra.core.update.DownloadProgressTracker
 import com.wyzro.cassandra.core.update.UpdateLogic
-import javax.crypto.KeyGenerator
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
-import org.junit.Before
 import org.junit.Test
 
 class BackupImportTest {
-    private val json = Json {
-        ignoreUnknownKeys = true
-        encodeDefaults = true
-        explicitNulls = false
-    }
-
-    private lateinit var secretVault: SecretVault
-    private var previousProtector: SecretProtector? = null
-
-    @Before
-    fun installTestCipher() {
-        val key = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
-        secretVault = SecretVault(AesGcmSecretCipher { key })
-        previousProtector = SecretProtection.protector
-        SecretProtection.protector = secretVault
-    }
-
-    @After
-    fun restoreCipher() {
-        SecretProtection.protector = previousProtector
-    }
+    private val secretVault = testSecretVault()
+    private val json = testJson(secretVault)
 
     private fun backupText(
         settings: AppSettings = AppSettings(maxConcurrentDownloads = 3),
@@ -84,10 +57,10 @@ class BackupImportTest {
     )
 
     @Test
-    fun oversizedBackupIsRejectedBeforeAnythingIsWritten() = runBlocking {
-        val settings = FakeSettings()
-        val templates = FakeTemplates()
-        val sources = FakeSources()
+    fun oversizedBackupIsRejectedBeforeAnythingIsWritten() = runTest {
+        val settings = FakeSettingsRepository()
+        val templates = FakeTemplateRepository()
+        val sources = FakeObservedSourceRepository()
         val manager = BackupManager(settings, templates, sources, json)
         val oversized = backupText() + " ".repeat(BackupLimits.MAX_BYTES)
         try {
@@ -97,15 +70,15 @@ class BackupImportTest {
             assertEquals("Backup file is too large.", expected.message)
         }
         assertEquals(0, settings.replacements)
-        assertTrue(templates.items.isEmpty())
-        assertTrue(sources.items.isEmpty())
+        assertTrue(templates.saved.isEmpty())
+        assertTrue(sources.saved.isEmpty())
     }
 
     @Test
-    fun tooManyItemsAreRejectedBeforeAnythingIsWritten() = runBlocking {
-        val settings = FakeSettings()
-        val templates = FakeTemplates()
-        val sources = FakeSources()
+    fun tooManyItemsAreRejectedBeforeAnythingIsWritten() = runTest {
+        val settings = FakeSettingsRepository()
+        val templates = FakeTemplateRepository()
+        val sources = FakeObservedSourceRepository()
         val manager = BackupManager(settings, templates, sources, json)
         val manyTemplates = List(BackupLimits.MAX_TEMPLATES + 1) { index ->
             BackupTemplate(name = "T$index", arguments = "")
@@ -117,15 +90,15 @@ class BackupImportTest {
             assertEquals("Backup has too many templates.", expected.message)
         }
         assertEquals(0, settings.replacements)
-        assertTrue(templates.items.isEmpty())
-        assertTrue(sources.items.isEmpty())
+        assertTrue(templates.saved.isEmpty())
+        assertTrue(sources.saved.isEmpty())
     }
 
     @Test
-    fun oversizedSettingsFieldRejectsTheWholeBackup() = runBlocking {
-        val settings = FakeSettings()
-        val templates = FakeTemplates()
-        val sources = FakeSources()
+    fun oversizedSettingsFieldRejectsTheWholeBackup() = runTest {
+        val settings = FakeSettingsRepository()
+        val templates = FakeTemplateRepository()
+        val sources = FakeObservedSourceRepository()
         val manager = BackupManager(settings, templates, sources, json)
         val text = backupText(
             settings = AppSettings(
@@ -139,15 +112,15 @@ class BackupImportTest {
             assertEquals("Backup settings are too large.", expected.message)
         }
         assertEquals(0, settings.replacements)
-        assertTrue(templates.items.isEmpty())
-        assertTrue(sources.items.isEmpty())
+        assertTrue(templates.saved.isEmpty())
+        assertTrue(sources.saved.isEmpty())
     }
 
     @Test
-    fun invalidItemsAreSkippedAndValidItemsStillImport() = runBlocking {
-        val settings = FakeSettings()
-        val templates = FakeTemplates()
-        val sources = FakeSources()
+    fun invalidItemsAreSkippedAndValidItemsStillImport() = runTest {
+        val settings = FakeSettingsRepository()
+        val templates = FakeTemplateRepository()
+        val sources = FakeObservedSourceRepository()
         val manager = BackupManager(settings, templates, sources, json)
         val text = backupText(
             templates = listOf(
@@ -174,19 +147,19 @@ class BackupImportTest {
         )
         val result = manager.import(text, "Template", "Source")
         assertEquals(3, result.skipped.size)
-        assertEquals(listOf("Good"), templates.items.map { it.name })
-        assertEquals(listOf("Good"), sources.items.map { it.label })
+        assertEquals(listOf("Good"), templates.saved.map { it.name })
+        assertEquals(listOf("Good"), sources.saved.map { it.label })
         assertEquals(
             BackupLimits.MIN_INTERVAL_MINUTES,
-            sources.items.single().intervalMinutes,
+            sources.saved.single().intervalMinutes,
         )
         assertEquals(3, settings.value.maxConcurrentDownloads)
     }
 
     @Test
-    fun outOfRangeSettingsAreBoundedAndReportedAsAdjusted() = runBlocking {
-        val settings = FakeSettings()
-        val manager = BackupManager(settings, FakeTemplates(), FakeSources(), json)
+    fun outOfRangeSettingsAreBoundedAndReportedAsAdjusted() = runTest {
+        val settings = FakeSettingsRepository()
+        val manager = BackupManager(settings, FakeTemplateRepository(), FakeObservedSourceRepository(), json)
         val result = manager.import(
             backupText(
                 settings = AppSettings(
@@ -203,25 +176,25 @@ class BackupImportTest {
     }
 
     @Test
-    fun importingTheSameBackupTwiceDoesNotDuplicateItems() = runBlocking {
-        val settings = FakeSettings()
-        val templates = FakeTemplates()
-        val sources = FakeSources()
+    fun importingTheSameBackupTwiceDoesNotDuplicateItems() = runTest {
+        val settings = FakeSettingsRepository()
+        val templates = FakeTemplateRepository()
+        val sources = FakeObservedSourceRepository()
         val manager = BackupManager(settings, templates, sources, json)
         val text = backupText()
         manager.import(text, "Template", "Source")
         manager.import(text, "Template", "Source")
-        assertEquals(1, templates.items.size)
-        assertEquals(1, sources.items.size)
+        assertEquals(1, templates.saved.size)
+        assertEquals(1, sources.saved.size)
         assertEquals(2, settings.replacements)
     }
 
     @Test
-    fun identicalExistingItemsAreNotDuplicated() = runBlocking {
-        val settings = FakeSettings()
-        val templates = FakeTemplates()
-        val sources = FakeSources()
-        templates.items += TemplateUi(
+    fun identicalExistingItemsAreNotDuplicated() = runTest {
+        val settings = FakeSettingsRepository()
+        val templates = FakeTemplateRepository()
+        val sources = FakeObservedSourceRepository()
+        templates.saved += TemplateUi(
             id = "existing-template",
             name = "Audio",
             arguments = "",
@@ -229,7 +202,7 @@ class BackupImportTest {
             createdAtMillis = 1,
             updatedAtMillis = 1,
         )
-        sources.items += ObservedSourceUi(
+        sources.saved += ObservedSourceUi(
             id = "existing-source",
             label = "Channel",
             url = "https://example.com/channel",
@@ -239,16 +212,16 @@ class BackupImportTest {
         )
         val manager = BackupManager(settings, templates, sources, json)
         manager.import(backupText(), "Template", "Source")
-        assertEquals(1, templates.items.size)
-        assertEquals(1, sources.items.size)
+        assertEquals(1, templates.saved.size)
+        assertEquals(1, sources.saved.size)
     }
 
     @Test
     fun failedImportLeavesSettingsUntouchedAndRetryCompletesWithoutDuplicates() =
-        runBlocking {
-            val settings = FakeSettings()
-            val templates = FakeTemplates()
-            val sources = FakeSources()
+        runTest {
+            val settings = FakeSettingsRepository()
+            val templates = FakeTemplateRepository()
+            val sources = FakeObservedSourceRepository()
             sources.failNextSave = true
             val manager = BackupManager(settings, templates, sources, json)
             val text = backupText()
@@ -259,13 +232,13 @@ class BackupImportTest {
                 assertEquals("save failed", expected.message)
             }
             assertEquals(0, settings.replacements)
-            assertEquals(1, templates.items.size)
-            assertTrue(sources.items.isEmpty())
+            assertEquals(1, templates.saved.size)
+            assertTrue(sources.saved.isEmpty())
 
             manager.import(text, "Template", "Source")
             assertEquals(1, settings.replacements)
-            assertEquals(1, templates.items.size)
-            assertEquals(1, sources.items.size)
+            assertEquals(1, templates.saved.size)
+            assertEquals(1, sources.saved.size)
             assertEquals(3, settings.value.maxConcurrentDownloads)
         }
 
@@ -308,80 +281,5 @@ class BackupImportTest {
             DownloadProgressState.DEADLINE_EXCEEDED,
             slow.onBytes(1024 * 1024, 900_001),
         )
-    }
-
-    private class FakeSettings : SettingsRepository {
-        var value = AppSettings()
-        var replacements = 0
-        override val settings: Flow<AppSettings> get() = flowOf(value)
-        override suspend fun current(): AppSettings = value
-        override suspend fun update(transform: (AppSettings) -> AppSettings) {
-            value = transform(value)
-        }
-        override suspend fun replace(settings: AppSettings) {
-            replacements++
-            value = settings
-        }
-    }
-
-    /** Upserts by ID, matching the Room-backed repositories. */
-    private class FakeTemplates : TemplateRepository {
-        val items = mutableListOf<TemplateUi>()
-        override fun observeAll(): Flow<List<TemplateUi>> = flowOf(items)
-        override suspend fun getAll(): List<TemplateUi> = items.toList()
-        override suspend fun save(
-            id: String?,
-            name: String,
-            arguments: String,
-            options: DownloadOptions?,
-        ) {
-            val item = TemplateUi(id ?: "template-${items.size}", name, arguments, options, 1, 1)
-            items.removeAll { it.id == item.id }
-            items += item
-        }
-        override suspend fun delete(id: String) {
-            items.removeAll { it.id == id }
-        }
-    }
-
-    private class FakeSources : ObservedSourceRepository {
-        val items = mutableListOf<ObservedSourceUi>()
-        var failNextSave = false
-        override fun observeAll(): Flow<List<ObservedSourceUi>> = flowOf(items)
-        override suspend fun getAll(): List<ObservedSourceUi> = items.toList()
-        override suspend fun save(
-            id: String?,
-            label: String,
-            url: String,
-            options: DownloadOptions,
-            destinationUri: String,
-            intervalMinutes: Long,
-            wifiOnly: Boolean,
-            chargingOnly: Boolean,
-            enabled: Boolean,
-        ) {
-            if (failNextSave) {
-                failNextSave = false
-                throw IllegalStateException("save failed")
-            }
-            val item = ObservedSourceUi(
-                id = id ?: "source-${items.size}",
-                label = label,
-                url = url,
-                options = options,
-                destinationUri = destinationUri,
-                enabled = enabled,
-                intervalMinutes = intervalMinutes,
-                wifiOnly = wifiOnly,
-                chargingOnly = chargingOnly,
-                createdAtMillis = 1,
-                updatedAtMillis = 1,
-            )
-            items.removeAll { it.id == item.id }
-            items += item
-        }
-        override suspend fun delete(id: String) {
-            items.removeAll { it.id == id }
-        }
     }
 }

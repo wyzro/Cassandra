@@ -1,0 +1,396 @@
+package com.wyzro.cassandra.fakes
+
+import com.wyzro.cassandra.core.domain.AppUpdateGateway
+import com.wyzro.cassandra.core.domain.BackupFileStore
+import com.wyzro.cassandra.core.domain.CookieRepository
+import com.wyzro.cassandra.core.domain.DownloadGateway
+import com.wyzro.cassandra.core.domain.EngineGateway
+import com.wyzro.cassandra.core.domain.ObservedSourceRepository
+import com.wyzro.cassandra.core.domain.PlatformActions
+import com.wyzro.cassandra.core.domain.SettingsRepository
+import com.wyzro.cassandra.core.domain.TaskRepository
+import com.wyzro.cassandra.core.domain.TemplateRepository
+import com.wyzro.cassandra.core.domain.TemporaryFileCleaner
+import com.wyzro.cassandra.core.model.AppUpdateChannel
+import com.wyzro.cassandra.core.model.CookieProfileUi
+import com.wyzro.cassandra.core.model.CookieRecord
+import com.wyzro.cassandra.core.model.DownloadOptions
+import com.wyzro.cassandra.core.model.DownloadSpec
+import com.wyzro.cassandra.core.model.EngineFreshnessResult
+import com.wyzro.cassandra.core.model.EngineFreshnessStatus
+import com.wyzro.cassandra.core.model.EngineState
+import com.wyzro.cassandra.core.model.MediaMetadata
+import com.wyzro.cassandra.core.model.ObservedSourceUi
+import com.wyzro.cassandra.core.model.PotProviderInjection
+import com.wyzro.cassandra.core.model.SecretProtector
+import com.wyzro.cassandra.core.model.TaskDetailUi
+import com.wyzro.cassandra.core.model.TaskLogUi
+import com.wyzro.cassandra.core.model.TaskStatuses
+import com.wyzro.cassandra.core.model.TaskSummary
+import com.wyzro.cassandra.core.model.TemplateUi
+import com.wyzro.cassandra.core.model.UpdateChannel
+import com.wyzro.cassandra.core.model.UpdateInfo
+import com.wyzro.cassandra.core.model.secretProtectionModule
+import com.wyzro.cassandra.core.security.AesGcmSecretCipher
+import com.wyzro.cassandra.core.security.SecretVault
+import com.wyzro.cassandra.core.settings.AppSettings
+import com.wyzro.cassandra.feature.MessageSink
+import java.io.File
+import javax.crypto.KeyGenerator
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.serialization.json.Json
+
+/**
+ * Shared in-memory fakes for the domain seams. One implementation serves
+ * the unit tests and the screenshot fixture; constructor parameters cover
+ * the few places where a test needs seeded rows or specific return values.
+ */
+
+/** A vault backed by a fresh in-memory key, for tests that store secrets. */
+fun testSecretVault(): SecretVault {
+    val key = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+    return SecretVault(AesGcmSecretCipher { key })
+}
+
+/**
+ * The application JSON configuration. Pass a protector when the test reads
+ * or writes secret-bearing models; without one, secret fields fail closed
+ * exactly as they do in production code that has no protector installed.
+ */
+fun testJson(protector: SecretProtector? = null): Json = Json {
+    ignoreUnknownKeys = true
+    encodeDefaults = true
+    explicitNulls = false
+    if (protector != null) {
+        serializersModule = secretProtectionModule(protector)
+    }
+}
+
+class FakeSettingsRepository(
+    initial: AppSettings = AppSettings(),
+) : SettingsRepository {
+    private val state = MutableStateFlow(initial)
+
+    var value: AppSettings
+        get() = state.value
+        set(settings) {
+            state.value = settings
+        }
+
+    var replacements = 0
+        private set
+
+    override val settings: Flow<AppSettings> = state
+
+    override suspend fun current(): AppSettings = state.value
+
+    override suspend fun update(transform: (AppSettings) -> AppSettings) {
+        state.value = transform(state.value)
+    }
+
+    override suspend fun replace(settings: AppSettings) {
+        replacements++
+        state.value = settings
+    }
+}
+
+class FakeTemplateRepository : TemplateRepository {
+    val saved = mutableListOf<TemplateUi>()
+
+    override fun observeAll(): Flow<List<TemplateUi>> = flowOf(saved)
+
+    override suspend fun getAll(): List<TemplateUi> = saved.toList()
+
+    override suspend fun save(
+        id: String?,
+        name: String,
+        arguments: String,
+        options: DownloadOptions?,
+    ) {
+        val item = TemplateUi(id ?: "t${saved.size}", name, arguments, options, 1, 1)
+        saved.removeAll { it.id == item.id }
+        saved += item
+    }
+
+    override suspend fun delete(id: String) {
+        saved.removeAll { it.id == id }
+    }
+}
+
+class FakeObservedSourceRepository : ObservedSourceRepository {
+    val saved = mutableListOf<ObservedSourceUi>()
+
+    /** When set, the next save fails once and the flag clears itself. */
+    var failNextSave = false
+
+    override fun observeAll(): Flow<List<ObservedSourceUi>> = flowOf(saved)
+
+    override suspend fun getAll(): List<ObservedSourceUi> = saved.toList()
+
+    override suspend fun save(
+        id: String?,
+        label: String,
+        url: String,
+        options: DownloadOptions,
+        destinationUri: String,
+        intervalMinutes: Long,
+        wifiOnly: Boolean,
+        chargingOnly: Boolean,
+        enabled: Boolean,
+    ) {
+        if (failNextSave) {
+            failNextSave = false
+            throw IllegalStateException("save failed")
+        }
+        val item = ObservedSourceUi(
+            id = id ?: "s${saved.size}",
+            label = label,
+            url = url,
+            options = options,
+            destinationUri = destinationUri,
+            enabled = enabled,
+            intervalMinutes = intervalMinutes,
+            wifiOnly = wifiOnly,
+            chargingOnly = chargingOnly,
+            createdAtMillis = 1,
+            updatedAtMillis = 1,
+        )
+        saved.removeAll { it.id == item.id }
+        saved += item
+    }
+
+    override suspend fun delete(id: String) {
+        saved.removeAll { it.id == id }
+    }
+}
+
+class FakeTaskRepository(
+    private val tasks: List<TaskSummary> = emptyList(),
+    private val details: Map<String, TaskDetailUi> = emptyMap(),
+    private val logs: Map<String, List<TaskLogUi>> = emptyMap(),
+) : TaskRepository {
+    override fun queueSummaries(): Flow<List<TaskSummary>> = flowOf(
+        tasks.filter { it.status in TaskStatuses.queue }
+            .sortedWith(compareBy({ it.sortOrder }, { it.createdAtMillis })),
+    )
+
+    override fun historySummaries(): Flow<List<TaskSummary>> = flowOf(
+        tasks.filter { it.status in TaskStatuses.terminal && !it.incognito }
+            .sortedByDescending { it.updatedAtMillis },
+    )
+
+    override fun recentSummaries(): Flow<List<TaskSummary>> = flowOf(
+        tasks.filter { it.status in TaskStatuses.recent }
+            .sortedByDescending { it.updatedAtMillis }
+            .take(3),
+    )
+
+    override fun storageSummaries(): Flow<List<TaskSummary>> = flowOf(
+        tasks.filter { it.status in TaskStatuses.storage }
+            .sortedWith(compareBy({ it.sortOrder }, { it.createdAtMillis })),
+    )
+
+    override fun activeCount(): Flow<Int> =
+        flowOf(tasks.count { it.status in TaskStatuses.active })
+
+    override fun observeTask(taskId: String): Flow<TaskDetailUi?> =
+        flowOf(details[taskId])
+
+    override fun observeLogs(taskId: String): Flow<List<TaskLogUi>> =
+        flowOf(logs[taskId].orEmpty())
+
+    override suspend fun protectedTaskIds(): Set<String> = emptySet()
+
+    override suspend fun provenanceJson(taskId: String): String = "{}"
+
+    override suspend fun clearHistory() = Unit
+
+    override suspend fun clearLogs() = Unit
+
+    override suspend fun clearTaskLogs(taskId: String) = Unit
+
+    override suspend fun clearDownloadArchive() = Unit
+}
+
+class FakeCookieRepository(
+    private val profiles: List<CookieProfileUi> = emptyList(),
+) : CookieRepository {
+    override fun observeProfiles(): Flow<List<CookieProfileUi>> = flowOf(profiles)
+
+    override suspend fun profile(profileId: String): CookieProfileUi? =
+        profiles.firstOrNull { it.id == profileId }
+
+    override suspend fun saveProfile(
+        existingId: String?,
+        label: String,
+        siteKey: String,
+        records: List<CookieRecord>,
+        captureMode: String,
+        isDefaultForSite: Boolean,
+    ) = Unit
+
+    override suspend fun resolveProfileId(
+        explicitProfileId: String?,
+        url: String,
+    ): String? = null
+
+    override suspend fun materialize(profileId: String, jobId: String): File =
+        File.createTempFile("cookies", ".txt")
+
+    override suspend fun readBackAndDelete(profileId: String, file: File) {
+        file.delete()
+    }
+
+    override suspend fun exportText(profileId: String): String = ""
+
+    override suspend fun markStatus(profileId: String, status: String) = Unit
+
+    override suspend fun setDefault(profileId: String, isDefault: Boolean) = Unit
+
+    override suspend fun delete(profileId: String) = Unit
+
+    override suspend fun clearAll() = Unit
+}
+
+class FakeEngineGateway(
+    private val versionName: String = "2026.01.01",
+    private val updateResult: String? = null,
+) : EngineGateway {
+    override val state: StateFlow<EngineState> = MutableStateFlow(EngineState.READY)
+
+    override fun version(): String = versionName
+
+    override fun isStale(version: String): Boolean = false
+
+    override suspend fun initialize() = Unit
+
+    override suspend fun probe(
+        url: String,
+        flatPlaylist: Boolean,
+        options: DownloadOptions,
+        cookieFile: File?,
+        processId: String,
+        potProvider: PotProviderInjection?,
+    ): MediaMetadata = MediaMetadata(id = "id", title = "Title", webpageUrl = url)
+
+    override fun cancel(processId: String): Boolean = true
+
+    override suspend fun update(channel: UpdateChannel): String =
+        updateResult ?: versionName
+
+    override suspend fun ensureFresh(channel: UpdateChannel): EngineFreshnessResult =
+        EngineFreshnessResult(EngineFreshnessStatus.CURRENT, version(), version(), "")
+}
+
+class FakeDownloadGateway : DownloadGateway {
+    val enqueued = mutableListOf<DownloadSpec>()
+    var started = false
+        private set
+
+    override suspend fun enqueueNow(
+        specs: List<DownloadSpec>,
+        scheduledAtMillis: Long,
+        wifiOnly: Boolean?,
+        chargingOnly: Boolean?,
+    ): List<String> {
+        enqueued += specs
+        return specs.indices.map { "task-$it" }
+    }
+
+    override fun startService() {
+        started = true
+    }
+
+    override fun pause(taskId: String) = Unit
+
+    override fun resume(taskId: String) = Unit
+
+    override fun cancel(taskId: String) = Unit
+
+    override fun retry(taskId: String) = Unit
+
+    override fun remove(taskId: String, deleteFile: Boolean) = Unit
+
+    override fun reorder(taskId: String, direction: Int) = Unit
+
+    override fun pauseAll() = Unit
+
+    override fun resumeAll() = Unit
+
+    override fun cancelAll() = Unit
+
+    override suspend fun runningCount(): Int = 0
+}
+
+class FakePlatformActions(
+    private val stringProvider: ((Int, Array<out Any>) -> String)? = null,
+) : PlatformActions {
+    override fun string(resId: Int, vararg args: Any): String =
+        stringProvider?.invoke(resId, args) ?: "string-$resId"
+
+    override fun isMeteredNetwork(): Boolean = false
+
+    override fun scheduleDownload(
+        scheduledAtMillis: Long,
+        wifiOnly: Boolean,
+        chargingOnly: Boolean,
+    ) = Unit
+
+    override fun schedulePeriodic() = Unit
+
+    override fun checkObservedSourcesNow() = Unit
+}
+
+class FakeMessageSink : MessageSink {
+    val shown = mutableListOf<String>()
+
+    override fun show(message: String) {
+        shown += message
+    }
+
+    override fun showRes(resId: Int, vararg args: Any) {
+        shown += "res-$resId"
+    }
+}
+
+class FakeBackupFileStore(
+    private val retain: Boolean = true,
+) : BackupFileStore {
+    var stored = ""
+        private set
+
+    override suspend fun write(uri: String, text: String) {
+        if (retain) stored = text
+    }
+
+    override suspend fun read(uri: String): String = stored
+}
+
+class FakeTemporaryFileCleaner : TemporaryFileCleaner {
+    override suspend fun clear(protectedTaskIds: Set<String>) = Unit
+}
+
+class FakeAppUpdateGateway(
+    private val updateInfo: UpdateInfo? = UpdateInfo(
+        version = "2.0.0",
+        notes = "notes",
+        apkUrl = "https://example.com/app.apk",
+        apkName = "app.apk",
+    ),
+) : AppUpdateGateway {
+    override suspend fun check(
+        currentVersion: String,
+        channel: AppUpdateChannel,
+    ): UpdateInfo? = updateInfo
+
+    override suspend fun download(
+        info: UpdateInfo,
+        onProgress: (Float) -> Unit,
+    ): File {
+        onProgress(0.5f)
+        return File.createTempFile("update", ".apk").apply { writeText("apk") }
+    }
+}

@@ -20,7 +20,7 @@ import com.wyzro.cassandra.core.domain.BackupManager
 import com.wyzro.cassandra.core.engine.DownloadManager
 import com.wyzro.cassandra.core.engine.ProbeParser
 import com.wyzro.cassandra.core.engine.YtDlpEngine
-import com.wyzro.cassandra.core.model.SecretProtection
+import com.wyzro.cassandra.core.model.secretProtectionModule
 import com.wyzro.cassandra.core.security.CookieVault
 import com.wyzro.cassandra.core.security.SecretVault
 import com.wyzro.cassandra.core.security.PrivacyMigration
@@ -41,17 +41,16 @@ import kotlinx.serialization.json.Json
 class AppContainer(context: Context) {
     private val appContext = context.applicationContext
 
+    val secretVault: SecretVault = SecretVault.keystore()
+
     val json: Json = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
         explicitNulls = false
+        serializersModule = secretProtectionModule(secretVault)
     }
 
     val database: CassandraDatabase = cassandraDatabase(appContext)
-
-    val secretVault: SecretVault = SecretVault.keystore().also {
-        SecretProtection.protector = it
-    }
     val settingsStore = SettingsStore(appContext, json)
     val privacyMigration = PrivacyMigration(
         database,

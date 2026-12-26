@@ -286,13 +286,6 @@ fun SettingsScreen(
     val advancedExpandedState = rememberSaveable { mutableStateOf(false) }
     var advancedExpanded by advancedExpandedState
     val selectedCategory = SettingsCategory.entries.firstOrNull { it.name == selectedCategoryName }
-    // Storage aggregates are only collected in the category that shows
-    // them (or its delete-duplicates dialog), never for every category.
-    val tasks = if (selectedCategory == SettingsCategory.ABOUT || showDeleteDuplicates) {
-        viewModel.storageTasks.collectAsStateWithLifecycle().value
-    } else {
-        emptyList()
-    }
     val showDownloadsAdvanced =
         selectedCategory == SettingsCategory.DOWNLOADS && advancedExpanded
     BackHandler(enabled = selectedCategory != null) { selectedCategoryName = null }
@@ -509,16 +502,17 @@ fun SettingsScreen(
 
             if (selectedCategory == SettingsCategory.ABOUT) item {
                 SettingsStorageSection(
-                    settings = settings,
-                    tasks = tasks,
-                    showDeleteDuplicatesState = showDeleteDuplicatesState,
+                    retentionDays = settings.retentionDays,
+                    storageBudgetGb = settings.storageBudgetGb,
+                    insightsFlow = viewModel.storageInsights,
+                    onShowDeleteDuplicates = { showDeleteDuplicates = true },
                     actions = actions,
                 )
             }
 
             if (selectedCategory == SettingsCategory.ABOUT) item {
                 SettingsBackupSection(
-                    clearActionNameState = clearActionNameState,
+                    onClearAction = { clearActionName = it.name },
                     backupExportLauncher = backupExportLauncher,
                     backupImportLauncher = backupImportLauncher,
                     actions = actions,
@@ -535,7 +529,7 @@ fun SettingsScreen(
         templates = templates,
         observedSources = observedSources,
         context = context,
-        tasks = tasks,
+        insightsFlow = viewModel.storageInsights,
         clearAction = clearAction,
         state = SettingsDialogState(
             templateEditorId = templateEditorIdState,

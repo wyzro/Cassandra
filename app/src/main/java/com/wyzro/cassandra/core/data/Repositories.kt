@@ -40,6 +40,7 @@ import com.wyzro.cassandra.core.model.UpdateInfo
 import com.wyzro.cassandra.core.util.LinkImportError
 import com.wyzro.cassandra.core.util.LinkImportOutcome
 import com.wyzro.cassandra.core.util.LinkImportParser
+import com.wyzro.cassandra.core.util.sha256Hex
 import com.wyzro.cassandra.worker.WorkScheduler
 import java.io.File
 import java.util.UUID
@@ -116,55 +117,35 @@ class TaskRepositoryAdapter(
         }.getOrNull()
         val checksum = withContext(Dispatchers.IO) {
             if (task.outputUri.isBlank()) {
-                ""
+                null
             } else {
-                runCatching {
-                    val digest = java.security.MessageDigest.getInstance("SHA-256")
+                provenanceChecksum {
                     appContext.contentResolver
                         .openInputStream(Uri.parse(task.outputUri))
-                        ?.use { stream ->
-                            val buffer = ByteArray(64 * 1024)
-                            while (true) {
-                                val read = stream.read(buffer)
-                                if (read <= 0) break
-                                digest.update(buffer, 0, read)
-                            }
-                        }
-                    digest.digest().joinToString("") { byte ->
-                        "%02x".format(byte.toInt() and 0xff)
-                    }
-                }.getOrDefault("")
+                }
             }
         }
-        fun esc(value: String): String = value
-            .replace("\\", "\\\\")
-            .replace("\"", "\\\"")
-            .replace("\n", " ")
         val incognito = task.incognito
-        return buildString {
-            appendLine("{")
-            appendLine("  \"schema\": \"cassandra-provenance/1\",")
-            appendLine("  \"title\": \"${esc(if (incognito) "" else task.title)}\",")
-            appendLine("  \"sourceUrl\": \"${esc(if (incognito) "" else task.url)}\",")
-            appendLine("  \"extractor\": \"${esc(if (incognito) "" else task.extractor)}\",")
-            appendLine("  \"mediaId\": \"${esc(if (incognito) "" else task.mediaId)}\",")
-            appendLine(
-                "  \"uploader\": \"${esc(if (incognito) "" else spec?.uploader.orEmpty())}\",",
-            )
-            appendLine("  \"durationSeconds\": ${if (incognito) 0 else spec?.durationSeconds ?: 0},")
-            appendLine(
-                "  \"thumbnailUrl\": \"${esc(if (incognito) "" else task.thumbnailUrl)}\",",
-            )
-            appendLine("  \"mode\": \"${spec?.options?.mode?.name.orEmpty()}\",")
-            appendLine("  \"preset\": \"${spec?.options?.preset?.name.orEmpty()}\",")
-            appendLine("  \"captions\": ${spec?.options?.writeSubtitles == true || spec?.options?.embedSubtitles == true},")
-            appendLine("  \"outputName\": \"${esc(if (incognito) "" else task.outputName)}\",")
-            appendLine("  \"outputMimeType\": \"${esc(task.outputMimeType)}\",")
-            appendLine("  \"outputSizeBytes\": ${task.outputSizeBytes},")
-            appendLine("  \"sha256\": \"$checksum\",")
-            appendLine("  \"completedAtMillis\": ${task.completedAtMillis}")
-            append("}")
-        }
+        return encodeProvenanceExport(
+            ProvenanceExport(
+                title = if (incognito) "" else task.title,
+                sourceUrl = if (incognito) "" else task.url,
+                extractor = if (incognito) "" else task.extractor,
+                mediaId = if (incognito) "" else task.mediaId,
+                uploader = if (incognito) "" else spec?.uploader.orEmpty(),
+                durationSeconds = if (incognito) 0 else spec?.durationSeconds ?: 0,
+                thumbnailUrl = if (incognito) "" else task.thumbnailUrl,
+                mode = spec?.options?.mode?.name.orEmpty(),
+                preset = spec?.options?.preset?.name.orEmpty(),
+                captions = spec?.options?.writeSubtitles == true ||
+                    spec?.options?.embedSubtitles == true,
+                outputName = if (incognito) "" else task.outputName,
+                outputMimeType = task.outputMimeType,
+                outputSizeBytes = task.outputSizeBytes,
+                sha256 = checksum,
+                completedAtMillis = task.completedAtMillis,
+            ),
+        )
     }
 
     override suspend fun clearHistory() {
@@ -433,9 +414,7 @@ class EngineGatewayAdapter(
             potProviderEnabled.toString(),
             potProviderBaseUrl,
         ).joinToString("\u0000")
-        return java.security.MessageDigest.getInstance("SHA-256")
-            .digest(material.toByteArray())
-            .joinToString("") { "%02x".format(it) }
+        return sha256Hex(material)
     }
     override fun classifyError(output: String, exitCode: Int) =
         ErrorClassifier.classify(output, exitCode)

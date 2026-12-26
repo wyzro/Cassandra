@@ -292,7 +292,7 @@ class CassandraViewModel(
     ) =
         downloadsController.visibleTasks(queue, search, filter)
     override val recentTasks get() = downloadsController.recentTasks
-    override val storageTasks get() = downloadsController.storageTasks
+    override val storageInsights get() = downloadsController.storageInsights
     val activeCount get() = downloadsController.activeCount
     override fun task(taskId: String) = downloadsController.task(taskId)
     override fun logs(taskId: String) = downloadsController.logs(taskId)

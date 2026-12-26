@@ -1,4 +1,4 @@
-package com.wyzro.cassandra
+package com.wyzro.cassandra.screenshot
 
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column

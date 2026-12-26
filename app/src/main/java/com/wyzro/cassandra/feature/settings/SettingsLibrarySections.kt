@@ -348,28 +348,23 @@ internal fun LazyListScope.settingsObservedSourcesSection(
 
 @Composable
 internal fun SettingsStorageSection(
-    settings: AppSettings,
-    tasks: List<TaskSummary>,
-    showDeleteDuplicatesState: MutableState<Boolean>,
+    retentionDays: Int,
+    storageBudgetGb: Int,
+    insightsFlow: kotlinx.coroutines.flow.StateFlow<
+        com.wyzro.cassandra.feature.downloads.StorageInsights,
+        >,
+    onShowDeleteDuplicates: () -> Unit,
     actions: SettingsActions,
 ) {
-    var showDeleteDuplicates by showDeleteDuplicatesState
-    val duplicateGroups = remember(tasks) {
-        LibraryInsights.duplicateGroups(tasks)
-    }
-    val downloaded = remember(tasks) {
-        LibraryInsights.downloadedBytes(tasks)
-    }
-    val queueEstimate = remember(tasks) {
-        LibraryInsights.queuedEstimateBytes(tasks)
-    }
-    val reclaimable = remember(duplicateGroups) {
-        duplicateGroups.sumOf { it.reclaimableBytes }
-    }
-    val retention = remember(tasks, settings.retentionDays) {
+    val insights by insightsFlow.collectAsStateWithLifecycle()
+    val duplicateGroups = insights.duplicateGroups
+    val downloaded = insights.downloadedBytes
+    val queueEstimate = insights.queuedEstimateBytes
+    val reclaimable = insights.reclaimableBytes
+    val retention = remember(insights.completedTasks, retentionDays) {
         LibraryInsights.retentionCandidates(
-            tasks,
-            settings.retentionDays,
+            insights.completedTasks,
+            retentionDays,
             System.currentTimeMillis(),
         )
     }
@@ -392,8 +387,8 @@ internal fun SettingsStorageSection(
                 modifier = Modifier.weight(1f),
             )
         }
-        if (settings.storageBudgetGb > 0) {
-            val budgetBytes = settings.storageBudgetGb * 1024L * 1024L * 1024L
+        if (storageBudgetGb > 0) {
+            val budgetBytes = storageBudgetGb * 1024L * 1024L * 1024L
             Text(
                 stringResource(
                     R.string.storage_budget_value,
@@ -451,7 +446,7 @@ internal fun SettingsStorageSection(
                 ) {
                     Text(stringResource(R.string.duplicates_keep_best), maxLines = 1)
                 }
-                FilledTonalButton(onClick = { showDeleteDuplicates = true },
+                FilledTonalButton(onClick = onShowDeleteDuplicates,
                     modifier = Modifier.weight(1f).height(48.dp),
                 ) {
                     Text(stringResource(R.string.duplicates_delete_others), maxLines = 1)
@@ -460,9 +455,7 @@ internal fun SettingsStorageSection(
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilledTonalButton(onClick = {
-                    tasks
-                        .filter { it.status in setOf(TaskStatus.FAILED, TaskStatus.CANCELED) }
-                        .forEach { actions.remove(it.id, false) }
+                    insights.failedIds.forEach { actions.remove(it, false) }
                 },
                 modifier = Modifier.weight(1f).height(48.dp),
             ) {
@@ -486,12 +479,11 @@ internal fun SettingsStorageSection(
 
 @Composable
 internal fun SettingsBackupSection(
-    clearActionNameState: MutableState<String?>,
+    onClearAction: (ClearAction) -> Unit,
     backupExportLauncher: ManagedActivityResultLauncher<String, Uri?>,
     backupImportLauncher: ManagedActivityResultLauncher<Array<String>, Uri?>,
     actions: SettingsActions,
 ) {
-    var clearActionName by clearActionNameState
     SectionTitle(stringResource(R.string.ui_backup_and_data))
     SettingsGroup {
         SettingRow(
@@ -517,24 +509,24 @@ internal fun SettingsBackupSection(
             icon = Icons.Filled.History,
             title = stringResource(R.string.ui_clear_download_history),
             subtitle = stringResource(R.string.ui_downloaded_files_are_not_deleted),
-            onClick = { clearActionName = ClearAction.HISTORY.name },
+            onClick = { onClearAction(ClearAction.HISTORY) },
         )
         SettingRow(
             icon = Icons.Filled.Terminal,
             title = stringResource(R.string.ui_clear_all_task_logs),
-            onClick = { clearActionName = ClearAction.LOGS.name },
+            onClick = { onClearAction(ClearAction.LOGS) },
         )
         SettingRow(
             icon = Icons.Filled.Archive,
             title = stringResource(R.string.ui_clear_download_archive),
             subtitle = stringResource(R.string.ui_observed_and_archive_enabled_downloads_may_repea),
-            onClick = { clearActionName = ClearAction.ARCHIVE.name },
+            onClick = { onClearAction(ClearAction.ARCHIVE) },
         )
         SettingRow(
             icon = Icons.Filled.CleaningServices,
             title = stringResource(R.string.ui_clear_cache_and_finished_temporary_files),
             subtitle = stringResource(R.string.ui_partial_files_for_paused_and_active_downloads_ar),
-            onClick = { clearActionName = ClearAction.TEMPORARY.name },
+            onClick = { onClearAction(ClearAction.TEMPORARY) },
         )
     }
 }

@@ -14,7 +14,6 @@ import com.wyzro.cassandra.core.model.TaskDetailUi
 
 import androidx.compose.ui.platform.ClipboardManager
 
-import androidx.compose.runtime.MutableState
 
 import androidx.compose.foundation.lazy.LazyListScope
 
@@ -145,7 +144,6 @@ fun TaskDetailScreen(
     val showRemoveDialogState = rememberSaveable { mutableStateOf(false) }
     var showRemoveDialog by showRemoveDialogState
     val detailsExpandedState = rememberSaveable { mutableStateOf(false) }
-    var detailsExpanded by detailsExpandedState
     val logExpandedState = rememberSaveable { mutableStateOf(false) }
     var logExpanded by logExpandedState
 
@@ -297,7 +295,7 @@ fun TaskDetailScreen(
                     item {
                         TaskDetailActionsRow(
                             currentTask = currentTask,
-                            showRemoveDialogState = showRemoveDialogState,
+                            onShowRemoveDialog = { showRemoveDialog = true },
                             onOpenDownload = ::openDownload,
                             actions = actions,
                         )
@@ -321,12 +319,13 @@ fun TaskDetailScreen(
 
                 item {
                     TaskDetailDetailsSection(
-                        settings = settings,
+                        reduceMotion = reduceMotion,
                         context = context,
                         resources = resources,
                         clipboard = clipboard,
                         scope = scope,
-                        detailsExpandedState = detailsExpandedState,
+                        detailsExpanded = detailsExpanded,
+                        onDetailsExpandedChange = { detailsExpanded = it },
                         currentTask = currentTask,
                         spec = spec,
                         cookieProfileName = cookieProfileName,
@@ -340,10 +339,11 @@ fun TaskDetailScreen(
                 item {
                     TaskDetailLogHeader(
                         logs = logs,
-                        settings = settings,
+                        reduceMotion = reduceMotion,
                         resources = resources,
                         clipboard = clipboard,
-                        logExpandedState = logExpandedState,
+                        logExpanded = logExpanded,
+                        onLogExpandedChange = { logExpanded = it },
                         exportLogLauncher = exportLogLauncher,
                         currentTask = currentTask,
                         actions = actions,
@@ -353,14 +353,15 @@ fun TaskDetailScreen(
                 taskDetailLogSection(
                     logs = logs,
                     currentTask = currentTask,
-                    logExpandedState = logExpandedState,
+                    logExpanded = logExpanded,
                 )
             }
         }
 
         TaskDetailRemoveDialog(
             currentTask = currentTask,
-            showRemoveDialogState = showRemoveDialogState,
+            showRemoveDialog = showRemoveDialog,
+            onShowRemoveDialogChange = { showRemoveDialog = it },
             actions = actions,
             onBack = onBack,
         )
@@ -477,11 +478,10 @@ internal fun TaskDetailHeader(
 @Composable
 internal fun TaskDetailActionsRow(
     currentTask: TaskDetailUi,
-    showRemoveDialogState: MutableState<Boolean>,
+    onShowRemoveDialog: () -> Unit,
     onOpenDownload: () -> Unit,
     actions: TaskDetailActions,
 ) {
-    var showRemoveDialog by showRemoveDialogState
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -514,7 +514,7 @@ internal fun TaskDetailActionsRow(
                     Spacer(Modifier.width(8.dp))
                     Text(stringResource(R.string.bulk_resume))
                 }
-                TextButton(onClick = { showRemoveDialog = true },
+                TextButton(onClick = { onShowRemoveDialog() },
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) {
                     Text(stringResource(R.string.ui_remove))
@@ -530,7 +530,7 @@ internal fun TaskDetailActionsRow(
                     Spacer(Modifier.width(8.dp))
                     Text(stringResource(R.string.retry))
                 }
-                TextButton(onClick = { showRemoveDialog = true },
+                TextButton(onClick = { onShowRemoveDialog() },
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) {
                     Text(stringResource(R.string.ui_remove))
@@ -551,7 +551,7 @@ internal fun TaskDetailActionsRow(
                         Text(stringResource(R.string.ui_open))
                     }
                 }
-                TextButton(onClick = { showRemoveDialog = true },
+                TextButton(onClick = { onShowRemoveDialog() },
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) {
                     Icon(Icons.Filled.Delete, contentDescription = null)
@@ -581,12 +581,13 @@ internal fun TaskDetailCookieButton(
 
 @Composable
 internal fun TaskDetailDetailsSection(
-    settings: AppSettings,
+    reduceMotion: Boolean,
     context: Context,
     resources: Resources,
     clipboard: ClipboardManager,
     scope: CoroutineScope,
-    detailsExpandedState: MutableState<Boolean>,
+    detailsExpanded: Boolean,
+    onDetailsExpandedChange: (Boolean) -> Unit,
     currentTask: TaskDetailUi,
     spec: DownloadSpec?,
     cookieProfileName: String?,
@@ -600,8 +601,8 @@ internal fun TaskDetailDetailsSection(
         CollapsibleHeader(
             title = stringResource(R.string.detail_details),
             expanded = detailsExpanded,
-            reduceMotion = settings.reduceMotion,
-            onToggle = { detailsExpanded = !detailsExpanded },
+            reduceMotion = reduceMotion,
+            onToggle = { onDetailsExpandedChange(!detailsExpanded) },
         )
         if (detailsExpanded) {
             Column {
@@ -786,20 +787,20 @@ internal fun TaskDetailDetailsSection(
 @Composable
 internal fun TaskDetailLogHeader(
     logs: List<TaskLogUi>,
-    settings: AppSettings,
+    reduceMotion: Boolean,
     resources: Resources,
     clipboard: ClipboardManager,
-    logExpandedState: MutableState<Boolean>,
+    logExpanded: Boolean,
+    onLogExpandedChange: (Boolean) -> Unit,
     exportLogLauncher: ManagedActivityResultLauncher<String, Uri?>,
     currentTask: TaskDetailUi,
     actions: TaskDetailActions,
 ) {
-    var logExpanded by logExpandedState
     CollapsibleHeader(
         title = stringResource(R.string.detail_log),
         expanded = logExpanded,
-        reduceMotion = settings.reduceMotion,
-        onToggle = { logExpanded = !logExpanded },
+        reduceMotion = reduceMotion,
+        onToggle = { onLogExpandedChange(!logExpanded) },
         trailing = {
             if (logExpanded) {
                 IconButton(
@@ -843,9 +844,8 @@ internal fun TaskDetailLogHeader(
 internal fun LazyListScope.taskDetailLogSection(
     logs: List<TaskLogUi>,
     currentTask: TaskDetailUi,
-    logExpandedState: MutableState<Boolean>,
+    logExpanded: Boolean,
 ) {
-    var logExpanded by logExpandedState
     if (logExpanded) {
         if (logs.isEmpty()) {
             item {
@@ -888,20 +888,20 @@ internal fun LazyListScope.taskDetailLogSection(
 @Composable
 internal fun TaskDetailRemoveDialog(
     currentTask: TaskDetailUi,
-    showRemoveDialogState: MutableState<Boolean>,
+    showRemoveDialog: Boolean,
+    onShowRemoveDialogChange: (Boolean) -> Unit,
     actions: TaskDetailActions,
     onBack: () -> Unit,
 ) {
-    var showRemoveDialog by showRemoveDialogState
     if (showRemoveDialog) {
         AlertDialog(
-            onDismissRequest = { showRemoveDialog = false },
+            onDismissRequest = { onShowRemoveDialogChange(false) },
             title = { Text(stringResource(R.string.ui_remove_download)) },
             text = { Text(stringResource(R.string.detail_remove_body)) },
             confirmButton = {
                 TextButton(onClick = {
                         actions.remove(currentTask.id, false)
-                        showRemoveDialog = false
+                        onShowRemoveDialogChange(false)
                         onBack()
                     },
                 ) {
@@ -910,12 +910,12 @@ internal fun TaskDetailRemoveDialog(
             },
             dismissButton = {
                 Row {
-                    TextButton(onClick = { showRemoveDialog = false }) {
+                    TextButton(onClick = { onShowRemoveDialogChange(false) }) {
                         Text(stringResource(R.string.cancel))
                     }
                     TextButton(onClick = {
                             actions.remove(currentTask.id, true)
-                            showRemoveDialog = false
+                            onShowRemoveDialogChange(false)
                             onBack()
                         },
                     ) {

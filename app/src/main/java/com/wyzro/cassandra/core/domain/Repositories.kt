@@ -29,6 +29,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
+private val defaultRecoveryState: StateFlow<SettingsRecoveryState> =
+    MutableStateFlow(SettingsRecoveryState.None)
+
 /**
  * Seams between feature state and storage/engine/platform. Feature code
  * depends on these interfaces and on UI models only; Room entities, DAOs,
@@ -41,7 +44,7 @@ interface SettingsRepository {
 
     /** Corrupt-settings recovery state for the Settings banner. */
     val recoveryState: StateFlow<SettingsRecoveryState>
-        get() = MutableStateFlow(SettingsRecoveryState.None)
+        get() = defaultRecoveryState
 
     suspend fun current(): AppSettings
     suspend fun update(transform: (AppSettings) -> AppSettings)

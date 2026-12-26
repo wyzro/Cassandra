@@ -12,6 +12,7 @@ import com.wyzro.cassandra.core.model.TaskStatus
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -82,7 +83,7 @@ class TaskStateStoreTest {
     }
 
     @Test
-    fun illegalTransitionIsNotWritten() = runBlocking {
+    fun illegalTransitionIsNotWritten() = runTest {
         insert("done", TaskStatus.COMPLETED)
         val result = store.update("done") { it.copy(status = TaskStatus.QUEUED.name) }
         assertNull(result)
@@ -90,7 +91,7 @@ class TaskStateStoreTest {
     }
 
     @Test
-    fun progressCannotOverwritePausedOrTerminal() = runBlocking {
+    fun progressCannotOverwritePausedOrTerminal() = runTest {
         insert("paused", TaskStatus.PAUSED)
         insert("done", TaskStatus.COMPLETED)
         for (id in listOf("paused", "done")) {
@@ -105,7 +106,7 @@ class TaskStateStoreTest {
     }
 
     @Test
-    fun claimOnlySucceedsFromQueued() = runBlocking {
+    fun claimOnlySucceedsFromQueued() = runTest {
         insert("queued", TaskStatus.QUEUED)
         insert("paused", TaskStatus.PAUSED)
         assertNotNull(
@@ -179,7 +180,7 @@ class TaskStateStoreTest {
     }
 
     @Test
-    fun logInsertAfterDeleteDoesNotOrphan() = runBlocking {
+    fun logInsertAfterDeleteDoesNotOrphan() = runTest {
         insert("gone", TaskStatus.RUNNING)
         assertTrue(
             store.insertLogIfTaskExists(
@@ -198,7 +199,7 @@ class TaskStateStoreTest {
     }
 
     @Test
-    fun updateOfDeletedTaskDoesNotResurrect() = runBlocking {
+    fun updateOfDeletedTaskDoesNotResurrect() = runTest {
         insert("gone", TaskStatus.QUEUED)
         store.deleteTask("gone")
         assertNull(store.update("gone") { it.copy(status = TaskStatus.RUNNING.name) })
@@ -206,7 +207,7 @@ class TaskStateStoreTest {
     }
 
     @Test
-    fun recoveryExcludesLiveTasks() = runBlocking {
+    fun recoveryExcludesLiveTasks() = runTest {
         insert("live", TaskStatus.RUNNING)
         insert("stale", TaskStatus.RUNNING)
         insert("stale-canceling", TaskStatus.CANCELING)

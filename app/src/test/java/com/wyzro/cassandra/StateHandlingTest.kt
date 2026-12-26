@@ -13,10 +13,6 @@ import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.model.MediaFormat
 import com.wyzro.cassandra.core.model.MediaMetadata
 import com.wyzro.cassandra.core.model.QualityPreset
-import com.wyzro.cassandra.core.security.AesGcmSecretCipher
-import com.wyzro.cassandra.core.model.SecretProtection
-import com.wyzro.cassandra.core.model.SecretProtector
-import com.wyzro.cassandra.core.security.SecretVault
 import com.wyzro.cassandra.core.settings.AppSettings
 import com.wyzro.cassandra.feature.EnqueueDownloads
 import com.wyzro.cassandra.feature.OneShotEvents
@@ -28,7 +24,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import org.junit.After
@@ -40,22 +36,14 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import javax.crypto.KeyGenerator
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class StateHandlingTest {
     private lateinit var database: CassandraDatabase
 
-    private lateinit var secretVault: SecretVault
-    private var previousProtector: SecretProtector? = null
-
     @Before
     fun setUp() {
-        val key = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
-        secretVault = SecretVault(AesGcmSecretCipher { key })
-        previousProtector = SecretProtection.protector
-        SecretProtection.protector = secretVault
         val context = ApplicationProvider.getApplicationContext<Context>()
         database = Room.inMemoryDatabaseBuilder(context, CassandraDatabase::class.java)
             .allowMainThreadQueries()
@@ -65,7 +53,6 @@ class StateHandlingTest {
     @After
     fun tearDown() {
         database.close()
-        SecretProtection.protector = previousProtector
     }
 
     private fun settings() = AppSettings(
@@ -195,7 +182,7 @@ class StateHandlingTest {
     }
 
     @Test
-    fun oneShotEventsDeliverIdenticalMessagesTwice() = runBlocking {
+    fun oneShotEventsDeliverIdenticalMessagesTwice() = runTest {
         val events = OneShotEvents<UiMessage>()
         val received = async {
             withTimeout(5_000) { events.flow.take(2).toList() }
@@ -228,11 +215,12 @@ class StateHandlingTest {
     }
 
     @Test
-    fun logReporterBatchesBoundedLines() = runBlocking {
+    fun logReporterBatchesBoundedLines() = runTest {
         val batches = mutableListOf<List<String>>()
         val reporter = TaskProgressReporter(
             applyProgress = {},
             applyLogs = { batches += it },
+            clock = { testScheduler.currentTime },
             logBatchWindowMillis = 10,
         )
         reporter.start(this)
@@ -258,7 +246,7 @@ class StateHandlingTest {
     )
 
     @Test
-    fun projectionQueriesAndActiveCount() = runBlocking {
+    fun projectionQueriesAndActiveCount() = runTest {
         listOf(
             task("queued", "QUEUED", 1),
             task("running", "RUNNING", 2),
@@ -293,7 +281,7 @@ class StateHandlingTest {
     }
 
     @Test
-    fun logCapTrimsToNewestRows() = runBlocking {
+    fun logCapTrimsToNewestRows() = runTest {
         database.downloadTasks().insert(task("logged", "RUNNING"))
         val logs = (1..30).map { index ->
             TaskLogEntity(

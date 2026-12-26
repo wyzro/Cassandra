@@ -8,8 +8,7 @@ import android.database.sqlite.SQLiteConstraintException
 import com.wyzro.cassandra.core.data.withActiveKey
 import com.wyzro.cassandra.core.model.TaskStatus
 import com.wyzro.cassandra.core.model.TaskStatuses
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+import com.wyzro.cassandra.core.util.KeyedMutex
 
 /**
  * The only legal task status transitions. Same-status field updates
@@ -109,34 +108,11 @@ internal class TaskStateStore(
     private val logDao: TaskLogDao,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
-    private class LockEntry {
-        val mutex = Mutex()
-        var references = 0
-    }
-
-    private val lockGuard = Any()
-    private val locks = mutableMapOf<String, LockEntry>()
-
-    private fun acquireEntry(taskId: String): LockEntry = synchronized(lockGuard) {
-        locks.getOrPut(taskId) { LockEntry() }.also { it.references += 1 }
-    }
-
-    private fun releaseEntry(taskId: String, entry: LockEntry) {
-        synchronized(lockGuard) {
-            entry.references -= 1
-            if (entry.references <= 0) locks.remove(taskId, entry)
-        }
-    }
+    private val locks = KeyedMutex()
 
     /** Runs [block] while holding the per-task lock. */
-    suspend fun <T> withTaskLock(taskId: String, block: suspend () -> T): T {
-        val entry = acquireEntry(taskId)
-        try {
-            return entry.mutex.withLock { block() }
-        } finally {
-            releaseEntry(taskId, entry)
-        }
-    }
+    suspend fun <T> withTaskLock(taskId: String, block: suspend () -> T): T =
+        locks.withLock(taskId, block)
 
     /**
      * Applies [transform] to the current row under the per-task lock.

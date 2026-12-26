@@ -20,6 +20,62 @@ val keystoreProperties = Properties().apply {
     }
 }
 
+fun signingValue(environmentName: String, propertyName: String): String? =
+    System.getenv(environmentName)?.takeIf { it.isNotBlank() }
+        ?: keystoreProperties.getProperty(propertyName)?.takeIf { it.isNotBlank() }
+
+val releaseStoreFile = signingValue("ANDROID_KEYSTORE_FILE", "storeFile")
+val releaseStorePassword = signingValue("ANDROID_KEYSTORE_PASSWORD", "storePassword")
+val releaseKeyAlias = signingValue("ANDROID_KEY_ALIAS", "keyAlias")
+val releaseKeyPassword = signingValue("ANDROID_KEY_PASSWORD", "keyPassword")
+val releaseSigningValues = linkedMapOf(
+    "storeFile (ANDROID_KEYSTORE_FILE)" to releaseStoreFile,
+    "storePassword (ANDROID_KEYSTORE_PASSWORD)" to releaseStorePassword,
+    "keyAlias (ANDROID_KEY_ALIAS)" to releaseKeyAlias,
+    "keyPassword (ANDROID_KEY_PASSWORD)" to releaseKeyPassword,
+)
+val releaseSigningConfigured = releaseSigningValues.values.all { it != null }
+val releaseSigningStarted = keystorePropertiesFile.exists() ||
+    releaseSigningValues.values.any { it != null }
+if (releaseSigningStarted && !releaseSigningConfigured) {
+    val missing = releaseSigningValues.filterValues { it == null }.keys.joinToString(", ")
+    throw GradleException(
+        "Release signing is partially configured: missing $missing. " +
+            "Set all four values in keystore.properties or through the " +
+            "ANDROID_KEYSTORE_FILE, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, and " +
+            "ANDROID_KEY_PASSWORD environment variables, or remove the partial configuration.",
+    )
+}
+
+val allowUnsignedRelease = providers.gradleProperty("allowUnsignedRelease")
+    .map { it.toBoolean() }
+    .orElse(false)
+    .get()
+val runningInCi = listOf("CI", "GITHUB_ACTIONS").any { name ->
+    System.getenv(name)?.let { it.isNotBlank() && !it.equals("false", ignoreCase = true) } == true
+}
+val releasePackagingError: String? = when {
+    releaseSigningConfigured && !file(requireNotNull(releaseStoreFile)).exists() ->
+        "Release signing keystore file does not exist: $releaseStoreFile. " +
+            "Check the storeFile value in keystore.properties or ANDROID_KEYSTORE_FILE."
+    !releaseSigningConfigured && !runningInCi && !allowUnsignedRelease ->
+        "Release signing is not configured, so this build would produce an unsigned " +
+            "release artifact. Configure signing in keystore.properties (storeFile, " +
+            "storePassword, keyAlias, keyPassword) or through the ANDROID_KEYSTORE_FILE, " +
+            "ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, and ANDROID_KEY_PASSWORD " +
+            "environment variables. To build unsigned intentionally, " +
+            "pass -PallowUnsignedRelease=true."
+    else -> null
+}
+val releasePackagingTaskPattern =
+    Regex("^(assemble|bundle)$|^(assemble|bundle|package)([A-Z].*)?(Release|ReleaseBundle)$|^signReleaseBundle$")
+val requestedReleasePackaging = gradle.startParameter.taskNames.any { taskName ->
+    releasePackagingTaskPattern.matches(taskName.substringAfterLast(':'))
+}
+if (requestedReleasePackaging) {
+    releasePackagingError?.let { throw GradleException(it) }
+}
+
 android {
     namespace = "com.wyzro.cassandra"
     compileSdk {
@@ -32,23 +88,19 @@ android {
         applicationId = "com.wyzro.cassandra"
         minSdk = 24
         targetSdk = 37
-        versionCode = 6
-        versionName = "1.0.5"
+        versionCode = 7
+        versionName = "1.0.6"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
     }
 
     signingConfigs {
-        val envStoreFile = System.getenv("ANDROID_KEYSTORE_FILE")
-        if (envStoreFile != null || keystorePropertiesFile.exists()) {
+        if (releaseSigningConfigured) {
             create("release") {
-                storeFile = file(envStoreFile ?: keystoreProperties.getProperty("storeFile"))
-                storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
-                    ?: keystoreProperties.getProperty("storePassword")
-                keyAlias = System.getenv("ANDROID_KEY_ALIAS")
-                    ?: keystoreProperties.getProperty("keyAlias")
-                keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
-                    ?: keystoreProperties.getProperty("keyPassword")
+                storeFile = file(requireNotNull(releaseStoreFile))
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
             }
         }
     }
@@ -117,6 +169,16 @@ android {
     }
 }
 
+// Backstop for abbreviated or indirect task requests (for example `build`)
+// that the requested-task check above cannot see. CI, signed builds, and
+// explicit unsigned builds leave releasePackagingError null and are unaffected.
+releasePackagingError?.let { error ->
+    tasks.matching { task -> releasePackagingTaskPattern.matches(task.name) }
+        .configureEach {
+            doFirst { throw GradleException(error) }
+        }
+}
+
 tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
     // CI runs screenshot verification only for UI changes; other code
     // changes run the unit suite without the screenshot classes.
@@ -150,6 +212,8 @@ tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
 }
 
 kotlin {
+    // Build with JDK 21 while keeping the bytecode target at 17.
+    jvmToolchain(21)
     compilerOptions {
         jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
         freeCompilerArgs.addAll(
@@ -166,7 +230,7 @@ ksp {
 
 dependencies {
     implementation(project(":core:model"))
-    implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.core)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
@@ -176,12 +240,10 @@ dependencies {
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.graphics)
-    debugImplementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.foundation)
     implementation(libs.androidx.compose.animation)
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.material.icons.extended)
-    debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 
     implementation(libs.androidx.room.runtime)
@@ -201,12 +263,12 @@ dependencies {
     implementation(libs.youtubedl.aria2c)
 
     constraints {
-        implementation("org.jetbrains.kotlin:kotlin-stdlib:2.5.0")
-        implementation("com.fasterxml.jackson.core:jackson-databind:2.23.1")
-        implementation("com.fasterxml.jackson.core:jackson-core:2.23.1")
-        implementation("com.fasterxml.jackson.core:jackson-annotations:2.23")
-        implementation("commons-io:commons-io:2.22.0")
-        implementation("org.apache.commons:commons-compress:1.28.0")
+        implementation(libs.kotlin.stdlib)
+        implementation(libs.jackson.databind)
+        implementation(libs.jackson.core)
+        implementation(libs.jackson.annotations)
+        implementation(libs.commons.io)
+        implementation(libs.commons.compress)
     }
 
     testImplementation(libs.junit)

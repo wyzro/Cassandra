@@ -5,15 +5,14 @@ import com.wyzro.cassandra.core.model.DownloadSpec
 import com.wyzro.cassandra.core.model.scrubbedForIncognito
 import com.wyzro.cassandra.core.data.DownloadTaskEntity
 import com.wyzro.cassandra.core.data.toSummary
-import com.wyzro.cassandra.core.security.AesGcmSecretCipher
-import com.wyzro.cassandra.core.model.SecretProtection
-import com.wyzro.cassandra.core.model.SecretProtector
 import com.wyzro.cassandra.core.security.SecretVault
 import com.wyzro.cassandra.core.model.hasSecrets
 import com.wyzro.cassandra.core.model.withoutSecrets
 import com.wyzro.cassandra.core.settings.AppSettings
 import com.wyzro.cassandra.core.util.Redaction
 import com.wyzro.cassandra.core.domain.BackupObservedSource
+import com.wyzro.cassandra.fakes.testJson
+import com.wyzro.cassandra.fakes.testSecretVault
 import com.wyzro.cassandra.core.domain.BackupTemplate
 import com.wyzro.cassandra.core.domain.CassandraBackup
 import com.wyzro.cassandra.core.domain.containsSecrets
@@ -21,22 +20,15 @@ import com.wyzro.cassandra.core.domain.redactedForExport
 import com.wyzro.cassandra.notification.NotificationHelper
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
-import org.junit.Before
 import org.junit.Test
-import javax.crypto.KeyGenerator
 
 class PrivacyTest {
-    private val json = Json {
-        ignoreUnknownKeys = true
-        encodeDefaults = true
-        explicitNulls = false
-    }
+    private val secretVault = testSecretVault()
+    private val json = testJson(secretVault)
 
     private val secretOptions = DownloadOptions(
         sponsorBlockApi = "https://sponsor.example.test/api?key=sponsor-secret",
@@ -61,22 +53,6 @@ class PrivacyTest {
         "header-secret",
         "192.0.2.44",
     )
-
-    private lateinit var secretVault: SecretVault
-    private var previousProtector: SecretProtector? = null
-
-    @Before
-    fun installTestCipher() {
-        val key = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
-        secretVault = SecretVault(AesGcmSecretCipher { key })
-        previousProtector = SecretProtection.protector
-        SecretProtection.protector = secretVault
-    }
-
-    @After
-    fun restoreCipher() {
-        SecretProtection.protector = previousProtector
-    }
 
     @Test
     fun secretOptionsEncryptAtRestAndDecryptInMemory() {

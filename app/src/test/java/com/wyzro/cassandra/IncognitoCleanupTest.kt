@@ -1,5 +1,7 @@
 package com.wyzro.cassandra
 
+import com.wyzro.cassandra.fakes.testJson
+import com.wyzro.cassandra.fakes.testSecretVault
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -10,17 +12,12 @@ import com.wyzro.cassandra.core.data.ObservedSourceEntity
 import com.wyzro.cassandra.core.data.TaskLogEntity
 import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.model.DownloadSpec
-import com.wyzro.cassandra.core.security.AesGcmSecretCipher
 import com.wyzro.cassandra.core.security.PrivacyMigration
-import com.wyzro.cassandra.core.model.SecretProtection
-import com.wyzro.cassandra.core.model.SecretProtector
-import com.wyzro.cassandra.core.security.SecretVault
 import com.wyzro.cassandra.core.data.decryptedArguments
 import com.wyzro.cassandra.core.settings.SettingsStore
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -30,28 +27,17 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import javax.crypto.KeyGenerator
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class IncognitoCleanupTest {
-    private val json = Json {
-        ignoreUnknownKeys = true
-        encodeDefaults = true
-        explicitNulls = false
-    }
+    private val secretVault = testSecretVault()
+    private val json = testJson(secretVault)
 
     private lateinit var database: CassandraDatabase
 
-    private lateinit var secretVault: SecretVault
-    private var previousProtector: SecretProtector? = null
-
     @Before
     fun setUp() {
-        val key = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
-        secretVault = SecretVault(AesGcmSecretCipher { key })
-        previousProtector = SecretProtection.protector
-        SecretProtection.protector = secretVault
         val context = ApplicationProvider.getApplicationContext<Context>()
         database = Room.inMemoryDatabaseBuilder(context, CassandraDatabase::class.java)
             .allowMainThreadQueries()
@@ -61,7 +47,6 @@ class IncognitoCleanupTest {
     @After
     fun tearDown() {
         database.close()
-        SecretProtection.protector = previousProtector
     }
 
     private fun task(
@@ -253,5 +238,4 @@ class IncognitoCleanupTest {
         assertFalse(encoded.contains("proxy-pass"))
         assertEquals(spec, json.decodeFromString<DownloadSpec>(encoded))
     }
-
 }

@@ -7,12 +7,10 @@ import com.wyzro.cassandra.core.engine.ProcessRunner
 import com.wyzro.cassandra.core.engine.TaskProgressReporter
 import com.wyzro.cassandra.core.model.EngineProgress
 import com.wyzro.cassandra.core.model.ErrorKind
+import com.wyzro.cassandra.core.util.BoundedHttp
 import com.wyzro.cassandra.core.util.Redaction
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -114,15 +112,15 @@ class ReliabilityTest {
             CommunityMetadata.parseSegments("x".repeat(512 * 1024 + 1))
                 .isEmpty(),
         )
-        val exact = CommunityMetadata.readBounded(
+        val exact = BoundedHttp.readBounded(
             ByteArrayInputStream(ByteArray(1_024)),
-            maxBytes = 1_024,
+            maxBytes = 1_024L,
             maxMillis = 5_000,
         )
         assertEquals(1_024, exact?.size)
-        val over = CommunityMetadata.readBounded(
+        val over = BoundedHttp.readBounded(
             ByteArrayInputStream(ByteArray(1_025)),
-            maxBytes = 1_024,
+            maxBytes = 1_024L,
             maxMillis = 5_000,
         )
         assertEquals(null, over)
@@ -181,7 +179,7 @@ class ReliabilityTest {
     }
 
     @Test
-    fun reporterWritersContinueAfterWriteFailure() = runBlocking {
+    fun reporterWritersContinueAfterWriteFailure() = runTest {
         var progressWrites = 0
         var logWrites = 0
         var errors = 0
@@ -202,13 +200,13 @@ class ReliabilityTest {
             logBatchWindowMillis = 0,
             onError = { errors += 1 },
         )
-        reporter.start(CoroutineScope(Dispatchers.Default))
+        reporter.start(backgroundScope)
         reporter.onProgress(EngineProgress(percent = 10f))
         reporter.onLog("first")
-        delay(200)
+        advanceUntilIdle()
         reporter.onProgress(EngineProgress(percent = 20f))
         reporter.onLog("second")
-        withTimeout(2_000) { reporter.closeAndJoin() }
+        reporter.closeAndJoin()
         assertEquals(2, progressWrites)
         assertEquals(2, logWrites)
         assertEquals(2, errors)

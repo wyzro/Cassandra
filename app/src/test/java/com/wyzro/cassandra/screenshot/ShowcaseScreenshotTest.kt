@@ -1,4 +1,4 @@
-package com.wyzro.cassandra
+package com.wyzro.cassandra.screenshot
 
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
@@ -250,7 +250,7 @@ class ShowcaseScreenshotTest {
         waitForText("About")
         composeTestRule.onNodeWithText("About").performClick()
         waitForText("Wyzro")
-        waitForText("Version 1.0.5")
+        waitForText("Version 1.0.6")
         capture("showcase-about")
     }
 

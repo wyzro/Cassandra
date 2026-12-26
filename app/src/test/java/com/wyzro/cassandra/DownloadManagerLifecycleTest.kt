@@ -1,32 +1,32 @@
 package com.wyzro.cassandra
 
+import com.wyzro.cassandra.fakes.testJson
+import com.wyzro.cassandra.fakes.testSecretVault
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.wyzro.cassandra.core.data.CassandraDatabase
+import com.wyzro.cassandra.core.data.DownloadArchiveEntity
 import com.wyzro.cassandra.core.data.DownloadTaskEntity
 import com.wyzro.cassandra.core.engine.DownloadManager
 import com.wyzro.cassandra.core.engine.ProbeParser
 import com.wyzro.cassandra.core.engine.QueueOutcome
 import com.wyzro.cassandra.core.engine.YtDlpEngine
+import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.model.DownloadSpec
 import com.wyzro.cassandra.core.model.TaskStatus
-import com.wyzro.cassandra.core.security.AesGcmSecretCipher
 import com.wyzro.cassandra.core.security.CookieVault
-import com.wyzro.cassandra.core.model.SecretProtection
-import com.wyzro.cassandra.core.model.SecretProtector
-import com.wyzro.cassandra.core.security.SecretVault
 import com.wyzro.cassandra.core.settings.AppSettings
 import com.wyzro.cassandra.core.settings.SettingsStore
 import com.wyzro.cassandra.core.storage.StoragePublisher
 import com.wyzro.cassandra.notification.NotificationHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
-import kotlinx.serialization.json.Json
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -40,16 +40,12 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
 import java.util.concurrent.TimeUnit
-import javax.crypto.KeyGenerator
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class DownloadManagerLifecycleTest {
-    private val json = Json {
-        ignoreUnknownKeys = true
-        encodeDefaults = true
-        explicitNulls = false
-    }
+    private val secretVault = testSecretVault()
+    private val json = testJson(secretVault)
 
     private lateinit var context: Context
     private lateinit var database: CassandraDatabase
@@ -58,15 +54,8 @@ class DownloadManagerLifecycleTest {
     @Volatile private var canRun = true
     @Volatile private var serviceStarts = 0
 
-    private lateinit var secretVault: SecretVault
-    private var previousProtector: SecretProtector? = null
-
     @Before
     fun setUp() = runBlocking {
-        val key = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
-        secretVault = SecretVault(AesGcmSecretCipher { key })
-        previousProtector = SecretProtection.protector
-        SecretProtection.protector = secretVault
         context = ApplicationProvider.getApplicationContext()
         database = Room.inMemoryDatabaseBuilder(context, CassandraDatabase::class.java)
             .allowMainThreadQueries()
@@ -100,7 +89,6 @@ class DownloadManagerLifecycleTest {
         gateway.executeRelease.countDown()
         gateway.updateRelease.countDown()
         database.close()
-        SecretProtection.protector = previousProtector
     }
 
     private suspend fun enqueue(url: String = "https://example.test/watch?v=1"): String =
@@ -375,5 +363,46 @@ class DownloadManagerLifecycleTest {
         assertEquals(2, gateway.executeCount.get())
         assertEquals(TaskStatus.FAILED.name, task(firstId)!!.status)
         assertEquals(TaskStatus.FAILED.name, task(secondId)!!.status)
+    }
+
+    @Test
+    fun breakOnExistingStopsAtArchivedItem() = runBlocking {
+        database.downloadArchive().insert(
+            DownloadArchiveEntity("youtube", "archived", "Old", 1),
+        )
+        fun spec(mediaId: String, breakOnExisting: Boolean) = DownloadSpec(
+            url = "https://example.test/watch?v=$mediaId",
+            title = mediaId,
+            extractor = "youtube",
+            mediaId = mediaId,
+            options = DownloadOptions(
+                downloadArchive = true,
+                breakOnExisting = breakOnExisting,
+            ),
+        )
+        // Without the option the archived item is skipped and the rest
+        // is still enqueued.
+        val skipped = manager.enqueueNow(
+            listOf(spec("archived", false), spec("fresh", false)),
+        )
+        assertEquals(1, skipped.size)
+        // With it, enqueueing stops at the archived item.
+        val stopped = manager.enqueueNow(
+            listOf(spec("archived", true), spec("later", true)),
+        )
+        assertTrue(stopped.isEmpty())
+        assertEquals(
+            listOf("fresh"),
+            database.downloadTasks().getAll().map { it.mediaId },
+        )
+    }
+
+    @Test
+    fun queueGenerationCountsConcurrentNotifications() = runBlocking {
+        val before = manager.queueGeneration.value
+        (1..256).map {
+            async(Dispatchers.Default) { manager.notifyQueueChanged() }
+        }.awaitAll()
+        assertEquals(before + 256, manager.queueGeneration.value)
     }
 }
