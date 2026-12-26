@@ -1,6 +1,9 @@
 package com.wyzro.cassandra.ui
 
+import android.content.ContentValues
 import android.graphics.Bitmap
+import android.os.Build
+import android.provider.MediaStore
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -11,8 +14,6 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.test.platform.app.InstrumentationRegistry
 import com.wyzro.cassandra.MainActivity
-import java.io.File
-import java.io.FileOutputStream
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
@@ -82,10 +83,18 @@ class ShowcaseCaptureTest {
     private fun capture(name: String) {
         composeTestRule.waitForIdle()
         val bitmap = composeTestRule.onRoot().captureToImage().asAndroidBitmap()
-        val directory = composeTestRule.activity.getExternalFilesDir("showcase")
-        val file = File(directory, "$name.png")
-        FileOutputStream(file).use { output ->
-            bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)
+        val resolver = composeTestRule.activity.contentResolver
+        val values = ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, "$name.png")
+            put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/CassandraShowcase")
+            }
         }
+        val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+            ?: error("Could not create showcase image $name")
+        resolver.openOutputStream(uri)?.use { output ->
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)
+        } ?: error("Could not write showcase image $name")
     }
 }

@@ -67,5 +67,5 @@ adb shell settings put secure show_ime_with_hard_keyboard 1 || true
   --stacktrace
 
 mkdir -p showcase-screenshots
-adb pull /sdcard/Android/data/com.wyzro.cassandra.debug/files/showcase/. showcase-screenshots/ || true
+adb pull /sdcard/Pictures/CassandraShowcase/. showcase-screenshots/ || true
 ls -lh showcase-screenshots/ || true
