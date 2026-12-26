@@ -4,23 +4,16 @@
 
 Cassandra is an Android media downloader powered by yt-dlp. Paste a link to analyze it, choose the format and quality, and download video, audio, or subtitles. It supports bulk links, search, playlists, a persistent queue, cookie profiles for sites that need sign-in, and organized output files.
 
+<p align="center"><img src="docs/demo.gif" width="720" alt="Cassandra demo: paste a link, choose a format, and manage downloads"></p>
+
 ## Features
 
-- Video, audio, subtitle, playlist, and channel downloads
-- Bulk link import with auto best video, auto best MP3, or manual setup for every link
-- Search on YouTube, YouTube Music, SoundCloud, Bilibili, and NicoNico
-- Format and quality selection with searchable advanced download options
-- Persistent queue with pause, resume, retry, scheduling, and progress notifications
-- Cookie profiles with encrypted storage and WebView sign-in
-- Metadata, thumbnail, chapter, SponsorBlock, clip, and custom command support
-- Synced lyrics with embed and .lrc sidecar, plus title, artist, album, and cover art editing
-- Crop, trim ranges, burned-in subtitles, SponsorBlock segment preview, and community title and thumbnail cleanup
-- Per-item options and sorting for playlists and bulk links, link file import, and opt-in automation intents
-- Tablet navigation rail, dynamic color, and stable or beta app update channels
-- MediaStore and Storage Access Framework destinations, with separate video and audio folders
-- yt-dlp stable and nightly update channels
-- Accessibility options: caption-first downloads, high contrast, reduced motion
-- Duplicate manager, storage budget, retention cleanup, and provenance export with SHA-256 checksum
+- Download video, audio, and subtitles from links, playlists, and bulk imports
+- Search YouTube, YouTube Music, SoundCloud, Bilibili, and NicoNico in the app
+- Pick the format and quality for every download
+- Queue with pause, resume, retry, and scheduling
+- Cookie profiles for sites that need sign-in
+- Lyrics, metadata editing, trimming, and other finishing touches
 
 ## Showcase
 

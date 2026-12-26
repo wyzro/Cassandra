@@ -52,6 +52,7 @@ jobs:
           path: |
             app/build/reports/androidTests/**
             app/build/outputs/androidTest-results/**
+            showcase-screenshots/**
           if-no-files-found: ignore
           retention-days: 7
 

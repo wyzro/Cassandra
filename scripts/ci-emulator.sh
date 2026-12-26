@@ -63,4 +63,9 @@ adb shell settings put secure show_ime_with_hard_keyboard 1 || true
 
 ./gradlew connectedDebugAndroidTest \
   -Pandroid.testInstrumentationRunnerArguments.notClass=com.wyzro.cassandra.EngineSmokeTest \
+  -Pandroid.testInstrumentationRunnerArguments.showcase=true \
   --stacktrace
+
+mkdir -p showcase-screenshots
+adb pull /sdcard/Android/data/com.wyzro.cassandra.debug/files/showcase/. showcase-screenshots/ || true
+ls -lh showcase-screenshots/ || true
