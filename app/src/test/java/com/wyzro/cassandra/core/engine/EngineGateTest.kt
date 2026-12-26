@@ -1,6 +1,7 @@
 package com.wyzro.cassandra.core.engine
 
 import com.wyzro.cassandra.core.model.DownloadSpec
+import com.wyzro.cassandra.core.model.EngineCanceledException
 import com.wyzro.cassandra.core.model.EngineExecutionException
 import com.wyzro.cassandra.core.model.EngineFreshnessStatus
 import com.wyzro.cassandra.core.model.EngineState

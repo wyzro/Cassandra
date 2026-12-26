@@ -85,7 +85,7 @@ class ArchitectureTest {
         fun dependencies(module: String): Set<String> {
             val buildFile = File(root, "core/$module/build.gradle.kts")
             assertTrue(buildFile.path, buildFile.isFile)
-            return Regex("project\\(\":core:(\\w+)\"\)")
+            return Regex("""project\(":core:(\w+)"\)""")
                 .findAll(buildFile.readText())
                 .map { it.groupValues[1] }
                 .toSet()

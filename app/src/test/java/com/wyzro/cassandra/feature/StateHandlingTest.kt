@@ -1,6 +1,7 @@
 package com.wyzro.cassandra.feature
 
 import android.content.Context
+import com.wyzro.cassandra.R
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.wyzro.cassandra.core.data.CassandraDatabase
