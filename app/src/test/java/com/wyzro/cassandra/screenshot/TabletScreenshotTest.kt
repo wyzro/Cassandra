@@ -1,4 +1,4 @@
-package com.wyzro.cassandra
+package com.wyzro.cassandra.screenshot
 
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
@@ -20,6 +20,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.wyzro.cassandra.CassandraApp
 import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.model.ThemeMode
 import com.wyzro.cassandra.core.settings.AppSettings

@@ -16,9 +16,6 @@ import java.io.File
 data class CommandContext(
     val outputTemplate: String,
     val cookieFile: File? = null,
-    val jsRuntimePath: String = "",
-    val ffmpegPath: String = "",
-    val aria2cPath: String = "",
     /**
      * External PO token provider resolved at execution time from the
      * current settings; never persisted in the download specification.
@@ -42,7 +39,6 @@ object CommandBuilder {
         flatPlaylist: Boolean,
         cookieFile: File? = null,
         options: DownloadOptions = DownloadOptions(),
-        jsRuntimePath: String = "",
         potProvider: PotProviderInjection? = null,
     ): List<String> {
         val arguments = mutableListOf(
@@ -61,7 +57,7 @@ object CommandBuilder {
         }
         addCommonNetworkArguments(arguments, options)
         addAuthenticationArguments(arguments, options, cookieFile, potProvider)
-        addRuntimeArguments(arguments, options, jsRuntimePath)
+        addRuntimeArguments(arguments, options)
         return arguments
     }
 
@@ -99,7 +95,7 @@ object CommandBuilder {
             }
             arguments += "--part"
             addAuthenticationArguments(arguments, options, context.cookieFile, context.potProvider)
-            addRuntimeArguments(arguments, options, context.jsRuntimePath)
+            addRuntimeArguments(arguments, options)
             arguments += custom
             return arguments
         }
@@ -224,7 +220,7 @@ object CommandBuilder {
         addSectionArguments(arguments, options)
         addCommonNetworkArguments(arguments, options)
         addAuthenticationArguments(arguments, options, context.cookieFile, context.potProvider)
-        addRuntimeArguments(arguments, options, context.jsRuntimePath)
+        addRuntimeArguments(arguments, options)
 
         // The Room download archive is the single archive owner: dedupe
         // happens transactionally at enqueue, so yt-dlp never reads or
@@ -632,8 +628,8 @@ object CommandBuilder {
         if (options.dateBefore.isNotBlank()) {
             arguments += listOf("--datebefore", validDate(options.dateBefore, "Date before"))
         }
-        // breakOnExisting is honored by the Room archive check at
-        // enqueue; there is no yt-dlp archive file to break on.
+        // breakOnExisting stops enqueueing at the first archived
+        // item; yt-dlp never sees an archive file.
         val conditions = buildList {
             if (options.minViews > 0) add("view_count>=${options.minViews}")
             if (options.maxViews > 0) add("view_count<=${options.maxViews}")
@@ -715,7 +711,6 @@ object CommandBuilder {
     private fun addRuntimeArguments(
         arguments: MutableList<String>,
         options: DownloadOptions,
-        jsRuntimePath: String,
     ) {
         // The Android library is a third-party yt-dlp build, so allow yt-dlp to
         // fetch its matching EJS challenge solver scripts from the official
@@ -725,11 +720,6 @@ object CommandBuilder {
             ?.let { throw IllegalArgumentException(it) }
         val runtime = options.jsRuntime.trim().lowercase()
         if (runtime.isBlank() || runtime.equals("quickjs", ignoreCase = true)) return
-        val value = if (jsRuntimePath.isNotBlank()) {
-            "$runtime:$jsRuntimePath"
-        } else {
-            runtime
-        }
-        arguments += listOf("--js-runtimes", value)
+        arguments += listOf("--js-runtimes", runtime)
     }
 }

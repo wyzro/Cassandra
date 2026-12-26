@@ -15,12 +15,12 @@ import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.model.MediaMetadata
 import com.wyzro.cassandra.core.model.PlaylistEntry
 import com.wyzro.cassandra.core.model.QualityPreset
-import com.wyzro.cassandra.core.model.SecretProtection
 import com.wyzro.cassandra.core.model.SecretProtector
 import com.wyzro.cassandra.core.settings.AppSettings
 import com.wyzro.cassandra.core.update.ReleaseAsset
 import com.wyzro.cassandra.core.update.ReleaseCandidate
 import com.wyzro.cassandra.core.update.UpdateLogic
+import com.wyzro.cassandra.fakes.testJson
 import com.wyzro.cassandra.feature.EnqueueDownloads
 import com.wyzro.cassandra.feature.home.BulkSort
 import com.wyzro.cassandra.feature.home.PerItemOverride
@@ -31,7 +31,6 @@ import com.wyzro.cassandra.feature.home.sortPlaylistEntries
 import com.wyzro.cassandra.notification.ActiveNotificationStyle
 import com.wyzro.cassandra.notification.LiveNotificationDecision
 import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -393,48 +392,39 @@ class WorkflowTest {
         assertFalse(defaults.automationEnabled)
         assertEquals("", defaults.automationToken)
 
-        val previous = SecretProtection.protector
-        SecretProtection.protector = object : SecretProtector {
+        val protector = object : SecretProtector {
             override fun protect(field: String, value: String): String =
                 "protected:" + value.reversed()
 
             override fun reveal(field: String, stored: String): String =
                 stored.removePrefix("protected:").reversed()
         }
-        try {
-            val json = Json {
-                ignoreUnknownKeys = true
-                encodeDefaults = true
-                explicitNulls = false
-            }
-            val settings = AppSettings(
-                appUpdateChannel = AppUpdateChannel.BETA,
-                automationEnabled = true,
-                automationToken = token,
-            )
-            val encoded = json.encodeToString(settings)
-            assertFalse(encoded.contains(token))
-            val decoded = json.decodeFromString<AppSettings>(encoded)
-            assertEquals(AppUpdateChannel.BETA, decoded.appUpdateChannel)
-            assertTrue(decoded.automationEnabled)
-            assertEquals(token, decoded.automationToken)
+        val json = testJson(protector)
+        val settings = AppSettings(
+            appUpdateChannel = AppUpdateChannel.BETA,
+            automationEnabled = true,
+            automationToken = token,
+        )
+        val encoded = json.encodeToString(settings)
+        assertFalse(encoded.contains(token))
+        val decoded = json.decodeFromString<AppSettings>(encoded)
+        assertEquals(AppUpdateChannel.BETA, decoded.appUpdateChannel)
+        assertTrue(decoded.automationEnabled)
+        assertEquals(token, decoded.automationToken)
 
-            // Backups never carry the token or leave automation on.
-            val backup = CassandraBackup(
-                exportedAtMillis = 1,
-                settings = settings,
-            )
-            assertTrue(backup.containsSecrets(json))
-            val redacted = backup.redactedForExport(json)
-            assertFalse(redacted.settings.automationEnabled)
-            assertEquals("", redacted.settings.automationToken)
-            assertEquals(
-                AppUpdateChannel.BETA,
-                redacted.settings.appUpdateChannel,
-            )
-            assertFalse(json.encodeToString(redacted).contains(token))
-        } finally {
-            SecretProtection.protector = previous
-        }
+        // Backups never carry the token or leave automation on.
+        val backup = CassandraBackup(
+            exportedAtMillis = 1,
+            settings = settings,
+        )
+        assertTrue(backup.containsSecrets(json))
+        val redacted = backup.redactedForExport(json)
+        assertFalse(redacted.settings.automationEnabled)
+        assertEquals("", redacted.settings.automationToken)
+        assertEquals(
+            AppUpdateChannel.BETA,
+            redacted.settings.appUpdateChannel,
+        )
+        assertFalse(json.encodeToString(redacted).contains(token))
     }
 }

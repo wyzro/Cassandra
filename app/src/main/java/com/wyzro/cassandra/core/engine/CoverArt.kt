@@ -1,5 +1,6 @@
 package com.wyzro.cassandra.core.engine
 
+import com.wyzro.cassandra.core.util.BoundedHttp
 import com.wyzro.cassandra.core.util.Urls
 import java.io.File
 import java.net.HttpURLConnection
@@ -70,7 +71,9 @@ object CoverArt {
                     HttpURLConnection.HTTP_MOVED_PERM,
                     HttpURLConnection.HTTP_MOVED_TEMP,
                     HttpURLConnection.HTTP_SEE_OTHER,
-                    307, 308 -> {
+                    307,
+                    308,
+                    -> {
                         val location = connection.getHeaderField("Location")
                             ?: return null
                         val next = URL(URL(current), location).toString()
@@ -91,15 +94,11 @@ object CoverArt {
     private fun readBounded(connection: HttpURLConnection): ByteArray? {
         if (connection.contentLengthLong > MAX_COVER_BYTES) return null
         return connection.inputStream.use { input ->
-            val buffer = ByteArray(MAX_COVER_BYTES + 1)
-            var total = 0
-            while (total < buffer.size) {
-                val read = input.read(buffer, total, buffer.size - total)
-                if (read < 0) break
-                total += read
-            }
-            if (total == 0 || total > MAX_COVER_BYTES) null
-            else buffer.copyOf(total)
+            BoundedHttp.readBounded(
+                input,
+                MAX_COVER_BYTES.toLong(),
+                rejectEmpty = true,
+            )
         }
     }
 

@@ -1,69 +1,13 @@
 package com.wyzro.cassandra.core.engine
 
 import android.content.Context
-import android.content.Intent
-import android.net.ConnectivityManager
-import android.net.Network
-import android.content.BroadcastReceiver
-import android.content.IntentFilter
-import android.net.NetworkCapabilities
-import android.os.BatteryManager
-import android.database.sqlite.SQLiteConstraintException
-import androidx.room.withTransaction
-import com.wyzro.cassandra.core.data.CassandraDatabase
-import com.wyzro.cassandra.core.data.DownloadArchiveEntity
-import com.wyzro.cassandra.core.data.DownloadTaskEntity
-import com.wyzro.cassandra.core.data.activeIdentityKey
-import com.wyzro.cassandra.core.data.TaskLogEntity
-import com.wyzro.cassandra.core.data.withIncognitoScrub
-import com.wyzro.cassandra.core.model.ClassifiedError
 import com.wyzro.cassandra.core.model.DownloadMode
-import com.wyzro.cassandra.core.model.DownloadPhase
 import com.wyzro.cassandra.core.model.DownloadSpec
 import com.wyzro.cassandra.core.model.LyricsMode
 import com.wyzro.cassandra.core.model.EngineResult
-import com.wyzro.cassandra.core.model.ErrorKind
-import com.wyzro.cassandra.core.model.QueueBlockReason
-import com.wyzro.cassandra.core.model.TaskStatus
-import com.wyzro.cassandra.core.model.TaskStatuses
-import com.wyzro.cassandra.core.model.scrubbedForIncognito
-import com.wyzro.cassandra.core.security.CookieVault
-import com.wyzro.cassandra.core.model.withoutSecrets
-import com.wyzro.cassandra.core.settings.AppSettings
-import com.wyzro.cassandra.core.settings.SettingsStore
-import com.wyzro.cassandra.core.storage.StoragePublisher
-import com.wyzro.cassandra.core.util.Arguments
-import com.wyzro.cassandra.core.util.Redaction
-import com.wyzro.cassandra.core.util.isProgrammingError
-import com.wyzro.cassandra.core.util.redactedMessage
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineExceptionHandler
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.supervisorScope
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.joinAll
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
 import java.io.File
-import java.security.MessageDigest
-import java.util.Collections
-import java.util.UUID
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicBoolean
 
 internal data class MusicPrep(
     val lyrics: LyricsResult? = null,
@@ -72,7 +16,7 @@ internal data class MusicPrep(
 
 /** Music metadata, lyrics, cover art, and subtitle burn-in after download. */
 internal class DownloadPostProcessor(
-    private val appContext: android.content.Context,
+    private val appContext: Context,
     private val lyricsFetcher: LyricsFetcher,
     private val log: suspend (String, String, String, Boolean) -> Unit,
 ) {

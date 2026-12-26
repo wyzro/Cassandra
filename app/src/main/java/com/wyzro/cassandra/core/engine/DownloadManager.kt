@@ -25,10 +25,8 @@ import com.wyzro.cassandra.core.data.activeIdentityKey
 import com.wyzro.cassandra.core.data.TaskLogEntity
 import com.wyzro.cassandra.core.data.withIncognitoScrub
 import com.wyzro.cassandra.core.model.ClassifiedError
-import com.wyzro.cassandra.core.model.DownloadMode
 import com.wyzro.cassandra.core.model.DownloadPhase
 import com.wyzro.cassandra.core.model.DownloadSpec
-import com.wyzro.cassandra.core.model.LyricsMode
 import com.wyzro.cassandra.core.model.EngineResult
 import com.wyzro.cassandra.core.model.ErrorKind
 import com.wyzro.cassandra.core.model.QueueBlockReason
@@ -41,9 +39,11 @@ import com.wyzro.cassandra.core.settings.AppSettings
 import com.wyzro.cassandra.core.settings.SettingsStore
 import com.wyzro.cassandra.core.storage.StoragePublisher
 import com.wyzro.cassandra.core.util.Arguments
+import com.wyzro.cassandra.core.util.KeyedMutex
 import com.wyzro.cassandra.core.util.Redaction
 import com.wyzro.cassandra.core.util.isProgrammingError
 import com.wyzro.cassandra.core.util.redactedMessage
+import com.wyzro.cassandra.core.util.sha256Hex
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
@@ -59,6 +59,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -67,7 +68,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
-import java.security.MessageDigest
 import java.util.Collections
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -145,7 +145,7 @@ class DownloadManager(
     private val desiredTerminalStatus = ConcurrentHashMap<String, TaskStatus>()
     private val deletePartialRequests = ConcurrentHashMap<String, Boolean>()
     private val activeProcessIds = ConcurrentHashMap<String, MutableSet<String>>()
-    private val controlLocks = RefCountedMutexMap()
+    private val controlLocks = KeyedMutex()
     private val postProcessor = DownloadPostProcessor(appContext, lyricsFetcher) { id, level, message, incognito ->
         log(id, level, message, incognito)
     }
@@ -184,7 +184,7 @@ class DownloadManager(
     }
 
     fun notifyQueueChanged() {
-        _queueGeneration.value += 1
+        _queueGeneration.update { it + 1 }
     }
 
     fun enqueue(
@@ -237,15 +237,19 @@ class DownloadManager(
                     },
                     incognito = originalSpec.incognito || settings.incognito,
                 )
-                if (!spec.incognito && spec.options.downloadArchive &&
+                if (!spec.incognito &&
+                    (spec.options.downloadArchive || spec.options.breakOnExisting) &&
                     spec.extractor.isNotBlank() && spec.mediaId.isNotBlank() &&
                     database.downloadArchive().contains(spec.extractor, spec.mediaId)
                 ) {
+                    // Stop at the first archived item instead of skipping
+                    // it and enqueueing the rest.
+                    if (spec.options.breakOnExisting) break
                     continue
                 }
                 val persistedSpec = spec.scrubbedForIncognito()
                 val specJson = json.encodeToString(persistedSpec)
-                val specHash = sha256(
+                val specHash = sha256Hex(
                     json.encodeToString(
                         persistedSpec.copy(
                             options = persistedSpec.options.withoutSecrets(),
@@ -1058,8 +1062,18 @@ class DownloadManager(
             if (cookieProfileId != null) {
                 cookieFile = cookieVault.materialize(cookieProfileId, taskId)
             }
-            val outputTemplate = storagePublisher.outputTemplate(taskId, spec.options.filenameTemplate)
-            val music = postProcessor.prepareMusic(taskId, spec, tempDirectory)
+            val effectiveSpec = refreshMissingMetadata(
+                taskId = taskId,
+                spec = spec,
+                processId = processId,
+                cookieFile = cookieFile,
+                settings = settings,
+            )
+            val outputTemplate = storagePublisher.outputTemplate(
+                taskId,
+                effectiveSpec.options.filenameTemplate,
+            )
+            val music = postProcessor.prepareMusic(taskId, effectiveSpec, tempDirectory)
             val (result, currentSpec) = downloadWithRetries(
                 taskId = taskId,
                 spec = spec,
@@ -1113,6 +1127,74 @@ class DownloadManager(
             activeProcessIds.remove(taskId)
             desiredTerminalStatus.remove(taskId)
         }
+    }
+
+    /**
+     * Tasks enqueued from a bare link carry only a host name. When the
+     * title, thumbnail, or source is missing, analyze once before the
+     * download so the queue and history show the real media. Failure
+     * keeps the original specification and never blocks the download.
+     */
+    private suspend fun refreshMissingMetadata(
+        taskId: String,
+        spec: DownloadSpec,
+        processId: String,
+        cookieFile: File?,
+        settings: AppSettings,
+    ): DownloadSpec {
+        if (spec.incognito) return spec
+        val titleMissing = spec.title.isBlank() ||
+            spec.title == "Untitled" ||
+            spec.title == com.wyzro.cassandra.core.util.Urls.displayHost(spec.url)
+        if (!titleMissing) return spec
+        val fresh = try {
+            withActiveProcess(taskId, "$processId-metadata") {
+                engine.probe(
+                    url = spec.url,
+                    flatPlaylist = false,
+                    options = spec.options,
+                    cookieFile = cookieFile,
+                    processId = "$processId-metadata",
+                    potProvider = engine.potProviderInjection(
+                        settings = settings,
+                        url = spec.url,
+                        extractor = spec.extractor,
+                        options = spec.options,
+                        incognito = spec.incognito,
+                    ),
+                )
+            }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: EngineCanceledException) {
+            throw error
+        } catch (_: Exception) {
+            return spec
+        }
+        val refreshed = spec.copy(
+            title = fresh.title.takeIf { it.isNotBlank() && it != "Untitled" }
+                ?: spec.title,
+            thumbnailUrl = fresh.thumbnailUrl.ifBlank { spec.thumbnailUrl },
+            extractor = fresh.extractor.ifBlank { spec.extractor },
+            mediaId = fresh.id.ifBlank { spec.mediaId },
+            uploader = fresh.uploader.ifBlank { fresh.channel }.ifBlank { spec.uploader },
+            durationSeconds = fresh.durationSeconds.takeIf { it > 0 }
+                ?: spec.durationSeconds,
+        )
+        if (refreshed == spec) return spec
+        stateStore.updateIfStatus(
+            taskId,
+            setOf(TaskStatus.RUNNING, TaskStatus.PROBING),
+        ) {
+            it.copy(
+                specJson = json.encodeToString(refreshed),
+                title = refreshed.title,
+                thumbnailUrl = refreshed.thumbnailUrl,
+                extractor = refreshed.extractor,
+                mediaId = refreshed.mediaId,
+            )
+        }
+        return refreshed
     }
 
     private suspend fun downloadWithRetries(
@@ -1874,35 +1956,5 @@ class DownloadManager(
             charging = snapshot.charging,
             meteredBlocked = !settings.meteredAllowed && snapshot.metered,
         )
-    }
-
-    private fun sha256(value: String): String {
-        val digest = MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8))
-        return digest.joinToString("") { "%02x".format(it) }
-    }
-
-    /** Per-key mutexes with reference counting so the map cannot leak. */
-    private class RefCountedMutexMap {
-        private class Entry {
-            val mutex = Mutex()
-            var references = 0
-        }
-
-        private val guard = Any()
-        private val entries = mutableMapOf<String, Entry>()
-
-        suspend fun <T> withLock(key: String, block: suspend () -> T): T {
-            val entry = synchronized(guard) {
-                entries.getOrPut(key) { Entry() }.also { it.references += 1 }
-            }
-            try {
-                return entry.mutex.withLock { block() }
-            } finally {
-                synchronized(guard) {
-                    entry.references -= 1
-                    if (entry.references <= 0) entries.remove(key, entry)
-                }
-            }
-        }
     }
 }

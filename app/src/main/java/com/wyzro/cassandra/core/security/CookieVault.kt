@@ -7,6 +7,7 @@ import android.content.Context
 import android.util.Base64
 import com.wyzro.cassandra.core.data.CookieProfileDao
 import com.wyzro.cassandra.core.data.CookieProfileEntity
+import com.wyzro.cassandra.core.util.KeyedMutex
 import com.wyzro.cassandra.core.util.Urls
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -201,32 +202,13 @@ class CookieVault(
     private val appContext = context.applicationContext
 
     /**
-     * Per-profile locks with reference counting: every lifecycle operation
-     * (save, materialize, read-back, delete) serializes per profile, and
-     * the map entry is removed when the last user finishes, so it stays
-     * bounded by the number of profiles with work in flight.
+     * Every lifecycle operation (save, materialize, read-back, delete)
+     * serializes per profile.
      */
-    private class LockEntry {
-        val mutex = Mutex()
-        var references = 0
-    }
+    private val profileLocks = KeyedMutex()
 
-    private val lockGuard = Any()
-    private val profileLocks = mutableMapOf<String, LockEntry>()
-
-    private suspend fun <T> withProfileLock(profileId: String, block: suspend () -> T): T {
-        val entry = synchronized(lockGuard) {
-            profileLocks.getOrPut(profileId) { LockEntry() }.also { it.references += 1 }
-        }
-        try {
-            return entry.mutex.withLock { block() }
-        } finally {
-            synchronized(lockGuard) {
-                entry.references -= 1
-                if (entry.references <= 0) profileLocks.remove(profileId, entry)
-            }
-        }
-    }
+    private suspend fun <T> withProfileLock(profileId: String, block: suspend () -> T): T =
+        profileLocks.withLock(profileId, block)
 
     /**
      * Serializes saves against [clearAll]: a profile is either in the
@@ -544,8 +526,6 @@ class CookieVault(
     }
 
     private fun secretKey(): SecretKey = keyProvider()
-
-
 }
 
 fun CookieProfileEntity.toSummary(json: Json): CookieProfileSummary {

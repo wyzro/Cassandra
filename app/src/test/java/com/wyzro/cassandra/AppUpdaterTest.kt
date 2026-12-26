@@ -2,6 +2,7 @@ package com.wyzro.cassandra
 
 import com.wyzro.cassandra.core.update.ReleaseAsset
 import com.wyzro.cassandra.core.update.UpdateLogic
+import com.wyzro.cassandra.core.util.sha256Hex
 import java.io.File
 import java.security.MessageDigest
 import org.junit.Assert.assertEquals
@@ -155,7 +156,7 @@ class AppUpdaterTest {
         val file = File.createTempFile("cassandra-update", ".apk")
         try {
             file.writeBytes(payload)
-            assertEquals(hash, UpdateLogic.sha256Hex(file))
+            assertEquals(hash, sha256Hex(file))
             assertTrue(UpdateLogic.verifyChecksum(file, hash.uppercase()))
             assertFalse(UpdateLogic.verifyChecksum(file, "0".repeat(64)))
             assertFalse(UpdateLogic.verifyChecksum(file, "xyz"))

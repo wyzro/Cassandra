@@ -4,10 +4,11 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.wyzro.cassandra.core.domain.BackupManager
+import com.wyzro.cassandra.fakes.FakeObservedSourceRepository
+import com.wyzro.cassandra.fakes.FakeSettingsRepository
+import com.wyzro.cassandra.fakes.FakeTemplateRepository
+import com.wyzro.cassandra.fakes.testJson
 import com.wyzro.cassandra.core.domain.CassandraBackup
-import com.wyzro.cassandra.core.domain.ObservedSourceRepository
-import com.wyzro.cassandra.core.domain.SettingsRepository
-import com.wyzro.cassandra.core.domain.TemplateRepository
 import com.wyzro.cassandra.core.domain.containsSecrets
 import com.wyzro.cassandra.core.domain.redactedForExport
 import com.wyzro.cassandra.core.engine.CommandBuilder
@@ -21,20 +22,16 @@ import com.wyzro.cassandra.core.model.ClassifiedError
 import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.model.DownloadSpec
 import com.wyzro.cassandra.core.model.ErrorKind
-import com.wyzro.cassandra.core.model.ObservedSourceUi
-import com.wyzro.cassandra.core.model.TemplateUi
 import com.wyzro.cassandra.core.settings.AppSettings
 import com.wyzro.cassandra.core.settings.ONBOARDING_CURRENT_VERSION
 import com.wyzro.cassandra.core.settings.SettingsStore
 import com.wyzro.cassandra.core.util.Arguments
 import com.wyzro.cassandra.core.util.Redaction
+import com.wyzro.cassandra.core.util.sha256Hex
 import java.io.File
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -48,11 +45,7 @@ class PotProviderTest {
     @get:Rule
     val tempFolder = TemporaryFolder()
 
-    private val json = Json {
-        ignoreUnknownKeys = true
-        encodeDefaults = true
-        explicitNulls = false
-    }
+    private val json = testJson()
 
     private fun enabledSettings(
         baseUrl: String = "http://127.0.0.1:4416",
@@ -273,7 +266,7 @@ class PotProviderTest {
     }
 
     @Test
-    fun backupExcludesProviderAndImportForcesItOff() = runBlocking {
+    fun backupExcludesProviderAndImportForcesItOff() = runTest {
         val settingsRepository = FakeSettingsRepository(enabledSettings())
         val manager = BackupManager(
             settingsRepository,
@@ -333,50 +326,7 @@ class PotProviderTest {
         assertTrue(PotPluginInstaller.EXPECTED_SHA256.matches(Regex("[0-9a-f]{64}")))
         assertEquals(
             "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-            PotPluginInstaller.sha256(ByteArray(0)),
+            sha256Hex(ByteArray(0)),
         )
-    }
-
-    private class FakeSettingsRepository(initial: AppSettings) : SettingsRepository {
-        private val state = MutableStateFlow(initial)
-        override val settings: Flow<AppSettings> = state
-        override suspend fun current(): AppSettings = state.value
-        override suspend fun update(transform: (AppSettings) -> AppSettings) {
-            state.value = transform(state.value)
-        }
-        override suspend fun replace(settings: AppSettings) {
-            state.value = settings
-        }
-    }
-
-    private class FakeTemplateRepository : TemplateRepository {
-        override fun observeAll(): Flow<List<TemplateUi>> =
-            flowOf(emptyList())
-        override suspend fun getAll(): List<TemplateUi> = emptyList()
-        override suspend fun save(
-            id: String?,
-            name: String,
-            arguments: String,
-            options: DownloadOptions?,
-        ) = Unit
-        override suspend fun delete(id: String) = Unit
-    }
-
-    private class FakeObservedSourceRepository : ObservedSourceRepository {
-        override fun observeAll(): Flow<List<ObservedSourceUi>> =
-            flowOf(emptyList())
-        override suspend fun getAll(): List<ObservedSourceUi> = emptyList()
-        override suspend fun save(
-            id: String?,
-            label: String,
-            url: String,
-            options: DownloadOptions,
-            destinationUri: String,
-            intervalMinutes: Long,
-            wifiOnly: Boolean,
-            chargingOnly: Boolean,
-            enabled: Boolean,
-        ) = Unit
-        override suspend fun delete(id: String) = Unit
     }
 }

@@ -433,7 +433,9 @@ internal fun SettingsDialogsHost(
     templates: List<TemplateUi>,
     observedSources: List<ObservedSourceUi>,
     context: Context,
-    tasks: List<TaskSummary>,
+    insightsFlow: kotlinx.coroutines.flow.StateFlow<
+        com.wyzro.cassandra.feature.downloads.StorageInsights,
+        >,
     clearAction: ClearAction?,
     state: SettingsDialogState,
     actions: SettingsActions,
@@ -498,25 +500,14 @@ internal fun SettingsDialogsHost(
     }
 
     if (showDeleteDuplicates) {
-        AlertDialog(
-            onDismissRequest = { showDeleteDuplicates = false },
-            title = { Text(stringResource(R.string.duplicates_confirm_title)) },
-            text = { Text(stringResource(R.string.duplicates_confirm_body)) },
-            confirmButton = {
-                TextButton(onClick = {
-                        LibraryInsights.duplicateGroups(tasks).forEach { group ->
-                            group.removable.forEach {
-                                actions.remove(it.id, true)
-                            }
-                        }
-                        showDeleteDuplicates = false
-                    },
-                ) { Text(stringResource(R.string.duplicates_delete_others)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDeleteDuplicates = false }) {
-                    Text(stringResource(R.string.cancel))
+        DeleteDuplicatesDialog(
+            insightsFlow = insightsFlow,
+            onDismiss = { showDeleteDuplicates = false },
+            onConfirm = { groups ->
+                groups.forEach { group ->
+                    group.removable.forEach { actions.remove(it.id, true) }
                 }
+                showDeleteDuplicates = false
             },
         )
     }
@@ -699,4 +690,30 @@ internal fun rememberSettingsLaunchers(
             if (uri != null) actions.importBackupFrom(uri.toString())
         }
     return SettingsLaunchers(destinationLauncher, backupExportLauncher, backupImportLauncher)
+}
+
+@Composable
+private fun DeleteDuplicatesDialog(
+    insightsFlow: kotlinx.coroutines.flow.StateFlow<
+        com.wyzro.cassandra.feature.downloads.StorageInsights,
+        >,
+    onDismiss: () -> Unit,
+    onConfirm: (List<com.wyzro.cassandra.core.util.DuplicateGroup>) -> Unit,
+) {
+    val insights by insightsFlow.collectAsStateWithLifecycle()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.duplicates_confirm_title)) },
+        text = { Text(stringResource(R.string.duplicates_confirm_body)) },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(insights.duplicateGroups) }) {
+                Text(stringResource(R.string.duplicates_delete_others))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.cancel))
+            }
+        },
+    )
 }

@@ -1,11 +1,8 @@
 package com.wyzro.cassandra.core.update
 
 import com.wyzro.cassandra.core.model.AppUpdateChannel
-import com.wyzro.cassandra.core.model.UpdateErrorKind
-import com.wyzro.cassandra.core.model.UpdateException
-import com.wyzro.cassandra.core.model.UpdateInfo
+import com.wyzro.cassandra.core.util.sha256Hex
 import java.io.File
-import java.io.InputStream
 import java.net.URI
 import java.security.MessageDigest
 
@@ -202,19 +199,6 @@ object UpdateLogic {
         val hex = digest?.trim()?.substringAfter("sha256:", "")?.lowercase().orEmpty()
         return hex.takeIf { sha256Pattern.matches(it) }
     }
-
-    fun sha256Hex(input: InputStream): String {
-        val digest = MessageDigest.getInstance("SHA-256")
-        val buffer = ByteArray(64 * 1024)
-        while (true) {
-            val read = input.read(buffer)
-            if (read <= 0) break
-            digest.update(buffer, 0, read)
-        }
-        return digest.digest().joinToString("") { "%02x".format(it) }
-    }
-
-    fun sha256Hex(file: File): String = file.inputStream().use { sha256Hex(it) }
 
     fun verifyChecksum(file: File, expectedSha256: String): Boolean {
         val expected = expectedSha256.trim().lowercase()

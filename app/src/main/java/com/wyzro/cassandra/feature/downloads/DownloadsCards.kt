@@ -464,22 +464,3 @@ internal fun TaskRow(
     }
     }
 }
-
-internal fun taskComparator(): Comparator<TaskSummary> {
-    return compareBy<TaskSummary> { statusOrder(it.status) }
-        .thenBy { it.sortOrder }
-        .thenByDescending { it.updatedAtMillis }
-}
-
-internal fun statusOrder(status: TaskStatus): Int {
-    return when (status) {
-        TaskStatus.RUNNING, TaskStatus.PROBING -> 0
-        TaskStatus.QUEUED -> 1
-        TaskStatus.SCHEDULED -> 2
-        TaskStatus.PAUSED, TaskStatus.INTERRUPTED -> 3
-        TaskStatus.FAILED -> 4
-        TaskStatus.COMPLETED -> 5
-        TaskStatus.CANCELED -> 6
-        else -> 7
-    }
-}

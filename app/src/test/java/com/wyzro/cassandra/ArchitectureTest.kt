@@ -1,90 +1,46 @@
 package com.wyzro.cassandra
 
-import com.wyzro.cassandra.core.domain.AppUpdateGateway
-import com.wyzro.cassandra.core.domain.BackupFileStore
 import com.wyzro.cassandra.core.domain.BackupManager
 import com.wyzro.cassandra.core.domain.CassandraBackup
-import com.wyzro.cassandra.core.domain.CookieRepository
-import com.wyzro.cassandra.core.domain.DownloadGateway
-import com.wyzro.cassandra.core.domain.EngineGateway
-import com.wyzro.cassandra.core.domain.ObservedSourceRepository
-import com.wyzro.cassandra.core.domain.PlatformActions
-import com.wyzro.cassandra.core.domain.SettingsRepository
-import com.wyzro.cassandra.core.domain.TaskRepository
-import com.wyzro.cassandra.core.domain.TemplateRepository
-import com.wyzro.cassandra.core.domain.TemporaryFileCleaner
-import com.wyzro.cassandra.core.model.EngineFreshnessResult
-import com.wyzro.cassandra.core.model.EngineFreshnessStatus
-import com.wyzro.cassandra.core.model.EngineState
-import com.wyzro.cassandra.core.model.PotProviderInjection
-import com.wyzro.cassandra.core.model.CookieProfileUi
 import com.wyzro.cassandra.core.model.DownloadMode
 import com.wyzro.cassandra.core.model.DownloadOptions
-import com.wyzro.cassandra.core.model.DownloadSpec
 import com.wyzro.cassandra.core.model.FormatOptions
-import com.wyzro.cassandra.core.model.MediaMetadata
-import com.wyzro.cassandra.core.model.ObservedSourceUi
 import com.wyzro.cassandra.core.model.QualityPreset
-import com.wyzro.cassandra.core.model.TaskDetailUi
-import com.wyzro.cassandra.core.model.TaskLogUi
-import com.wyzro.cassandra.core.model.TaskSummary
-import com.wyzro.cassandra.core.model.TemplateUi
 import com.wyzro.cassandra.core.model.ThemeMode
-import com.wyzro.cassandra.core.model.UpdateChannel
 import com.wyzro.cassandra.core.model.withFormat
-import com.wyzro.cassandra.core.security.AesGcmSecretCipher
-import com.wyzro.cassandra.feature.cookies.CookieCapture
-import com.wyzro.cassandra.core.model.CookieRecord
-import com.wyzro.cassandra.core.model.SecretProtection
-import com.wyzro.cassandra.core.model.SecretProtector
-import com.wyzro.cassandra.core.security.SecretVault
 import com.wyzro.cassandra.core.settings.AppSettings
 import com.wyzro.cassandra.core.settings.withQueue
-import com.wyzro.cassandra.core.model.UpdateInfo
-import com.wyzro.cassandra.feature.MessageSink
+import com.wyzro.cassandra.fakes.FakeAppUpdateGateway
+import com.wyzro.cassandra.fakes.FakeBackupFileStore
+import com.wyzro.cassandra.fakes.FakeCookieRepository
+import com.wyzro.cassandra.fakes.FakeDownloadGateway
+import com.wyzro.cassandra.fakes.FakeEngineGateway
+import com.wyzro.cassandra.fakes.FakeMessageSink
+import com.wyzro.cassandra.fakes.FakeObservedSourceRepository
+import com.wyzro.cassandra.fakes.FakePlatformActions
+import com.wyzro.cassandra.fakes.FakeSettingsRepository
+import com.wyzro.cassandra.fakes.FakeTaskRepository
+import com.wyzro.cassandra.fakes.FakeTemplateRepository
+import com.wyzro.cassandra.fakes.FakeTemporaryFileCleaner
+import com.wyzro.cassandra.fakes.testJson
+import com.wyzro.cassandra.fakes.testSecretVault
+import com.wyzro.cassandra.feature.cookies.CookieCapture
 import com.wyzro.cassandra.feature.home.HomeController
 import com.wyzro.cassandra.feature.settings.SettingsController
 import java.io.File
-import javax.crypto.KeyGenerator
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Test
 
 class ArchitectureTest {
-    private val json = Json {
-        ignoreUnknownKeys = true
-        encodeDefaults = true
-        explicitNulls = false
-    }
-
-    private lateinit var secretVault: SecretVault
-    private var previousProtector: SecretProtector? = null
-
-    @Before
-    fun installTestCipher() {
-        val key = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
-        secretVault = SecretVault(AesGcmSecretCipher { key })
-        previousProtector = SecretProtection.protector
-        SecretProtection.protector = secretVault
-    }
-
-    @After
-    fun restoreCipher() {
-        SecretProtection.protector = previousProtector
-    }
+    private val secretVault = testSecretVault()
+    private val json = testJson(secretVault)
 
     @Test
     fun featureCodeDependsOnDomainInterfacesOnly() {
@@ -216,7 +172,7 @@ class ArchitectureTest {
     }
 
     @Test
-    fun backupOldFlatImportsAndExportRedactsSecrets() = runBlocking {
+    fun backupOldFlatImportsAndExportRedactsSecrets() = runTest {
         val settings = FakeSettingsRepository()
         val templates = FakeTemplateRepository()
         val observed = FakeObservedSourceRepository()
@@ -251,7 +207,7 @@ class ArchitectureTest {
     }
 
     @Test
-    fun homeEnqueueRunsAgainstFakes() = runBlocking {
+    fun homeEnqueueRunsAgainstFakes() = runTest {
         val settings = FakeSettingsRepository()
         val downloads = FakeDownloadGateway()
         val messages = FakeMessageSink()
@@ -260,7 +216,7 @@ class ArchitectureTest {
             scope = CoroutineScope(Dispatchers.Unconfined),
             settingsRepository = settings,
             settingsController = settingsController,
-            engine = FakeDomainEngineGateway(),
+            engine = FakeEngineGateway(updateResult = "updated"),
             cookies = FakeCookieRepository(),
             downloads = downloads,
             platform = FakePlatformActions(),
@@ -326,7 +282,7 @@ class ArchitectureTest {
             templatesRepository = templates,
             observedSourcesRepository = observed,
             tasks = FakeTaskRepository(),
-            engine = FakeDomainEngineGateway(),
+            engine = FakeEngineGateway(updateResult = "updated"),
             downloads = FakeDownloadGateway(),
             backupManager = BackupManager(settings, templates, observed, json),
             backupFiles = FakeBackupFileStore(),
@@ -335,209 +291,5 @@ class ArchitectureTest {
             platform = FakePlatformActions(),
             messages = messages,
         )
-    }
-}
-
-private class FakeSettingsRepository : SettingsRepository {
-    var value = AppSettings()
-    override val settings: Flow<AppSettings> get() = flowOf(value)
-    override suspend fun current(): AppSettings = value
-    override suspend fun update(transform: (AppSettings) -> AppSettings) {
-        value = transform(value)
-    }
-    override suspend fun replace(settings: AppSettings) {
-        value = settings
-    }
-}
-
-private class FakeTemplateRepository : TemplateRepository {
-    val saved = mutableListOf<TemplateUi>()
-    override fun observeAll(): Flow<List<TemplateUi>> = flowOf(saved)
-    override suspend fun getAll(): List<TemplateUi> = saved
-    override suspend fun save(
-        id: String?,
-        name: String,
-        arguments: String,
-        options: DownloadOptions?,
-    ) {
-        saved += TemplateUi(id ?: "t${saved.size}", name, arguments, options, 1, 1)
-    }
-    override suspend fun delete(id: String) {
-        saved.removeAll { it.id == id }
-    }
-}
-
-private class FakeObservedSourceRepository : ObservedSourceRepository {
-    val saved = mutableListOf<ObservedSourceUi>()
-    override fun observeAll(): Flow<List<ObservedSourceUi>> = flowOf(saved)
-    override suspend fun getAll(): List<ObservedSourceUi> = saved
-    override suspend fun save(
-        id: String?,
-        label: String,
-        url: String,
-        options: DownloadOptions,
-        destinationUri: String,
-        intervalMinutes: Long,
-        wifiOnly: Boolean,
-        chargingOnly: Boolean,
-        enabled: Boolean,
-    ) {
-        saved += ObservedSourceUi(
-            id = id ?: "s${saved.size}",
-            label = label,
-            url = url,
-            options = options,
-            destinationUri = destinationUri,
-            enabled = enabled,
-            intervalMinutes = intervalMinutes,
-            wifiOnly = wifiOnly,
-            chargingOnly = chargingOnly,
-            createdAtMillis = 1,
-            updatedAtMillis = 1,
-        )
-    }
-    override suspend fun delete(id: String) {
-        saved.removeAll { it.id == id }
-    }
-}
-
-private class FakeTaskRepository : TaskRepository {
-    override fun queueSummaries(): Flow<List<TaskSummary>> = flowOf(emptyList())
-    override fun historySummaries(): Flow<List<TaskSummary>> = flowOf(emptyList())
-    override fun recentSummaries(): Flow<List<TaskSummary>> = flowOf(emptyList())
-    override fun storageSummaries(): Flow<List<TaskSummary>> = flowOf(emptyList())
-    override fun activeCount(): Flow<Int> = flowOf(0)
-    override fun observeTask(taskId: String): Flow<TaskDetailUi?> = flowOf(null)
-    override fun observeLogs(taskId: String): Flow<List<TaskLogUi>> = flowOf(emptyList())
-    override suspend fun protectedTaskIds(): Set<String> = emptySet()
-    override suspend fun provenanceJson(taskId: String): String = "{}"
-    override suspend fun clearHistory() = Unit
-    override suspend fun clearLogs() = Unit
-    override suspend fun clearTaskLogs(taskId: String) = Unit
-    override suspend fun clearDownloadArchive() = Unit
-}
-
-private class FakeCookieRepository : CookieRepository {
-    override fun observeProfiles(): Flow<List<CookieProfileUi>> = flowOf(emptyList())
-    override suspend fun profile(profileId: String): CookieProfileUi? = null
-    override suspend fun saveProfile(
-        existingId: String?,
-        label: String,
-        siteKey: String,
-        records: List<CookieRecord>,
-        captureMode: String,
-        isDefaultForSite: Boolean,
-    ) = Unit
-    override suspend fun resolveProfileId(explicitProfileId: String?, url: String): String? = null
-    override suspend fun materialize(profileId: String, jobId: String): File =
-        File.createTempFile("cookies", ".txt")
-    override suspend fun readBackAndDelete(profileId: String, file: File) {
-        file.delete()
-    }
-    override suspend fun exportText(profileId: String): String = ""
-    override suspend fun markStatus(profileId: String, status: String) = Unit
-    override suspend fun setDefault(profileId: String, isDefault: Boolean) = Unit
-    override suspend fun delete(profileId: String) = Unit
-    override suspend fun clearAll() = Unit
-}
-
-private class FakeDomainEngineGateway : EngineGateway {
-    override val state: StateFlow<EngineState> = MutableStateFlow(EngineState.READY)
-    override fun version(): String = "2026.01.01"
-    override fun isStale(version: String): Boolean = false
-    override suspend fun initialize() = Unit
-    override suspend fun probe(
-        url: String,
-        flatPlaylist: Boolean,
-        options: DownloadOptions,
-        cookieFile: File?,
-        processId: String,
-        potProvider: PotProviderInjection?,
-    ): MediaMetadata = MediaMetadata(id = "id", title = "Title", webpageUrl = url)
-    override fun cancel(processId: String): Boolean = true
-    override suspend fun update(channel: UpdateChannel): String = "updated"
-    override suspend fun ensureFresh(channel: UpdateChannel): EngineFreshnessResult =
-        EngineFreshnessResult(EngineFreshnessStatus.CURRENT, version(), version(), "")
-}
-
-private class FakeDownloadGateway : DownloadGateway {
-    val enqueued = mutableListOf<DownloadSpec>()
-    var started = false
-    override suspend fun enqueueNow(
-        specs: List<DownloadSpec>,
-        scheduledAtMillis: Long,
-        wifiOnly: Boolean?,
-        chargingOnly: Boolean?,
-    ): List<String> {
-        enqueued += specs
-        return specs.indices.map { "task-$it" }
-    }
-    override fun startService() {
-        started = true
-    }
-    override fun pause(taskId: String) = Unit
-    override fun resume(taskId: String) = Unit
-    override fun cancel(taskId: String) = Unit
-    override fun retry(taskId: String) = Unit
-    override fun remove(taskId: String, deleteFile: Boolean) = Unit
-    override fun reorder(taskId: String, direction: Int) = Unit
-    override fun pauseAll() = Unit
-    override fun resumeAll() = Unit
-    override fun cancelAll() = Unit
-    override suspend fun runningCount(): Int = 0
-}
-
-private class FakePlatformActions : PlatformActions {
-    override fun string(resId: Int, vararg args: Any): String = "string-$resId"
-    override fun isMeteredNetwork(): Boolean = false
-    override fun scheduleDownload(
-        scheduledAtMillis: Long,
-        wifiOnly: Boolean,
-        chargingOnly: Boolean,
-    ) = Unit
-    override fun schedulePeriodic() = Unit
-    override fun checkObservedSourcesNow() = Unit
-}
-
-private class FakeMessageSink : MessageSink {
-    val shown = mutableListOf<String>()
-    override fun show(message: String) {
-        shown += message
-    }
-    override fun showRes(resId: Int, vararg args: Any) {
-        shown += "res-$resId"
-    }
-}
-
-private class FakeBackupFileStore : BackupFileStore {
-    var stored = ""
-    override suspend fun write(uri: String, text: String) {
-        stored = text
-    }
-    override suspend fun read(uri: String): String = stored
-}
-
-private class FakeTemporaryFileCleaner : TemporaryFileCleaner {
-    override suspend fun clear(protectedTaskIds: Set<String>) = Unit
-}
-
-private class FakeAppUpdateGateway : AppUpdateGateway {
-    override suspend fun check(
-        currentVersion: String,
-        channel: com.wyzro.cassandra.core.model.AppUpdateChannel,
-    ): UpdateInfo =
-        UpdateInfo(
-            version = "2.0.0",
-            notes = "notes",
-            apkUrl = "https://example.com/app.apk",
-            apkName = "app.apk",
-        )
-
-    override suspend fun download(
-        info: UpdateInfo,
-        onProgress: (Float) -> Unit,
-    ): File {
-        onProgress(0.5f)
-        return File.createTempFile("update", ".apk").apply { writeText("apk") }
     }
 }

@@ -133,15 +133,15 @@ class HomeController(
                         incognito = settings.incognito,
                     ),
                 )
+                val results = engine.enrichSearchResults(
+                    source,
+                    metadata.playlistEntries.filter { entry ->
+                        entry.title.isNotBlank() && entry.title != "NA" &&
+                            !entry.url.contains("/browse/")
+                    },
+                )
                 if (searchRegistry.isCurrent(run)) {
-                    _searchState.value = SearchState.Results(
-                        source,
-                        query,
-                        metadata.playlistEntries.filter { entry ->
-                            entry.title.isNotBlank() && entry.title != "NA" &&
-                                !entry.url.contains("/browse/")
-                        },
-                    )
+                    _searchState.value = SearchState.Results(source, query, results)
                 }
             } catch (_: EngineCanceledException) {
                 if (searchRegistry.isCurrent(run)) {

@@ -1,4 +1,4 @@
-package com.wyzro.cassandra
+package com.wyzro.cassandra.screenshot
 
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -195,7 +195,7 @@ class WorkflowScreenshotTest {
                             settings = settings().copy(
                                 appUpdateChannel = AppUpdateChannel.BETA,
                             ),
-                            appVersion = "1.0.5",
+                            appVersion = "1.0.6",
                             availableBytes = 12_000_000_000,
                             appUpdate = AppUpdateState(),
                             resumeTick = 0,

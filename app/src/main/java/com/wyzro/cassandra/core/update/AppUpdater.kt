@@ -14,12 +14,13 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
+import com.wyzro.cassandra.core.util.BoundedHttp
+import com.wyzro.cassandra.core.util.sha256Hex
 import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URL
-import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
@@ -479,9 +480,7 @@ object AppUpdater {
             info.signatures?.toList().orEmpty()
         }
         return signatures.map { signature ->
-            MessageDigest.getInstance("SHA-256")
-                .digest(signature.toByteArray())
-                .joinToString("") { "%02x".format(it) }
+            sha256Hex(signature.toByteArray())
         }.toSet()
     }
 
@@ -571,22 +570,16 @@ object AppUpdater {
             throw UpdateException(UpdateErrorKind.INVALID_ASSET, "Response is too large.")
         }
         val bytes = connection.inputStream.use { input ->
-            val buffer = ByteArray(16 * 1024)
-            val output = java.io.ByteArrayOutputStream()
-            var total = 0L
-            while (true) {
-                session?.ensureActive()
-                val read = input.read(buffer)
-                if (read <= 0) break
-                session?.onBytes(read)
-                total += read
-                if (total > maxBytes) {
-                    throw UpdateException(UpdateErrorKind.INVALID_ASSET, "Response is too large.")
-                }
-                output.write(buffer, 0, read)
-            }
-            output.toByteArray()
-        }
+            BoundedHttp.readBounded(
+                input,
+                maxBytes,
+                beforeRead = { session?.ensureActive() },
+                onBytes = { read -> session?.onBytes(read) },
+            )
+        } ?: throw UpdateException(
+            UpdateErrorKind.INVALID_ASSET,
+            "Response is too large.",
+        )
         return bytes.toString(Charsets.UTF_8)
     }
 

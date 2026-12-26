@@ -7,12 +7,13 @@ import android.content.Context
 import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.settings.AppSettings
 import com.wyzro.cassandra.core.util.Arguments
+import com.wyzro.cassandra.core.util.BoundedHttp
 import com.wyzro.cassandra.core.util.Urls
+import com.wyzro.cassandra.core.util.sha256Hex
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URL
-import java.security.MessageDigest
 import java.util.UUID
 
 /**
@@ -24,8 +25,7 @@ import java.util.UUID
  * plugin asks the configured server for tokens; nothing is sent
  * anywhere while the feature is off, and every failure falls back to
  * downloading without a provider token.
- */
-/**
+ *
  * Provider address validation, mirrored by the bundled plugin so a
  * hand-edited command line cannot widen what the settings UI allows.
  * Plain HTTP is accepted only for loopback servers; anything else must
@@ -65,8 +65,6 @@ object PotProviderUrl {
         }
         return "$scheme://$netloc$path"
     }
-
-    fun isValid(value: String): Boolean = normalize(value) != null
 
     private fun parseIpv4(host: String): List<Int>? {
         val parts = host.split('.')
@@ -206,18 +204,18 @@ object PotPluginInstaller {
         val container = File(parent, containerName)
         val pluginFile = pluginFileIn(container)
         synchronized(lock) {
-            if (pluginFile.isFile && sha256(pluginFile.readBytes()) == EXPECTED_SHA256) {
+            if (pluginFile.isFile && sha256Hex(pluginFile.readBytes()) == EXPECTED_SHA256) {
                 return container
             }
             val bytes = context.assets.open(ASSET_PATH).use { it.readBytes() }
-            check(sha256(bytes) == EXPECTED_SHA256) {
+            check(sha256Hex(bytes) == EXPECTED_SHA256) {
                 "Bundled PO token provider plugin failed verification."
             }
             val staging = File(parent, ".$containerName.tmp-${UUID.randomUUID()}")
             try {
                 val stagedFile = pluginFileIn(staging)
                 check(stagedFile.parentFile?.mkdirs() == true ||
-                    stagedFile.parentFile?.isDirectory == true
+                    stagedFile.parentFile?.isDirectory == true,
                 ) { "Could not create the PO token provider plugin directory." }
                 stagedFile.writeBytes(bytes)
                 if (container.exists()) container.deleteRecursively()
@@ -235,10 +233,6 @@ object PotPluginInstaller {
         container,
         "cassandra-pot/yt_dlp_plugins/extractor/getpot_cassandra_http.py",
     )
-
-    internal fun sha256(bytes: ByteArray): String =
-        MessageDigest.getInstance("SHA-256").digest(bytes)
-            .joinToString("") { "%02x".format(it) }
 }
 
 /**
@@ -263,17 +257,10 @@ object PotProviderPing {
             if (connection.responseCode != HttpURLConnection.HTTP_OK) {
                 return PotPingResult.BAD_RESPONSE
             }
-            val body = connection.inputStream.use { stream ->
-                val buffer = ByteArray(MAX_BODY_BYTES + 1)
-                var total = 0
-                while (total < buffer.size) {
-                    val read = stream.read(buffer, total, buffer.size - total)
-                    if (read < 0) break
-                    total += read
-                }
-                if (total > MAX_BODY_BYTES) return PotPingResult.BAD_RESPONSE
-                String(buffer, 0, total, Charsets.UTF_8)
-            }
+            val bytes = connection.inputStream.use { stream ->
+                BoundedHttp.readBounded(stream, MAX_BODY_BYTES.toLong())
+            } ?: return PotPingResult.BAD_RESPONSE
+            val body = bytes.toString(Charsets.UTF_8)
             if (STATUS_OK.containsMatchIn(body)) {
                 PotPingResult.OK
             } else {

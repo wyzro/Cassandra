@@ -8,6 +8,7 @@ import com.wyzro.cassandra.core.model.TaskLogUi
 import com.wyzro.cassandra.core.model.TaskStatus
 import com.wyzro.cassandra.core.model.TaskStatuses
 import com.wyzro.cassandra.core.model.TaskSummary
+import com.wyzro.cassandra.core.util.DuplicateGroup
 import com.wyzro.cassandra.core.util.LibraryInsights
 import com.wyzro.cassandra.feature.MessageSink
 import kotlinx.coroutines.CoroutineScope
@@ -44,6 +45,11 @@ class DownloadsController(
     val storageTasks: StateFlow<List<TaskSummary>> = tasks.storageSummaries()
         .distinctUntilChanged()
         .stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val storageInsights: StateFlow<StorageInsights> = storageTasks
+        .map { tasks -> StorageInsights.from(tasks) }
+        .flowOn(Dispatchers.Default)
+        .stateIn(scope, SharingStarted.WhileSubscribed(5_000), StorageInsights())
 
     val activeCount: StateFlow<Int> = tasks.activeCount()
         .distinctUntilChanged()
@@ -124,3 +130,28 @@ data class DownloadsDerived(
     val failed: List<TaskSummary> = emptyList(),
     val duplicateRemovable: List<TaskSummary> = emptyList(),
 )
+
+data class StorageInsights(
+    val duplicateGroups: List<DuplicateGroup> = emptyList(),
+    val downloadedBytes: Long = 0,
+    val queuedEstimateBytes: Long = 0,
+    val reclaimableBytes: Long = 0,
+    val failedIds: List<String> = emptyList(),
+    val completedTasks: List<TaskSummary> = emptyList(),
+) {
+    companion object {
+        fun from(tasks: List<TaskSummary>): StorageInsights {
+            val groups = LibraryInsights.duplicateGroups(tasks)
+            return StorageInsights(
+                duplicateGroups = groups,
+                downloadedBytes = LibraryInsights.downloadedBytes(tasks),
+                queuedEstimateBytes = LibraryInsights.queuedEstimateBytes(tasks),
+                reclaimableBytes = groups.sumOf { it.reclaimableBytes },
+                failedIds = tasks
+                    .filter { it.status == TaskStatus.FAILED || it.status == TaskStatus.CANCELED }
+                    .map { it.id },
+                completedTasks = tasks.filter { it.status == TaskStatus.COMPLETED },
+            )
+        }
+    }
+}

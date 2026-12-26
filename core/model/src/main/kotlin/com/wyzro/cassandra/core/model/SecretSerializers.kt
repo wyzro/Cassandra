@@ -6,11 +6,14 @@ import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
 import kotlinx.serialization.descriptors.SerialDescriptor
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
+import kotlinx.serialization.modules.SerializersModule
+import kotlinx.serialization.modules.contextual
 
 /**
  * Protects individual sensitive option values before they are persisted.
- * The application installs its platform-backed implementation at startup;
- * this module only knows the stored form, never the key material.
+ * The application supplies its platform-backed implementation through
+ * [secretProtectionModule]; this module only knows the stored form, never
+ * the key material.
  */
 interface SecretProtector {
     fun protect(field: String, value: String): String
@@ -20,20 +23,16 @@ interface SecretProtector {
 object SecretProtection {
     const val PREFIX = "cassandra-secret:v1:"
 
-    @Volatile
-    var protector: SecretProtector? = null
-
-    fun protect(field: String, value: String): String {
+    fun protect(protector: SecretProtector?, field: String, value: String): String {
         if (value.isEmpty()) return ""
         val active = protector
             ?: throw IllegalStateException("Secret protection is not installed.")
         return active.protect(field, value)
     }
 
-    fun reveal(field: String, stored: String): String {
+    fun reveal(protector: SecretProtector?, field: String, stored: String): String {
         if (stored.isEmpty()) return ""
-        val active = protector
-        if (active == null) {
+        if (protector == null) {
             // Legacy plaintext decodes as-is and is re-encrypted on the
             // next write; a protected value without its protector must
             // never silently pass through as if it were plaintext.
@@ -42,9 +41,54 @@ object SecretProtection {
             }
             return stored
         }
-        return active.reveal(field, stored)
+        return protector.reveal(field, stored)
     }
 }
+
+/**
+ * Carries the installed [SecretProtector] through a serializers module so
+ * the secret field serializers can reach it without process-wide state.
+ * The context itself is never serialized; it is only looked up.
+ */
+class SecretProtectionContext(val protector: SecretProtector)
+
+private class SecretProtectionContextSerializer(
+    val protector: SecretProtector,
+) : KSerializer<SecretProtectionContext> {
+    override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor(
+        "com.wyzro.cassandra.SecretProtectionContext",
+        PrimitiveKind.STRING,
+    )
+
+    override fun serialize(encoder: Encoder, value: SecretProtectionContext) {
+        throw IllegalStateException("Secret protection context is not serializable.")
+    }
+
+    override fun deserialize(decoder: Decoder): SecretProtectionContext {
+        throw IllegalStateException("Secret protection context is not serializable.")
+    }
+}
+
+/**
+ * Registers [protector] for the secret field serializers. Every format
+ * instance that reads or writes secret-bearing models needs this module;
+ * without it, secret fields fail closed on write and on reading protected
+ * values, while legacy plaintext still decodes.
+ */
+fun secretProtectionModule(protector: SecretProtector): SerializersModule =
+    SerializersModule {
+        contextual(SecretProtectionContext::class) {
+            SecretProtectionContextSerializer(protector)
+        }
+    }
+
+private fun Encoder.installedProtector(): SecretProtector? =
+    (serializersModule.getContextual(SecretProtectionContext::class)
+        as? SecretProtectionContextSerializer)?.protector
+
+private fun Decoder.installedProtector(): SecretProtector? =
+    (serializersModule.getContextual(SecretProtectionContext::class)
+        as? SecretProtectionContextSerializer)?.protector
 
 class SecretStringSerializer(
     private val field: String,
@@ -53,11 +97,11 @@ class SecretStringSerializer(
         PrimitiveSerialDescriptor("com.wyzro.cassandra.SecretString.$field", PrimitiveKind.STRING)
 
     override fun serialize(encoder: Encoder, value: String) {
-        encoder.encodeString(SecretProtection.protect(field, value))
+        encoder.encodeString(SecretProtection.protect(encoder.installedProtector(), field, value))
     }
 
     override fun deserialize(decoder: Decoder): String {
-        return SecretProtection.reveal(field, decoder.decodeString())
+        return SecretProtection.reveal(decoder.installedProtector(), field, decoder.decodeString())
     }
 }
 

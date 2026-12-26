@@ -7,6 +7,7 @@ import com.wyzro.cassandra.core.engine.ProcessRunner
 import com.wyzro.cassandra.core.engine.TaskProgressReporter
 import com.wyzro.cassandra.core.model.EngineProgress
 import com.wyzro.cassandra.core.model.ErrorKind
+import com.wyzro.cassandra.core.util.BoundedHttp
 import com.wyzro.cassandra.core.util.Redaction
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -114,15 +115,15 @@ class ReliabilityTest {
             CommunityMetadata.parseSegments("x".repeat(512 * 1024 + 1))
                 .isEmpty(),
         )
-        val exact = CommunityMetadata.readBounded(
+        val exact = BoundedHttp.readBounded(
             ByteArrayInputStream(ByteArray(1_024)),
-            maxBytes = 1_024,
+            maxBytes = 1_024L,
             maxMillis = 5_000,
         )
         assertEquals(1_024, exact?.size)
-        val over = CommunityMetadata.readBounded(
+        val over = BoundedHttp.readBounded(
             ByteArrayInputStream(ByteArray(1_025)),
-            maxBytes = 1_024,
+            maxBytes = 1_024L,
             maxMillis = 5_000,
         )
         assertEquals(null, over)

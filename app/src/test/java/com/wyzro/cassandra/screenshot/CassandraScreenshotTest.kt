@@ -1,4 +1,4 @@
-package com.wyzro.cassandra
+package com.wyzro.cassandra.screenshot
 
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
@@ -6,26 +6,27 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.unit.dp
-import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.wyzro.cassandra.core.model.SponsorSegment
+import com.wyzro.cassandra.CassandraApp
 import com.wyzro.cassandra.core.model.CropAspect
 import com.wyzro.cassandra.core.model.DownloadOptions
+import com.wyzro.cassandra.core.model.SponsorSegment
 import com.wyzro.cassandra.core.model.ThemeMode
 import com.wyzro.cassandra.core.settings.AppSettings
 import com.wyzro.cassandra.feature.CassandraViewModel
@@ -34,8 +35,8 @@ import com.wyzro.cassandra.feature.downloads.DownloadsScreen
 import com.wyzro.cassandra.feature.downloads.TaskDetailScreen
 import com.wyzro.cassandra.feature.home.HomeScreen
 import com.wyzro.cassandra.feature.home.SponsorSegmentPreview
-import com.wyzro.cassandra.feature.options.AdvancedEditingSection
 import com.wyzro.cassandra.feature.onboarding.OnboardingScreen
+import com.wyzro.cassandra.feature.options.AdvancedEditingSection
 import com.wyzro.cassandra.feature.settings.SettingsScreen
 import com.wyzro.cassandra.ui.theme.CassandraTheme
 import org.junit.Before
@@ -515,5 +516,4 @@ class CassandraScreenshotTest {
             .performScrollToNode(hasText("Dynamic color"))
         capture("settings-dynamic-color")
     }
-
 }

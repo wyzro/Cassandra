@@ -360,7 +360,9 @@ fun DownloadsScreen(
                     }
 
                     DownloadsTaskGrid(
-                        settings = settings,
+                        compactCards = settings.compactCards,
+                        showThumbnails = settings.showThumbnails,
+                        meteredAllowed = settings.meteredAllowed,
                         queueEnvironment = queueEnvironment,
                         selectedTab = selectedTab,
                         hasAnyTasks = tabTasks.isNotEmpty(),
@@ -469,8 +471,7 @@ private fun DownloadsTopBar(
                     BadgedBox(
                         badge = {
                             if (filterActive) {
-                                Badge(
-                                )
+                                Badge()
                             }
                         },
                     ) {
@@ -660,7 +661,9 @@ private fun DownloadsSummaryStrip(
 
 @Composable
 private fun ColumnScope.DownloadsTaskGrid(
-    settings: AppSettings,
+    compactCards: Boolean,
+    showThumbnails: Boolean,
+    meteredAllowed: Boolean,
     queueEnvironment: com.wyzro.cassandra.ui.QueueEnvironment,
     selectedTab: DownloadTab,
     hasAnyTasks: Boolean,
@@ -741,12 +744,12 @@ private fun ColumnScope.DownloadsTaskGrid(
                     onOpen = { onOpenTask(task.id) },
                     onLongPress = { onLongPress(task) },
                     layout = layout,
-                    compact = settings.compactCards,
-                    showThumbnail = settings.showThumbnails,
+                    compact = compactCards,
+                    showThumbnail = showThumbnails,
                     onPause = { actions.pause(task.id) },
                     onResume = { actions.resume(task.id) },
                     onRetry = { actions.retry(task.id) },
-                    meteredAllowed = settings.meteredAllowed,
+                    meteredAllowed = meteredAllowed,
                     queueEnvironment = queueEnvironment,
                 )
             }
