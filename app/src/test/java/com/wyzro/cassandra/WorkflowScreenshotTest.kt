@@ -131,6 +131,7 @@ class WorkflowScreenshotTest {
 
     @Test
     fun perItemDialog() {
+        composeTestRule.mainClock.autoAdvance = false
         composeTestRule.setContent {
             CassandraTheme(settings = settings()) {
                 Surface(modifier = Modifier.fillMaxSize()) {
@@ -148,7 +149,7 @@ class WorkflowScreenshotTest {
                 }
             }
         }
-        ScreenshotFixture.capture(composeTestRule, "per-item-dialog")
+        ScreenshotFixture.capturePaused(composeTestRule, "per-item-dialog")
     }
 
     @Test
@@ -180,6 +181,7 @@ class WorkflowScreenshotTest {
     @Test
     @Config(sdk = [35], qualifiers = "w411dp-h1500dp-xxhdpi")
     fun aboutUpdateChannel() {
+        composeTestRule.mainClock.autoAdvance = false
         composeTestRule.setContent {
             CassandraTheme(settings = settings()) {
                 Surface(modifier = Modifier.fillMaxSize()) {
@@ -208,6 +210,6 @@ class WorkflowScreenshotTest {
                 }
             }
         }
-        ScreenshotFixture.capture(composeTestRule, "about-update-channel")
+        ScreenshotFixture.capturePaused(composeTestRule, "about-update-channel")
     }
 }

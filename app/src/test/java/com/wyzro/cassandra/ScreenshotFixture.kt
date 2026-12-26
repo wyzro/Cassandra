@@ -111,6 +111,12 @@ object ScreenshotFixture {
         rule.onRoot().captureGolden(name)
     }
 
+    /** For content whose animations never idle under Robolectric. */
+    fun capturePaused(rule: AndroidComposeTestRule<*, *>, name: String) {
+        rule.mainClock.advanceTimeBy(1_000)
+        rule.onRoot().captureGolden(name)
+    }
+
     private fun SemanticsNodeInteraction.captureGolden(name: String) {
         captureRoboImage(
             filePath = "src/test/snapshots/$name.png",
