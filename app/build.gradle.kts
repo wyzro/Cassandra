@@ -262,15 +262,6 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.android)
 
-    constraints {
-        implementation(libs.kotlin.stdlib)
-        implementation(libs.jackson.databind)
-        implementation(libs.jackson.core)
-        implementation(libs.jackson.annotations)
-        implementation(libs.commons.io)
-        implementation(libs.commons.compress)
-    }
-
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(platform(libs.androidx.compose.bom))

@@ -49,6 +49,17 @@ dependencies {
     implementation(libs.youtubedl.library)
     implementation(libs.youtubedl.ffmpeg)
     implementation(libs.youtubedl.aria2c)
+
+    // Pins for transitive versions pulled in by the yt-dlp libraries
+    // above, so upgrades stay explicit in the version catalog.
+    constraints {
+        implementation(libs.kotlin.stdlib)
+        implementation(libs.jackson.databind)
+        implementation(libs.jackson.core)
+        implementation(libs.jackson.annotations)
+        implementation(libs.commons.io)
+        implementation(libs.commons.compress)
+    }
 }
 
 detekt {
