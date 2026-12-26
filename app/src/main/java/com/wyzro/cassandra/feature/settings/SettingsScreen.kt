@@ -184,11 +184,11 @@ internal class SettingsActions(
     val updateEngine: () -> Unit,
     val writePendingBackup: (String?) -> Unit,
     val importBackupFrom: (String) -> Unit,
-    val pingPotProvider: (String, (PotPingResult) -> Unit) -> Unit,
-    val normalizePotProviderUrl: (String) -> String?,
-    val canInstallPackages: () -> Boolean,
-    val openPackageInstaller: (String) -> Boolean,
-    val openInstallPermissionSettings: () -> Boolean,
+    val pingPotProvider: (String, (PotPingResult) -> Unit) -> Unit = { _, _ -> },
+    val normalizePotProviderUrl: (String) -> String? = { null },
+    val canInstallPackages: () -> Boolean = { false },
+    val openPackageInstaller: (String) -> Boolean = { false },
+    val openInstallPermissionSettings: () -> Boolean = { false },
 )
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)

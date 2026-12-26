@@ -216,7 +216,7 @@ class IncognitoCleanupTest {
 
         val template = database.commandTemplates().getById("template")!!
         assertFalse(template.arguments.contains("command-secret"))
-        assertEquals("--password command-secret", template.decryptedArguments())
+        assertEquals("--password command-secret", template.decryptedArguments(secretVault))
         assertFalse(template.optionsJson.contains("header-secret"))
         assertEquals(
             "Authorization: Bearer header-secret",
