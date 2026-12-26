@@ -190,7 +190,10 @@ tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
         exclude("**/*ScreenshotTest.class")
     }
     // A hung test must fail the job, not consume the whole timeout.
-    timeout.set(Duration.ofMinutes(12))
+    timeout.set(Duration.ofMinutes(6))
+    testLogging {
+        events("started", "failed", "skipped")
+    }
     listOf(
         "http.proxyHost",
         "http.proxyPort",
