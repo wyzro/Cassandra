@@ -19,6 +19,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -31,6 +32,7 @@ class DownloadsController(
     private val tasks: TaskRepository,
     private val downloads: DownloadGateway,
     private val messages: MessageSink,
+    retentionDays: Flow<Int>,
 ) {
     /** Projection flows: no stored specification reaches list UI. */
     val queueTasks: StateFlow<List<TaskSummary>> = tasks.queueSummaries()
@@ -49,8 +51,10 @@ class DownloadsController(
         .distinctUntilChanged()
         .stateIn(scope, SharingStarted.WhileSubscribed(5_000), TaskListCounts())
 
-    val storageInsights: StateFlow<StorageInsights> = tasks.storageProjection()
-        .map { projection -> StorageInsights.from(projection) }
+    val storageInsights: StateFlow<StorageInsights> =
+        combine(tasks.storageProjection(), retentionDays) { projection, days ->
+            StorageInsights.from(projection, days, System.currentTimeMillis())
+        }
         .flowOn(Dispatchers.Default)
         .distinctUntilChanged()
         .stateIn(scope, SharingStarted.WhileSubscribed(5_000), StorageInsights())
@@ -73,6 +77,7 @@ class DownloadsController(
                     it.status == TaskStatus.FAILED || it.status == TaskStatus.CANCELED
                 },
                 duplicateRemovable = duplicates.flatMap { it.removable },
+                savedBytes = LibraryInsights.downloadedBytes(history),
             )
         }
         .flowOn(Dispatchers.Default)
@@ -133,6 +138,7 @@ data class DownloadsDerived(
     val completed: List<TaskSummary> = emptyList(),
     val failed: List<TaskSummary> = emptyList(),
     val duplicateRemovable: List<TaskSummary> = emptyList(),
+    val savedBytes: Long = 0,
 )
 
 data class StorageInsights(
@@ -141,10 +147,14 @@ data class StorageInsights(
     val queuedEstimateBytes: Long = 0,
     val reclaimableBytes: Long = 0,
     val failedIds: List<String> = emptyList(),
-    val completedTasks: List<TaskSummary> = emptyList(),
+    val retentionCandidates: List<TaskSummary> = emptyList(),
 ) {
     companion object {
-        fun from(projection: StorageProjection): StorageInsights {
+        fun from(
+            projection: StorageProjection,
+            retentionDays: Int,
+            nowMillis: Long,
+        ): StorageInsights {
             val groups = LibraryInsights.duplicateGroups(
                 projection.duplicateCandidates.map { it.toSummary() },
             )
@@ -154,7 +164,11 @@ data class StorageInsights(
                 queuedEstimateBytes = projection.totals.queuedEstimateBytes,
                 reclaimableBytes = groups.sumOf { it.reclaimableBytes },
                 failedIds = projection.failedIds,
-                completedTasks = projection.completedRows.map { it.toSummary() },
+                retentionCandidates = LibraryInsights.retentionCandidates(
+                    projection.completedRows.map { it.toSummary() },
+                    retentionDays,
+                    nowMillis,
+                ),
             )
         }
 

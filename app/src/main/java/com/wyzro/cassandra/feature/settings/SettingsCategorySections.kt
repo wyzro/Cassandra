@@ -1,67 +1,37 @@
 package com.wyzro.cassandra.feature.settings
 
-import com.wyzro.cassandra.core.model.TaskStatus
-import com.wyzro.cassandra.core.settings.AppSettings
-
-import com.wyzro.cassandra.core.model.TaskSummary
-
-import com.wyzro.cassandra.core.model.CookieProfileUi
-
-import androidx.compose.runtime.MutableState
-
-import androidx.compose.foundation.lazy.LazyListScope
-
-import androidx.activity.compose.ManagedActivityResultLauncher
-
-import android.content.res.Resources
-
 import android.content.Context
-
 import android.content.Intent
+import android.content.res.Resources
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
-import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.ManagedActivityResultLauncher
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Archive
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.BatteryChargingFull
 import androidx.compose.material.icons.filled.Bolt
-import androidx.compose.material.icons.filled.CleaningServices
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Circle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Cookie
 import androidx.compose.material.icons.filled.DarkMode
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Engineering
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Engineering
-import androidx.compose.material.icons.filled.FileDownload
-import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
@@ -72,108 +42,88 @@ import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Storage
-import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material.icons.filled.ViewAgenda
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Wifi
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.ListItem
+import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.wyzro.cassandra.R
-import com.wyzro.cassandra.ui.BackgroundActivity
-import com.wyzro.cassandra.ui.theme.AccentChoices
-import com.wyzro.cassandra.core.model.TemplateUi
-import com.wyzro.cassandra.core.model.ObservedSourceUi
+import com.wyzro.cassandra.core.model.CookieProfileUi
+import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.model.EngineState
 import com.wyzro.cassandra.core.model.PotPingResult
-import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.model.QualityPreset
+import com.wyzro.cassandra.core.model.TemplateUi
 import com.wyzro.cassandra.core.model.ThemeMode
 import com.wyzro.cassandra.core.model.UpdateChannel
+import com.wyzro.cassandra.core.settings.AppearanceSettings
+import com.wyzro.cassandra.core.settings.DestinationSettings
+import com.wyzro.cassandra.core.settings.EngineSettings
+import com.wyzro.cassandra.core.settings.GeneralSettings
+import com.wyzro.cassandra.core.settings.PrivacySettings
+import com.wyzro.cassandra.core.settings.QueueSettings
 import com.wyzro.cassandra.core.util.AppLanguage
 import com.wyzro.cassandra.core.util.Arguments
 import com.wyzro.cassandra.core.util.Formatting
-import com.wyzro.cassandra.core.util.LibraryInsights
-import com.wyzro.cassandra.feature.SettingsRoute
-import com.wyzro.cassandra.feature.SettingsState
 import com.wyzro.cassandra.feature.applyTemplate
 import com.wyzro.cassandra.feature.options.DownloadOptionsEditor
-import com.wyzro.cassandra.feature.options.DownloadOptionsSaver
+import com.wyzro.cassandra.ui.BackgroundActivity
 import com.wyzro.cassandra.ui.DropdownField
-import com.wyzro.cassandra.ui.StockSearchField
-import com.wyzro.cassandra.ui.AdaptivePage
-import com.wyzro.cassandra.ui.EmptyState
 import com.wyzro.cassandra.ui.MediaThumbnail
-import com.wyzro.cassandra.ui.PageTopBar
 import com.wyzro.cassandra.ui.SectionTitle
 import com.wyzro.cassandra.ui.SettingRow
 import com.wyzro.cassandra.ui.SettingSwitch
 import com.wyzro.cassandra.ui.SettingsGroup
-import com.wyzro.cassandra.ui.StatusChip
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.ui.text.input.KeyboardType
-import kotlinx.coroutines.Dispatchers
+import com.wyzro.cassandra.ui.StockSearchField
+import com.wyzro.cassandra.ui.theme.AccentChoices
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.TopAppBarScrollBehavior
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.material3.ElevatedCard
-import androidx.compose.material3.ListItemDefaults
-
-
 
 @Composable
 internal fun SettingsSearchField(
-    searchQueryState: MutableState<String>,
+    searchQuery: String,
+    onSearchQueryChange: (String) -> Unit,
 ) {
-    var searchQuery by searchQueryState
     StockSearchField(
         value = searchQuery,
-        onValueChange = { searchQuery = it },
+        onValueChange = onSearchQueryChange,
         modifier = Modifier.fillMaxWidth(),
         placeholder = stringResource(R.string.settings_search_placeholder),
         leadingIcon = {
@@ -181,7 +131,7 @@ internal fun SettingsSearchField(
         },
         trailingIcon = {
             if (searchQuery.isNotBlank()) {
-                IconButton(onClick = { searchQuery = "" }) {
+                IconButton(onClick = { onSearchQueryChange("") }) {
                     Icon(
                         Icons.Filled.Close,
                         contentDescription = stringResource(
@@ -196,13 +146,11 @@ internal fun SettingsSearchField(
 
 @Composable
 internal fun SettingsCategoryList(
-    selectedCategoryNameState: MutableState<String?>,
-    advancedExpandedState: MutableState<Boolean>,
+    onCategorySelected: (String) -> Unit,
+    onAdvancedExpandedChange: (Boolean) -> Unit,
     cookieCount: Int = 0,
     onOpenCookieProfiles: () -> Unit = {},
 ) {
-    var selectedCategoryName by selectedCategoryNameState
-    var advancedExpanded by advancedExpandedState
     SettingsGroup {
         SettingsCategory.entries.forEach { category ->
             SettingRow(
@@ -220,11 +168,11 @@ internal fun SettingsCategoryList(
                     categorySubtitle(category)
                 },
                 onClick = {
-                    advancedExpanded = false
+                    onAdvancedExpandedChange(false)
                     if (category == SettingsCategory.COOKIES) {
                         onOpenCookieProfiles()
                     } else {
-                        selectedCategoryName = category.name
+                        onCategorySelected(category.name)
                     }
                 },
             )
@@ -234,14 +182,12 @@ internal fun SettingsCategoryList(
 
 @Composable
 internal fun SettingsSearchResults(
-    searchQueryState: MutableState<String>,
-    selectedCategoryNameState: MutableState<String?>,
-    advancedExpandedState: MutableState<Boolean>,
+    searchQuery: String,
+    onSearchQueryChange: (String) -> Unit,
+    onCategorySelected: (String) -> Unit,
+    onAdvancedExpandedChange: (Boolean) -> Unit,
     onOpenCookieProfiles: () -> Unit,
 ) {
-    var searchQuery by searchQueryState
-    var selectedCategoryName by selectedCategoryNameState
-    var advancedExpanded by advancedExpandedState
     val searchEntries = settingsSearchEntries.map { it to stringResource(it.titleRes) }
     val normalizedQuery = searchQuery.trim().lowercase()
     val matchingEntries = searchEntries.filter { (entry, title) ->
@@ -274,12 +220,12 @@ internal fun SettingsSearchResults(
                         categoryLabel(entry.category)
                     },
                     onClick = {
-                        searchQuery = ""
+                        onSearchQueryChange("")
                         if (entry.opensCookieProfiles) {
                             onOpenCookieProfiles()
                         } else {
-                            if (entry.advanced) advancedExpanded = true
-                            selectedCategoryName = entry.category.name
+                            if (entry.advanced) onAdvancedExpandedChange(true)
+                            onCategorySelected(entry.category.name)
                         }
                     },
                 )
@@ -290,32 +236,31 @@ internal fun SettingsSearchResults(
 
 @Composable
 internal fun SettingsDownloadsSection(
-    settings: AppSettings,
+    destination: DestinationSettings,
     cookieProfiles: List<CookieProfileUi>,
     templates: List<TemplateUi>,
     resources: Resources,
-    defaultOptionsState: MutableState<DownloadOptions>,
-    showDefaultOptionsState: MutableState<Boolean>,
-    destinationTargetState: MutableState<String>,
+    defaultOptions: DownloadOptions,
+    onDefaultOptionsChange: (DownloadOptions) -> Unit,
+    showDefaultOptions: Boolean,
+    onShowDefaultOptionsChange: (Boolean) -> Unit,
+    onDestinationTargetChange: (String) -> Unit,
     destinationLauncher: ManagedActivityResultLauncher<Uri?, Uri?>,
     actions: SettingsActions,
 ) {
-    var defaultOptions by defaultOptionsState
-    var showDefaultOptions by showDefaultOptionsState
-    var destinationTarget by destinationTargetState
     SectionTitle(stringResource(R.string.nav_downloads))
     SettingsGroup {
         DestinationRow(
             icon = Icons.Filled.FolderOpen,
             title = stringResource(R.string.ui_download_folder),
-            subtitle = settings.destinationLabel,
-            resetTitle = if (settings.destinationUri.isNotBlank()) {
+            subtitle = destination.destinationLabel,
+            resetTitle = if (destination.destinationUri.isNotBlank()) {
                 stringResource(R.string.ui_use_download_cassandra)
             } else {
                 null
             },
             onPick = {
-                destinationTarget = "default"
+                onDestinationTargetChange("default")
                 destinationLauncher.launch(null)
             },
             onReset = {
@@ -330,16 +275,16 @@ internal fun SettingsDownloadsSection(
         DestinationRow(
             icon = Icons.Filled.Movie,
             title = stringResource(R.string.ui_video_folder),
-            subtitle = settings.videoDestinationLabel.ifBlank {
+            subtitle = destination.videoDestinationLabel.ifBlank {
                 stringResource(R.string.ui_same_as_download_folder)
             },
-            resetTitle = if (settings.videoDestinationUri.isNotBlank()) {
+            resetTitle = if (destination.videoDestinationUri.isNotBlank()) {
                 stringResource(R.string.ui_use_download_folder_for_video)
             } else {
                 null
             },
             onPick = {
-                destinationTarget = "video"
+                onDestinationTargetChange("video")
                 destinationLauncher.launch(null)
             },
             onReset = {
@@ -351,16 +296,16 @@ internal fun SettingsDownloadsSection(
         DestinationRow(
             icon = Icons.Filled.MusicNote,
             title = stringResource(R.string.ui_audio_folder),
-            subtitle = settings.audioDestinationLabel.ifBlank {
+            subtitle = destination.audioDestinationLabel.ifBlank {
                 stringResource(R.string.ui_same_as_download_folder)
             },
-            resetTitle = if (settings.audioDestinationUri.isNotBlank()) {
+            resetTitle = if (destination.audioDestinationUri.isNotBlank()) {
                 stringResource(R.string.ui_use_download_folder_for_audio)
             } else {
                 null
             },
             onPick = {
-                destinationTarget = "audio"
+                onDestinationTargetChange("audio")
                 destinationLauncher.launch(null)
             },
             onReset = {
@@ -377,7 +322,7 @@ internal fun SettingsDownloadsSection(
                 } else {
                     stringResource(R.string.ui_edit)
                 },
-            onClick = { showDefaultOptions = !showDefaultOptions },
+            onClick = { onShowDefaultOptionsChange(!showDefaultOptions) },
         )
     }
     if (showDefaultOptions) {
@@ -386,7 +331,7 @@ internal fun SettingsDownloadsSection(
             Column(modifier = Modifier.padding(vertical = 8.dp)) {
                 DownloadOptionsEditor(
                     options = defaultOptions,
-                    onOptionsChange = { defaultOptions = it },
+                    onOptionsChange = onDefaultOptionsChange,
                     cookieProfiles = cookieProfiles,
                     templates = templates,
                     onApplyTemplate = { template ->
@@ -395,13 +340,13 @@ internal fun SettingsDownloadsSection(
                         if (error != null) {
                             actions.showMessage(error)
                         } else {
-                            defaultOptions = candidate
+                            onDefaultOptionsChange(candidate)
                         }
                     },
                 )
                 Spacer(Modifier.height(16.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    FilledTonalButton(onClick = { defaultOptions = DownloadOptions() },
+                    FilledTonalButton(onClick = { onDefaultOptionsChange(DownloadOptions()) },
                         modifier = Modifier.weight(1f),
                     ) {
                         Text(stringResource(R.string.ui_reset))
@@ -463,7 +408,8 @@ private fun BackgroundActivityRow() {
 
 @Composable
 internal fun SettingsDownloadsBehaviorSection(
-    settings: AppSettings,
+    queue: QueueSettings,
+    general: GeneralSettings,
     actions: SettingsActions,
 ) {
     SettingsGroup {
@@ -472,7 +418,7 @@ internal fun SettingsDownloadsBehaviorSection(
             DropdownField(
                 label = stringResource(R.string.ui_quick_download_quality),
                 value = runCatching {
-                    QualityPreset.valueOf(settings.quickDownloadPreset)
+                    QualityPreset.valueOf(general.quickDownloadPreset)
                 }.getOrDefault(QualityPreset.BEST),
                 options = QualityPreset.entries
                     .filter { it != QualityPreset.CUSTOM_FORMAT },
@@ -493,7 +439,7 @@ internal fun SettingsDownloadsBehaviorSection(
             icon = Icons.Filled.Bolt,
             title = stringResource(R.string.ui_ask_before_quick_download),
             subtitle = stringResource(R.string.ui_show_format_choices_when_another_app_shares_a_li),
-            checked = settings.askBeforeQuickDownload,
+            checked = general.askBeforeQuickDownload,
             onCheckedChange = { checked ->
                 actions.updateSettings {
                     it.copy(askBeforeQuickDownload = checked)
@@ -504,7 +450,7 @@ internal fun SettingsDownloadsBehaviorSection(
             Text(
                 stringResource(
                     R.string.settings_concurrent_downloads,
-                    settings.maxConcurrentDownloads,
+                    queue.maxConcurrentDownloads,
                 ),
                 style = MaterialTheme.typography.bodyLarge,
             )
@@ -514,7 +460,7 @@ internal fun SettingsDownloadsBehaviorSection(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Slider(
-                value = settings.maxConcurrentDownloads.toFloat(),
+                value = queue.maxConcurrentDownloads.toFloat(),
                 onValueChange = { value ->
                     actions.updateSettings {
                         it.copy(
@@ -529,7 +475,7 @@ internal fun SettingsDownloadsBehaviorSection(
         SettingSwitch(
             icon = Icons.Filled.Wifi,
             title = stringResource(R.string.ui_wi_fi_only_by_default),
-            checked = settings.wifiOnly,
+            checked = queue.wifiOnly,
             onCheckedChange = { checked ->
                 actions.updateSettings { it.copy(wifiOnly = checked) }
             },
@@ -537,7 +483,7 @@ internal fun SettingsDownloadsBehaviorSection(
         SettingSwitch(
             icon = Icons.Filled.BatteryChargingFull,
             title = stringResource(R.string.ui_charging_only_by_default),
-            checked = settings.chargingOnly,
+            checked = queue.chargingOnly,
             onCheckedChange = { checked ->
                 actions.updateSettings { it.copy(chargingOnly = checked) }
             },
@@ -545,7 +491,7 @@ internal fun SettingsDownloadsBehaviorSection(
         SettingSwitch(
             icon = Icons.Filled.Link,
             title = stringResource(R.string.ui_allow_metered_networks),
-            checked = settings.meteredAllowed,
+            checked = queue.meteredAllowed,
             onCheckedChange = { checked ->
                 actions.updateSettings { it.copy(meteredAllowed = checked) }
             },
@@ -553,12 +499,12 @@ internal fun SettingsDownloadsBehaviorSection(
         SettingSwitch(
             icon = Icons.Filled.Refresh,
             title = stringResource(R.string.ui_automatic_retry),
-            checked = settings.autoRetry,
+            checked = queue.autoRetry,
             onCheckedChange = { checked ->
                 actions.updateSettings { it.copy(autoRetry = checked) }
             },
         )
-        if (settings.autoRetry) {
+        if (queue.autoRetry) {
             Column(
                 modifier = Modifier.padding(
                     horizontal = 18.dp,
@@ -567,7 +513,7 @@ internal fun SettingsDownloadsBehaviorSection(
             ) {
                 DropdownField(
                     label = stringResource(R.string.ui_maximum_automatic_retries),
-                    value = settings.maxAutoRetries,
+                    value = queue.maxAutoRetries,
                     options = listOf(1, 2, 3, 5, 8, 10),
                     optionLabel = { it.toString() },
                     onValueChange = { value ->
@@ -583,7 +529,8 @@ internal fun SettingsDownloadsBehaviorSection(
 
 @Composable
 internal fun SettingsDownloadsNetworkSection(
-    settings: AppSettings,
+    queue: QueueSettings,
+    privacy: PrivacySettings,
     actions: SettingsActions,
 ) {
     SettingsGroup {
@@ -591,7 +538,7 @@ internal fun SettingsDownloadsNetworkSection(
             icon = Icons.Filled.Wifi,
             title = stringResource(R.string.settings_auto_wifi_heavy),
             subtitle = stringResource(R.string.settings_auto_wifi_heavy_sub),
-            checked = settings.autoWifiForHeavy,
+            checked = queue.autoWifiForHeavy,
             onCheckedChange = { checked ->
                 actions.updateSettings { it.copy(autoWifiForHeavy = checked) }
             },
@@ -599,7 +546,7 @@ internal fun SettingsDownloadsNetworkSection(
         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
             DropdownField(
                 label = stringResource(R.string.settings_storage_budget),
-                value = settings.storageBudgetGb,
+                value = privacy.storageBudgetGb,
                 options = listOf(0, 2, 5, 10, 20, 50, 100),
                 optionLabel = { it.toString() },
                 onValueChange = { value ->
@@ -609,7 +556,7 @@ internal fun SettingsDownloadsNetworkSection(
             Spacer(Modifier.height(12.dp))
             DropdownField(
                 label = stringResource(R.string.settings_retention),
-                value = settings.retentionDays,
+                value = privacy.retentionDays,
                 options = listOf(0, 7, 30, 90, 180, 365),
                 optionLabel = { it.toString() },
                 onValueChange = { value ->
@@ -622,15 +569,15 @@ internal fun SettingsDownloadsNetworkSection(
 
 @Composable
 internal fun SettingsAppearanceSection(
-    settings: AppSettings,
+    appearance: AppearanceSettings,
     context: Context,
     actions: SettingsActions,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        AppearancePreview(settings = settings)
+        AppearancePreview()
 
         AccentSelectionRow(
-            settings = settings,
+            appearance = appearance,
             onSelect = { choice ->
                 actions.updateSettings {
                     it.copy(seedColorArgb = choice.argb, dynamicColor = false)
@@ -645,7 +592,7 @@ internal fun SettingsAppearanceSection(
                 subtitle = stringResource(
                     R.string.ui_material_you_wallpaper_colors_on_android_12_olde,
                 ),
-                checked = settings.dynamicColor &&
+                checked = appearance.dynamicColor &&
                     Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
                 onCheckedChange = { checked ->
                     actions.updateSettings { it.copy(dynamicColor = checked) }
@@ -657,16 +604,16 @@ internal fun SettingsAppearanceSection(
                 title = stringResource(R.string.appearance_dark_theme),
                 subtitle = stringResource(
                     if (
-                        settings.themeMode == ThemeMode.DARK ||
-                        settings.themeMode == ThemeMode.AMOLED
+                        appearance.themeMode == ThemeMode.DARK ||
+                        appearance.themeMode == ThemeMode.AMOLED
                     ) {
                         R.string.state_on
                     } else {
                         R.string.adv_off
                     },
                 ),
-                checked = settings.themeMode == ThemeMode.DARK ||
-                    settings.themeMode == ThemeMode.AMOLED,
+                checked = appearance.themeMode == ThemeMode.DARK ||
+                    appearance.themeMode == ThemeMode.AMOLED,
                 onCheckedChange = { checked ->
                     actions.updateSettings {
                         it.copy(
@@ -683,7 +630,7 @@ internal fun SettingsAppearanceSection(
 
         DropdownField(
             label = stringResource(R.string.appearance_theme_mode),
-            value = settings.themeMode,
+            value = appearance.themeMode,
             options = ThemeMode.entries,
             optionLabel = { mode ->
                 mode.name.lowercase().replaceFirstChar { it.uppercase() }
@@ -723,7 +670,7 @@ internal fun SettingsAppearanceSection(
             SettingSwitch(
                 icon = Icons.Filled.ViewAgenda,
                 title = stringResource(R.string.ui_compact_download_cards),
-                checked = settings.compactCards,
+                checked = appearance.compactCards,
                 onCheckedChange = { checked ->
                     actions.updateSettings { it.copy(compactCards = checked) }
                 },
@@ -731,7 +678,7 @@ internal fun SettingsAppearanceSection(
             SettingSwitch(
                 icon = Icons.Filled.Visibility,
                 title = stringResource(R.string.ui_show_thumbnails),
-                checked = settings.showThumbnails,
+                checked = appearance.showThumbnails,
                 onCheckedChange = { checked ->
                     actions.updateSettings { it.copy(showThumbnails = checked) }
                 },
@@ -741,7 +688,7 @@ internal fun SettingsAppearanceSection(
 }
 
 @Composable
-private fun AppearancePreview(settings: AppSettings) {
+private fun AppearancePreview() {
     ElevatedCard(modifier = Modifier.fillMaxWidth()) {
         ListItem(
             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
@@ -795,12 +742,12 @@ private fun AppearancePreview(settings: AppSettings) {
 
 @Composable
 private fun AccentSelectionRow(
-    settings: AppSettings,
+    appearance: AppearanceSettings,
     onSelect: (com.wyzro.cassandra.ui.theme.AccentChoice) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
-    val selectedChoice = AccentChoices.firstOrNull { it.argb == settings.seedColorArgb }
-    val selectedLabel = if (settings.dynamicColor) {
+    val selectedChoice = AccentChoices.firstOrNull { it.argb == appearance.seedColorArgb }
+    val selectedLabel = if (appearance.dynamicColor) {
         stringResource(R.string.ui_dynamic_color)
     } else {
         selectedChoice?.let { stringResource(it.nameRes) }
@@ -814,10 +761,10 @@ private fun AccentSelectionRow(
                 Icon(
                     Icons.Filled.Circle,
                     contentDescription = null,
-                    tint = if (settings.dynamicColor) {
+                    tint = if (appearance.dynamicColor) {
                         MaterialTheme.colorScheme.primary
                     } else {
-                        Color(settings.seedColorArgb)
+                        Color(appearance.seedColorArgb)
                     },
                 )
             },
@@ -833,8 +780,8 @@ private fun AccentSelectionRow(
             onDismissRequest = { expanded = false },
         ) {
             AccentChoices.forEach { choice ->
-                val selected = !settings.dynamicColor &&
-                    settings.seedColorArgb == choice.argb
+                val selected = !appearance.dynamicColor &&
+                    appearance.seedColorArgb == choice.argb
                 DropdownMenuItem(
                     text = { Text(stringResource(choice.nameRes)) },
                     leadingIcon = {
@@ -859,7 +806,8 @@ private fun AccentSelectionRow(
 
 @Composable
 internal fun SettingsAccessibilitySection(
-    settings: AppSettings,
+    appearance: AppearanceSettings,
+    general: GeneralSettings,
     actions: SettingsActions,
 ) {
     SectionTitle(stringResource(R.string.settings_accessibility))
@@ -868,7 +816,7 @@ internal fun SettingsAccessibilitySection(
             icon = Icons.Filled.Subtitles,
             title = stringResource(R.string.a11y_caption_first),
             subtitle = stringResource(R.string.a11y_caption_first_sub),
-            checked = settings.captionFirst,
+            checked = general.captionFirst,
             onCheckedChange = { checked ->
                 actions.updateSettings { it.copy(captionFirst = checked) }
             },
@@ -876,7 +824,7 @@ internal fun SettingsAccessibilitySection(
         SettingSwitch(
             icon = Icons.Filled.Visibility,
             title = stringResource(R.string.a11y_high_contrast),
-            checked = settings.highContrast,
+            checked = appearance.highContrast,
             onCheckedChange = { checked ->
                 actions.updateSettings { it.copy(highContrast = checked) }
             },
@@ -884,7 +832,7 @@ internal fun SettingsAccessibilitySection(
         SettingSwitch(
             icon = Icons.Filled.Refresh,
             title = stringResource(R.string.a11y_reduce_motion),
-            checked = settings.reduceMotion,
+            checked = appearance.reduceMotion,
             onCheckedChange = { checked ->
                 actions.updateSettings { it.copy(reduceMotion = checked) }
             },
@@ -894,7 +842,8 @@ internal fun SettingsAccessibilitySection(
 
 @Composable
 internal fun SettingsPrivacySection(
-    settings: AppSettings,
+    privacy: PrivacySettings,
+    queue: QueueSettings,
     context: Context,
     actions: SettingsActions,
 ) {
@@ -903,7 +852,7 @@ internal fun SettingsPrivacySection(
             icon = Icons.Filled.VisibilityOff,
             title = stringResource(R.string.ui_incognito_downloads),
             subtitle = stringResource(R.string.ui_suppress_stored_logs_thumbnails_and_finished_his),
-            checked = settings.incognito,
+            checked = privacy.incognito,
             onCheckedChange = { checked ->
                 actions.updateSettings { it.copy(incognito = checked) }
             },
@@ -911,7 +860,7 @@ internal fun SettingsPrivacySection(
         SettingSwitch(
             icon = Icons.Filled.Notifications,
             title = stringResource(R.string.ui_download_notifications),
-            checked = settings.notificationsEnabled,
+            checked = queue.notificationsEnabled,
             onCheckedChange = { checked ->
                 actions.updateSettings {
                     it.copy(notificationsEnabled = checked)
@@ -938,7 +887,7 @@ internal fun SettingsPrivacySection(
             icon = Icons.Filled.Lock,
             title = stringResource(R.string.ui_secure_screen),
             subtitle = stringResource(R.string.ui_block_screenshots_and_hide_cassandra_in_recent_a),
-            checked = settings.secureScreen,
+            checked = privacy.secureScreen,
             onCheckedChange = { checked ->
                 actions.updateSettings { it.copy(secureScreen = checked) }
             },
@@ -947,13 +896,13 @@ internal fun SettingsPrivacySection(
             icon = Icons.Filled.History,
             title = stringResource(R.string.ui_keep_download_history),
             subtitle = stringResource(R.string.ui_turning_this_off_clears_finished_history_now),
-            checked = settings.keepHistory,
+            checked = privacy.keepHistory,
             onCheckedChange = { checked ->
                 actions.updateSettings { it.copy(keepHistory = checked) }
                 if (!checked) actions.clearHistory()
             },
         )
-        if (settings.keepHistory) {
+        if (privacy.keepHistory) {
             Column(
                 modifier = Modifier.padding(
                     horizontal = 18.dp,
@@ -962,7 +911,7 @@ internal fun SettingsPrivacySection(
             ) {
                 DropdownField(
                     label = stringResource(R.string.ui_history_limit),
-                    value = settings.historyLimit,
+                    value = privacy.historyLimit,
                     options = listOf(100, 250, 500, 1000, 5000),
                     optionLabel = { "$it items" },
                     onValueChange = { value ->
@@ -976,7 +925,7 @@ internal fun SettingsPrivacySection(
         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
             DropdownField(
                 label = stringResource(R.string.ui_log_retention),
-                value = settings.logRetentionDays,
+                value = privacy.logRetentionDays,
                 options = listOf(1, 3, 7, 14, 30, 90),
                 optionLabel = { "$it days" },
                 onValueChange = { value ->
@@ -991,10 +940,10 @@ internal fun SettingsPrivacySection(
 
 @Composable
 internal fun SettingsAdvancedToggle(
-    advancedExpandedState: MutableState<Boolean>,
+    advancedExpanded: Boolean,
+    onAdvancedExpandedChange: (Boolean) -> Unit,
 ) {
-    var advancedExpanded by advancedExpandedState
-    FilledTonalButton(onClick = { advancedExpanded = !advancedExpanded },
+    FilledTonalButton(onClick = { onAdvancedExpandedChange(!advancedExpanded) },
         modifier = Modifier.fillMaxWidth(),
     ) {
         Text(stringResource(R.string.settings_advanced))
@@ -1009,7 +958,7 @@ internal fun SettingsAdvancedToggle(
 
 @Composable
 internal fun SettingsEngineSection(
-    settings: AppSettings,
+    engine: EngineSettings,
     engineState: EngineState,
     actions: SettingsActions,
 ) {
@@ -1020,7 +969,7 @@ internal fun SettingsEngineSection(
             title = stringResource(R.string.ui_yt_dlp),
             subtitle = buildList {
                 add(
-                    settings.engineVersion.ifBlank {
+                    engine.engineVersion.ifBlank {
                         "Bundled version will appear after initialization"
                     },
                 )
@@ -1034,10 +983,10 @@ internal fun SettingsEngineSection(
                         EngineState.FAILED -> "Initialization failed"
                     },
                 )
-                if (settings.engineLastCheckedMillis > 0) {
+                if (engine.engineLastCheckedMillis > 0) {
                     add(
                         "checked " +
-                            Formatting.dateTime(settings.engineLastCheckedMillis),
+                            Formatting.dateTime(engine.engineLastCheckedMillis),
                     )
                 }
             }.joinToString(" · "),
@@ -1045,7 +994,7 @@ internal fun SettingsEngineSection(
         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
             DropdownField(
                 label = stringResource(R.string.ui_update_channel),
-                value = settings.updateChannel,
+                value = engine.updateChannel,
                 options = UpdateChannel.entries,
                 optionLabel = { channel ->
                     channel.name
@@ -1069,7 +1018,7 @@ internal fun SettingsEngineSection(
             icon = Icons.Filled.Refresh,
             title = stringResource(R.string.ui_check_for_engine_updates),
             subtitle = stringResource(R.string.ui_check_once_per_day_while_connected),
-            checked = settings.autoCheckEngineUpdates,
+            checked = engine.autoCheckEngineUpdates,
             onCheckedChange = { checked ->
                 actions.updateSettings {
                     it.copy(autoCheckEngineUpdates = checked)
@@ -1080,14 +1029,14 @@ internal fun SettingsEngineSection(
             icon = Icons.Filled.Bolt,
             title = stringResource(R.string.ui_update_engine_automatically),
             subtitle = stringResource(R.string.ui_apply_updates_only_when_no_download_is_active),
-            checked = settings.autoUpdateEngine,
+            checked = engine.autoUpdateEngine,
             onCheckedChange = { checked ->
                 actions.updateSettings {
                     it.copy(autoUpdateEngine = checked)
                 }
             },
         )
-        PotProviderSettings(settings = settings, actions = actions)
+        PotProviderSettings(engine = engine, actions = actions)
         Row(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -1113,22 +1062,22 @@ internal fun SettingsEngineSection(
  */
 @Composable
 internal fun PotProviderSettings(
-    settings: AppSettings,
+    engine: EngineSettings,
     actions: SettingsActions,
 ) {
     val scope = rememberCoroutineScope()
-    var baseUrlText by rememberSaveable { mutableStateOf(settings.potProviderBaseUrl) }
+    var baseUrlText by rememberSaveable { mutableStateOf(engine.potProviderBaseUrl) }
     var baseUrlDirty by rememberSaveable { mutableStateOf(false) }
     var lastSyncedUrl by rememberSaveable {
-        mutableStateOf(settings.potProviderBaseUrl)
+        mutableStateOf(engine.potProviderBaseUrl)
     }
     var pingState by rememberSaveable { mutableStateOf("idle") }
     // Follow external changes (initial load, backup import) unless the
     // user is mid-edit; local edits persist after a short pause.
-    LaunchedEffect(settings.potProviderBaseUrl) {
-        if (settings.potProviderBaseUrl != lastSyncedUrl && !baseUrlDirty) {
-            baseUrlText = settings.potProviderBaseUrl
-            lastSyncedUrl = settings.potProviderBaseUrl
+    LaunchedEffect(engine.potProviderBaseUrl) {
+        if (engine.potProviderBaseUrl != lastSyncedUrl && !baseUrlDirty) {
+            baseUrlText = engine.potProviderBaseUrl
+            lastSyncedUrl = engine.potProviderBaseUrl
         }
     }
     LaunchedEffect(baseUrlText) {
@@ -1145,7 +1094,7 @@ internal fun PotProviderSettings(
         icon = Icons.Filled.Link,
         title = stringResource(R.string.pot_provider_title),
         subtitle = stringResource(R.string.pot_provider_subtitle),
-        checked = settings.potProviderEnabled,
+        checked = engine.potProviderEnabled,
         onCheckedChange = { checked ->
             val value = baseUrlText.trim()
             actions.updateSettings {
@@ -1206,7 +1155,7 @@ internal fun PotProviderSettings(
                 Text(stringResource(R.string.pot_provider_test))
             }
             val statusText = when {
-                settings.potProviderEnabled && normalizedUrl == null ->
+                engine.potProviderEnabled && normalizedUrl == null ->
                     stringResource(R.string.pot_status_needs_url)
                 pingState == "testing" ->
                     stringResource(R.string.pot_status_testing)

@@ -105,7 +105,7 @@ class WorkflowScreenshotTest {
             ),
         )
         composeTestRule.setContent {
-            CassandraTheme(settings = settings()) {
+            CassandraTheme(appearance = settings().appearance) {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     PreviewContent(
                         url = "https://example.com/playlist",
@@ -134,7 +134,7 @@ class WorkflowScreenshotTest {
     fun perItemDialog() {
         composeTestRule.mainClock.autoAdvance = false
         composeTestRule.activity.setContent {
-            CassandraTheme(settings = settings()) {
+            CassandraTheme(appearance = settings().appearance) {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     PerItemOverrideDialog(
                         title = "Deep dive: formats and presets",
@@ -156,7 +156,7 @@ class WorkflowScreenshotTest {
     @Test
     fun settingsAutomation() {
         composeTestRule.setContent {
-            CassandraTheme(settings = settings()) {
+            CassandraTheme(appearance = settings().appearance) {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     Column(
                         modifier = Modifier
@@ -165,7 +165,7 @@ class WorkflowScreenshotTest {
                             .padding(16.dp),
                     ) {
                         SettingsAutomationSection(
-                            settings = settings().copy(
+                            general = settings().general.copy(
                                 automationEnabled = true,
                                 automationToken =
                                     "screenshot-fixture-token-0123456789abcd",
@@ -183,7 +183,7 @@ class WorkflowScreenshotTest {
     @Config(sdk = [35], qualifiers = "w411dp-h1000dp-xxhdpi")
     fun aboutUpdateChannel() {
         composeTestRule.setContent {
-            CassandraTheme(settings = settings()) {
+            CassandraTheme(appearance = settings().appearance) {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     Column(
                         modifier = Modifier
@@ -192,9 +192,8 @@ class WorkflowScreenshotTest {
                             .padding(horizontal = 16.dp),
                     ) {
                         AboutSection(
-                            settings = settings().copy(
-                                appUpdateChannel = AppUpdateChannel.BETA,
-                            ),
+                            engineVersion = settings().engineVersion,
+                            appUpdateChannel = AppUpdateChannel.BETA,
                             appVersion = "1.1.0",
                             availableBytes = 12_000_000_000,
                             appUpdate = AppUpdateState(),

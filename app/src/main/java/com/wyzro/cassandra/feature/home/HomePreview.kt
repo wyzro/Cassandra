@@ -1,11 +1,6 @@
 package com.wyzro.cassandra.feature.home
 
-import com.wyzro.cassandra.core.model.TemplateUi
-
-import com.wyzro.cassandra.core.model.CookieProfileUi
-
-import androidx.compose.runtime.MutableState
-
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,7 +11,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -28,14 +22,16 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ElevatedCard
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -50,37 +46,35 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.wyzro.cassandra.feature.applyTemplate
-import com.wyzro.cassandra.feature.options.DownloadOptionsSaver
 import com.wyzro.cassandra.R
+import com.wyzro.cassandra.core.model.CookieProfileUi
+import com.wyzro.cassandra.core.model.DeArrowBranding
 import com.wyzro.cassandra.core.model.DownloadMode
 import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.model.MediaMetadata
-import com.wyzro.cassandra.core.model.DeArrowBranding
-import com.wyzro.cassandra.core.model.SponsorSegment
 import com.wyzro.cassandra.core.model.PlaylistEntry
+import com.wyzro.cassandra.core.model.SponsorSegment
+import com.wyzro.cassandra.core.model.TemplateUi
 import com.wyzro.cassandra.core.util.Arguments
 import com.wyzro.cassandra.core.util.Formatting
+import com.wyzro.cassandra.feature.applyTemplate
 import com.wyzro.cassandra.feature.options.DownloadOptionsEditor
+import com.wyzro.cassandra.feature.options.DownloadOptionsSaver
 import com.wyzro.cassandra.ui.DropdownField
-import com.wyzro.cassandra.ui.StockSearchField
 import com.wyzro.cassandra.ui.MediaThumbnail
 import com.wyzro.cassandra.ui.SectionTitle
+import com.wyzro.cassandra.ui.StockSearchField
 import java.util.Calendar
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
-import androidx.compose.runtime.setValue
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.Role
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun PreviewContent(
@@ -236,7 +230,8 @@ internal fun PreviewContent(
         PreviewPlaylistSection(
             metadata = metadata,
             selectedIds = selectedIds,
-            playlistSearchState = playlistSearchState,
+            playlistSearch = playlistSearch,
+            onPlaylistSearchChange = { playlistSearch = it },
             visibleEntries = visibleEntries,
             selectedIdSet = selectedIdSet,
             selectedEntries = selectedEntries,
@@ -262,12 +257,15 @@ internal fun PreviewContent(
             reduceMotion = reduceMotion,
             onMessage = onMessage,
             state = PreviewOptionsState(
-                options = optionsState,
-                scheduledAt = scheduledAtState,
-                wifiChoice = wifiChoiceState,
-                chargingChoice = chargingChoiceState,
-                showDatePicker = showDatePickerState,
-                scheduleChoice = scheduleChoiceState,
+                options = options,
+                onOptionsChange = { options = it },
+                scheduledAt = scheduledAt,
+                onScheduledAtChange = { scheduledAt = it },
+                onWifiChoiceChange = { wifiChoice = it },
+                onChargingChoiceChange = { chargingChoice = it },
+                onShowDatePickerChange = { showDatePicker = it },
+                scheduleChoice = scheduleChoice,
+                onScheduleChoiceChange = { scheduleChoice = it },
             ),
             wifiOnly = wifiOnly,
             chargingOnly = chargingOnly,
@@ -307,10 +305,14 @@ internal fun PreviewContent(
 
     PreviewSchedulePickers(
         state = PreviewScheduleState(
-            scheduledAt = scheduledAtState,
-            showDatePicker = showDatePickerState,
-            showTimePicker = showTimePickerState,
-            pendingDateMillis = pendingDateMillisState,
+            scheduledAt = scheduledAt,
+            onScheduledAtChange = { scheduledAt = it },
+            showDatePicker = showDatePicker,
+            onShowDatePickerChange = { showDatePicker = it },
+            showTimePicker = showTimePicker,
+            onShowTimePickerChange = { showTimePicker = it },
+            pendingDateMillis = pendingDateMillis,
+            onPendingDateMillisChange = { pendingDateMillis = it },
         ),
     )
 }
@@ -396,7 +398,8 @@ internal fun PreviewHeader(
 internal fun PreviewPlaylistSection(
     metadata: MediaMetadata,
     selectedIds: MutableList<String>,
-    playlistSearchState: MutableState<String>,
+    playlistSearch: String,
+    onPlaylistSearchChange: (String) -> Unit,
     visibleEntries: List<PlaylistEntry>,
     selectedIdSet: Set<String>,
     selectedEntries: List<PlaylistEntry>,
@@ -405,7 +408,6 @@ internal fun PreviewPlaylistSection(
     onSortChange: (PlaylistSort) -> Unit = {},
     onEditItem: (PlaylistEntry) -> Unit = {},
 ) {
-    var playlistSearch by playlistSearchState
     if (metadata.isPlaylist) {
         SectionTitle(
             stringResource(R.string.preview_items),
@@ -417,7 +419,7 @@ internal fun PreviewPlaylistSection(
         )
         StockSearchField(
             value = playlistSearch,
-            onValueChange = { playlistSearch = it },
+            onValueChange = onPlaylistSearchChange,
             modifier = Modifier.fillMaxWidth(),
             placeholder = stringResource(R.string.preview_search_playlist),
             leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
@@ -540,19 +542,26 @@ internal fun PreviewPlaylistSection(
 }
 
 internal class PreviewOptionsState(
-    val options: MutableState<DownloadOptions>,
-    val scheduledAt: MutableState<Long>,
-    val wifiChoice: MutableState<String>,
-    val chargingChoice: MutableState<String>,
-    val showDatePicker: MutableState<Boolean>,
-    val scheduleChoice: MutableState<String>,
+    val options: DownloadOptions,
+    val onOptionsChange: (DownloadOptions) -> Unit,
+    val scheduledAt: Long,
+    val onScheduledAtChange: (Long) -> Unit,
+    val onWifiChoiceChange: (String) -> Unit,
+    val onChargingChoiceChange: (String) -> Unit,
+    val onShowDatePickerChange: (Boolean) -> Unit,
+    val scheduleChoice: String,
+    val onScheduleChoiceChange: (String) -> Unit,
 )
 
 internal class PreviewScheduleState(
-    val scheduledAt: MutableState<Long>,
-    val showDatePicker: MutableState<Boolean>,
-    val showTimePicker: MutableState<Boolean>,
-    val pendingDateMillis: MutableState<Long>,
+    val scheduledAt: Long,
+    val onScheduledAtChange: (Long) -> Unit,
+    val showDatePicker: Boolean,
+    val onShowDatePickerChange: (Boolean) -> Unit,
+    val showTimePicker: Boolean,
+    val onShowTimePickerChange: (Boolean) -> Unit,
+    val pendingDateMillis: Long,
+    val onPendingDateMillisChange: (Long) -> Unit,
 )
 
 @Composable
@@ -566,12 +575,9 @@ internal fun PreviewOptionsSection(
     wifiOnly: Boolean?,
     chargingOnly: Boolean?,
 ) {
-    var options by state.options
-    var scheduledAt by state.scheduledAt
-    var wifiChoice by state.wifiChoice
-    var chargingChoice by state.chargingChoice
-    var showDatePicker by state.showDatePicker
-    var scheduleChoice by state.scheduleChoice
+    val options = state.options
+    val scheduledAt = state.scheduledAt
+    val scheduleChoice = state.scheduleChoice
     val previewContext = LocalContext.current
     val metered = remember {
         previewContext.getSystemService(android.net.ConnectivityManager::class.java)
@@ -587,7 +593,7 @@ internal fun PreviewOptionsSection(
 
     DownloadOptionsEditor(
         options = options,
-        onOptionsChange = { options = it },
+        onOptionsChange = state.onOptionsChange,
         metadata = metadata,
         cookieProfiles = cookieProfiles,
         templates = templates,
@@ -599,7 +605,7 @@ internal fun PreviewOptionsSection(
             if (error != null) {
                 onMessage(error)
             } else {
-                options = candidate
+                state.onOptionsChange(candidate)
             }
         },
         advancedContent = {
@@ -614,11 +620,13 @@ internal fun PreviewOptionsSection(
                 options = scheduleLabels.keys.toList(),
                 optionLabel = { scheduleLabels.getValue(it) },
                 onValueChange = { choice ->
-                    scheduleChoice = choice
+                    state.onScheduleChoiceChange(choice)
                     when (choice) {
-                        "now" -> scheduledAt = 0
-                        "hour" -> scheduledAt = System.currentTimeMillis() + 60 * 60 * 1000
-                        "pick" -> showDatePicker = true
+                        "now" -> state.onScheduledAtChange(0)
+                        "hour" -> state.onScheduledAtChange(
+                            System.currentTimeMillis() + 60 * 60 * 1000,
+                        )
+                        "pick" -> state.onShowDatePickerChange(true)
                     }
                 },
             )
@@ -635,12 +643,12 @@ internal fun PreviewOptionsSection(
                 trailingContent = {
                     Switch(
                         checked = wifiOnly == true,
-                        onCheckedChange = { wifiChoice = it.toString() },
+                        onCheckedChange = { state.onWifiChoiceChange(it.toString()) },
                     )
                 },
                 colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                 modifier = Modifier.clickable(role = Role.Switch) {
-                    wifiChoice = (wifiOnly != true).toString()
+                    state.onWifiChoiceChange((wifiOnly != true).toString())
                 },
             )
             ListItem(
@@ -649,12 +657,12 @@ internal fun PreviewOptionsSection(
                 trailingContent = {
                     Switch(
                         checked = chargingOnly == true,
-                        onCheckedChange = { chargingChoice = it.toString() },
+                        onCheckedChange = { state.onChargingChoiceChange(it.toString()) },
                     )
                 },
                 colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                 modifier = Modifier.clickable(role = Role.Switch) {
-                    chargingChoice = (chargingOnly != true).toString()
+                    state.onChargingChoiceChange((chargingOnly != true).toString())
                 },
             )
         },
@@ -712,26 +720,27 @@ internal fun PreviewDownloadButton(
 internal fun PreviewSchedulePickers(
     state: PreviewScheduleState,
 ) {
-    var scheduledAt by state.scheduledAt
-    var showDatePicker by state.showDatePicker
-    var showTimePicker by state.showTimePicker
-    var pendingDateMillis by state.pendingDateMillis
+    val showDatePicker = state.showDatePicker
+    val showTimePicker = state.showTimePicker
+    val pendingDateMillis = state.pendingDateMillis
     if (showDatePicker) {
         val dateState = rememberDatePickerState(
             initialSelectedDateMillis = System.currentTimeMillis(),
         )
         DatePickerDialog(
-            onDismissRequest = { showDatePicker = false },
+            onDismissRequest = { state.onShowDatePickerChange(false) },
             confirmButton = {
                 TextButton(onClick = {
-                        pendingDateMillis = dateState.selectedDateMillis ?: System.currentTimeMillis()
-                        showDatePicker = false
-                        showTimePicker = true
+                        state.onPendingDateMillisChange(
+                            dateState.selectedDateMillis ?: System.currentTimeMillis(),
+                        )
+                        state.onShowDatePickerChange(false)
+                        state.onShowTimePickerChange(true)
                     },
                 ) { Text(stringResource(R.string.next)) }
             },
             dismissButton = {
-                TextButton(onClick = { showDatePicker = false }) { Text(stringResource(R.string.cancel)) }
+                TextButton(onClick = { state.onShowDatePickerChange(false) }) { Text(stringResource(R.string.cancel)) }
             },
         ) {
             DatePicker(state = dateState)
@@ -746,7 +755,7 @@ internal fun PreviewSchedulePickers(
             is24Hour = true,
         )
         AlertDialog(
-            onDismissRequest = { showTimePicker = false },
+            onDismissRequest = { state.onShowTimePickerChange(false) },
             title = { Text(stringResource(R.string.choose_time)) },
             text = { TimePicker(state = timeState) },
             confirmButton = {
@@ -758,13 +767,13 @@ internal fun PreviewSchedulePickers(
                             set(Calendar.SECOND, 0)
                             set(Calendar.MILLISECOND, 0)
                         }
-                        scheduledAt = selected.timeInMillis
-                        showTimePicker = false
+                        state.onScheduledAtChange(selected.timeInMillis)
+                        state.onShowTimePickerChange(false)
                     },
                 ) { Text(stringResource(R.string.schedule)) }
             },
             dismissButton = {
-                TextButton(onClick = { showTimePicker = false }) { Text(stringResource(R.string.cancel)) }
+                TextButton(onClick = { state.onShowTimePickerChange(false) }) { Text(stringResource(R.string.cancel)) }
             },
         )
     }

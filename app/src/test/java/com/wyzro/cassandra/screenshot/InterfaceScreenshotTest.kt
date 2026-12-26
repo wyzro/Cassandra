@@ -139,7 +139,7 @@ class InterfaceScreenshotTest {
         seedColorArgb: Long = 0xFF006A63,
     ) {
         composeTestRule.setContent {
-            CassandraTheme(settings = settings(themeMode, seedColorArgb)) {
+            CassandraTheme(appearance = settings(themeMode, seedColorArgb).appearance) {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     CassandraApp(
                         viewModel = viewModel,

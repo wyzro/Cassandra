@@ -1,31 +1,35 @@
 package com.wyzro.cassandra
 
+import com.wyzro.cassandra.core.data.DownloadTaskEntity
+import com.wyzro.cassandra.core.data.toSummary
+import com.wyzro.cassandra.core.domain.CassandraBackup
 import com.wyzro.cassandra.core.engine.CommandBuilder
 import com.wyzro.cassandra.core.engine.CommandContext
 import com.wyzro.cassandra.core.engine.ErrorClassifier
 import com.wyzro.cassandra.core.engine.ProbeParser
 import com.wyzro.cassandra.core.engine.ProgressParser
+import com.wyzro.cassandra.core.engine.YtDlpEngine
+import com.wyzro.cassandra.core.model.CookieRecord
 import com.wyzro.cassandra.core.model.DownloadMode
 import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.model.DownloadPhase
 import com.wyzro.cassandra.core.model.DownloadSpec
 import com.wyzro.cassandra.core.model.EngineProgress
 import com.wyzro.cassandra.core.model.ErrorKind
+import com.wyzro.cassandra.core.model.MediaFormat
 import com.wyzro.cassandra.core.model.QualityPreset
-import com.wyzro.cassandra.core.model.CookieRecord
+import com.wyzro.cassandra.core.model.StorageCompletedRow
+import com.wyzro.cassandra.core.model.StorageProjection
 import com.wyzro.cassandra.core.security.NetscapeCookies
 import com.wyzro.cassandra.core.settings.AppSettings
-import com.wyzro.cassandra.core.data.DownloadTaskEntity
-import com.wyzro.cassandra.core.data.toSummary
-import com.wyzro.cassandra.core.model.MediaFormat
 import com.wyzro.cassandra.core.util.Arguments
-import com.wyzro.cassandra.core.util.LibraryInsights
 import com.wyzro.cassandra.core.util.Formatting
+import com.wyzro.cassandra.core.util.LibraryInsights
 import com.wyzro.cassandra.core.util.Redaction
 import com.wyzro.cassandra.core.util.SearchSource
-import com.wyzro.cassandra.core.engine.YtDlpEngine
 import com.wyzro.cassandra.core.util.Urls
-import com.wyzro.cassandra.core.domain.CassandraBackup
+import com.wyzro.cassandra.feature.downloads.StorageInsights
+import java.io.File
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -36,7 +40,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
-import java.io.File
 
 class CoreLogicTest {
     @Test
@@ -98,6 +101,20 @@ class CoreLogicTest {
         assertEquals("b", groups.first().keep.id)
         assertEquals(100L, groups.first().reclaimableBytes)
         assertEquals(1, LibraryInsights.retentionCandidates(tasks.map { it.toSummary() }, 30, now).size)
+        val insights = StorageInsights.from(
+            StorageProjection(
+                completedRows = tasks.map { task ->
+                    StorageCompletedRow(
+                        id = task.id,
+                        outputSizeBytes = task.outputSizeBytes,
+                        completedAtMillis = task.completedAtMillis,
+                    )
+                },
+            ),
+            retentionDays = 30,
+            nowMillis = now,
+        )
+        assertEquals(listOf("a"), insights.retentionCandidates.map { it.id })
         val formats = listOf(
             MediaFormat(
                 formatId = "136",
@@ -640,7 +657,6 @@ class CoreLogicTest {
         assertFalse(YtDlpEngine.isStale("2026.12.12", december2026))
         assertFalse(YtDlpEngine.isStale("unknown", december2026))
     }
-
 
     @Test
     fun transientNetworkAutoRetryStaysBounded() {

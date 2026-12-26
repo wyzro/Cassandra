@@ -1,168 +1,56 @@
 package com.wyzro.cassandra.feature.settings
 
-import com.wyzro.cassandra.core.model.TaskStatus
-import com.wyzro.cassandra.core.settings.AppSettings
-
-import com.wyzro.cassandra.core.model.TaskSummary
-
-import com.wyzro.cassandra.core.model.CookieProfileUi
-
-import androidx.compose.runtime.MutableState
-
-import androidx.compose.foundation.lazy.LazyListScope
-
-import androidx.activity.compose.ManagedActivityResultLauncher
-
-import android.content.res.Resources
-
-import android.content.Context
-
-import android.content.Intent
-import android.net.Uri
-import android.os.Build
-import android.provider.Settings
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Archive
-import androidx.compose.material.icons.filled.BatteryChargingFull
-import androidx.compose.material.icons.filled.Bolt
-import androidx.compose.material.icons.filled.CleaningServices
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.Circle
-import androidx.compose.material.icons.filled.Cookie
-import androidx.compose.material.icons.filled.DarkMode
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Engineering
-import androidx.compose.material.icons.filled.FileDownload
-import androidx.compose.material.icons.filled.FileUpload
-import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Link
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Movie
-import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Storage
-import androidx.compose.material.icons.filled.Terminal
-import androidx.compose.material.icons.filled.Subtitles
-import androidx.compose.material.icons.filled.ViewAgenda
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material.icons.filled.Wifi
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.res.stringResource
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wyzro.cassandra.R
-import com.wyzro.cassandra.ui.BackgroundActivity
-import com.wyzro.cassandra.ui.theme.AccentChoices
-import com.wyzro.cassandra.core.model.TemplateUi
-import com.wyzro.cassandra.core.model.ObservedSourceUi
-import com.wyzro.cassandra.core.model.EngineState
-import com.wyzro.cassandra.core.model.PotPingResult
 import com.wyzro.cassandra.core.model.DownloadOptions
-import com.wyzro.cassandra.core.model.QualityPreset
-import com.wyzro.cassandra.core.model.ThemeMode
-import com.wyzro.cassandra.core.model.UpdateChannel
-import com.wyzro.cassandra.core.util.AppLanguage
-import com.wyzro.cassandra.core.util.Arguments
-import com.wyzro.cassandra.core.util.Formatting
-import com.wyzro.cassandra.core.util.LibraryInsights
+import com.wyzro.cassandra.core.model.PotPingResult
+import com.wyzro.cassandra.core.settings.AppSettings
 import com.wyzro.cassandra.feature.SettingsRoute
 import com.wyzro.cassandra.feature.SettingsState
-import com.wyzro.cassandra.feature.applyTemplate
-import com.wyzro.cassandra.feature.options.DownloadOptionsEditor
 import com.wyzro.cassandra.feature.options.DownloadOptionsSaver
-import com.wyzro.cassandra.ui.DropdownField
-import com.wyzro.cassandra.ui.StockSearchField
 import com.wyzro.cassandra.ui.AdaptivePage
-import com.wyzro.cassandra.ui.EmptyState
-import com.wyzro.cassandra.ui.MediaThumbnail
 import com.wyzro.cassandra.ui.PageTopBar
-import com.wyzro.cassandra.ui.SectionTitle
-import com.wyzro.cassandra.ui.SettingRow
-import com.wyzro.cassandra.ui.SettingSwitch
-import com.wyzro.cassandra.ui.SettingsGroup
-import com.wyzro.cassandra.ui.StatusChip
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.ui.text.input.KeyboardType
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.TopAppBarScrollBehavior
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.material3.ElevatedCard
-import androidx.compose.material3.ListItemDefaults
 
 internal class SettingsActions(
     val updateSettings: ((AppSettings) -> AppSettings) -> Unit,
@@ -291,7 +179,7 @@ fun SettingsScreen(
     val destinationTargetState = rememberSaveable { mutableStateOf("default") }
 
     var destinationTarget by destinationTargetState
-    val launchers = rememberSettingsLaunchers(context, resources, destinationTargetState, actions)
+    val launchers = rememberSettingsLaunchers(context, resources, destinationTarget, actions)
     val destinationLauncher = launchers.destination
     val backupExportLauncher = launchers.backupExport
     val backupImportLauncher = launchers.backupImport
@@ -365,14 +253,15 @@ fun SettingsScreen(
 
             if (selectedCategory == null) item {
                 SettingsSearchField(
-                    searchQueryState = searchQueryState,
+                    searchQuery = searchQuery,
+                    onSearchQueryChange = { searchQuery = it },
                 )
             }
 
             if (selectedCategory == null && normalizedQuery.isBlank()) item {
                 SettingsCategoryList(
-                    selectedCategoryNameState = selectedCategoryNameState,
-                    advancedExpandedState = advancedExpandedState,
+                    onCategorySelected = { selectedCategoryName = it },
+                    onAdvancedExpandedChange = { advancedExpanded = it },
                     cookieCount = cookieProfiles.size,
                     onOpenCookieProfiles = onOpenCookieProfiles,
                 )
@@ -380,22 +269,25 @@ fun SettingsScreen(
 
             if (selectedCategory == null && normalizedQuery.isNotBlank()) item {
                 SettingsSearchResults(
-                    searchQueryState = searchQueryState,
-                    selectedCategoryNameState = selectedCategoryNameState,
-                    advancedExpandedState = advancedExpandedState,
+                    searchQuery = searchQuery,
+                    onSearchQueryChange = { searchQuery = it },
+                    onCategorySelected = { selectedCategoryName = it },
+                    onAdvancedExpandedChange = { advancedExpanded = it },
                     onOpenCookieProfiles = onOpenCookieProfiles,
                 )
             }
 
             if (selectedCategory == SettingsCategory.DOWNLOADS) item {
                 SettingsDownloadsSection(
-                    settings = settings,
+                    destination = settings.destination,
                     cookieProfiles = cookieProfiles,
                     templates = templates,
                     resources = resources,
-                    defaultOptionsState = defaultOptionsState,
-                    showDefaultOptionsState = showDefaultOptionsState,
-                    destinationTargetState = destinationTargetState,
+                    defaultOptions = defaultOptions,
+                    onDefaultOptionsChange = { defaultOptions = it },
+                    showDefaultOptions = showDefaultOptions,
+                    onShowDefaultOptionsChange = { showDefaultOptions = it },
+                    onDestinationTargetChange = { destinationTarget = it },
                     destinationLauncher = destinationLauncher,
                     actions = actions,
                 )
@@ -403,21 +295,23 @@ fun SettingsScreen(
 
             if (selectedCategory == SettingsCategory.DOWNLOADS) item {
                 SettingsDownloadsBehaviorSection(
-                    settings = settings,
+                    queue = settings.queue,
+                    general = settings.general,
                     actions = actions,
                 )
             }
 
             if (selectedCategory == SettingsCategory.DOWNLOADS) item {
                 SettingsDownloadsNetworkSection(
-                    settings = settings,
+                    queue = settings.queue,
+                    privacy = settings.privacy,
                     actions = actions,
                 )
             }
 
             if (selectedCategory == SettingsCategory.APPEARANCE) item {
                 SettingsAppearanceSection(
-                    settings = settings,
+                    appearance = settings.appearance,
                     context = context,
                     actions = actions,
                 )
@@ -425,14 +319,16 @@ fun SettingsScreen(
 
             if (selectedCategory == SettingsCategory.APPEARANCE) item {
                 SettingsAccessibilitySection(
-                    settings = settings,
+                    appearance = settings.appearance,
+                    general = settings.general,
                     actions = actions,
                 )
             }
 
             if (selectedCategory == SettingsCategory.PRIVACY) item {
                 SettingsPrivacySection(
-                    settings = settings,
+                    privacy = settings.privacy,
+                    queue = settings.queue,
                     context = context,
                     actions = actions,
                 )
@@ -440,13 +336,14 @@ fun SettingsScreen(
 
             if (selectedCategory == SettingsCategory.DOWNLOADS) item {
                 SettingsAdvancedToggle(
-                    advancedExpandedState = advancedExpandedState,
+                    advancedExpanded = advancedExpanded,
+                    onAdvancedExpandedChange = { advancedExpanded = it },
                 )
             }
 
             if (showDownloadsAdvanced) item {
                 SettingsEngineSection(
-                    settings = settings,
+                    engine = settings.engine,
                     engineState = engineState,
                     actions = actions,
                 )
@@ -454,7 +351,7 @@ fun SettingsScreen(
 
             if (showDownloadsAdvanced) item {
                 SettingsAutomationSection(
-                    settings = settings,
+                    general = settings.general,
                     actions = actions,
                 )
             }
@@ -462,20 +359,21 @@ fun SettingsScreen(
             settingsTemplatesSection(
                 showDownloadsAdvanced = showDownloadsAdvanced,
                 templates = templates,
-                templateEditorIdState = templateEditorIdState,
-                creatingTemplateState = creatingTemplateState,
+                onEditTemplate = { templateEditorId = it },
+                onCreateTemplate = { creatingTemplate = true },
                 actions = actions,
             )
             settingsObservedSourcesSection(
                 showDownloadsAdvanced = showDownloadsAdvanced,
                 observedSources = observedSources,
-                observedEditorIdState = observedEditorIdState,
-                creatingObservedState = creatingObservedState,
+                onEditObservedSource = { observedEditorId = it },
+                onCreateObservedSource = { creatingObserved = true },
                 actions = actions,
             )
             if (selectedCategory == SettingsCategory.ABOUT) item {
                 AboutSection(
-                    settings = settings,
+                    engineVersion = settings.engineVersion,
+                    appUpdateChannel = settings.appUpdateChannel,
                     appVersion = appVersion,
                     availableBytes = availableBytes,
                     appUpdate = appUpdate,
@@ -500,7 +398,6 @@ fun SettingsScreen(
 
             if (selectedCategory == SettingsCategory.ABOUT) item {
                 SettingsStorageSection(
-                    retentionDays = settings.retentionDays,
                     storageBudgetGb = settings.storageBudgetGb,
                     insightsFlow = viewModel.storageInsights,
                     onShowDeleteDuplicates = { showDeleteDuplicates = true },
@@ -521,7 +418,7 @@ fun SettingsScreen(
     }
 
     SettingsDialogsHost(
-        settings = settings,
+        defaultOptions = settings.defaultOptions,
         cookieProfiles = cookieProfiles,
         templates = templates,
         observedSources = observedSources,
@@ -529,14 +426,21 @@ fun SettingsScreen(
         insightsFlow = viewModel.storageInsights,
         clearAction = clearAction,
         state = SettingsDialogState(
-            templateEditorId = templateEditorIdState,
-            creatingTemplate = creatingTemplateState,
-            observedEditorId = observedEditorIdState,
-            creatingObserved = creatingObservedState,
-            clearActionName = clearActionNameState,
-            showDeleteDuplicates = showDeleteDuplicatesState,
-            showLicense = showLicenseState,
-            showNotices = showNoticesState,
+            templateEditorId = templateEditorId,
+            onTemplateEditorIdChange = { templateEditorId = it },
+            creatingTemplate = creatingTemplate,
+            onCreatingTemplateChange = { creatingTemplate = it },
+            observedEditorId = observedEditorId,
+            onObservedEditorIdChange = { observedEditorId = it },
+            creatingObserved = creatingObserved,
+            onCreatingObservedChange = { creatingObserved = it },
+            onClearActionNameChange = { clearActionName = it },
+            showDeleteDuplicates = showDeleteDuplicates,
+            onShowDeleteDuplicatesChange = { showDeleteDuplicates = it },
+            showLicense = showLicense,
+            onShowLicenseChange = { showLicense = it },
+            showNotices = showNotices,
+            onShowNoticesChange = { showNotices = it },
         ),
         actions = actions,
     )

@@ -102,6 +102,9 @@ class SettingsController(
         settings.map { it.notificationsEnabled }
             .distinctUntilChanged()
             .stateIn(scope, SharingStarted.WhileSubscribed(5_000), true)
+    val retentionDays: StateFlow<Int> = settings.map { it.privacy.retentionDays }
+        .distinctUntilChanged()
+        .stateIn(scope, SharingStarted.WhileSubscribed(5_000), 0)
 
     val engineState = engine.state
     val settingsRecovery = settingsRepository.recoveryState

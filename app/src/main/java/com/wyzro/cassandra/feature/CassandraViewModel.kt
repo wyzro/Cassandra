@@ -3,9 +3,9 @@ package com.wyzro.cassandra.feature
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import com.wyzro.cassandra.core.domain.BackupManager
 import com.wyzro.cassandra.core.domain.AppUpdateGateway
 import com.wyzro.cassandra.core.domain.BackupFileStore
+import com.wyzro.cassandra.core.domain.BackupManager
 import com.wyzro.cassandra.core.domain.CookieRepository
 import com.wyzro.cassandra.core.domain.DownloadGateway
 import com.wyzro.cassandra.core.domain.EngineGateway
@@ -15,11 +15,11 @@ import com.wyzro.cassandra.core.domain.SettingsRepository
 import com.wyzro.cassandra.core.domain.TaskRepository
 import com.wyzro.cassandra.core.domain.TemplateRepository
 import com.wyzro.cassandra.core.domain.TemporaryFileCleaner
+import com.wyzro.cassandra.core.model.CookieRecord
 import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.model.DownloadSpec
 import com.wyzro.cassandra.core.model.MediaMetadata
 import com.wyzro.cassandra.core.model.PlaylistEntry
-import com.wyzro.cassandra.core.model.CookieRecord
 import com.wyzro.cassandra.core.settings.AppSettings
 import com.wyzro.cassandra.core.util.SearchSource
 import com.wyzro.cassandra.feature.cookies.CookiesController
@@ -105,6 +105,7 @@ class CassandraViewModel(
         tasks = dependencies.tasks,
         downloads = dependencies.downloads,
         messages = messageSink,
+        retentionDays = settingsController.retentionDays,
     )
 
     val cookiesController = CookiesController(

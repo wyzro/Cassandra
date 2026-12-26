@@ -33,6 +33,7 @@ import com.wyzro.cassandra.core.model.MediaFormat
 import com.wyzro.cassandra.core.model.MediaMetadata
 import com.wyzro.cassandra.core.model.ThemeMode
 import com.wyzro.cassandra.core.settings.AppSettings
+import com.wyzro.cassandra.core.settings.AppearanceSettings
 import com.wyzro.cassandra.feature.CassandraViewModel
 import com.wyzro.cassandra.feature.ProbeState
 import com.wyzro.cassandra.feature.downloads.DownloadsScreen
@@ -126,7 +127,7 @@ class ShowcaseScreenshotTest {
         content: @Composable () -> Unit,
     ) {
         CassandraTheme(
-            settings = AppSettings(
+            appearance = AppearanceSettings(
                 dynamicColor = dynamicColor,
                 themeMode = themeMode,
                 seedColorArgb = seedColorArgb,
@@ -140,7 +141,7 @@ class ShowcaseScreenshotTest {
 
     private fun setShowcaseContent(viewModel: CassandraViewModel) {
         composeTestRule.setContent {
-            CassandraTheme(settings = showcaseAppSettings()) {
+            CassandraTheme(appearance = showcaseAppSettings().appearance) {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     CassandraApp(
                         viewModel = viewModel,

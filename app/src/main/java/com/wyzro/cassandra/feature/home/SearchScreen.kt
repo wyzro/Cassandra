@@ -241,11 +241,12 @@ fun SearchScreen(
     }
 
     HomePreviewSheet(
-        settings = settings,
+        reduceMotion = settings.reduceMotion,
         probeState = probeState,
         cookieProfiles = cookieProfiles,
         templates = templates,
-        optionsState = optionsState,
+        options = options,
+        onOptionsChange = { options = it },
         actions = actions,
         onOpenDownloads = onOpenDownloads,
     )

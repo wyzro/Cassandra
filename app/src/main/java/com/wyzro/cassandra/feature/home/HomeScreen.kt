@@ -1,34 +1,15 @@
 package com.wyzro.cassandra.feature.home
 
-import com.wyzro.cassandra.ui.downloadStatusLabel
-import com.wyzro.cassandra.core.model.TaskStatuses
-import com.wyzro.cassandra.ui.AdaptiveLayout
-
-import com.wyzro.cassandra.core.settings.AppSettings
-
-import com.wyzro.cassandra.core.model.TemplateUi
-
-import com.wyzro.cassandra.core.model.TaskSummary
-
-import com.wyzro.cassandra.core.model.CookieProfileUi
-
-import androidx.compose.ui.platform.ClipboardManager
-
-import androidx.compose.runtime.MutableState
-
-import androidx.compose.foundation.lazy.LazyListScope
-
-import androidx.activity.compose.ManagedActivityResultLauncher
-
 import android.net.Uri
-
+import androidx.activity.compose.ManagedActivityResultLauncher
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -37,8 +18,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -46,27 +27,26 @@ import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.FileUpload
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
-import com.wyzro.cassandra.ui.AccentIconButton
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -77,53 +57,58 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ClipboardManager
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.wyzro.cassandra.feature.SettingsState
-import com.wyzro.cassandra.feature.options.CommonOptions
-import com.wyzro.cassandra.feature.options.DownloadOptionsSaver
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wyzro.cassandra.R
+import com.wyzro.cassandra.core.model.CookieProfileUi
+import com.wyzro.cassandra.core.model.DeArrowBranding
 import com.wyzro.cassandra.core.model.DownloadMode
-import com.wyzro.cassandra.core.model.QualityPreset
 import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.model.MediaMetadata
-import com.wyzro.cassandra.core.model.DeArrowBranding
 import com.wyzro.cassandra.core.model.PlaylistEntry
+import com.wyzro.cassandra.core.model.QualityPreset
 import com.wyzro.cassandra.core.model.SponsorSegment
+import com.wyzro.cassandra.core.model.TaskSummary
+import com.wyzro.cassandra.core.model.TemplateUi
+import com.wyzro.cassandra.core.settings.AppSettings
 import com.wyzro.cassandra.core.util.Formatting
-import com.wyzro.cassandra.core.util.MediaTitles
-import com.wyzro.cassandra.core.util.SearchSource
 import com.wyzro.cassandra.core.util.LinkImportError
 import com.wyzro.cassandra.core.util.LinkImportOutcome
 import com.wyzro.cassandra.core.util.LinkImportResult
+import com.wyzro.cassandra.core.util.MediaTitles
+import com.wyzro.cassandra.core.util.SearchSource
 import com.wyzro.cassandra.core.util.Urls
 import com.wyzro.cassandra.feature.HomeRoute
 import com.wyzro.cassandra.feature.ProbeState
 import com.wyzro.cassandra.feature.SearchState
+import com.wyzro.cassandra.feature.SettingsState
+import com.wyzro.cassandra.feature.options.CommonOptions
+import com.wyzro.cassandra.feature.options.DownloadOptionsSaver
+import com.wyzro.cassandra.ui.AccentIconButton
 import com.wyzro.cassandra.ui.AdaptivePage
 import com.wyzro.cassandra.ui.DropdownField
-import com.wyzro.cassandra.ui.StockSearchField
-import com.wyzro.cassandra.ui.OptionTextField
-import com.wyzro.cassandra.ui.SkeletonList
 import com.wyzro.cassandra.ui.MediaThumbnail
+import com.wyzro.cassandra.ui.OptionTextField
 import com.wyzro.cassandra.ui.PageTopBar
 import com.wyzro.cassandra.ui.SectionTitle
-import kotlinx.coroutines.Dispatchers
+import com.wyzro.cassandra.ui.SkeletonList
+import com.wyzro.cassandra.ui.StockSearchField
+import com.wyzro.cassandra.ui.downloadStatusLabel
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 
 internal class HomeActions(
     val analyze: (String, DownloadOptions?, PlaylistEntry?) -> Unit,
@@ -295,7 +280,6 @@ fun HomeScreen(
         }
     }
 
-    val overflowExpandedState = remember { mutableStateOf(false) }
     val clipboardUrl = remember {
         clipboard.getText()?.text?.let { Urls.first(it) }
     }
@@ -361,30 +345,34 @@ fun HomeScreen(
                 probeState = probeState,
                 searchState = searchState,
                 clipboard = clipboard,
-                inputState = inputState,
-                bulkFlowState = bulkFlowState,
-                bulkSortState = bulkSortState,
-                bulkOverridesState = bulkOverridesState,
+                input = input,
+                onInputChange = { input = it },
+                bulkFlow = bulkFlow,
+                onBulkFlowChange = { bulkFlow = it },
+                bulkSortName = bulkSortState.value,
+                onBulkSortNameChange = { bulkSortState.value = it },
+                bulkOverrides = bulkOverridesState.value,
+                onBulkOverridesChange = { bulkOverridesState.value = it },
                 searchSource = searchSource,
-                optionsState = optionsState,
+                options = options,
+                onOptionsChange = { options = it },
                 detectedUrls = detectedUrls,
                 actions = actions,
                 onOpenSearch = onOpenSearch,
                 batchImportLauncher = batchImportLauncher,
-                overflowExpandedState = overflowExpandedState,
             )
         }
 
         homeProbeSection(
-            settings = settings,
+            reduceMotion = settings.reduceMotion,
             probeState = probeState,
             options = options,
-            layout = layout,
             actions = actions,
         )
 
         homeActiveTasksSection(
-            settings = settings,
+            compactCards = settings.compactCards,
+            showThumbnails = settings.showThumbnails,
             activeTasks = activeTasks,
             activeCount = activeCount,
             onOpenDownloads = onOpenDownloads,
@@ -392,13 +380,12 @@ fun HomeScreen(
         )
 
         homeRecentTasksSection(
-            settings = settings,
+            compactCards = settings.compactCards,
+            showThumbnails = settings.showThumbnails,
             recentTasks = recentTasks,
             onOpenTask = onOpenTask,
         )
-
     }
-
     }
     SnackbarHost(
         hostState = snackbarHostState,
@@ -412,11 +399,12 @@ fun HomeScreen(
     }
 
     HomePreviewSheet(
-        settings = settings,
+        reduceMotion = settings.reduceMotion,
         probeState = probeState,
         cookieProfiles = cookieProfiles,
         templates = templates,
-        optionsState = optionsState,
+        options = options,
+        onOptionsChange = { options = it },
         actions = actions,
         onOpenDownloads = onOpenDownloads,
     )
@@ -583,21 +571,22 @@ internal fun HomeInputSection(
     probeState: ProbeState,
     searchState: SearchState,
     clipboard: ClipboardManager,
-    inputState: MutableState<String>,
-    bulkFlowState: MutableState<String>,
-    bulkSortState: MutableState<String>,
-    bulkOverridesState: MutableState<List<String>>,
+    input: String,
+    onInputChange: (String) -> Unit,
+    bulkFlow: String,
+    onBulkFlowChange: (String) -> Unit,
+    bulkSortName: String,
+    onBulkSortNameChange: (String) -> Unit,
+    bulkOverrides: List<String>,
+    onBulkOverridesChange: (List<String>) -> Unit,
     searchSource: SearchSource,
-    optionsState: MutableState<DownloadOptions>,
+    options: DownloadOptions,
+    onOptionsChange: (DownloadOptions) -> Unit,
     detectedUrls: List<String>,
     actions: HomeActions,
     onOpenSearch: (String) -> Unit = {},
     batchImportLauncher: ManagedActivityResultLauncher<Array<String>, Uri?>? = null,
-    overflowExpandedState: MutableState<Boolean>? = null,
 ) {
-    var input by inputState
-    var bulkFlow by bulkFlowState
-    var options by optionsState
     val trimmedInput = input.trim()
     val isSearchPrefix = SearchSource.isSearchInput(trimmedInput)
     val isBulk = detectedUrls.size > 1
@@ -656,7 +645,7 @@ internal fun HomeInputSection(
                 label = stringResource(R.string.search_or_paste_url),
                 value = input,
                 onValueChange = {
-                    input = it
+                    onInputChange(it)
                     actions.clearSearchResults()
                 },
                 modifier = Modifier.fillMaxWidth(),
@@ -667,7 +656,7 @@ internal fun HomeInputSection(
             StockSearchField(
                 value = input,
                 onValueChange = {
-                    input = it
+                    onInputChange(it)
                     actions.clearSearchResults()
                 },
                 modifier = Modifier.fillMaxWidth(),
@@ -689,7 +678,7 @@ internal fun HomeInputSection(
                         if (input.isBlank()) {
                             IconButton(
                                 onClick = {
-                                    clipboard.getText()?.text?.let { input = it }
+                                    clipboard.getText()?.text?.let { onInputChange(it) }
                                 },
                             ) {
                                 Icon(
@@ -699,7 +688,7 @@ internal fun HomeInputSection(
                             }
                         }
                         if (input.isNotBlank()) {
-                            IconButton(onClick = { input = "" }) {
+                            IconButton(onClick = { onInputChange("") }) {
                                 Icon(
                                     Icons.Filled.Close,
                                     contentDescription = stringResource(R.string.home_clear_link),
@@ -748,7 +737,7 @@ internal fun HomeInputSection(
                 optionLabel = { flow ->
                     bulkFlowOptions.first { it.first == flow }.second
                 },
-                onValueChange = { bulkFlow = it },
+                onValueChange = onBulkFlowChange,
                 supportingText = bulkFlowOptions
                     .firstOrNull { it.first == bulkFlow }?.third,
                 optionSupporting = { flow ->
@@ -759,7 +748,7 @@ internal fun HomeInputSection(
                 Spacer(Modifier.height(12.dp))
                 CommonOptions(
                     options = options,
-                    onOptionsChange = { options = it },
+                    onOptionsChange = onOptionsChange,
                     metadata = null,
                     showModeAndPreset = true,
                     showEstimate = false,
@@ -770,16 +759,16 @@ internal fun HomeInputSection(
             BulkPerItemSection(
                 urls = detectedUrls,
                 sort = BulkSort.entries.firstOrNull {
-                    it.name == bulkSortState.value
+                    it.name == bulkSortName
                 } ?: BulkSort.ORIGINAL,
-                onSortChange = { bulkSortState.value = it.name },
-                overrides = PerItemOverride.decodeAll(bulkOverridesState.value),
+                onSortChange = { onBulkSortNameChange(it.name) },
+                overrides = PerItemOverride.decodeAll(bulkOverrides),
                 onOverrideChange = { url, override ->
                     val updated = PerItemOverride.decodeAll(
-                        bulkOverridesState.value,
+                        bulkOverrides,
                     ).toMutableMap()
                     if (override.isEmpty) updated.remove(url) else updated[url] = override
-                    bulkOverridesState.value = PerItemOverride.encodeAll(updated)
+                    onBulkOverridesChange(PerItemOverride.encodeAll(updated))
                 },
             )
         }
@@ -809,7 +798,7 @@ internal fun HomeInputSection(
                                     )
                                 }
                                 val bulkSort = BulkSort.entries.firstOrNull {
-                                    it.name == bulkSortState.value
+                                    it.name == bulkSortName
                                 } ?: BulkSort.ORIGINAL
                                 actions.enqueueUrls(
                                     input,
@@ -821,12 +810,12 @@ internal fun HomeInputSection(
                                     perItemOptions(
                                         bulkOptions,
                                         PerItemOverride.decodeAll(
-                                            bulkOverridesState.value,
+                                            bulkOverrides,
                                         ),
                                     ),
                                 )
-                                input = ""
-                                bulkOverridesState.value = emptyList()
+                                onInputChange("")
+                                onBulkOverridesChange(emptyList())
                             }
                             isSingleLink -> {
                                 actions.enqueueUrls(
@@ -838,7 +827,7 @@ internal fun HomeInputSection(
                                     null,
                                     emptyMap(),
                                 )
-                                input = ""
+                                onInputChange("")
                             }
                             else -> onOpenSearch(trimmedInput)
                         }
@@ -911,10 +900,9 @@ internal fun HomeInputSection(
 }
 
 internal fun LazyListScope.homeProbeSection(
-    settings: AppSettings,
+    reduceMotion: Boolean,
     probeState: ProbeState,
     options: DownloadOptions,
-    layout: AdaptiveLayout,
     actions: HomeActions,
 ) {
     when (val state = probeState) {
@@ -944,7 +932,7 @@ internal fun LazyListScope.homeProbeSection(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(Modifier.height(12.dp))
-                SkeletonList(rows = 1, reduceMotion = settings.reduceMotion)
+                SkeletonList(rows = 1, reduceMotion = reduceMotion)
             }
         }
         is ProbeState.Failed -> if (state.previewEntry == null) item {
@@ -974,7 +962,8 @@ internal fun LazyListScope.homeProbeSection(
 }
 
 internal fun LazyListScope.homeActiveTasksSection(
-    settings: AppSettings,
+    compactCards: Boolean,
+    showThumbnails: Boolean,
     activeTasks: List<TaskSummary>,
     activeCount: Int,
     onOpenDownloads: () -> Unit,
@@ -996,14 +985,14 @@ internal fun LazyListScope.homeActiveTasksSection(
             ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (settings.showThumbnails) {
+                    if (showThumbnails) {
                         MediaThumbnail(
                             url = task.thumbnailUrl,
                             localPath = task.localThumbnailPath,
                             contentDescription = null,
                             modifier = Modifier.size(
-                                width = if (settings.compactCards) 64.dp else 88.dp,
-                                height = if (settings.compactCards) 40.dp else 54.dp,
+                                width = if (compactCards) 64.dp else 88.dp,
+                                height = if (compactCards) 40.dp else 54.dp,
                             ),
                         )
                         Spacer(Modifier.width(14.dp))
@@ -1048,7 +1037,8 @@ internal fun LazyListScope.homeActiveTasksSection(
 }
 
 internal fun LazyListScope.homeRecentTasksSection(
-    settings: AppSettings,
+    compactCards: Boolean,
+    showThumbnails: Boolean,
     recentTasks: List<TaskSummary>,
     onOpenTask: (String) -> Unit,
 ) {
@@ -1062,14 +1052,14 @@ internal fun LazyListScope.homeRecentTasksSection(
                     .padding(vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (settings.showThumbnails) {
+                    if (showThumbnails) {
                         MediaThumbnail(
                             url = task.thumbnailUrl,
                             localPath = task.localThumbnailPath,
                             contentDescription = null,
                             modifier = Modifier.size(
-                                width = if (settings.compactCards) 56.dp else 76.dp,
-                                height = if (settings.compactCards) 36.dp else 48.dp,
+                                width = if (compactCards) 56.dp else 76.dp,
+                                height = if (compactCards) 36.dp else 48.dp,
                             ),
                         )
                         Spacer(Modifier.width(12.dp))
@@ -1102,15 +1092,15 @@ internal fun LazyListScope.homeRecentTasksSection(
 
 @Composable
 internal fun HomePreviewSheet(
-    settings: AppSettings,
+    reduceMotion: Boolean,
     probeState: ProbeState,
     cookieProfiles: List<CookieProfileUi>,
     templates: List<TemplateUi>,
-    optionsState: MutableState<DownloadOptions>,
+    options: DownloadOptions,
+    onOptionsChange: (DownloadOptions) -> Unit,
     actions: HomeActions,
     onOpenDownloads: () -> Unit,
 ) {
-    var options by optionsState
     val readyState = probeState as? ProbeState.Ready
     val analyzingEntry = (probeState as? ProbeState.Analyzing)?.previewEntry
     val failedEntryState = (probeState as? ProbeState.Failed)?.takeIf { it.previewEntry != null }
@@ -1231,7 +1221,7 @@ internal fun HomePreviewSheet(
                             Text(stringResource(R.string.cancel), maxLines = 1)
                         }
                     }
-                    SkeletonList(rows = 1, reduceMotion = settings.reduceMotion)
+                    SkeletonList(rows = 1, reduceMotion = reduceMotion)
                 }
                 Spacer(Modifier.height(12.dp))
             }
@@ -1242,14 +1232,14 @@ internal fun HomePreviewSheet(
                 initialOptions = options,
                 cookieProfiles = cookieProfiles,
                 templates = templates,
-                reduceMotion = settings.reduceMotion,
+                reduceMotion = reduceMotion,
                 onDismiss = actions.clearProbe,
                 onMessage = actions.showMessage,
                 communityVideoId = actions.communityVideoId,
                 communitySegments = actions.communitySegments,
                 communityBranding = actions.communityBranding,
                 onDownload = { selectedEntries, selectedOptions, scheduledAt, wifiOnly, chargingOnly, effectiveMetadata, perItem ->
-                    options = selectedOptions
+                    onOptionsChange(selectedOptions)
                     actions.enqueueMetadata(
                         readyState.url,
                         effectiveMetadata,

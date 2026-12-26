@@ -29,6 +29,8 @@ import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.model.SponsorSegment
 import com.wyzro.cassandra.core.model.ThemeMode
 import com.wyzro.cassandra.core.settings.AppSettings
+import com.wyzro.cassandra.core.settings.AppearanceSettings
+import com.wyzro.cassandra.core.settings.DestinationSettings
 import com.wyzro.cassandra.feature.CassandraViewModel
 import com.wyzro.cassandra.feature.cookies.CookieProfilesScreen
 import com.wyzro.cassandra.feature.downloads.DownloadsScreen
@@ -83,7 +85,7 @@ class CassandraScreenshotTest {
     fun home() {
         val viewModel = viewModel()
         composeTestRule.setContent {
-            CassandraTheme(settings = AppSettings(dynamicColor = false)) {
+            CassandraTheme(appearance = AppearanceSettings(dynamicColor = false)) {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     HomeScreen(
                         viewModel = viewModel,
@@ -101,7 +103,7 @@ class CassandraScreenshotTest {
         val viewModel = viewModel(themeMode = ThemeMode.DARK)
         composeTestRule.setContent {
             CassandraTheme(
-                settings = AppSettings(
+                appearance = AppearanceSettings(
                     dynamicColor = false,
                     themeMode = ThemeMode.DARK,
                 ),
@@ -122,7 +124,7 @@ class CassandraScreenshotTest {
     fun downloads() {
         val viewModel = viewModel()
         composeTestRule.setContent {
-            CassandraTheme(settings = AppSettings(dynamicColor = false)) {
+            CassandraTheme(appearance = AppearanceSettings(dynamicColor = false)) {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     DownloadsScreen(
                         viewModel = viewModel,
@@ -144,7 +146,7 @@ class CassandraScreenshotTest {
     fun taskDetail() {
         val viewModel = viewModel()
         composeTestRule.setContent {
-            CassandraTheme(settings = AppSettings(dynamicColor = false)) {
+            CassandraTheme(appearance = AppearanceSettings(dynamicColor = false)) {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     TaskDetailScreen(
                         viewModel = viewModel,
@@ -167,14 +169,13 @@ class CassandraScreenshotTest {
     @Test
     fun onboarding() {
         composeTestRule.setContent {
-            CassandraTheme(settings = AppSettings(dynamicColor = false)) {
+            CassandraTheme(appearance = AppearanceSettings(dynamicColor = false)) {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     OnboardingScreen(
-                        settings = AppSettings(
-                            dynamicColor = false,
-                            engineVersion = "2025.11.12",
-                        ),
-                        onUpdateSettings = {},
+                        destination = DestinationSettings(),
+                        engineVersion = "2025.11.12",
+                        onDestinationChange = { _, _ -> },
+                        onNotificationsEnabledChange = {},
                         onInitializeEngine = {},
                         onComplete = {},
                     )
@@ -194,7 +195,7 @@ class CassandraScreenshotTest {
     fun settings() {
         val viewModel = viewModel()
         composeTestRule.setContent {
-            CassandraTheme(settings = AppSettings(dynamicColor = false)) {
+            CassandraTheme(appearance = AppearanceSettings(dynamicColor = false)) {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     SettingsScreen(
                         viewModel = viewModel,
@@ -210,7 +211,7 @@ class CassandraScreenshotTest {
     fun aboutLight() {
         val viewModel = viewModel()
         composeTestRule.setContent {
-            CassandraTheme(settings = AppSettings(dynamicColor = false)) {
+            CassandraTheme(appearance = AppearanceSettings(dynamicColor = false)) {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     SettingsScreen(
                         viewModel = viewModel,
@@ -234,7 +235,7 @@ class CassandraScreenshotTest {
         val viewModel = viewModel()
         composeTestRule.setContent {
             CassandraTheme(
-                settings = AppSettings(
+                appearance = AppearanceSettings(
                     dynamicColor = false,
                     themeMode = ThemeMode.DARK,
                 ),
@@ -261,7 +262,7 @@ class CassandraScreenshotTest {
     fun cookieProfiles() {
         val viewModel = viewModel()
         composeTestRule.setContent {
-            CassandraTheme(settings = AppSettings(dynamicColor = false)) {
+            CassandraTheme(appearance = AppearanceSettings(dynamicColor = false)) {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     CookieProfilesScreen(
                         viewModel = viewModel,
@@ -280,7 +281,7 @@ class CassandraScreenshotTest {
     fun homeSmallApi24() {
         val viewModel = viewModel()
         composeTestRule.setContent {
-            CassandraTheme(settings = AppSettings(dynamicColor = true)) {
+            CassandraTheme(appearance = AppearanceSettings(dynamicColor = true)) {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     HomeScreen(
                         viewModel = viewModel,
@@ -300,7 +301,7 @@ class CassandraScreenshotTest {
     fun homeLandscape() {
         val viewModel = viewModel(dynamicColor = true)
         composeTestRule.setContent {
-            CassandraTheme(settings = AppSettings(dynamicColor = true)) {
+            CassandraTheme(appearance = AppearanceSettings(dynamicColor = true)) {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     HomeScreen(viewModel = viewModel, onOpenDownloads = {}, onOpenTask = {})
                 }
@@ -314,7 +315,7 @@ class CassandraScreenshotTest {
     fun homeSmallBulk() {
         val viewModel = viewModel(dynamicColor = true)
         composeTestRule.setContent {
-            CassandraTheme(settings = AppSettings(dynamicColor = true)) {
+            CassandraTheme(appearance = AppearanceSettings(dynamicColor = true)) {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     HomeScreen(
                         viewModel = viewModel,
@@ -332,7 +333,7 @@ class CassandraScreenshotTest {
     fun homeSearch() {
         val viewModel = viewModel(dynamicColor = true)
         composeTestRule.setContent {
-            CassandraTheme(settings = AppSettings(dynamicColor = true)) {
+            CassandraTheme(appearance = AppearanceSettings(dynamicColor = true)) {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     HomeScreen(
                         viewModel = viewModel,
@@ -351,7 +352,7 @@ class CassandraScreenshotTest {
     fun appShellLandscape() {
         val viewModel = viewModel(dynamicColor = true)
         composeTestRule.setContent {
-            CassandraTheme(settings = AppSettings(dynamicColor = true)) {
+            CassandraTheme(appearance = AppearanceSettings(dynamicColor = true)) {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     CassandraApp(
                         viewModel = viewModel,
@@ -372,7 +373,7 @@ class CassandraScreenshotTest {
     fun appShell() {
         val viewModel = viewModel(dynamicColor = true)
         composeTestRule.setContent {
-            CassandraTheme(settings = AppSettings(dynamicColor = true)) {
+            CassandraTheme(appearance = AppearanceSettings(dynamicColor = true)) {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     CassandraApp(
                         viewModel = viewModel,
@@ -396,7 +397,7 @@ class CassandraScreenshotTest {
     fun appShellExpanded() {
         val viewModel = viewModel(dynamicColor = true)
         composeTestRule.setContent {
-            CassandraTheme(settings = AppSettings(dynamicColor = true)) {
+            CassandraTheme(appearance = AppearanceSettings(dynamicColor = true)) {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     CassandraApp(
                         viewModel = viewModel,
@@ -421,7 +422,7 @@ class CassandraScreenshotTest {
     fun downloadsTabletBulkSelection() {
         val viewModel = viewModel(dynamicColor = true)
         composeTestRule.setContent {
-            CassandraTheme(settings = AppSettings(dynamicColor = true)) {
+            CassandraTheme(appearance = AppearanceSettings(dynamicColor = true)) {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     DownloadsScreen(viewModel = viewModel, onOpenTask = {})
                 }
@@ -441,7 +442,7 @@ class CassandraScreenshotTest {
     @Test
     fun editingOptions() {
         composeTestRule.setContent {
-            CassandraTheme(settings = AppSettings(dynamicColor = false)) {
+            CassandraTheme(appearance = AppearanceSettings(dynamicColor = false)) {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     var options by remember {
                         mutableStateOf(
@@ -477,7 +478,7 @@ class CassandraScreenshotTest {
     @Test
     fun sponsorSegmentPreview() {
         composeTestRule.setContent {
-            CassandraTheme(settings = AppSettings(dynamicColor = false)) {
+            CassandraTheme(appearance = AppearanceSettings(dynamicColor = false)) {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     Column(
                         modifier = Modifier
@@ -505,7 +506,7 @@ class CassandraScreenshotTest {
     fun settingsDynamicColor() {
         val viewModel = viewModel(dynamicColor = true)
         composeTestRule.setContent {
-            CassandraTheme(settings = AppSettings(dynamicColor = true)) {
+            CassandraTheme(appearance = AppearanceSettings(dynamicColor = true)) {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     SettingsScreen(viewModel = viewModel, onOpenCookieProfiles = {})
                 }

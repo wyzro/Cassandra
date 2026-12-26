@@ -1,27 +1,28 @@
 package com.wyzro.cassandra.feature.options
 
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.ui.res.stringResource
-import com.wyzro.cassandra.R
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.wyzro.cassandra.R
 import com.wyzro.cassandra.core.model.DownloadMode
 import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.model.MediaMetadata
@@ -36,14 +37,16 @@ internal fun SummaryRow(
     expanded: Boolean,
     onToggle: () -> Unit,
 ) {
-    val sizeBytes = when {
-        metadata == null -> 0L
-        options.formatSelector.isNotBlank() -> metadata.formats
-            .firstOrNull { formatSelectorFor(it) == options.formatSelector }
-            ?.estimatedSizeBytes ?: 0L
-        options.mode == DownloadMode.VIDEO ->
-            LibraryInsights.estimatePresetBytes(metadata.formats, options.preset)
-        else -> 0L
+    val sizeBytes = remember(metadata, options) {
+        when {
+            metadata == null -> 0L
+            options.formatSelector.isNotBlank() -> metadata.formats
+                .firstOrNull { formatSelectorFor(it) == options.formatSelector }
+                ?.estimatedSizeBytes ?: 0L
+            options.mode == DownloadMode.VIDEO ->
+                LibraryInsights.estimatePresetBytes(metadata.formats, options.preset)
+            else -> 0L
+        }
     }
     val summary = buildList {
         add(modeLabel(options.mode))
@@ -163,7 +166,9 @@ fun CommonOptions(
             }
 
             if (showEstimate && options.mode == DownloadMode.VIDEO && metadata != null) {
-                val estimate = LibraryInsights.estimatePresetBytes(metadata.formats, options.preset)
+                val estimate = remember(metadata.formats, options.preset) {
+                    LibraryInsights.estimatePresetBytes(metadata.formats, options.preset)
+                }
                 if (estimate > 0) {
                     Text(
                         stringResource(R.string.estimate_preset, Formatting.bytes(estimate)),

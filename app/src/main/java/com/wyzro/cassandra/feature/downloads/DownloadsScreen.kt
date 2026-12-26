@@ -39,6 +39,7 @@ import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ElevatedFilterChip
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -46,17 +47,18 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.ElevatedFilterChip
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -64,21 +66,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wyzro.cassandra.R
-import com.wyzro.cassandra.core.model.TaskStatus
 import com.wyzro.cassandra.core.model.TaskSummary
-import com.wyzro.cassandra.core.settings.AppSettings
 import com.wyzro.cassandra.core.util.Formatting
-import com.wyzro.cassandra.core.util.LibraryInsights
 import com.wyzro.cassandra.feature.DownloadsRoute
 import com.wyzro.cassandra.ui.AdaptiveLayout
-import com.wyzro.cassandra.ui.DropdownField
-import com.wyzro.cassandra.ui.StockSearchField
-import com.wyzro.cassandra.ui.extractorDisplayName
 import com.wyzro.cassandra.ui.AdaptivePage
+import com.wyzro.cassandra.ui.DropdownField
 import com.wyzro.cassandra.ui.EmptyState
 import com.wyzro.cassandra.ui.PageTopBar
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
+import com.wyzro.cassandra.ui.StockSearchField
+import com.wyzro.cassandra.ui.extractorDisplayName
 
 internal enum class DownloadTab { QUEUE, HISTORY }
 
@@ -357,7 +354,7 @@ fun DownloadsScreen(
                             } else {
                                 taskListCounts.history
                             },
-                            savedBytes = LibraryInsights.downloadedBytes(historyTasks),
+                            savedBytes = historyDerived.savedBytes,
                             duplicateCount = duplicateRemovable.size,
                             filterActive = filter.isActive || search.isNotBlank(),
                             onClearFilters = ::clearFilters,

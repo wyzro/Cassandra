@@ -71,7 +71,7 @@ class TabletScreenshotTest {
             tasks = ScreenshotFixture.showcaseTasks(),
         )
         composeTestRule.setContent {
-            CassandraTheme(settings = settings(themeMode)) {
+            CassandraTheme(appearance = settings(themeMode).appearance) {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     CassandraApp(
                         viewModel = viewModel,
@@ -166,7 +166,7 @@ class TabletScreenshotTest {
     @Test
     fun tabletAdvancedOptionsLandscapeLight() {
         composeTestRule.setContent {
-            CassandraTheme(settings = settings(ThemeMode.LIGHT)) {
+            CassandraTheme(appearance = settings(ThemeMode.LIGHT).appearance) {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     var options by remember {
                         mutableStateOf(

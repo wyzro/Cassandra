@@ -1,29 +1,29 @@
 package com.wyzro.cassandra.feature.home
 
-import com.wyzro.cassandra.core.util.isProgrammingError
 import com.wyzro.cassandra.R
 import com.wyzro.cassandra.core.domain.CookieRepository
 import com.wyzro.cassandra.core.domain.DownloadGateway
 import com.wyzro.cassandra.core.domain.EngineGateway
 import com.wyzro.cassandra.core.domain.PlatformActions
 import com.wyzro.cassandra.core.domain.SettingsRepository
-import com.wyzro.cassandra.core.model.EngineCanceledException
-import com.wyzro.cassandra.core.model.EngineExecutionException
+import com.wyzro.cassandra.core.domain.SettingsUpdater
 import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.model.DownloadSpec
+import com.wyzro.cassandra.core.model.EngineCanceledException
+import com.wyzro.cassandra.core.model.EngineExecutionException
 import com.wyzro.cassandra.core.model.MediaMetadata
 import com.wyzro.cassandra.core.model.PlaylistEntry
 import com.wyzro.cassandra.core.model.QualityPreset
 import com.wyzro.cassandra.core.util.SearchSource
 import com.wyzro.cassandra.core.util.Urls
+import com.wyzro.cassandra.core.util.isProgrammingError
 import com.wyzro.cassandra.feature.EnqueueDownloads
 import com.wyzro.cassandra.feature.MessageSink
 import com.wyzro.cassandra.feature.OneShotEvents
-import com.wyzro.cassandra.feature.ProcessRegistry
 import com.wyzro.cassandra.feature.ProbeState
+import com.wyzro.cassandra.feature.ProcessRegistry
 import com.wyzro.cassandra.feature.QueuedEvent
 import com.wyzro.cassandra.feature.SearchState
-import com.wyzro.cassandra.core.domain.SettingsUpdater
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -31,7 +31,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 
 /** One planned enqueue with its scheduling and notification choices. */
@@ -255,7 +254,7 @@ class HomeController(
         val effectiveOptions = options ?: settings.defaultOptions
         val key = ProbeCoordinator.Key(
             url = url,
-            fingerprint = probeFingerprint(effectiveOptions, settings),
+            fingerprint = probeFingerprint(effectiveOptions, settings.engine),
         )
         probes.visibleKey = key
         if (!settings.incognito) {
@@ -423,12 +422,12 @@ class HomeController(
 
     private fun probeFingerprint(
         options: DownloadOptions,
-        settings: com.wyzro.cassandra.core.settings.AppSettings,
+        engineSettings: com.wyzro.cassandra.core.settings.EngineSettings,
     ): String = engine.probeFingerprint(
         options = options,
         cookieProfileId = options.cookieProfileId,
-        potProviderEnabled = settings.potProviderEnabled,
-        potProviderBaseUrl = settings.potProviderBaseUrl,
+        potProviderEnabled = engineSettings.potProviderEnabled,
+        potProviderBaseUrl = engineSettings.potProviderBaseUrl,
     )
 
     private fun isSingleMediaUrl(url: String): Boolean {
@@ -733,5 +732,4 @@ class HomeController(
             else -> messages.showRes(R.string.msg_could_not_queue)
         }
     }
-
 }
