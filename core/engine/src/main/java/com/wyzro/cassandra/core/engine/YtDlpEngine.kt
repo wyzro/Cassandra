@@ -27,6 +27,7 @@ import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
@@ -509,9 +510,13 @@ class YtDlpEngine constructor(
                 // library call, and a completion handler would only run
                 // after it returns. A watcher coroutine is canceled
                 // immediately with the parent and destroys the process by
-                // id so the blocking call can actually end.
+                // id so the blocking call can actually end. It starts
+                // UNDISPATCHED so it is parked in awaitCancellation
+                // before the blocking call starts; a dispatched watcher
+                // could lose the race against an immediate cancel and
+                // never destroy the process.
                 val finished = AtomicBoolean(false)
-                val watcher = launch {
+                val watcher = launch(start = CoroutineStart.UNDISPATCHED) {
                     try {
                         awaitCancellation()
                     } finally {
