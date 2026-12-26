@@ -150,6 +150,9 @@ android {
             )
         }
         jniLibs {
+            // The download engine payload ships executables and archives
+            // as native libraries and reads them as files from the native
+            // library directory, so they must be extracted at install.
             useLegacyPackaging = true
         }
     }
