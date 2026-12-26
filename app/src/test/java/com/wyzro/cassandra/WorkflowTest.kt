@@ -20,6 +20,7 @@ import com.wyzro.cassandra.core.settings.AppSettings
 import com.wyzro.cassandra.core.update.ReleaseAsset
 import com.wyzro.cassandra.core.update.ReleaseCandidate
 import com.wyzro.cassandra.core.update.UpdateLogic
+import com.wyzro.cassandra.fakes.testJson
 import com.wyzro.cassandra.feature.EnqueueDownloads
 import com.wyzro.cassandra.feature.home.BulkSort
 import com.wyzro.cassandra.feature.home.PerItemOverride
@@ -30,7 +31,6 @@ import com.wyzro.cassandra.feature.home.sortPlaylistEntries
 import com.wyzro.cassandra.notification.ActiveNotificationStyle
 import com.wyzro.cassandra.notification.LiveNotificationDecision
 import kotlinx.serialization.encodeToString
-import com.wyzro.cassandra.fakes.testJson
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull

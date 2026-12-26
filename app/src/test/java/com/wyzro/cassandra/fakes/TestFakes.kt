@@ -43,12 +43,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.serialization.json.Json
 
-/**
- * Shared in-memory fakes for the domain seams. One implementation serves
- * the unit tests and the screenshot fixture; constructor parameters cover
- * the few places where a test needs seeded rows or specific return values.
- */
-
 /** A vault backed by a fresh in-memory key, for tests that store secrets. */
 fun testSecretVault(): SecretVault {
     val key = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
