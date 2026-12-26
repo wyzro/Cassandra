@@ -4,12 +4,18 @@
     <source media="(prefers-color-scheme: light)" srcset="docs/logo-text-light.png">
     <img src="docs/logo-text-light.png" width="420" alt="Cassandra">
   </picture>
+
+  <p>Download video, audio, and subtitles on Android, powered by yt-dlp.</p>
+
+  <p>
+    <a href="https://github.com/wyzro/Cassandra/releases/latest"><img src="https://img.shields.io/github/v/release/wyzro/Cassandra" alt="Latest release"></a>
+    <a href="LICENSE"><img src="https://img.shields.io/github/license/wyzro/Cassandra" alt="License: GPL-3.0"></a>
+    <img src="https://img.shields.io/badge/Android-7.0%2B-3DDC84" alt="Android 7.0 and newer">
+  </p>
 </div>
 
 > [!WARNING]
 > **Cassandra is not affiliated with yt-dlp, YouTube, or any other site it can download from.** Only download content you have the right to save, and respect copyright and each site's terms. How you use the app is your responsibility.
-
-Cassandra is an Android media downloader powered by yt-dlp. Paste a link, choose the format and quality, and save video, audio, or subtitles to your device.
 
 <p align="center"><img src="docs/demo.gif" width="720" alt="Cassandra demo: paste a link, choose a format, and manage downloads"></p>
 
@@ -24,7 +30,7 @@ Cassandra is an Android media downloader powered by yt-dlp. Paste a link, choose
 
 ## Download
 
-Cassandra 1.1.3 is available from [GitHub Releases](https://github.com/wyzro/Cassandra/releases). Download the signed APK for your device; most phones use `arm64-v8a`.
+Get the latest signed APK from [GitHub Releases](https://github.com/wyzro/Cassandra/releases/latest). Most phones use the `arm64-v8a` build.
 
 Cassandra supports Android 7.0 (API 24) and newer.
 
