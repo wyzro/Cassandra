@@ -20,7 +20,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
@@ -33,7 +32,6 @@ import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ElevatedFilterChip
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -41,6 +39,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -285,19 +286,25 @@ fun DownloadsScreen(
                         Spacer(Modifier.height(12.dp))
                     }
 
-                    Row(
+                    // One segmented bar for the two top-level views:
+                    // equal segments, a single outline, no per-chip
+                    // elevation or check-icon label shift.
+                    SingleChoiceSegmentedButtonRow(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        DownloadTab.entries.forEach { tab ->
-                            ElevatedFilterChip(
-                                selected = selectedTab == tab,
+                        DownloadTab.entries.forEachIndexed { index, tab ->
+                            SegmentedButton(
+                                shape = SegmentedButtonDefaults.itemShape(
+                                    index = index,
+                                    count = DownloadTab.entries.size,
+                                ),
                                 onClick = {
                                     if (selectedTab != tab) {
                                         selectedTab = tab
                                         exitSelection()
                                     }
                                 },
+                                selected = selectedTab == tab,
                                 label = {
                                     Text(
                                         stringResource(
@@ -311,17 +318,6 @@ fun DownloadsScreen(
                                         maxLines = 1,
                                     )
                                 },
-                                leadingIcon = if (selectedTab == tab) {
-                                    {
-                                        Icon(
-                                            Icons.Filled.Check,
-                                            contentDescription = null,
-                                        )
-                                    }
-                                } else {
-                                    null
-                                },
-                                modifier = Modifier.weight(1f),
                             )
                         }
                     }
