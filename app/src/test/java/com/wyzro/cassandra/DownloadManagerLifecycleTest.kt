@@ -553,4 +553,60 @@ class DownloadManagerLifecycleTest {
         // Bounded and idempotent: nothing left to fix on the next pass.
         assertEquals(0, manager.backfillCompletedMetadata())
     }
+
+    @Test
+    fun bulkControlsAndReorderActOnQueuedTasks() = runBlocking {
+        val firstId = enqueue("https://example.test/watch?v=bulk-first")
+        val secondId = enqueue("https://example.test/watch?v=bulk-second")
+        val firstOrder = task(firstId)!!.sortOrder
+        val secondOrder = task(secondId)!!.sortOrder
+        assertTrue(firstOrder < secondOrder)
+
+        manager.reorder(secondId, -1)
+        withTimeout(5_000) {
+            while (task(secondId)!!.sortOrder != firstOrder) delay(20)
+        }
+        assertEquals(secondOrder, task(firstId)!!.sortOrder)
+        // Reordering past the head of the queue is a no-op.
+        val generation = manager.queueGeneration.value
+        manager.reorder(secondId, -1)
+        delay(200)
+        assertEquals(generation, manager.queueGeneration.value)
+        assertEquals(firstOrder, task(secondId)!!.sortOrder)
+
+        manager.pauseAll()
+        awaitStatus(firstId, TaskStatus.PAUSED)
+        awaitStatus(secondId, TaskStatus.PAUSED)
+
+        manager.resumeAll()
+        awaitStatus(firstId, TaskStatus.QUEUED)
+        awaitStatus(secondId, TaskStatus.QUEUED)
+        assertTrue(serviceStarts > 0)
+
+        manager.cancelAll()
+        awaitStatus(firstId, TaskStatus.CANCELED)
+        awaitStatus(secondId, TaskStatus.CANCELED)
+    }
+
+    @Test
+    fun recoveryGateRunsOnceButExplicitRecoveryRepeats() = runBlocking {
+        insertTask("stale", TaskStatus.RUNNING, processId = "stale-1")
+        insertTask("waiting", TaskStatus.QUEUED)
+
+        manager.recoverInterrupted()
+        assertEquals(TaskStatus.INTERRUPTED.name, task("stale")!!.status)
+        assertEquals("", task("stale")!!.processId)
+        assertEquals(TaskStatus.QUEUED.name, task("waiting")!!.status)
+
+        // The gate is spent: a later ensureRecovered must not interrupt
+        // work that started after startup recovery.
+        insertTask("later", TaskStatus.RUNNING, processId = "later-1")
+        manager.ensureRecovered()
+        assertEquals(TaskStatus.RUNNING.name, task("later")!!.status)
+
+        // Explicit recovery still settles tasks no live job owns.
+        manager.recoverInterrupted()
+        assertEquals(TaskStatus.INTERRUPTED.name, task("later")!!.status)
+        assertEquals(TaskStatus.QUEUED.name, task("waiting")!!.status)
+    }
 }
