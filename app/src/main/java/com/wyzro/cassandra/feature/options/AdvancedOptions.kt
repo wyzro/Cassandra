@@ -167,8 +167,11 @@ internal fun AdvancedOptions(
             ),
             expanded = query.isNotBlank() || openGroup == "ui_sponsorblock_clips_and_chapters",
             onToggle = {
-                " " +
-                    "ui_sponsorblock_clips_and_chapters",
+                openGroup = if (openGroup == "ui_sponsorblock_clips_and_chapters") {
+                    null
+                } else {
+                    "ui_sponsorblock_clips_and_chapters"
+                }
             },
         )
         AdvancedFilesSection(
