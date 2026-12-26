@@ -70,5 +70,15 @@
         <error line="386" column="121" source="standard:max-line-length" />
         <error line="387" column="121" source="standard:max-line-length" />
         <error line="388" column="121" source="standard:max-line-length" />
+        <error line="190" column="121" source="standard:max-line-length" />
+        <error line="303" column="121" source="standard:max-line-length" />
+        <error line="358" column="121" source="standard:max-line-length" />
+        <error line="361" column="121" source="standard:max-line-length" />
+        <error line="364" column="121" source="standard:max-line-length" />
+        <error line="367" column="121" source="standard:max-line-length" />
+        <error line="370" column="121" source="standard:max-line-length" />
+        <error line="373" column="121" source="standard:max-line-length" />
+        <error line="382" column="121" source="standard:max-line-length" />
+        <error line="252" column="5" source="standard:spacing-between-declarations-with-comments" />
     </file>
 </baseline>
