@@ -2,6 +2,7 @@ package com.wyzro.cassandra.core.settings
 
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
@@ -11,6 +12,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.wyzro.cassandra.core.model.SecretProtection
 import java.io.IOException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -31,6 +33,7 @@ import kotlinx.serialization.json.put
 
 private val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "cassandra_settings",
+    corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
 )
 
 /**
@@ -83,12 +86,19 @@ class SettingsStore(
      * has the original bytes available.
      */
     private suspend fun ensureCorruptPreserved() {
-        val preferences = dataStore.data.first()
-        val decoded = decodePreferences(preferences)
-        if (decoded.corruptPayload != null && preferences[corruptKey] == null) {
-            dataStore.edit { mutable ->
-                preserveCorrupt(mutable, decodePreferences(mutable))
+        try {
+            val preferences = dataStore.data.first()
+            val decoded = decodePreferences(preferences)
+            if (decoded.corruptPayload != null && preferences[corruptKey] == null) {
+                dataStore.edit { mutable ->
+                    preserveCorrupt(mutable, decodePreferences(mutable))
+                }
             }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: IOException) {
+            // Unreadable store: current() falls back to defaults via
+            // the settings flow's IOException handling below.
         }
     }
 

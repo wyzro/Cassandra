@@ -1114,12 +1114,37 @@ private const val ACTIVE_KEY_SQL =
         "THEN extractor || '|' || mediaId || '|' || specHash ELSE NULL END"
 
 /**
+ * Legacy v1 databases can hold duplicate active rows for one identity:
+ * the v2 backfill keys only the earliest, so a later duplicate kept a
+ * null key and any later status update recomputed the same key as the
+ * earliest row, violating the unique index. Cancel later duplicates
+ * explicitly; no update path can revive them into the collision.
+ */
+private const val ACTIVE_KEY_DEDUPE_SQL =
+    "UPDATE download_tasks SET status = 'CANCELED', phase = 'QUEUED', " +
+        "processId = '' " +
+        "WHERE status NOT IN ('COMPLETED', 'CANCELED', 'FAILED') " +
+        "AND incognito = 0 AND extractor <> '' AND mediaId <> '' AND specHash <> '' " +
+        "AND EXISTS (" +
+        "SELECT 1 FROM download_tasks AS earlier " +
+        "WHERE earlier.extractor = download_tasks.extractor " +
+        "AND earlier.mediaId = download_tasks.mediaId " +
+        "AND earlier.specHash = download_tasks.specHash " +
+        "AND earlier.incognito = 0 AND earlier.extractor <> '' " +
+        "AND earlier.mediaId <> '' AND earlier.specHash <> '' " +
+        "AND earlier.status NOT IN ('COMPLETED', 'CANCELED', 'FAILED') " +
+        "AND (earlier.createdAtMillis < download_tasks.createdAtMillis " +
+        "OR (earlier.createdAtMillis = download_tasks.createdAtMillis " +
+        "AND earlier.id < download_tasks.id)))"
+
+/**
  * Keeps `activeKey` correct for every write path, including raw status
  * updates that bypass the Kotlin helper. Triggers are not part of Room's
  * schema identity, so they are (re)created on open for both fresh and
  * migrated databases.
  */
 fun createActiveKeyTriggers(db: SupportSQLiteDatabase) {
+    db.execSQL(ACTIVE_KEY_DEDUPE_SQL)
     db.execSQL(
         "CREATE TRIGGER IF NOT EXISTS download_tasks_active_key_insert " +
             "AFTER INSERT ON download_tasks BEGIN " +
