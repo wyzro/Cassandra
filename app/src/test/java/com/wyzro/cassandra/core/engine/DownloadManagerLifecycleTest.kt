@@ -421,7 +421,6 @@ class DownloadManagerLifecycleTest {
     // download start must name the task, and the finished social
     // download must land in history with a local thumbnail.
     @Test
-    @Config(sdk = [28])
     fun socialShareDownloadCompletesIntoHistoryWithTitleAndThumbnail() =
         runTest {
             gateway.probeJson = "{\"id\":\"7300\",\"title\":\"Dance clip\"," +
@@ -468,7 +467,6 @@ class DownloadManagerLifecycleTest {
     // When the metadata probe fails, the published file name still
     // names the task instead of leaving an untitled history entry.
     @Test
-    @Config(sdk = [28])
     fun probeFailureFallsBackToOutputFilenameTitle() = runTest {
         gateway.probeFailure = RuntimeException("probe unavailable")
         gateway.outputFileName = "Instagram reel [abc].mp4"
@@ -495,7 +493,6 @@ class DownloadManagerLifecycleTest {
     // Incognito social downloads stay out of history and recent, and
     // store no local thumbnail.
     @Test
-    @Config(sdk = [28])
     fun incognitoSocialDownloadStaysOutOfHistory() = runTest {
         gateway.outputFileName = "Private clip [7300].mp4"
         val id = manager.enqueueNow(
