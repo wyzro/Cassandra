@@ -296,7 +296,11 @@ fun CookieProfilesScreen(
                         "Could not open the export file."
                     }
                 }.onSuccess {
-                    viewModel.showMessage(resources.getString(R.string.ui_cookie_profile_exported_keep_the_file_private))
+                    viewModel.showMessage(
+                        resources.getString(
+                            R.string.ui_cookie_profile_exported_keep_the_file_private,
+                        ),
+                    )
                 }.onFailure { error ->
                     viewModel.showMessage(error.message ?: "Cookie export failed.")
                 }

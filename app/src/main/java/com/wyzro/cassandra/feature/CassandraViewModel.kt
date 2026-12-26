@@ -285,7 +285,11 @@ class CassandraViewModel(
     override val activeQueueTasks get() = downloadsController.activeQueueTasks
     override val historyTasks get() = downloadsController.historyTasks
     override val historyDerived get() = downloadsController.historyDerived
-    override fun visibleTasks(queue: Boolean, search: String, filter: com.wyzro.cassandra.feature.downloads.DownloadsFilterState) =
+    override fun visibleTasks(
+        queue: Boolean,
+        search: String,
+        filter: com.wyzro.cassandra.feature.downloads.DownloadsFilterState,
+    ) =
         downloadsController.visibleTasks(queue, search, filter)
     override val recentTasks get() = downloadsController.recentTasks
     override val storageTasks get() = downloadsController.storageTasks
@@ -366,7 +370,6 @@ class CassandraViewModel(
         platform.writeTextDocument(uri, cookiesController.exportCookies(profileId))
 
     override fun showMessage(message: String) = messageSink.show(message)
-
 
     companion object {
         fun factory(dependencies: Dependencies): ViewModelProvider.Factory =

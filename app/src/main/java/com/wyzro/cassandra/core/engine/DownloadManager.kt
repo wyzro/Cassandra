@@ -1000,7 +1000,6 @@ class DownloadManager(
             TaskStatuses.names(TaskStatuses.active),
         )
 
-
     private suspend fun runTask(taskId: String) {
         val initialTask = database.downloadTasks().getById(taskId) ?: return
         if (initialTask.status != TaskStatus.QUEUED.name) return

@@ -254,5 +254,4 @@ internal class DownloadPostProcessor(
         }
     }
 
-    /** Returns false when pause/cancel/remove won the race during publish. */
 }
