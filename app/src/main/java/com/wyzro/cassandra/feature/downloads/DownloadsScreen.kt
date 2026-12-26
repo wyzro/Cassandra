@@ -471,8 +471,7 @@ private fun DownloadsTopBar(
                     BadgedBox(
                         badge = {
                             if (filterActive) {
-                                Badge(
-                                )
+                                Badge()
                             }
                         },
                     ) {

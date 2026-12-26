@@ -25,8 +25,7 @@ import java.util.UUID
  * plugin asks the configured server for tokens; nothing is sent
  * anywhere while the feature is off, and every failure falls back to
  * downloading without a provider token.
- */
-/**
+ *
  * Provider address validation, mirrored by the bundled plugin so a
  * hand-edited command line cannot widen what the settings UI allows.
  * Plain HTTP is accepted only for loopback servers; anything else must
@@ -216,7 +215,7 @@ object PotPluginInstaller {
             try {
                 val stagedFile = pluginFileIn(staging)
                 check(stagedFile.parentFile?.mkdirs() == true ||
-                    stagedFile.parentFile?.isDirectory == true
+                    stagedFile.parentFile?.isDirectory == true,
                 ) { "Could not create the PO token provider plugin directory." }
                 stagedFile.writeBytes(bytes)
                 if (container.exists()) container.deleteRecursively()

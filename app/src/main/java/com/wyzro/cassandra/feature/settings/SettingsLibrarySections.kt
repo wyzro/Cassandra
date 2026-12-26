@@ -164,8 +164,6 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ListItemDefaults
 
-
-
 internal fun LazyListScope.settingsTemplatesSection(
     showDownloadsAdvanced: Boolean,
     templates: List<TemplateUi>,

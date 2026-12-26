@@ -189,6 +189,7 @@ object CommunityMetadata {
     }
 
     private const val MAX_BODY_CHARS = 512 * 1024
+
     // 512K UTF-8 chars can need up to about 1.5 MiB; keep every body the
     // character cap would have accepted.
     private const val MAX_BODY_BYTES = 2 * 1024 * 1024

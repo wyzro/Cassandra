@@ -137,8 +137,26 @@ fun SettingRow(
 ) {
     Column {
     ListItem(
-        headlineContent = { Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        supportingContent = if (subtitle.isBlank()) null else ({ Text(subtitle, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis) }),
+        headlineContent = {
+            Text(
+                title,
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        supportingContent = if (subtitle.isBlank()) {
+            null
+        } else {
+            {
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        },
         leadingContent = { AccentLeadingIcon(icon, toneSeed = title) },
         trailingContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -183,8 +201,26 @@ fun SettingSwitch(
 ) {
     Column {
     ListItem(
-        headlineContent = { Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        supportingContent = if (subtitle.isBlank()) null else ({ Text(subtitle, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis) }),
+        headlineContent = {
+            Text(
+                title,
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        supportingContent = if (subtitle.isBlank()) {
+            null
+        } else {
+            {
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        },
         leadingContent = { AccentLeadingIcon(icon, toneSeed = title) },
         trailingContent = {
             Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)

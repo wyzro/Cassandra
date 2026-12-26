@@ -175,7 +175,6 @@ data class DownloadArchiveEntity(
     val downloadedAtMillis: Long,
 )
 
-
 data class TaskOrder(val id: String, val sortOrder: Long)
 
 fun DownloadTaskEntity.toSummary(): TaskSummary = TaskSummary(
@@ -295,7 +294,9 @@ interface DownloadTaskDao {
             "WHERE status IN (:statuses) " +
             "ORDER BY updatedAtMillis DESC LIMIT 3",
     )
-    fun observeRecentSummaries(statuses: List<String> = TaskStatuses.names(TaskStatuses.recent)): Flow<List<TaskSummary>>
+    fun observeRecentSummaries(
+        statuses: List<String> = TaskStatuses.names(TaskStatuses.recent),
+    ): Flow<List<TaskSummary>>
 
     @Query(
         TASK_SUMMARY_PROJECTION +
@@ -320,7 +321,9 @@ interface DownloadTaskDao {
             "WHERE status IN (:statuses) " +
             "ORDER BY sortOrder ASC, createdAtMillis ASC",
     )
-    fun observeStorageSummaries(statuses: List<String> = TaskStatuses.names(TaskStatuses.storage)): Flow<List<TaskSummary>>
+    fun observeStorageSummaries(
+        statuses: List<String> = TaskStatuses.names(TaskStatuses.storage),
+    ): Flow<List<TaskSummary>>
 
     @Query("SELECT id FROM download_tasks WHERE status IN (:statuses)")
     suspend fun getProtectedTaskIds(
@@ -481,8 +484,6 @@ interface DownloadTaskDao {
         statuses: List<String> = TaskStatuses.names(TaskStatuses.queue),
     ): DownloadTaskEntity?
 
-
-
     /** ABORT: a duplicate id or active identity is a caller bug or a
      * dedupe race the caller must resolve, never a silent overwrite. */
     @Insert(onConflict = OnConflictStrategy.ABORT)
@@ -496,7 +497,6 @@ interface DownloadTaskDao {
 
     @Query("DELETE FROM download_tasks WHERE id = :id")
     suspend fun deleteById(id: String)
-
 
     @Query("DELETE FROM download_tasks WHERE status IN ('COMPLETED', 'CANCELED', 'FAILED') AND incognito = 0")
     suspend fun clearHistory()
@@ -672,8 +672,6 @@ interface CookieProfileDao {
     )
     suspend fun getDefaultForSite(siteKey: String): CookieProfileEntity?
 
-
-
     /** Explicit upsert: saving a profile replaces its own row only. */
     @Upsert
     suspend fun insert(profile: CookieProfileEntity)
@@ -793,7 +791,10 @@ interface ObservedSourceDao {
     @Query("SELECT * FROM observed_sources WHERE id = :id")
     suspend fun getById(id: String): ObservedSourceEntity?
 
-    @Query("SELECT * FROM observed_sources WHERE enabled = 1 AND nextCheckAtMillis <= :now ORDER BY nextCheckAtMillis ASC")
+    @Query(
+        "SELECT * FROM observed_sources WHERE enabled = 1 " +
+            "AND nextCheckAtMillis <= :now ORDER BY nextCheckAtMillis ASC",
+    )
     suspend fun getDue(now: Long): List<ObservedSourceEntity>
 
     @Upsert
@@ -885,8 +886,6 @@ interface ObservedSourceDao {
 interface DownloadArchiveDao {
     @Query("SELECT EXISTS(SELECT 1 FROM download_archive WHERE extractor = :extractor AND mediaId = :mediaId)")
     suspend fun contains(extractor: String, mediaId: String): Boolean
-
-
 
     /** IGNORE: the first recorded download wins; re-recording is a no-op. */
     @Insert(onConflict = OnConflictStrategy.IGNORE)

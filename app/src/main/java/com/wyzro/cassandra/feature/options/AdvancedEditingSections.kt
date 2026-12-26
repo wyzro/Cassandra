@@ -2,12 +2,12 @@ package com.wyzro.cassandra.feature.options
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
-import androidx.compose.ui.res.stringResource
-import com.wyzro.cassandra.R
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.wyzro.cassandra.R
 import com.wyzro.cassandra.core.model.CropAspect
 import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.model.SponsorBlockMode

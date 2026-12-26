@@ -71,7 +71,9 @@ object CoverArt {
                     HttpURLConnection.HTTP_MOVED_PERM,
                     HttpURLConnection.HTTP_MOVED_TEMP,
                     HttpURLConnection.HTTP_SEE_OTHER,
-                    307, 308 -> {
+                    307,
+                    308,
+                    -> {
                         val location = connection.getHeaderField("Location")
                             ?: return null
                         val next = URL(URL(current), location).toString()

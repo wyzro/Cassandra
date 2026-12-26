@@ -103,7 +103,9 @@ internal fun AdvancedOptions(
             AdvancedGroup(
                 title = stringResource(R.string.preview_when),
                 expanded = query.isNotBlank() || openGroup == "preview_when",
-                onToggle = { openGroup = if (openGroup == "preview_when") null else "preview_when" },
+                onToggle = {
+                openGroup = if (openGroup == "preview_when") null else "preview_when"
+            },
             ) {
                 whenContent()
             }
@@ -114,66 +116,106 @@ internal fun AdvancedOptions(
         AdvancedFormatSection(
             options = options,
             onOptionsChange = onOptionsChange,
-            visible = matches("format sort merge remux recode audio streams video streams free check hls keep video"),
+            visible = matches(
+                "format sort merge remux recode audio streams video streams free check hls keep video",
+            ),
             expanded = query.isNotBlank() || openGroup == "ui_format_and_processing",
-            onToggle = { openGroup = if (openGroup == "ui_format_and_processing") null else "ui_format_and_processing" },
+            onToggle = {
+                openGroup = if (openGroup == "ui_format_and_processing") null else "ui_format_and_processing"
+            },
             exactFormatContent = exactFormatContent,
         )
         AdvancedPlaylistSection(
             options = options,
             onOptionsChange = onOptionsChange,
-            visible = matches("playlist reverse random items max date views title filter break errors lazy archive selection"),
+            visible = matches(
+                "playlist reverse random items max date views title filter break errors lazy archive selection",
+            ),
             expanded = query.isNotBlank() || openGroup == "adv_playlist",
-            onToggle = { openGroup = if (openGroup == "adv_playlist") null else "adv_playlist" },
+            onToggle = {
+                openGroup = if (openGroup == "adv_playlist") null else "adv_playlist"
+            },
         )
         AdvancedSubtitlesSection(
             options = options,
             onOptionsChange = onOptionsChange,
-            visible = matches("subtitle caption metadata thumbnail description info json comments link convert fixup watched parse replace embed music lyrics artist album cover title"),
+            visible = matches(
+                "subtitle caption metadata thumbnail description info json comments link convert " +
+                    "fixup watched parse replace embed music lyrics artist album cover title",
+            ),
             expanded = query.isNotBlank() || openGroup == "ui_subtitles_and_metadata",
-            onToggle = { openGroup = if (openGroup == "ui_subtitles_and_metadata") null else "ui_subtitles_and_metadata" },
+            onToggle = {
+                openGroup = if (openGroup == "ui_subtitles_and_metadata") null else "ui_subtitles_and_metadata"
+            },
         )
         AdvancedEditingSection(
             options = options,
             onOptionsChange = onOptionsChange,
-            visible = matches("editing crop aspect trim range cut burn subtitle dearrow sponsorblock preview segment keyframe"),
+            visible = matches(
+                "editing crop aspect trim range cut burn subtitle dearrow sponsorblock preview segment keyframe",
+            ),
             expanded = query.isNotBlank() || openGroup == "edit_section",
-            onToggle = { openGroup = if (openGroup == "edit_section") null else "edit_section" },
+            onToggle = {
+                openGroup = if (openGroup == "edit_section") null else "edit_section"
+            },
         )
         AdvancedSponsorBlockSection(
             options = options,
             onOptionsChange = onOptionsChange,
-            visible = matches("sponsorblock chapter split remove"),
+            visible = matches(
+                "sponsorblock chapter split remove",
+            ),
             expanded = query.isNotBlank() || openGroup == "ui_sponsorblock_clips_and_chapters",
-            onToggle = { openGroup = if (openGroup == "ui_sponsorblock_clips_and_chapters") null else "ui_sponsorblock_clips_and_chapters" },
+            onToggle = {
+                " " +
+                    "ui_sponsorblock_clips_and_chapters",
+            },
         )
         AdvancedFilesSection(
             options = options,
             onOptionsChange = onOptionsChange,
-            visible = matches("file filename template restrict trim archive overwrite resume windows mtime fragments size playlist metafiles"),
+            visible = matches(
+                "file filename template restrict trim archive overwrite " +
+                    "resume windows mtime fragments size playlist metafiles",
+            ),
             expanded = query.isNotBlank() || openGroup == "ui_files",
-            onToggle = { openGroup = if (openGroup == "ui_files") null else "ui_files" },
+            onToggle = {
+                openGroup = if (openGroup == "ui_files") null else "ui_files"
+            },
         )
         AdvancedNetworkSection(
             options = options,
             onOptionsChange = onOptionsChange,
-            visible = matches("network aria2c fragment rate proxy ipv4 ipv6 timeout retries sleep chunk certificate source address extractor file access"),
+            visible = matches(
+                "network aria2c fragment rate proxy ipv4 ipv6 timeout " +
+                    "retries sleep chunk certificate source address extractor file access",
+            ),
             expanded = query.isNotBlank() || openGroup == "ui_network_and_downloader",
-            onToggle = { openGroup = if (openGroup == "ui_network_and_downloader") null else "ui_network_and_downloader" },
+            onToggle = {
+                openGroup = if (openGroup == "ui_network_and_downloader") null else "ui_network_and_downloader"
+            },
         )
         AdvancedExtractorSection(
             options = options,
             onOptionsChange = onOptionsChange,
-            visible = matches("extractor match filter po token javascript impersonate user agent referer header geo age live wait"),
+            visible = matches(
+                "extractor match filter po token javascript impersonate user agent referer header geo age live wait",
+            ),
             expanded = query.isNotBlank() || openGroup == "ui_extractor_and_request",
-            onToggle = { openGroup = if (openGroup == "ui_extractor_and_request") null else "ui_extractor_and_request" },
+            onToggle = {
+                openGroup = if (openGroup == "ui_extractor_and_request") null else "ui_extractor_and_request"
+            },
         )
         AdvancedCustomSection(
             options = options,
             onOptionsChange = onOptionsChange,
-            visible = matches("custom arguments command yt-dlp"),
+            visible = matches(
+                "custom arguments command yt-dlp",
+            ),
             expanded = query.isNotBlank() || openGroup == "ui_custom_arguments",
-            onToggle = { openGroup = if (openGroup == "ui_custom_arguments") null else "ui_custom_arguments" },
+            onToggle = {
+                openGroup = if (openGroup == "ui_custom_arguments") null else "ui_custom_arguments"
+            },
         )
     }
 }

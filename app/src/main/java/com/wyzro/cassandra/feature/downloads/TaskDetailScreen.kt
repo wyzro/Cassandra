@@ -14,7 +14,6 @@ import com.wyzro.cassandra.core.model.TaskDetailUi
 
 import androidx.compose.ui.platform.ClipboardManager
 
-
 import androidx.compose.foundation.lazy.LazyListScope
 
 import androidx.activity.compose.ManagedActivityResultLauncher

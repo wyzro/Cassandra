@@ -164,8 +164,6 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ListItemDefaults
 
-
-
 internal class SettingsActions(
     val updateSettings: ((AppSettings) -> AppSettings) -> Unit,
     val showMessage: (String) -> Unit,
