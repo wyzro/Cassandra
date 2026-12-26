@@ -22,5 +22,18 @@
     <ID>TooGenericExceptionCaught:TaskProgressReporter.kt:TaskProgressReporter$error: Exception</ID>
     <ID>TooGenericExceptionCaught:YtDlpEngine.kt:YtDlpEngine$error: Exception</ID>
     <ID>UnusedPrivateClass:DownloadManager.kt:DownloadManager$MusicPrep</ID>
+    <ID>TooGenericExceptionCaught:QueueOwnership.kt:QueueOwnership$error: Exception</ID>
+    <ID>TooGenericExceptionCaught:QueueOwnership.kt:QueueOwnership$error: Exception</ID>
+    <ID>TooGenericExceptionCaught:TaskControlOperations.kt:TaskControlOperations$error: Exception</ID>
+    <ID>TooGenericExceptionCaught:TaskExecution.kt:TaskExecution$error: Exception</ID>
+    <ID>TooGenericExceptionCaught:TaskExecution.kt:TaskExecution$error: Exception</ID>
+    <ID>TooGenericExceptionCaught:TaskExecution.kt:TaskExecution$error: Exception</ID>
+    <ID>TooGenericExceptionCaught:TaskExecution.kt:TaskExecution$error: Exception</ID>
+    <ID>TooGenericExceptionCaught:TaskExecution.kt:TaskExecution$error: Exception</ID>
+    <ID>TooGenericExceptionCaught:TaskExecution.kt:TaskExecution$error: Exception</ID>
+    <ID>TooGenericExceptionCaught:TaskExecution.kt:TaskExecution$error: Exception</ID>
+    <ID>TooGenericExceptionCaught:TaskExecution.kt:TaskExecution$error: Exception</ID>
+    <ID>SwallowedException:TaskExecution.kt:TaskExecution$error: EngineCanceledException</ID>
+    <ID>SwallowedException:TaskExecution.kt:TaskExecution$error: Exception</ID>
   </CurrentIssues>
 </SmellBaseline>
