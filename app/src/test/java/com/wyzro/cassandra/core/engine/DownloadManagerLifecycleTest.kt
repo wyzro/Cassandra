@@ -110,6 +110,10 @@ class DownloadManagerLifecycleTest {
     private suspend fun task(id: String): DownloadTaskEntity? =
         database.downloadTasks().getById(id)
 
+    private suspend fun failureDetail(id: String): String =
+        database.taskLogs().getForTask(id)
+            .joinToString(separator = " | ") { it.message }
+
     // Event-driven wait on the Room row; the timeout is real time
     // because the manager owns IO work outside the test scope.
     private suspend fun awaitStatus(id: String, status: TaskStatus) {
@@ -438,7 +442,7 @@ class DownloadManagerLifecycleTest {
             manager.processQueue()
 
             val completed = task(id)!!
-            assertEquals(completed.errorMessage, TaskStatus.COMPLETED.name, completed.status)
+            assertEquals(failureDetail(id), TaskStatus.COMPLETED.name, completed.status)
             assertFalse(completed.incognito)
             assertEquals("Dance clip", completed.title)
             assertEquals("TikTok", completed.extractor)
@@ -479,7 +483,7 @@ class DownloadManagerLifecycleTest {
         manager.processQueue()
 
         val completed = task(id)!!
-        assertEquals(completed.errorMessage, TaskStatus.COMPLETED.name, completed.status)
+        assertEquals(failureDetail(id), TaskStatus.COMPLETED.name, completed.status)
         assertEquals("Instagram reel", completed.title)
         assertTrue(File(completed.localThumbnailPath).isFile)
         assertTrue(
@@ -506,7 +510,7 @@ class DownloadManagerLifecycleTest {
         manager.processQueue()
 
         val completed = task(id)!!
-        assertEquals(completed.errorMessage, TaskStatus.COMPLETED.name, completed.status)
+        assertEquals(failureDetail(id), TaskStatus.COMPLETED.name, completed.status)
         assertTrue(completed.incognito)
         assertEquals("", completed.title)
         assertEquals("", completed.localThumbnailPath)
