@@ -1064,7 +1064,7 @@ class DownloadManager(
             }
             val effectiveSpec = refreshMissingMetadata(
                 taskId = taskId,
-                spec = effectiveSpec,
+                spec = spec,
                 processId = processId,
                 cookieFile = cookieFile,
                 settings = settings,

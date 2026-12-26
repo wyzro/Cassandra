@@ -208,7 +208,7 @@ internal fun youtubeThumbnailUrl(id: String, url: String): String {
     val videoId = when {
         id.matches(Regex("[A-Za-z0-9_-]{11}")) -> id
         else -> Regex("[?&]v=([A-Za-z0-9_-]{11})").find(url)?.groupValues?.get(1)
-            ?: Regex("youtu\.be/([A-Za-z0-9_-]{11})").find(url)?.groupValues?.get(1)
+            ?: Regex("youtu\\.be/([A-Za-z0-9_-]{11})").find(url)?.groupValues?.get(1)
             ?: return ""
     }
     if (!url.contains("youtube") && !url.contains("youtu.be")) return ""
