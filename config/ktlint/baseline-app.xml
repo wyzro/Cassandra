@@ -208,18 +208,18 @@
     <file name="src/main/java/com/wyzro/cassandra/ui/ThumbnailUrl.kt">
         <error line="5" column="121" source="standard:max-line-length" />
     </file>
-    <file name="app/src/main/java/com/wyzro/cassandra/feature/cookies/CookieDialogs.kt">
+    <file name="src/main/java/com/wyzro/cassandra/feature/cookies/CookieDialogs.kt">
         <error line="265" column="61" source="standard:no-semi" />
         <error line="269" column="61" source="standard:no-semi" />
         <error line="273" column="61" source="standard:no-semi" />
     </file>
-    <file name="app/src/main/java/com/wyzro/cassandra/feature/settings/SettingsCategorySections.kt">
+    <file name="src/main/java/com/wyzro/cassandra/feature/settings/SettingsCategorySections.kt">
         <error line="1191" column="1" source="standard:no-consecutive-blank-lines" />
     </file>
-    <file name="app/src/main/java/com/wyzro/cassandra/ui/icons/automirrored/filled/AutoMirroredIcons.kt">
+    <file name="src/main/java/com/wyzro/cassandra/ui/icons/automirrored/filled/AutoMirroredIcons.kt">
         <error line="48" column="13" source="standard:backing-property-naming" />
     </file>
-    <file name="app/src/main/java/com/wyzro/cassandra/ui/icons/filled/FilledIcons.kt">
+    <file name="src/main/java/com/wyzro/cassandra/ui/icons/filled/FilledIcons.kt">
         <error line="69" column="13" source="standard:backing-property-naming" />
         <error line="105" column="13" source="standard:backing-property-naming" />
         <error line="133" column="13" source="standard:backing-property-naming" />
@@ -263,7 +263,7 @@
         <error line="1625" column="13" source="standard:backing-property-naming" />
         <error line="1656" column="13" source="standard:backing-property-naming" />
     </file>
-    <file name="app/src/main/java/com/wyzro/cassandra/ui/icons/outlined/OutlinedIcons.kt">
+    <file name="src/main/java/com/wyzro/cassandra/ui/icons/outlined/OutlinedIcons.kt">
         <error line="63" column="13" source="standard:backing-property-naming" />
     </file>
 </baseline>
