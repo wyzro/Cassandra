@@ -34,6 +34,7 @@ import com.wyzro.cassandra.core.storage.PublishedFile
 import com.wyzro.cassandra.core.storage.StoragePublisher
 import com.wyzro.cassandra.core.storage.collectPublishFiles
 import com.wyzro.cassandra.core.storage.publishWithManifest
+import com.wyzro.cassandra.fakes.clearFileProviderCache
 import com.wyzro.cassandra.core.util.ErrorCategory
 import com.wyzro.cassandra.core.util.errorCategory
 import com.wyzro.cassandra.core.util.runCatchingCancellable
@@ -81,6 +82,7 @@ class DataReliabilityTest {
 
     @Before
     fun setUp() {
+        clearFileProviderCache()
         context = ApplicationProvider.getApplicationContext()
         database = cassandraInMemoryDatabase(context)
     }

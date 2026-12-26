@@ -12,6 +12,7 @@ import com.wyzro.cassandra.core.settings.AppSettings
 import com.wyzro.cassandra.core.settings.SettingsStore
 import com.wyzro.cassandra.core.storage.StoragePublisher
 import com.wyzro.cassandra.fakes.FakeBlockingEngineGateway
+import com.wyzro.cassandra.fakes.clearFileProviderCache
 import com.wyzro.cassandra.fakes.testJson
 import com.wyzro.cassandra.fakes.testSecretVault
 import com.wyzro.cassandra.notification.NotificationHelper
@@ -42,6 +43,7 @@ class TaskRemovalTest {
 
     @Before
     fun setUp() {
+        clearFileProviderCache()
         context = ApplicationProvider.getApplicationContext()
         database = Room.inMemoryDatabaseBuilder(context, CassandraDatabase::class.java)
             .allowMainThreadQueries()

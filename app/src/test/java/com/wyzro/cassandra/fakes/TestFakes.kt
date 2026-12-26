@@ -80,6 +80,19 @@ fun testJson(protector: SecretProtector? = null): Json = Json {
     }
 }
 
+/**
+ * Robolectric gives each test a fresh external files directory, but
+ * FileProvider caches its path strategy per authority in a static map
+ * shared across tests in the same sandbox. Clearing it keeps legacy
+ * publish roots pointed at the current test directory.
+ */
+fun clearFileProviderCache() {
+    val cacheField = androidx.core.content.FileProvider::class.java
+        .getDeclaredField("sCache")
+    cacheField.isAccessible = true
+    (cacheField.get(null) as MutableMap<*, *>).clear()
+}
+
 class FakeSettingsRepository(
     initial: AppSettings = AppSettings(),
 ) : SettingsRepository {

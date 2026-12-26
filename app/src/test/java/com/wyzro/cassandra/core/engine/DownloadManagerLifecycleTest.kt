@@ -2,6 +2,7 @@ package com.wyzro.cassandra.core.engine
 
 import com.wyzro.cassandra.fakes.FakeBlockingEngineGateway
 import com.wyzro.cassandra.fakes.FakeThumbnailExtractor
+import com.wyzro.cassandra.fakes.clearFileProviderCache
 import com.wyzro.cassandra.fakes.testJson
 import com.wyzro.cassandra.fakes.testSecretVault
 import android.content.Context
@@ -66,6 +67,7 @@ class DownloadManagerLifecycleTest {
 
     @Before
     fun setUp() {
+        clearFileProviderCache()
         context = ApplicationProvider.getApplicationContext()
         database = Room.inMemoryDatabaseBuilder(context, CassandraDatabase::class.java)
             .allowMainThreadQueries()
