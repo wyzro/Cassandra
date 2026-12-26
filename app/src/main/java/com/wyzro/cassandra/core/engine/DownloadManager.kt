@@ -1146,9 +1146,7 @@ class DownloadManager(
         val titleMissing = spec.title.isBlank() ||
             spec.title == "Untitled" ||
             spec.title == com.wyzro.cassandra.core.util.Urls.displayHost(spec.url)
-        if (!titleMissing && spec.thumbnailUrl.isNotBlank() && spec.extractor.isNotBlank()) {
-            return spec
-        }
+        if (!titleMissing) return spec
         val fresh = try {
             withActiveProcess(taskId, "$processId-metadata") {
                 engine.probe(
