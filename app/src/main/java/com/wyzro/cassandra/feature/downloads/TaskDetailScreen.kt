@@ -144,6 +144,7 @@ fun TaskDetailScreen(
     val showRemoveDialogState = rememberSaveable { mutableStateOf(false) }
     var showRemoveDialog by showRemoveDialogState
     val detailsExpandedState = rememberSaveable { mutableStateOf(false) }
+    var detailsExpanded by detailsExpandedState
     val logExpandedState = rememberSaveable { mutableStateOf(false) }
     var logExpanded by logExpandedState
 
@@ -319,7 +320,7 @@ fun TaskDetailScreen(
 
                 item {
                     TaskDetailDetailsSection(
-                        reduceMotion = reduceMotion,
+                        reduceMotion = settings.reduceMotion,
                         context = context,
                         resources = resources,
                         clipboard = clipboard,
@@ -339,7 +340,7 @@ fun TaskDetailScreen(
                 item {
                     TaskDetailLogHeader(
                         logs = logs,
-                        reduceMotion = reduceMotion,
+                        reduceMotion = settings.reduceMotion,
                         resources = resources,
                         clipboard = clipboard,
                         logExpanded = logExpanded,
@@ -596,7 +597,6 @@ internal fun TaskDetailDetailsSection(
     actions: TaskDetailActions,
     onOpenCookieProfiles: () -> Unit,
 ) {
-    var detailsExpanded by detailsExpandedState
     Column {
         CollapsibleHeader(
             title = stringResource(R.string.detail_details),
