@@ -509,7 +509,6 @@ internal class TaskExecution(
                                 attempt.currentSpec = DownloadRetryPolicy.refreshedSpec(
                                     current = attempt.currentSpec,
                                     fresh = fresh,
-                                    finalRetry = decision.finalRetry,
                                 )
                                 val refreshed = attempt.currentSpec.scrubbedForIncognito()
                                 stateStore.updateIfStatus(

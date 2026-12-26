@@ -97,22 +97,12 @@ object DownloadRetryPolicy {
     fun refreshedSpec(
         current: DownloadSpec,
         fresh: MediaMetadata,
-        finalRetry: Boolean,
     ): DownloadSpec {
-        val selector = current.options.formatSelector
-        // Only literal format IDs joined by '+' can be validated
-        // against the fresh format list. Expression selectors
-        // (bv*/ba/b, [height<=...], fallbacks) are preserved until
-        // the final retry instead of being cleared immediately.
-        val literalParts = selector.split('+').map { it.trim() }
-        val literalSelector = literalParts.all { part ->
-            part.matches(Regex("^[A-Za-z0-9_-]+$"))
-        }
-        val selectorStillValid = selector.isBlank() || !literalSelector ||
-            fresh.formats.any { it.formatId == selector } ||
-            literalParts.all { part ->
-                fresh.formats.any { it.formatId == part }
-            }
+        // The chosen selector is never cleared here: a resume after
+        // process death often re-probes a changed format list, and
+        // dropping the selector would silently continue the download
+        // in a different (usually smaller) format than the partial
+        // files on disk belong to. Only the final retry falls back.
         return current.copy(
             url = fresh.webpageUrl.ifBlank { current.url },
             title = fresh.title.ifBlank { current.title },
@@ -125,11 +115,10 @@ object DownloadRetryPolicy {
             } else {
                 current.durationSeconds
             },
-            options = when {
-                finalRetry -> ErrorClassifier.saferFallback(current.options)
-                selectorStillValid -> current.options
-                else -> current.options.copy(formatSelector = "")
-            },
+            // Never silently change the user's chosen format: if it
+            // is genuinely unavailable the retry fails and the user
+            // picks another format instead of getting a downgrade.
+            options = current.options,
         )
     }
 }

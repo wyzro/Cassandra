@@ -1,10 +1,7 @@
 package com.wyzro.cassandra.core.engine
 
 import com.wyzro.cassandra.core.model.ClassifiedError
-import com.wyzro.cassandra.core.model.DownloadMode
-import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.model.ErrorKind
-import com.wyzro.cassandra.core.model.QualityPreset
 import com.wyzro.cassandra.core.util.Redaction
 import com.wyzro.cassandra.core.util.redactedMessage
 import java.io.FileNotFoundException
@@ -103,33 +100,6 @@ object ErrorClassifier {
             )
         }
     }
-
-    fun saferFallback(options: DownloadOptions): DownloadOptions {
-        val selector = when (options.mode) {
-            DownloadMode.VIDEO -> when (options.preset) {
-                QualityPreset.P2160 -> progressiveSelector(2160)
-                QualityPreset.P1440 -> progressiveSelector(1440)
-                QualityPreset.P1080 -> progressiveSelector(1080)
-                QualityPreset.P720 -> progressiveSelector(720)
-                QualityPreset.P480, QualityPreset.DATA_SAVER -> progressiveSelector(480)
-                QualityPreset.P360 -> progressiveSelector(360)
-                QualityPreset.BEST,
-                QualityPreset.COMPATIBILITY,
-                QualityPreset.CUSTOM_FORMAT,
-                -> "b/bv*+ba"
-            }
-            DownloadMode.AUDIO -> "ba/b"
-            DownloadMode.SUBTITLES, DownloadMode.CUSTOM -> options.formatSelector
-        }
-        return options.copy(
-            formatSelector = selector,
-            useAria2c = false,
-            concurrentFragments = 1,
-        )
-    }
-
-    private fun progressiveSelector(height: Int): String =
-        "b[height<=$height]/bv*[height<=$height]+ba/b[height<=$height]"
 
     fun classify(output: String, exitCode: Int): ClassifiedError {
         val sample = boundedSample(output)
