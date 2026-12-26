@@ -25,7 +25,10 @@ android {
     lint {
         abortOnError = true
         checkReleaseBuilds = true
-        warningsAsErrors = false
+        baseline = file("lint-baseline.xml")
+        // Warnings fail the build once a baseline records the existing
+        // findings; generate it with the lint baseline workflow.
+        warningsAsErrors = file("lint-baseline.xml").exists()
     }
 }
 
