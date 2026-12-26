@@ -1,17 +1,20 @@
 #!/usr/bin/env python3
-"""Merge sources artifact checksums from a previous verification metadata
-file into a regenerated one.
+"""Merge artifact checksums from a previous verification metadata file
+into a regenerated one.
 
-Gradle only records checksums for artifacts it resolves. CI does not
-download sources jars, while Android Studio does, so regeneration would
-drop the sources entries and break Studio sync. This keeps them.
+Gradle only records checksums for artifacts it resolves. CI runs on
+Linux and does not download sources or javadoc jars, while Android
+Studio on any platform does, so regeneration would drop those entries
+(and platform variants such as the Windows aapt2 jar) and break Studio
+sync. This preserves every previous artifact entry whose component is
+still present in the regenerated file.
 """
 
 import re
 import sys
 
 
-def sources_entries(xml):
+def artifact_entries(xml):
     entries = {}
     pattern = re.compile(
         r'<component group="([^"]+)" name="([^"]+)" version="([^"]+)">'
@@ -20,7 +23,7 @@ def sources_entries(xml):
     )
     for group, name, version, body in pattern.findall(xml):
         for artifact in re.findall(
-            r'<artifact name="[^"]*-sources\.jar">.*?</artifact>',
+            r'<artifact name="[^"]+">.*?</artifact>',
             body,
             re.S,
         ):
@@ -31,12 +34,10 @@ def sources_entries(xml):
 
 def main():
     previous_path, current_path = sys.argv[1], sys.argv[2]
-    previous = sources_entries(open(previous_path).read())
+    previous = artifact_entries(open(previous_path).read())
     xml = open(current_path).read()
     added = 0
     for (group, name, version, filename), artifact in previous.items():
-        if filename in xml:
-            continue
         pattern = re.compile(
             r'(<component group="'
             + re.escape(group)
@@ -48,13 +49,13 @@ def main():
             re.S,
         )
         match = pattern.search(xml)
-        if not match:
+        if not match or f'<artifact name="{filename}">' in match.group(1):
             continue
         block = "\n         " + artifact.replace("\n", "\n         ")
         xml = xml[: match.end(1)] + block + xml[match.end(1) :]
         added += 1
     open(current_path, "w").write(xml)
-    print(f"preserved {added} sources entries")
+    print(f"preserved {added} artifact entries")
 
 
 if __name__ == "__main__":
