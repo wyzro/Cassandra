@@ -19,6 +19,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.BeforeClass
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -35,13 +36,26 @@ class WorkSchedulerTest {
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
-        // Workers never run: scheduling state and constraints are what
-        // these tests assert, not worker execution.
-        val config = Configuration.Builder()
-            .setExecutor { }
-            .build()
-        WorkManagerTestInitHelper.initializeTestWorkManager(context, config)
         workManager = WorkManager.getInstance(context)
+        // Isolate tests without replacing the WorkManager instance:
+        // reinitializing per test closes the previous database while
+        // its queued operations can still run against it.
+        workManager.cancelAllWork().result.get()
+        workManager.pruneWork().result.get()
+    }
+
+    companion object {
+        @BeforeClass
+        @JvmStatic
+        fun initializeWorkManager() {
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            // Workers never run: scheduling state and constraints are
+            // what these tests assert, not worker execution.
+            val config = Configuration.Builder()
+                .setExecutor { }
+                .build()
+            WorkManagerTestInitHelper.initializeTestWorkManager(context, config)
+        }
     }
 
     private fun uniqueWork(name: String): List<WorkInfo> =
