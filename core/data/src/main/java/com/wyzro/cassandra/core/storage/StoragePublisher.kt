@@ -147,9 +147,14 @@ class StoragePublisher(private val context: Context) {
     private fun publishToDownloads(file: File, relativePath: String): PublishedFile {
         val mimeType = mimeType(file)
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            // Derive the destination from the external files root so it
+            // always sits under the FileProvider external-files-path
+            // root declared for legacy downloads.
+            val externalFiles = appContext.getExternalFilesDir(null)
+                ?: throw IOException("External storage is unavailable.")
             val destinationRoot = File(
-                appContext.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS),
-                "Cassandra",
+                externalFiles,
+                "${Environment.DIRECTORY_DOWNLOADS}/Cassandra",
             )
             val destination = File(destinationRoot, relativePath)
             destination.parentFile?.mkdirs()

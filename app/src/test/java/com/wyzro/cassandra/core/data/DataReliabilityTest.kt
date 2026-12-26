@@ -959,8 +959,8 @@ class DataReliabilityTest {
         assertTrue(first.single().uri.toString().contains(".fileprovider"))
         assertTrue(first.single().uri.path!!.contains("legacy_downloads"))
         val published = File(
-            context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS),
-            "Cassandra/clip.mp4",
+            context.getExternalFilesDir(null),
+            "${Environment.DIRECTORY_DOWNLOADS}/Cassandra/clip.mp4",
         )
         assertEquals("video-bytes", published.readText())
 
