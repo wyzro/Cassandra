@@ -30,6 +30,9 @@
     </file>
     <file name="src/main/java/com/wyzro/cassandra/feature/cookies/CookieDialogs.kt">
         <error line="3" column="1" source="standard:import-ordering" />
+        <error line="265" column="61" source="standard:no-semi" />
+        <error line="269" column="61" source="standard:no-semi" />
+        <error line="273" column="61" source="standard:no-semi" />
     </file>
     <file name="src/main/java/com/wyzro/cassandra/feature/cookies/CookieLoginScreen.kt">
         <error line="3" column="1" source="standard:import-ordering" />
@@ -115,6 +118,7 @@
         <error line="3" column="1" source="standard:import-ordering" />
         <error line="167" column="1" source="standard:no-consecutive-blank-lines" />
         <error line="1242" column="1" source="standard:no-consecutive-blank-lines" />
+        <error line="1191" column="1" source="standard:no-consecutive-blank-lines" />
     </file>
     <file name="src/main/java/com/wyzro/cassandra/feature/settings/SettingsDialogs.kt">
         <error line="3" column="1" source="standard:import-ordering" />
@@ -207,14 +211,6 @@
     </file>
     <file name="src/main/java/com/wyzro/cassandra/ui/ThumbnailUrl.kt">
         <error line="5" column="121" source="standard:max-line-length" />
-    </file>
-    <file name="src/main/java/com/wyzro/cassandra/feature/cookies/CookieDialogs.kt">
-        <error line="265" column="61" source="standard:no-semi" />
-        <error line="269" column="61" source="standard:no-semi" />
-        <error line="273" column="61" source="standard:no-semi" />
-    </file>
-    <file name="src/main/java/com/wyzro/cassandra/feature/settings/SettingsCategorySections.kt">
-        <error line="1191" column="1" source="standard:no-consecutive-blank-lines" />
     </file>
     <file name="src/main/java/com/wyzro/cassandra/ui/icons/automirrored/filled/AutoMirroredIcons.kt">
         <error line="48" column="13" source="standard:backing-property-naming" />
