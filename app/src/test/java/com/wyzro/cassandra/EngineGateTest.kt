@@ -149,6 +149,14 @@ internal class FakeEngineGateway : EngineGateway {
         processId: String,
         onProgress: (Float, Long, String) -> Unit,
     ): GatewayResponse {
+        if ("--dump-single-json" in arguments) {
+            return GatewayResponse(
+                exitCode = 0,
+                output = "{\"id\":\"1\",\"title\":\"Video\"," +
+                    "\"extractor\":\"Example\"}",
+                elapsedMillis = 1,
+            )
+        }
         executeCount.incrementAndGet()
         if (createPartialFile) {
             val outputIndex = arguments.indexOf("--output")
