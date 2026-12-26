@@ -1,6 +1,7 @@
 package com.wyzro.cassandra.feature.settings
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
@@ -21,7 +22,6 @@ import com.wyzro.cassandra.ui.SettingActions
 import com.wyzro.cassandra.ui.SettingDivider
 import com.wyzro.cassandra.ui.SettingNote
 import com.wyzro.cassandra.ui.SettingSwitch
-import com.wyzro.cassandra.ui.SettingsGroup
 import com.wyzro.cassandra.ui.icons.filled.Bolt
 
 /**
@@ -37,7 +37,7 @@ internal fun SettingsAutomationSection(
     val clipboard = LocalClipboardManager.current
     val copiedMessage = stringResource(R.string.automation_copied)
     SectionTitle(stringResource(R.string.automation_title))
-    SettingsGroup {
+    Column(modifier = Modifier.fillMaxWidth()) {
         SettingSwitch(
             icon = Icons.Filled.Bolt,
             title = stringResource(R.string.automation_title),

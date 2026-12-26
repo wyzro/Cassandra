@@ -47,7 +47,6 @@ import com.wyzro.cassandra.feature.SettingsState
 import com.wyzro.cassandra.feature.options.DownloadOptionsSaver
 import com.wyzro.cassandra.ui.AdaptivePage
 import com.wyzro.cassandra.ui.PageTopBar
-import com.wyzro.cassandra.ui.SettingsGroup
 
 internal class SettingsActions(
     val updateSettings: ((AppSettings) -> AppSettings) -> Unit,
@@ -216,7 +215,7 @@ fun SettingsScreen(
             if (settingsRecovery is
                 com.wyzro.cassandra.core.settings.SettingsRecoveryState.Corrupt
             ) item {
-                SettingsGroup {
+                Column(modifier = Modifier.fillMaxWidth()) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()

@@ -85,7 +85,6 @@ import com.wyzro.cassandra.ui.SettingNote
 import com.wyzro.cassandra.ui.SettingRow
 import com.wyzro.cassandra.ui.SettingSlider
 import com.wyzro.cassandra.ui.SettingSwitch
-import com.wyzro.cassandra.ui.SettingsGroup
 import com.wyzro.cassandra.ui.StockSearchField
 import com.wyzro.cassandra.ui.icons.filled.BatteryChargingFull
 import com.wyzro.cassandra.ui.icons.filled.Bolt
@@ -152,7 +151,7 @@ internal fun SettingsCategoryList(
     cookieCount: Int = 0,
     onOpenCookieProfiles: () -> Unit = {},
 ) {
-    SettingsGroup {
+    Column(modifier = Modifier.fillMaxWidth()) {
         SettingsCategory.entries.forEach { category ->
             SettingRow(
                 icon = categoryIcon(category),
@@ -202,7 +201,7 @@ internal fun SettingsSearchResults(
             text = stringResource(R.string.settings_no_results, searchQuery.trim()),
         )
     } else {
-        SettingsGroup {
+        Column(modifier = Modifier.fillMaxWidth()) {
             matchingEntries.forEach { (entry, title) ->
                 SettingRow(
                     icon = categoryIcon(entry.category),
@@ -242,7 +241,8 @@ internal fun SettingsDownloadsSection(
     destinationLauncher: ManagedActivityResultLauncher<Uri?, Uri?>,
     actions: SettingsActions,
 ) {
-    SettingsGroup {
+    SectionTitle(stringResource(R.string.settings_section_destination))
+    Column(modifier = Modifier.fillMaxWidth()) {
         DestinationRow(
             icon = Icons.Filled.FolderOpen,
             title = stringResource(R.string.ui_download_folder),
@@ -307,6 +307,9 @@ internal fun SettingsDownloadsSection(
                 }
             },
         )
+    }
+    SectionTitle(stringResource(R.string.settings_section_defaults))
+    Column(modifier = Modifier.fillMaxWidth()) {
         SettingRow(
             icon = Icons.Filled.Download,
             title = stringResource(R.string.ui_default_download_options),
@@ -337,7 +340,7 @@ internal fun SettingsDownloadsSection(
                     }
                 },
             )
-            SettingsGroup {
+            Column(modifier = Modifier.fillMaxWidth()) {
                 SettingActions {
                     action { modifier ->
                         FilledTonalButton(
@@ -411,9 +414,36 @@ internal fun SettingsDownloadsBehaviorSection(
     general: GeneralSettings,
     actions: SettingsActions,
 ) {
-    SectionTitle(stringResource(R.string.settings_section_queue))
-    SettingsGroup {
+    SectionTitle(stringResource(R.string.settings_section_queue_only))
+    Column(modifier = Modifier.fillMaxWidth()) {
         BackgroundActivityRow()
+        SettingSlider(
+            icon = Icons.Filled.Checklist,
+            title = stringResource(R.string.settings_concurrent_downloads_title),
+            subtitle = stringResource(R.string.ui_higher_values_can_slow_each_download_and_increas),
+            valueLabel = queue.maxConcurrentDownloads.toString(),
+            value = queue.maxConcurrentDownloads.toFloat(),
+            onValueChange = { value ->
+                actions.updateSettings {
+                    it.copy(
+                        maxConcurrentDownloads = value.toInt().coerceIn(1, 5),
+                    )
+                }
+            },
+            valueRange = 1f..5f,
+            steps = 3,
+        )
+        SettingSwitch(
+            icon = Icons.Filled.BatteryChargingFull,
+            title = stringResource(R.string.ui_charging_only_by_default),
+            checked = queue.chargingOnly,
+            onCheckedChange = { checked ->
+                actions.updateSettings { it.copy(chargingOnly = checked) }
+            },
+        )
+    }
+    SectionTitle(stringResource(R.string.settings_section_quick_download))
+    Column(modifier = Modifier.fillMaxWidth()) {
         SettingDropdown(
             icon = Icons.Filled.Star,
             title = stringResource(R.string.ui_quick_download_quality),
@@ -445,36 +475,15 @@ internal fun SettingsDownloadsBehaviorSection(
                 }
             },
         )
-        SettingSlider(
-            icon = Icons.Filled.Checklist,
-            title = stringResource(R.string.settings_concurrent_downloads_title),
-            subtitle = stringResource(R.string.ui_higher_values_can_slow_each_download_and_increas),
-            valueLabel = queue.maxConcurrentDownloads.toString(),
-            value = queue.maxConcurrentDownloads.toFloat(),
-            onValueChange = { value ->
-                actions.updateSettings {
-                    it.copy(
-                        maxConcurrentDownloads = value.toInt().coerceIn(1, 5),
-                    )
-                }
-            },
-            valueRange = 1f..5f,
-            steps = 3,
-        )
+    }
+    SectionTitle(stringResource(R.string.settings_section_network))
+    Column(modifier = Modifier.fillMaxWidth()) {
         SettingSwitch(
             icon = Icons.Filled.Wifi,
             title = stringResource(R.string.ui_wi_fi_only_by_default),
             checked = queue.wifiOnly,
             onCheckedChange = { checked ->
                 actions.updateSettings { it.copy(wifiOnly = checked) }
-            },
-        )
-        SettingSwitch(
-            icon = Icons.Filled.BatteryChargingFull,
-            title = stringResource(R.string.ui_charging_only_by_default),
-            checked = queue.chargingOnly,
-            onCheckedChange = { checked ->
-                actions.updateSettings { it.copy(chargingOnly = checked) }
             },
         )
         SettingSwitch(
@@ -485,6 +494,18 @@ internal fun SettingsDownloadsBehaviorSection(
                 actions.updateSettings { it.copy(meteredAllowed = checked) }
             },
         )
+        SettingSwitch(
+            icon = Icons.Filled.Wifi,
+            title = stringResource(R.string.settings_auto_wifi_heavy),
+            subtitle = stringResource(R.string.settings_auto_wifi_heavy_sub),
+            checked = queue.autoWifiForHeavy,
+            onCheckedChange = { checked ->
+                actions.updateSettings { it.copy(autoWifiForHeavy = checked) }
+            },
+        )
+    }
+    SectionTitle(stringResource(R.string.settings_section_retry))
+    Column(modifier = Modifier.fillMaxWidth()) {
         SettingSwitch(
             icon = Icons.Filled.Refresh,
             title = stringResource(R.string.ui_automatic_retry),
@@ -516,17 +537,8 @@ internal fun SettingsDownloadsNetworkSection(
     privacy: PrivacySettings,
     actions: SettingsActions,
 ) {
-    SectionTitle(stringResource(R.string.settings_section_network_storage))
-    SettingsGroup {
-        SettingSwitch(
-            icon = Icons.Filled.Wifi,
-            title = stringResource(R.string.settings_auto_wifi_heavy),
-            subtitle = stringResource(R.string.settings_auto_wifi_heavy_sub),
-            checked = queue.autoWifiForHeavy,
-            onCheckedChange = { checked ->
-                actions.updateSettings { it.copy(autoWifiForHeavy = checked) }
-            },
-        )
+    SectionTitle(stringResource(R.string.storage_title))
+    Column(modifier = Modifier.fillMaxWidth()) {
         SettingDropdown(
             icon = Icons.Filled.Storage,
             title = stringResource(R.string.settings_storage_budget_title),
@@ -582,7 +594,7 @@ internal fun SettingsAppearanceSection(
         AppearancePreview()
 
         SectionTitle(stringResource(R.string.ui_theme))
-        SettingsGroup {
+        Column(modifier = Modifier.fillMaxWidth()) {
             AccentSelectionRow(
                 appearance = appearance,
                 onSelect = { choice ->
@@ -633,7 +645,7 @@ internal fun SettingsAppearanceSection(
         }
 
         SectionTitle(stringResource(R.string.appearance_display))
-        SettingsGroup {
+        Column(modifier = Modifier.fillMaxWidth()) {
             SettingDropdown(
                 icon = Icons.Filled.Language,
                 title = stringResource(R.string.appearance_language),
@@ -685,7 +697,7 @@ private fun themeModeLabel(mode: ThemeMode): String = when (mode) {
 /** Sample of a download row, rendered with the theme that is currently selected. */
 @Composable
 private fun AppearancePreview() {
-    SettingsGroup {
+    Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -801,7 +813,7 @@ internal fun SettingsAccessibilitySection(
     actions: SettingsActions,
 ) {
     SectionTitle(stringResource(R.string.settings_accessibility))
-    SettingsGroup {
+    Column(modifier = Modifier.fillMaxWidth()) {
         SettingSwitch(
             icon = Icons.Filled.Subtitles,
             title = stringResource(R.string.a11y_caption_first),
@@ -837,7 +849,8 @@ internal fun SettingsPrivacySection(
     context: Context,
     actions: SettingsActions,
 ) {
-    SettingsGroup {
+    SectionTitle(stringResource(R.string.ui_privacy))
+    Column(modifier = Modifier.fillMaxWidth()) {
         SettingSwitch(
             icon = Icons.Filled.VisibilityOff,
             title = stringResource(R.string.ui_incognito_downloads),
@@ -847,6 +860,18 @@ internal fun SettingsPrivacySection(
                 actions.updateSettings { it.copy(incognito = checked) }
             },
         )
+        SettingSwitch(
+            icon = Icons.Filled.Lock,
+            title = stringResource(R.string.ui_secure_screen),
+            subtitle = stringResource(R.string.ui_block_screenshots_and_hide_cassandra_in_recent_a),
+            checked = privacy.secureScreen,
+            onCheckedChange = { checked ->
+                actions.updateSettings { it.copy(secureScreen = checked) }
+            },
+        )
+    }
+    SectionTitle(stringResource(R.string.settings_section_notifications))
+    Column(modifier = Modifier.fillMaxWidth()) {
         SettingSwitch(
             icon = Icons.Filled.Notifications,
             title = stringResource(R.string.ui_download_notifications),
@@ -873,15 +898,9 @@ internal fun SettingsPrivacySection(
                 runCatching { context.startActivity(intent) }
             },
         )
-        SettingSwitch(
-            icon = Icons.Filled.Lock,
-            title = stringResource(R.string.ui_secure_screen),
-            subtitle = stringResource(R.string.ui_block_screenshots_and_hide_cassandra_in_recent_a),
-            checked = privacy.secureScreen,
-            onCheckedChange = { checked ->
-                actions.updateSettings { it.copy(secureScreen = checked) }
-            },
-        )
+    }
+    SectionTitle(stringResource(R.string.settings_section_history_logs))
+    Column(modifier = Modifier.fillMaxWidth()) {
         SettingSwitch(
             icon = Icons.Filled.History,
             title = stringResource(R.string.ui_keep_download_history),
@@ -931,7 +950,7 @@ internal fun SettingsAdvancedToggle(
     advancedExpanded: Boolean,
     onAdvancedExpandedChange: (Boolean) -> Unit,
 ) {
-    SettingsGroup {
+    Column(modifier = Modifier.fillMaxWidth()) {
         SettingRow(
             icon = Icons.Filled.Build,
             title = stringResource(R.string.settings_advanced),
@@ -957,7 +976,7 @@ internal fun SettingsEngineSection(
     actions: SettingsActions,
 ) {
     SectionTitle(stringResource(R.string.ui_download_engine))
-    SettingsGroup {
+    Column(modifier = Modifier.fillMaxWidth()) {
         SettingRow(
             icon = Icons.Filled.Engineering,
             title = stringResource(R.string.ui_yt_dlp),

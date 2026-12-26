@@ -46,7 +46,6 @@ import com.wyzro.cassandra.ui.SettingDivider
 import com.wyzro.cassandra.ui.SettingDropdown
 import com.wyzro.cassandra.ui.SettingNote
 import com.wyzro.cassandra.ui.SettingRow
-import com.wyzro.cassandra.ui.SettingsGroup
 import com.wyzro.cassandra.ui.icons.filled.Description
 import com.wyzro.cassandra.ui.icons.filled.Engineering
 import com.wyzro.cassandra.ui.icons.filled.Schedule
@@ -168,7 +167,8 @@ Column(
             color = MaterialTheme.colorScheme.primary,
         )
     }
-    SettingsGroup {
+    SectionTitle(stringResource(R.string.settings_section_app_info))
+    Column(modifier = Modifier.fillMaxWidth()) {
         SettingRow(
             icon = Icons.Filled.Person,
             title = stringResource(R.string.about_creator),
@@ -210,7 +210,7 @@ Column(
     }
 
     SectionTitle(stringResource(R.string.settings_section_updates))
-    SettingsGroup {
+    Column(modifier = Modifier.fillMaxWidth()) {
         val stableLabel = stringResource(R.string.app_update_stable)
         val betaLabel = stringResource(R.string.app_update_beta)
         SettingDropdown(

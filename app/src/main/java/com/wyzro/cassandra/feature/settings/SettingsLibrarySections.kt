@@ -40,7 +40,6 @@ import com.wyzro.cassandra.ui.SettingActions
 import com.wyzro.cassandra.ui.SettingDivider
 import com.wyzro.cassandra.ui.SettingListRow
 import com.wyzro.cassandra.ui.SettingRow
-import com.wyzro.cassandra.ui.SettingsGroup
 import com.wyzro.cassandra.ui.StatusChip
 import com.wyzro.cassandra.ui.icons.filled.Archive
 import com.wyzro.cassandra.ui.icons.filled.CleaningServices
@@ -98,7 +97,7 @@ internal fun LazyListScope.settingsTemplatesSection(
     }
     if (templates.isEmpty()) {
         item(key = "templates-empty") {
-            SettingsGroup {
+            Column(modifier = Modifier.fillMaxWidth()) {
                 EmptyState(
                     icon = Icons.Filled.Terminal,
                     title = stringResource(R.string.ui_no_templates),
@@ -108,7 +107,7 @@ internal fun LazyListScope.settingsTemplatesSection(
         }
     } else {
         item(key = "templates-list") {
-            SettingsGroup {
+            Column(modifier = Modifier.fillMaxWidth()) {
                 templates.forEachIndexed { index, template ->
                     if (index > 0) SettingDivider()
                     // Entries have no leading icon: the name and arguments need the width.
@@ -163,7 +162,7 @@ internal fun LazyListScope.settingsObservedSourcesSection(
     }
     if (observedSources.isEmpty()) {
         item(key = "observed-empty") {
-            SettingsGroup {
+            Column(modifier = Modifier.fillMaxWidth()) {
                 EmptyState(
                     icon = Icons.Filled.Schedule,
                     title = stringResource(R.string.ui_no_observed_sources),
@@ -174,7 +173,7 @@ internal fun LazyListScope.settingsObservedSourcesSection(
         }
     } else {
         item(key = "observed-list") {
-            SettingsGroup {
+            Column(modifier = Modifier.fillMaxWidth()) {
                 observedSources.forEachIndexed { index, source ->
                     if (index > 0) SettingDivider()
                     ObservedSourceEntry(
@@ -267,7 +266,7 @@ internal fun SettingsStorageSection(
     val retention = insights.retentionCandidates
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SectionTitle(stringResource(R.string.storage_title))
-        SettingsGroup {
+        Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -325,7 +324,7 @@ internal fun SettingsStorageSection(
                     Formatting.bytes(reclaimable),
                 ),
             )
-            SettingsGroup {
+            Column(modifier = Modifier.fillMaxWidth()) {
                 duplicateGroups.take(5).forEachIndexed { index, group ->
                     if (index > 0) SettingDivider()
                     SettingListRow(
@@ -361,7 +360,7 @@ internal fun SettingsStorageSection(
                 }
             }
         }
-        SettingsGroup {
+        Column(modifier = Modifier.fillMaxWidth()) {
             SettingActions {
                 action { modifier ->
                     FilledTonalButton(
@@ -400,8 +399,8 @@ internal fun SettingsBackupSection(
     backupImportLauncher: ManagedActivityResultLauncher<Array<String>, Uri?>,
     actions: SettingsActions,
 ) {
-    SectionTitle(stringResource(R.string.ui_backup_and_data))
-    SettingsGroup {
+    SectionTitle(stringResource(R.string.settings_section_backup))
+    Column(modifier = Modifier.fillMaxWidth()) {
         SettingRow(
             icon = Icons.Filled.FileDownload,
             title = stringResource(R.string.ui_export_backup),
@@ -421,6 +420,9 @@ internal fun SettingsBackupSection(
                 )
             },
         )
+    }
+    SectionTitle(stringResource(R.string.settings_section_cleanup))
+    Column(modifier = Modifier.fillMaxWidth()) {
         SettingRow(
             icon = Icons.Filled.History,
             title = stringResource(R.string.ui_clear_download_history),
