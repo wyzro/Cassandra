@@ -10,11 +10,11 @@ import android.webkit.MimeTypeMap
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.documentfile.provider.DocumentFile
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileInputStream
 import java.io.IOException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 data class PublishedFile(
     val uri: Uri,
@@ -143,7 +143,6 @@ class StoragePublisher(private val context: Context) {
             PublishManifest.save(manifestFile, remaining)
             remaining.isEmpty()
         }
-
 
     private fun publishToDownloads(file: File, relativePath: String): PublishedFile {
         val mimeType = mimeType(file)

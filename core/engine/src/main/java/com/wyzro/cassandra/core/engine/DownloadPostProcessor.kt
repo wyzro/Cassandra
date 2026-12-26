@@ -3,11 +3,11 @@ package com.wyzro.cassandra.core.engine
 import android.content.Context
 import com.wyzro.cassandra.core.model.DownloadMode
 import com.wyzro.cassandra.core.model.DownloadSpec
-import com.wyzro.cassandra.core.model.LyricsMode
 import com.wyzro.cassandra.core.model.EngineResult
+import com.wyzro.cassandra.core.model.LyricsMode
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.File
 
 internal data class MusicPrep(
     val lyrics: LyricsResult? = null,

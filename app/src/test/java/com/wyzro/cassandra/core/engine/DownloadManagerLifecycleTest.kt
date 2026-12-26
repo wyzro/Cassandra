@@ -1,10 +1,5 @@
 package com.wyzro.cassandra.core.engine
 
-import com.wyzro.cassandra.fakes.FakeBlockingEngineGateway
-import com.wyzro.cassandra.fakes.FakeThumbnailExtractor
-import com.wyzro.cassandra.fakes.clearFileProviderCache
-import com.wyzro.cassandra.fakes.testJson
-import com.wyzro.cassandra.fakes.testSecretVault
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -18,13 +13,21 @@ import com.wyzro.cassandra.core.security.CookieVault
 import com.wyzro.cassandra.core.settings.AppSettings
 import com.wyzro.cassandra.core.settings.SettingsStore
 import com.wyzro.cassandra.core.storage.StoragePublisher
+import com.wyzro.cassandra.fakes.FakeBlockingEngineGateway
+import com.wyzro.cassandra.fakes.FakeThumbnailExtractor
+import com.wyzro.cassandra.fakes.clearFileProviderCache
+import com.wyzro.cassandra.fakes.testJson
+import com.wyzro.cassandra.fakes.testSecretVault
 import com.wyzro.cassandra.feature.EnqueueDownloads
 import com.wyzro.cassandra.notification.NotificationHelper
+import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
@@ -39,9 +42,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import java.io.File
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 
 /**
  * Queue ownership and job joining run on manager-owned IO threads.

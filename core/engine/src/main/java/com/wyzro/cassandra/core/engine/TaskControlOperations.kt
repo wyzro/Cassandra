@@ -14,6 +14,7 @@ import com.wyzro.cassandra.core.model.scrubbedForIncognito
 import com.wyzro.cassandra.core.storage.StoragePublisher
 import com.wyzro.cassandra.core.util.Redaction
 import com.wyzro.cassandra.core.util.redactedMessage
+import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
@@ -21,7 +22,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
-import java.io.File
 
 /**
  * User controls over queued and running tasks: pause, resume, cancel,
@@ -420,7 +420,6 @@ internal class TaskControlOperations(
             storagePublisher.deleteTaskFiles(taskId)
         }
     }
-
 
     /**
      * Terminal incognito tasks keep no URL, title, thumbnail, extractor,

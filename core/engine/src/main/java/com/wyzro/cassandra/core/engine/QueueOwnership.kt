@@ -24,6 +24,8 @@ import com.wyzro.cassandra.core.settings.AppSettings
 import com.wyzro.cassandra.core.util.Arguments
 import com.wyzro.cassandra.core.util.redactedMessage
 import com.wyzro.cassandra.core.util.sha256Hex
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -42,8 +44,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
-import java.util.UUID
-import java.util.concurrent.atomic.AtomicBoolean
 
 /** Explicit result of one queue-owner pass. */
 enum class QueueOutcome {
@@ -469,7 +469,6 @@ internal class QueueOwnership(
         }
     }
 
-
     /**
      * One-time constraint listeners: network availability/capability,
      * charging state, and settings changes wake the queue owner (and
@@ -530,7 +529,6 @@ internal class QueueOwnership(
             }
         }
     }
-
 
     private fun wakeIfQueued() {
         notifyQueueChanged()

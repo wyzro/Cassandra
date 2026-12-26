@@ -1,7 +1,5 @@
 package com.wyzro.cassandra.service
 
-import com.wyzro.cassandra.core.model.ActiveNotificationState
-import com.wyzro.cassandra.core.util.isProgrammingError
 import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
@@ -9,6 +7,8 @@ import android.os.Build
 import android.os.IBinder
 import com.wyzro.cassandra.CassandraApplication
 import com.wyzro.cassandra.core.engine.QueueOutcome
+import com.wyzro.cassandra.core.model.ActiveNotificationState
+import com.wyzro.cassandra.core.util.isProgrammingError
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

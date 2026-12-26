@@ -226,7 +226,6 @@ class PrivacyMigration(
         return updated > 0
     }
 
-
     /** Runs [block], reporting failure instead of throwing; cancellation propagates. */
     private suspend fun attempt(block: suspend () -> Boolean): Boolean = try {
         block()

@@ -4,6 +4,9 @@ import com.wyzro.cassandra.core.model.DeArrowBranding
 import com.wyzro.cassandra.core.model.SponsorSegment
 import com.wyzro.cassandra.core.util.BoundedHttp
 
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -13,9 +16,6 @@ import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import java.net.HttpURLConnection
-import java.net.URL
-import java.net.URLEncoder
 
 /**
  * Read-only SponsorBlock and DeArrow lookups for the media preview.

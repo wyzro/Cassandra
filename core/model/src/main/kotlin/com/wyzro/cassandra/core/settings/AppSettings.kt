@@ -119,7 +119,6 @@ sealed interface SettingsRecoveryState {
     ) : SettingsRecoveryState
 }
 
-
 /**
  * Grouped value objects are the stored form in memory; the JSON form
  * stays the historical flat object (see AppSettingsSerializer), so existing

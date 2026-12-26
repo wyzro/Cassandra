@@ -1,9 +1,9 @@
 package com.wyzro.cassandra.core.util
 
-import com.wyzro.cassandra.core.model.TaskStatus
-import com.wyzro.cassandra.core.model.TaskSummary
 import com.wyzro.cassandra.core.model.MediaFormat
 import com.wyzro.cassandra.core.model.QualityPreset
+import com.wyzro.cassandra.core.model.TaskStatus
+import com.wyzro.cassandra.core.model.TaskSummary
 import java.net.URI
 
 data class DuplicateGroup(

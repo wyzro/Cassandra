@@ -1,8 +1,5 @@
 package com.wyzro.cassandra.notification
 
-import com.wyzro.cassandra.core.model.DownloadPhase
-import com.wyzro.cassandra.core.model.TaskStatuses
-import com.wyzro.cassandra.core.model.TaskStatus
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Notification
@@ -24,6 +21,9 @@ import com.wyzro.cassandra.R
 import com.wyzro.cassandra.core.data.DownloadTaskEntity
 import com.wyzro.cassandra.core.engine.DownloadNotifier
 import com.wyzro.cassandra.core.model.ActiveNotificationState
+import com.wyzro.cassandra.core.model.DownloadPhase
+import com.wyzro.cassandra.core.model.TaskStatus
+import com.wyzro.cassandra.core.model.TaskStatuses
 import com.wyzro.cassandra.core.model.TaskSummary
 import com.wyzro.cassandra.core.util.Formatting
 

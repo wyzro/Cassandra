@@ -1,10 +1,10 @@
 package com.wyzro.cassandra.core.engine
 
+import android.database.sqlite.SQLiteConstraintException
 import com.wyzro.cassandra.core.data.DownloadTaskDao
 import com.wyzro.cassandra.core.data.DownloadTaskEntity
 import com.wyzro.cassandra.core.data.TaskLogDao
 import com.wyzro.cassandra.core.data.TaskLogEntity
-import android.database.sqlite.SQLiteConstraintException
 import com.wyzro.cassandra.core.data.withActiveKey
 import com.wyzro.cassandra.core.model.TaskStatus
 import com.wyzro.cassandra.core.model.TaskStatuses

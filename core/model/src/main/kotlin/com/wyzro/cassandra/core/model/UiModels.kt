@@ -1,7 +1,7 @@
 package com.wyzro.cassandra.core.model
 
-import kotlinx.serialization.Serializable
 import java.io.File
+import kotlinx.serialization.Serializable
 
 /**
  * Lightweight task projection for lists, badges, and notifications. It

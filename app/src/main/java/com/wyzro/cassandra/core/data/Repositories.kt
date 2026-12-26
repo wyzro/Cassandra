@@ -17,12 +17,13 @@ import com.wyzro.cassandra.core.domain.TemporaryFileCleaner
 import com.wyzro.cassandra.core.engine.CommandBuilder
 import com.wyzro.cassandra.core.engine.CommunityMetadata
 import com.wyzro.cassandra.core.engine.DownloadManager
-import com.wyzro.cassandra.core.engine.LocalThumbnailStore
 import com.wyzro.cassandra.core.engine.ErrorClassifier
+import com.wyzro.cassandra.core.engine.LocalThumbnailStore
 import com.wyzro.cassandra.core.engine.PotProviderPing
 import com.wyzro.cassandra.core.engine.PotProviderUrl
 import com.wyzro.cassandra.core.engine.YtDlpEngine
 import com.wyzro.cassandra.core.model.CookieProfileUi
+import com.wyzro.cassandra.core.model.CookieRecord
 import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.model.DownloadSpec
 import com.wyzro.cassandra.core.model.ObservedSourceUi
@@ -30,7 +31,7 @@ import com.wyzro.cassandra.core.model.StorageProjection
 import com.wyzro.cassandra.core.model.TaskDetailUi
 import com.wyzro.cassandra.core.model.TaskLogUi
 import com.wyzro.cassandra.core.model.TemplateUi
-import com.wyzro.cassandra.core.model.CookieRecord
+import com.wyzro.cassandra.core.model.UpdateInfo
 import com.wyzro.cassandra.core.security.CookieVault
 import com.wyzro.cassandra.core.security.NetscapeCookies
 import com.wyzro.cassandra.core.security.SecretVault
@@ -38,7 +39,6 @@ import com.wyzro.cassandra.core.settings.AppSettings
 import com.wyzro.cassandra.core.settings.SettingsStore
 import com.wyzro.cassandra.core.storage.StoragePublisher
 import com.wyzro.cassandra.core.update.AppUpdater
-import com.wyzro.cassandra.core.model.UpdateInfo
 import com.wyzro.cassandra.core.util.LinkImportError
 import com.wyzro.cassandra.core.util.LinkImportOutcome
 import com.wyzro.cassandra.core.util.LinkImportParser

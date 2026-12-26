@@ -8,7 +8,6 @@ import com.wyzro.cassandra.core.data.AndroidPlatformActions
 import com.wyzro.cassandra.core.data.AndroidTemporaryFileCleaner
 import com.wyzro.cassandra.core.data.AppUpdateGatewayAdapter
 import com.wyzro.cassandra.core.data.CassandraDatabase
-import com.wyzro.cassandra.core.data.cassandraDatabase
 import com.wyzro.cassandra.core.data.CookieRepositoryAdapter
 import com.wyzro.cassandra.core.data.DownloadGatewayAdapter
 import com.wyzro.cassandra.core.data.EngineGatewayAdapter
@@ -16,14 +15,15 @@ import com.wyzro.cassandra.core.data.ObservedSourceRepositoryAdapter
 import com.wyzro.cassandra.core.data.SettingsRepositoryAdapter
 import com.wyzro.cassandra.core.data.TaskRepositoryAdapter
 import com.wyzro.cassandra.core.data.TemplateRepositoryAdapter
+import com.wyzro.cassandra.core.data.cassandraDatabase
 import com.wyzro.cassandra.core.domain.BackupManager
 import com.wyzro.cassandra.core.engine.DownloadManager
 import com.wyzro.cassandra.core.engine.ProbeParser
 import com.wyzro.cassandra.core.engine.YtDlpEngine
 import com.wyzro.cassandra.core.model.secretProtectionModule
 import com.wyzro.cassandra.core.security.CookieVault
-import com.wyzro.cassandra.core.security.SecretVault
 import com.wyzro.cassandra.core.security.PrivacyMigration
+import com.wyzro.cassandra.core.security.SecretVault
 import com.wyzro.cassandra.core.security.SharedPreferencesPrivacyMigrationFlagStore
 import com.wyzro.cassandra.core.settings.SettingsStore
 import com.wyzro.cassandra.core.storage.StoragePublisher

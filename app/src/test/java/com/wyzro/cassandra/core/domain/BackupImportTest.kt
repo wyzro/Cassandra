@@ -1,10 +1,5 @@
 package com.wyzro.cassandra.core.domain
 
-import com.wyzro.cassandra.fakes.FakeObservedSourceRepository
-import com.wyzro.cassandra.fakes.FakeSettingsRepository
-import com.wyzro.cassandra.fakes.FakeTemplateRepository
-import com.wyzro.cassandra.fakes.testJson
-import com.wyzro.cassandra.fakes.testSecretVault
 import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.model.ObservedSourceUi
 import com.wyzro.cassandra.core.model.TemplateUi
@@ -14,6 +9,11 @@ import com.wyzro.cassandra.core.settings.AppSettings
 import com.wyzro.cassandra.core.update.DownloadProgressState
 import com.wyzro.cassandra.core.update.DownloadProgressTracker
 import com.wyzro.cassandra.core.update.UpdateLogic
+import com.wyzro.cassandra.fakes.FakeObservedSourceRepository
+import com.wyzro.cassandra.fakes.FakeSettingsRepository
+import com.wyzro.cassandra.fakes.FakeTemplateRepository
+import com.wyzro.cassandra.fakes.testJson
+import com.wyzro.cassandra.fakes.testSecretVault
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.encodeToString
 import org.junit.Assert.assertEquals

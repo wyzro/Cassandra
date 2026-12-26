@@ -8,7 +8,6 @@ import com.wyzro.cassandra.core.model.EngineFreshnessResult
 import com.wyzro.cassandra.core.model.EngineFreshnessStatus
 import com.wyzro.cassandra.core.model.EngineState
 
-import com.wyzro.cassandra.core.util.isProgrammingError
 import android.content.Context
 import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.model.DownloadSpec
@@ -17,11 +16,15 @@ import com.wyzro.cassandra.core.model.EngineResult
 import com.wyzro.cassandra.core.model.MediaMetadata
 import com.wyzro.cassandra.core.model.UpdateChannel
 import com.wyzro.cassandra.core.settings.AppSettings
+import com.wyzro.cassandra.core.util.isProgrammingError
 import com.yausername.aria2c.Aria2c
 import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLException
 import com.yausername.youtubedl_android.YoutubeDLRequest
+import java.io.File
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -41,10 +44,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import java.io.File
-import java.util.concurrent.atomic.AtomicBoolean
-import java.util.UUID
-
 
 /**
  * Blocking library surface behind [YtDlpEngine]. Every call may block the
@@ -85,7 +84,6 @@ private class YoutubeDlGateway(context: Context) : EngineGateway {
     }
 
     override fun version(): String? = runCatching { YoutubeDL.version(appContext) }.getOrNull()
-
 
     override fun update(channel: UpdateChannel) {
         val libraryChannel = when (channel) {
@@ -487,7 +485,6 @@ class YtDlpEngine constructor(
             ?.takeIf { it.isNotBlank() }
             ?: BUNDLED_YTDLP_VERSION
     }
-
 
     private suspend fun execute(
         url: String,
