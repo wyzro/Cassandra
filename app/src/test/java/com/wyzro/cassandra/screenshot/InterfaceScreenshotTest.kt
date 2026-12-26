@@ -1,5 +1,7 @@
 package com.wyzro.cassandra.screenshot
 
+import com.wyzro.cassandra.CassandraApp
+
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
