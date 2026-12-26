@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -25,6 +24,7 @@ import com.wyzro.cassandra.core.settings.GeneralSettings
 import com.wyzro.cassandra.ui.SectionTitle
 import com.wyzro.cassandra.ui.SettingSwitch
 import com.wyzro.cassandra.ui.SettingsGroup
+import com.wyzro.cassandra.ui.icons.filled.Bolt
 
 /**
  * Automation intents: off by default, token shown only here so the user

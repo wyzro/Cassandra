@@ -21,8 +21,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -63,6 +61,8 @@ import com.wyzro.cassandra.feature.SettingsState
 import com.wyzro.cassandra.feature.applyTemplate
 import com.wyzro.cassandra.feature.options.DownloadOptionsEditor
 import com.wyzro.cassandra.feature.options.DownloadOptionsSaver
+import com.wyzro.cassandra.ui.icons.filled.Download
+import com.wyzro.cassandra.ui.icons.filled.OpenInNew
 import com.wyzro.cassandra.ui.rememberNotificationPermissionRequester
 import com.wyzro.cassandra.ui.theme.CassandraTheme
 import kotlinx.coroutines.launch

@@ -16,7 +16,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
@@ -73,6 +72,7 @@ import com.wyzro.cassandra.ui.DropdownField
 import com.wyzro.cassandra.ui.MediaThumbnail
 import com.wyzro.cassandra.ui.SectionTitle
 import com.wyzro.cassandra.ui.StockSearchField
+import com.wyzro.cassandra.ui.icons.filled.Download
 import java.util.Calendar
 import kotlinx.coroutines.delay
 @OptIn(ExperimentalMaterial3Api::class)

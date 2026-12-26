@@ -15,16 +15,9 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Archive
-import androidx.compose.material.icons.filled.CleaningServices
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.FileDownload
-import androidx.compose.material.icons.filled.FileUpload
-import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -49,6 +42,13 @@ import com.wyzro.cassandra.ui.SectionTitle
 import com.wyzro.cassandra.ui.SettingRow
 import com.wyzro.cassandra.ui.SettingsGroup
 import com.wyzro.cassandra.ui.StatusChip
+import com.wyzro.cassandra.ui.icons.filled.Archive
+import com.wyzro.cassandra.ui.icons.filled.CleaningServices
+import com.wyzro.cassandra.ui.icons.filled.FileDownload
+import com.wyzro.cassandra.ui.icons.filled.FileUpload
+import com.wyzro.cassandra.ui.icons.filled.History
+import com.wyzro.cassandra.ui.icons.filled.Schedule
+import com.wyzro.cassandra.ui.icons.filled.Terminal
 import kotlinx.coroutines.launch
 
 internal fun LazyListScope.settingsTemplatesSection(

@@ -23,12 +23,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ContentPaste
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.FileUpload
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
@@ -108,6 +102,12 @@ import com.wyzro.cassandra.ui.SectionTitle
 import com.wyzro.cassandra.ui.SkeletonList
 import com.wyzro.cassandra.ui.StockSearchField
 import com.wyzro.cassandra.ui.downloadStatusLabel
+import com.wyzro.cassandra.ui.icons.filled.ContentPaste
+import com.wyzro.cassandra.ui.icons.filled.Download
+import com.wyzro.cassandra.ui.icons.filled.ErrorOutline
+import com.wyzro.cassandra.ui.icons.filled.FileUpload
+import com.wyzro.cassandra.ui.icons.filled.History
+import com.wyzro.cassandra.ui.icons.filled.Link
 import kotlinx.coroutines.launch
 
 internal class HomeActions(

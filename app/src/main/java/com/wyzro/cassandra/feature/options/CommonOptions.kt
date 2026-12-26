@@ -7,8 +7,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.FilledTonalButton
@@ -30,6 +28,8 @@ import com.wyzro.cassandra.core.model.QualityPreset
 import com.wyzro.cassandra.core.util.Formatting
 import com.wyzro.cassandra.core.util.LibraryInsights
 import com.wyzro.cassandra.ui.DropdownField
+import com.wyzro.cassandra.ui.icons.filled.ExpandLess
+import com.wyzro.cassandra.ui.icons.filled.ExpandMore
 @Composable
 internal fun SummaryRow(
     options: DownloadOptions,

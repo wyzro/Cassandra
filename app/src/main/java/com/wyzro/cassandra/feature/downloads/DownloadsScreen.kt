@@ -21,16 +21,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.FilterList
-import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
@@ -76,6 +69,13 @@ import com.wyzro.cassandra.ui.EmptyState
 import com.wyzro.cassandra.ui.PageTopBar
 import com.wyzro.cassandra.ui.StockSearchField
 import com.wyzro.cassandra.ui.extractorDisplayName
+import com.wyzro.cassandra.ui.icons.filled.Checklist
+import com.wyzro.cassandra.ui.icons.filled.ContentCopy
+import com.wyzro.cassandra.ui.icons.filled.DeleteSweep
+import com.wyzro.cassandra.ui.icons.filled.Download
+import com.wyzro.cassandra.ui.icons.filled.FilterList
+import com.wyzro.cassandra.ui.icons.filled.History
+import com.wyzro.cassandra.ui.icons.filled.Pause
 
 internal enum class DownloadTab { QUEUE, HISTORY }
 

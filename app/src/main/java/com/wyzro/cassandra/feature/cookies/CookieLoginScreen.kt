@@ -19,9 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Cookie
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -55,6 +53,8 @@ import com.wyzro.cassandra.core.util.Urls
 import com.wyzro.cassandra.ui.PageTopBar
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import com.wyzro.cassandra.ui.icons.filled.Cookie
+import com.wyzro.cassandra.ui.icons.filled.WarningAmber
 internal fun loginWebViewClient(
     onUrlChanged: (String) -> Unit = {},
     onProgressChanged: (Int) -> Unit = {},

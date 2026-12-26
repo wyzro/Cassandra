@@ -20,11 +20,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.OpenInNew
-import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.CardDefaults
@@ -55,6 +52,9 @@ import com.wyzro.cassandra.ui.MediaThumbnail
 import com.wyzro.cassandra.ui.FloatingActionSurface
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import com.wyzro.cassandra.ui.icons.filled.Cancel
+import com.wyzro.cassandra.ui.icons.filled.OpenInNew
+import com.wyzro.cassandra.ui.icons.filled.Pause
 @Composable
 internal fun SelectionBar(
     selectedCount: Int,

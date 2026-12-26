@@ -18,8 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Engineering
-import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
@@ -43,6 +41,8 @@ import androidx.core.content.ContextCompat
 import androidx.documentfile.provider.DocumentFile
 import com.wyzro.cassandra.R
 import com.wyzro.cassandra.core.settings.DestinationSettings
+import com.wyzro.cassandra.ui.icons.filled.Engineering
+import com.wyzro.cassandra.ui.icons.filled.FolderOpen
 
 private const val STEP_DESTINATION = 0
 private const val STEP_NOTIFICATIONS = 1

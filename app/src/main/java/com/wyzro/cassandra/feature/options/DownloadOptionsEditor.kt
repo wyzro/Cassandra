@@ -8,8 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.MaterialTheme
@@ -34,6 +32,8 @@ import com.wyzro.cassandra.core.model.SubtitleTrack
 import com.wyzro.cassandra.core.util.Formatting
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import com.wyzro.cassandra.ui.icons.filled.ExpandLess
+import com.wyzro.cassandra.ui.icons.filled.ExpandMore
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

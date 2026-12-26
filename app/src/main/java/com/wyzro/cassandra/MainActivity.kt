@@ -28,10 +28,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AlertDialog
@@ -81,6 +79,8 @@ import com.wyzro.cassandra.feature.home.SearchScreen
 import com.wyzro.cassandra.feature.onboarding.OnboardingScreen
 import com.wyzro.cassandra.feature.settings.SettingsScreen
 import com.wyzro.cassandra.notification.NotificationActions
+import com.wyzro.cassandra.ui.icons.filled.Download
+import com.wyzro.cassandra.ui.icons.outlined.Download
 import com.wyzro.cassandra.ui.theme.CassandraTheme
 import kotlinx.serialization.Serializable
 
