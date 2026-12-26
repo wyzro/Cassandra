@@ -82,6 +82,10 @@ class ObservedSourcesController(
         chargingOnly: Boolean,
         enabled: Boolean,
     ) {
+        if (!Urls.isSafeWebUrl(url.trim())) {
+            messages.showRes(R.string.msg_could_not_save_observed_source)
+            return
+        }
         Arguments.validateOptions(options)?.let { error ->
             messages.show(error)
             return

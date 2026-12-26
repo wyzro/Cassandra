@@ -73,6 +73,24 @@ object Urls {
             (uri.port == -1 || uri.port == 443)
     }
 
+    /**
+     * Strict web address for values that reach yt-dlp as a bare argv
+     * token (observed sources, imported backups): http/https only, no
+     * leading dash, whitespace, control characters, or user-info, so
+     * the value can never be parsed back as a yt-dlp option.
+     */
+    fun isSafeWebUrl(value: String): Boolean {
+        if (value.isBlank() || value.length > 4_096) return false
+        if (value.startsWith("-")) return false
+        if (value.any { it.isWhitespace() || it.isISOControl() }) return false
+        val uri = runCatching { URI(value) }.getOrNull() ?: return false
+        return (uri.scheme.equals("http", ignoreCase = true) ||
+            uri.scheme.equals("https", ignoreCase = true)) &&
+            !uri.host.isNullOrBlank() &&
+            uri.userInfo == null &&
+            (uri.port == -1 || uri.port in 1..65_535)
+    }
+
     fun decode(value: String): String {
         return runCatching { URLDecoder.decode(value, StandardCharsets.UTF_8.name()) }.getOrDefault(value)
     }

@@ -6,6 +6,7 @@ import com.wyzro.cassandra.core.model.withoutSecrets
 import com.wyzro.cassandra.core.settings.AppSettings
 import com.wyzro.cassandra.core.settings.ONBOARDING_CURRENT_VERSION
 import com.wyzro.cassandra.core.util.Arguments
+import com.wyzro.cassandra.core.util.Urls
 import java.security.MessageDigest
 import java.util.UUID
 import kotlinx.coroutines.currentCoroutineContext
@@ -91,6 +92,22 @@ fun CassandraBackup.containsSecrets(json: Json): Boolean {
         settings.potProviderBaseUrl.isNotBlank() ||
         templates.any { it.arguments.isNotBlank() || optionsHaveSecrets(it.optionsJson) } ||
         observedSources.any { optionsHaveSecrets(it.optionsJson) }
+}
+
+/**
+ * Destination URIs from a backup file must be SAF tree URIs. Anything
+ * else (plain paths, web schemes, malformed values) is cleared so the
+ * default destination applies instead of writing to an arbitrary URI.
+ * Permission checks still happen at publish time in the data layer.
+ */
+private fun sanitizedTreeUri(uri: String): String {
+    if (uri.isEmpty()) return uri
+    val valid = runCatching {
+        val parsed = java.net.URI(uri)
+        parsed.scheme.equals("content", ignoreCase = true) &&
+            !parsed.authority.isNullOrBlank()
+    }.getOrDefault(false)
+    return if (valid) uri else ""
 }
 
 data class BackupImportResult(
@@ -187,19 +204,37 @@ class BackupManager(
 
         // A restored backup belongs to an existing user: never enable a
         // PO token provider from a file, and never replay onboarding.
+        // Secret and network-routing options are stripped on import,
+        // matching export redaction, so a file cannot silently activate
+        // an attacker-controlled proxy, headers, or API endpoints.
+        var adjustedSettings = false
+        val sanitizedDestination = sanitizedTreeUri(backup.settings.destinationUri)
+        val sanitizedVideoDestination =
+            sanitizedTreeUri(backup.settings.videoDestinationUri)
+        val sanitizedAudioDestination =
+            sanitizedTreeUri(backup.settings.audioDestinationUri)
+        if (sanitizedDestination != backup.settings.destinationUri ||
+            sanitizedVideoDestination != backup.settings.videoDestinationUri ||
+            sanitizedAudioDestination != backup.settings.audioDestinationUri
+        ) {
+            adjustedSettings = true
+        }
         val importedSettings = backup.settings.copy(
             searchHistory = emptyList(),
             potProviderEnabled = false,
             potProviderBaseUrl = "",
             automationEnabled = false,
             automationToken = "",
+            defaultOptions = backup.settings.defaultOptions.withoutSecrets(),
+            destinationUri = sanitizedDestination,
+            videoDestinationUri = sanitizedVideoDestination,
+            audioDestinationUri = sanitizedAudioDestination,
             onboardingVersion = maxOf(
                 backup.settings.onboardingVersion,
                 ONBOARDING_CURRENT_VERSION,
             ),
             firstRunComplete = true,
         )
-        var adjustedSettings = false
         val boundedSettings = importedSettings.copy(
             maxConcurrentDownloads =
                 importedSettings.maxConcurrentDownloads.coerceIn(1, 5),
@@ -227,6 +262,11 @@ class BackupManager(
                     customCommand = "",
                     extractorArguments = "",
                     poToken = "",
+                    proxy = "",
+                    httpHeaders = "",
+                    referer = "",
+                    sponsorBlockApi = "",
+                    sourceAddress = "",
                     jsRuntime = "quickjs",
                     filenameTemplate = DownloadOptions().filenameTemplate,
                 ),
@@ -350,20 +390,23 @@ class BackupManager(
             ?.let {
                 runCatching { json.decodeFromString<DownloadOptions>(it) }.getOrNull()
             }
+        // Template arguments and secret options are stripped on
+        // import, matching export redaction.
+        val strippedOptions = options?.withoutSecrets()
         val valid = Arguments.validateCustomArgumentText(template.arguments) == null &&
             (template.optionsJson.isBlank() || options != null) &&
-            (options == null || Arguments.validateOptions(options) == null)
+            (strippedOptions == null || Arguments.validateOptions(strippedOptions) == null)
         if (!valid) return null
         return PreparedTemplate(
             id = contentId(
                 "template",
                 template.name,
-                template.arguments,
-                options?.let { json.encodeToString(it) }.orEmpty(),
+                "",
+                strippedOptions?.let { json.encodeToString(it) }.orEmpty(),
             ),
             name = template.name,
-            arguments = template.arguments,
-            options = options,
+            arguments = "",
+            options = strippedOptions,
         )
     }
 
@@ -390,10 +433,14 @@ class BackupManager(
         ) {
             return null
         }
+        // The URL reaches yt-dlp as a bare argv token during periodic
+        // probes; only a strict http(s) web address may pass.
+        if (!Urls.isSafeWebUrl(source.url)) return null
         val options = runCatching {
             json.decodeFromString<DownloadOptions>(source.optionsJson)
-        }.getOrNull() ?: return null
+        }.getOrNull()?.withoutSecrets() ?: return null
         if (Arguments.validateOptions(options) != null) return null
+        val sanitizedDestination = sanitizedTreeUri(source.destinationUri)
         val intervalMinutes = source.intervalMinutes.coerceIn(
             BackupLimits.MIN_INTERVAL_MINUTES,
             BackupLimits.MAX_INTERVAL_MINUTES,
@@ -404,7 +451,7 @@ class BackupManager(
                 source.label,
                 source.url,
                 json.encodeToString(options),
-                source.destinationUri,
+                sanitizedDestination,
                 intervalMinutes.toString(),
                 source.wifiOnly.toString(),
                 source.chargingOnly.toString(),
@@ -413,7 +460,7 @@ class BackupManager(
             label = source.label,
             url = source.url,
             options = options,
-            destinationUri = source.destinationUri,
+            destinationUri = sanitizedDestination,
             intervalMinutes = intervalMinutes,
             wifiOnly = source.wifiOnly,
             chargingOnly = source.chargingOnly,
