@@ -13,7 +13,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.test.platform.app.InstrumentationRegistry
+import com.wyzro.cassandra.CassandraApplication
 import com.wyzro.cassandra.MainActivity
+import kotlinx.coroutines.runBlocking
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
@@ -31,6 +33,8 @@ class ShowcaseCaptureTest {
         val arguments = InstrumentationRegistry.getArguments()
         assumeTrue(arguments.getString("showcase") == "true")
 
+        val container = (composeTestRule.activity.application as CassandraApplication).container
+        runBlocking { container.database.downloadTasks().clearHistory() }
         skipOnboardingIfShown()
         capture("home")
 
