@@ -1,8 +1,8 @@
 package com.wyzro.cassandra.core.engine
 
-import com.wyzro.cassandra.CassandraApplication
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.wyzro.cassandra.CassandraApplication
 import com.wyzro.cassandra.core.model.DownloadMode
 import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.model.DownloadSpec
