@@ -25,6 +25,8 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ElevatedFilterChip
@@ -146,6 +148,12 @@ internal fun SiteListDialog(
                                         )
                                     }
                                 },
+                                // Transparent so rows sit directly on
+                                // the dialog surface instead of reading
+                                // as a second nested card inside it.
+                                colors = ListItemDefaults.colors(
+                                    containerColor = Color.Transparent,
+                                ),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable { onSelect(preset) },
@@ -174,8 +182,17 @@ internal fun CookieProfileRow(
     onExport: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp)) {
-        Column(modifier = Modifier.fillMaxWidth()) {
+    // One elevated card per profile, matching the settings group
+    // surface, so identity, meta, default switch, and actions read as
+    // a single contained item instead of loose rows.
+    ElevatedCard(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.elevatedCardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+        ),
+    ) {
+        Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
