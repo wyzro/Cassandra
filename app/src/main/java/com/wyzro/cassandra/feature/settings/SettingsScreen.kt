@@ -516,7 +516,6 @@ fun SettingsScreen(
                     actions = actions,
                 )
             }
-
         }
         }
     }

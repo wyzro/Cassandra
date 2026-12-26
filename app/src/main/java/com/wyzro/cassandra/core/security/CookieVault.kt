@@ -526,7 +526,6 @@ class CookieVault(
     }
 
     private fun secretKey(): SecretKey = keyProvider()
-
 }
 
 fun CookieProfileEntity.toSummary(json: Json): CookieProfileSummary {

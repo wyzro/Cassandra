@@ -331,8 +331,7 @@ internal fun LazyListScope.settingsObservedSourcesSection(
                             Spacer(Modifier.width(8.dp))
                             Text(stringResource(R.string.ui_edit))
                         }
-                        FilledTonalButton(onClick = { actions.deleteObservedSource(source.id) },
-                        ) {
+                        FilledTonalButton(onClick = { actions.deleteObservedSource(source.id) }) {
                             Icon(Icons.Filled.Delete, contentDescription = null)
                             Spacer(Modifier.width(8.dp))
                             Text(stringResource(R.string.ui_delete))
@@ -539,4 +538,3 @@ internal class SettingsDialogState(
     val showLicense: MutableState<Boolean>,
     val showNotices: MutableState<Boolean>,
 )
-
