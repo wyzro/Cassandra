@@ -53,19 +53,35 @@ class ProbeParser(private val json: Json) {
                 PlaylistEntry(
                     id = id,
                     url = url,
-                    title = entry.string("title").ifBlank { "Untitled" },
-                    thumbnailUrl = entry.thumbnailUrl(),
+                    title = entry.string("title")
+                        .ifBlank { entry.string("fulltitle") }
+                        .ifBlank { entry.descriptionTitle() }
+                        .ifBlank { "Untitled" },
+                    thumbnailUrl = entry.thumbnailUrl().ifBlank {
+                        youtubeThumbnailUrl(id, url)
+                    },
                     durationSeconds = entry.long("duration"),
-                    uploader = entry.string("uploader").ifBlank { entry.string("channel") },
+                    uploader = entry.string("uploader")
+                        .ifBlank { entry.string("channel") }
+                        .ifBlank { entry.string("artist") }
+                        .ifBlank { entry.string("creator") },
                     index = entry.long("playlist_index").toInt().takeIf { it > 0 } ?: index + 1,
                 )
             }
         return MediaMetadata(
             id = root.string("id"),
-            title = root.string("title").ifBlank { root.string("playlist_title") }.ifBlank { "Untitled" },
+            title = root.string("title")
+                .ifBlank { root.string("fulltitle") }
+                .ifBlank { root.string("playlist_title") }
+                .ifBlank { root.descriptionTitle() }
+                .ifBlank { "Untitled" },
             description = root.string("description").take(MAX_DESCRIPTION_CHARS),
-            thumbnailUrl = root.thumbnailUrl(),
-            uploader = root.string("uploader"),
+            thumbnailUrl = root.thumbnailUrl().ifBlank {
+                youtubeThumbnailUrl(root.string("id"), root.string("webpage_url"))
+            },
+            uploader = root.string("uploader")
+                .ifBlank { root.string("artist") }
+                .ifBlank { root.string("creator") },
             channel = root.string("channel"),
             extractor = root.string("extractor"),
             extractorKey = root.string("extractor_key"),
@@ -182,3 +198,27 @@ private fun JsonObject.thumbnailUrl(): String {
         ?.string("url")
         .orEmpty()
 }
+
+/**
+ * Flat YouTube and YouTube Music entries carry only an id, a title, and
+ * a watch URL. The standard thumbnail address is derived from the id
+ * so results never render as placeholders.
+ */
+internal fun youtubeThumbnailUrl(id: String, url: String): String {
+    val videoId = when {
+        id.matches(Regex("[A-Za-z0-9_-]{11}")) -> id
+        else -> Regex("[?&]v=([A-Za-z0-9_-]{11})").find(url)?.groupValues?.get(1)
+            ?: Regex("youtu\.be/([A-Za-z0-9_-]{11})").find(url)?.groupValues?.get(1)
+            ?: return ""
+    }
+    if (!url.contains("youtube") && !url.contains("youtu.be")) return ""
+    return "https://i.ytimg.com/vi/$videoId/hqdefault.jpg"
+}
+
+private fun JsonObject.descriptionTitle(): String =
+    string("description")
+        .lineSequence()
+        .map { it.trim() }
+        .firstOrNull { it.isNotBlank() }
+        ?.take(120)
+        .orEmpty()

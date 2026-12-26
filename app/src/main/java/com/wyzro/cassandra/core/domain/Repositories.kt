@@ -7,6 +7,8 @@ import com.wyzro.cassandra.core.model.CookieProfileUi
 import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.model.DownloadSpec
 import com.wyzro.cassandra.core.model.MediaMetadata
+import com.wyzro.cassandra.core.model.PlaylistEntry
+import com.wyzro.cassandra.core.util.SearchSource
 import com.wyzro.cassandra.core.model.ObservedSourceUi
 import com.wyzro.cassandra.core.model.TaskDetailUi
 import com.wyzro.cassandra.core.model.TaskLogUi
@@ -162,6 +164,10 @@ interface EngineGateway {
     fun classifyLocalError(error: Throwable): ClassifiedError =
         ClassifiedError(ErrorKind.UNKNOWN, error.message ?: "Download failed.")
     suspend fun pingPotProvider(baseUrl: String): PotPingResult = PotPingResult.UNREACHABLE
+    suspend fun enrichSearchResults(
+        source: SearchSource,
+        entries: List<PlaylistEntry>,
+    ): List<PlaylistEntry> = entries
     fun normalizePotProviderUrl(baseUrl: String): String? = baseUrl.trim().ifBlank { null }
     suspend fun communitySegments(
         videoId: String,

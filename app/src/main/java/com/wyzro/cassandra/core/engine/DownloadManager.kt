@@ -1062,8 +1062,18 @@ class DownloadManager(
             if (cookieProfileId != null) {
                 cookieFile = cookieVault.materialize(cookieProfileId, taskId)
             }
-            val outputTemplate = storagePublisher.outputTemplate(taskId, spec.options.filenameTemplate)
-            val music = postProcessor.prepareMusic(taskId, spec, tempDirectory)
+            val effectiveSpec = refreshMissingMetadata(
+                taskId = taskId,
+                spec = effectiveSpec,
+                processId = processId,
+                cookieFile = cookieFile,
+                settings = settings,
+            )
+            val outputTemplate = storagePublisher.outputTemplate(
+                taskId,
+                effectiveSpec.options.filenameTemplate,
+            )
+            val music = postProcessor.prepareMusic(taskId, effectiveSpec, tempDirectory)
             val (result, currentSpec) = downloadWithRetries(
                 taskId = taskId,
                 spec = spec,
@@ -1117,6 +1127,76 @@ class DownloadManager(
             activeProcessIds.remove(taskId)
             desiredTerminalStatus.remove(taskId)
         }
+    }
+
+    /**
+     * Tasks enqueued from a bare link carry only a host name. When the
+     * title, thumbnail, or source is missing, analyze once before the
+     * download so the queue and history show the real media. Failure
+     * keeps the original specification and never blocks the download.
+     */
+    private suspend fun refreshMissingMetadata(
+        taskId: String,
+        spec: DownloadSpec,
+        processId: String,
+        cookieFile: File?,
+        settings: AppSettings,
+    ): DownloadSpec {
+        if (spec.incognito) return spec
+        val titleMissing = spec.title.isBlank() ||
+            spec.title == "Untitled" ||
+            spec.title == com.wyzro.cassandra.core.util.Urls.displayHost(spec.url)
+        if (!titleMissing && spec.thumbnailUrl.isNotBlank() && spec.extractor.isNotBlank()) {
+            return spec
+        }
+        val fresh = try {
+            withActiveProcess(taskId, "$processId-metadata") {
+                engine.probe(
+                    url = spec.url,
+                    flatPlaylist = false,
+                    options = spec.options,
+                    cookieFile = cookieFile,
+                    processId = "$processId-metadata",
+                    potProvider = engine.potProviderInjection(
+                        settings = settings,
+                        url = spec.url,
+                        extractor = spec.extractor,
+                        options = spec.options,
+                        incognito = spec.incognito,
+                    ),
+                )
+            }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: EngineCanceledException) {
+            throw error
+        } catch (_: Exception) {
+            return spec
+        }
+        val refreshed = spec.copy(
+            title = fresh.title.takeIf { it.isNotBlank() && it != "Untitled" }
+                ?: spec.title,
+            thumbnailUrl = fresh.thumbnailUrl.ifBlank { spec.thumbnailUrl },
+            extractor = fresh.extractor.ifBlank { spec.extractor },
+            mediaId = fresh.id.ifBlank { spec.mediaId },
+            uploader = fresh.uploader.ifBlank { fresh.channel }.ifBlank { spec.uploader },
+            durationSeconds = fresh.durationSeconds.takeIf { it > 0 }
+                ?: spec.durationSeconds,
+        )
+        if (refreshed == spec) return spec
+        stateStore.updateIfStatus(
+            taskId,
+            setOf(TaskStatus.RUNNING, TaskStatus.PROBING),
+        ) {
+            it.copy(
+                specJson = json.encodeToString(refreshed),
+                title = refreshed.title,
+                thumbnailUrl = refreshed.thumbnailUrl,
+                extractor = refreshed.extractor,
+                mediaId = refreshed.mediaId,
+            )
+        }
+        return refreshed
     }
 
     private suspend fun downloadWithRetries(

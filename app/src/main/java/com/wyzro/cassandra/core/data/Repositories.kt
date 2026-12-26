@@ -430,6 +430,10 @@ class EngineGatewayAdapter(
         withContext(Dispatchers.IO) { CommunityMetadata.fetchBranding(videoId, apiBase) }
     override fun communityVideoId(url: String, extractor: String, mediaId: String) =
         CommunityMetadata.youtubeVideoId(url, extractor, mediaId)
+    override suspend fun enrichSearchResults(
+        source: com.wyzro.cassandra.core.util.SearchSource,
+        entries: List<com.wyzro.cassandra.core.model.PlaylistEntry>,
+    ) = com.wyzro.cassandra.core.engine.SearchMetadataEnricher.enrich(source, entries)
     override fun cancel(processId: String): Boolean = engine.cancel(processId)
     override suspend fun update(channel: com.wyzro.cassandra.core.model.UpdateChannel) =
         engine.update(channel)
