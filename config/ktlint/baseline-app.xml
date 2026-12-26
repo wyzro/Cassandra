@@ -30,9 +30,6 @@
     </file>
     <file name="src/main/java/com/wyzro/cassandra/feature/cookies/CookieDialogs.kt">
         <error line="3" column="1" source="standard:import-ordering" />
-        <error line="265" column="61" source="standard:semicolon" />
-        <error line="269" column="61" source="standard:semicolon" />
-        <error line="273" column="61" source="standard:semicolon" />
     </file>
     <file name="src/main/java/com/wyzro/cassandra/feature/cookies/CookieLoginScreen.kt">
         <error line="3" column="1" source="standard:import-ordering" />
@@ -153,76 +150,53 @@
     <file name="src/main/java/com/wyzro/cassandra/ui/theme/Theme.kt">
         <error line="87" column="5" source="standard:spacing-between-declarations-with-comments" />
     </file>
-    <file name="src/test/java/com/wyzro/cassandra/BackupImportTest.kt">
+    <file name="src/test/java/com/wyzro/cassandra/core/domain/BackupImportTest.kt">
         <error line="3" column="1" source="standard:import-ordering" />
     </file>
-    <file name="src/test/java/com/wyzro/cassandra/screenshot/CassandraScreenshotTest.kt">
+    <file name="src/test/java/com/wyzro/cassandra/ui/screenshot/CassandraScreenshotTest.kt">
         <error line="3" column="1" source="standard:import-ordering" />
     </file>
-    <file name="src/test/java/com/wyzro/cassandra/CookieLeaseTest.kt">
+    <file name="src/test/java/com/wyzro/cassandra/core/security/CookieLeaseTest.kt">
         <error line="3" column="1" source="standard:import-ordering" />
     </file>
-    <file name="src/test/java/com/wyzro/cassandra/CoreLogicTest.kt">
+    <file name="src/test/java/com/wyzro/cassandra/core/engine/CoreLogicTest.kt">
         <error line="3" column="1" source="standard:import-ordering" />
         <error line="644" column="1" source="standard:no-consecutive-blank-lines" />
     </file>
-    <file name="src/test/java/com/wyzro/cassandra/DataReliabilityTest.kt">
-        <error line="3" column="1" source="standard:import-ordering" />
-        <error line="564" column="62" source="standard:trailing-comma-on-call-site" />
-    </file>
-    <file name="src/test/java/com/wyzro/cassandra/DownloadManagerLifecycleTest.kt">
-        <error line="3" column="1" source="standard:import-ordering" />
-        <error line="54" column="1" source="standard:spacing-between-declarations-with-annotations" />
-        <error line="55" column="1" source="standard:spacing-between-declarations-with-annotations" />
-    </file>
-    <file name="src/test/java/com/wyzro/cassandra/EfficiencyTest.kt">
+    <file name="src/test/java/com/wyzro/cassandra/core/data/DataReliabilityTest.kt">
         <error line="3" column="1" source="standard:import-ordering" />
     </file>
-    <file name="src/test/java/com/wyzro/cassandra/EngineGateTest.kt">
-        <error line="3" column="1" source="standard:import-ordering" />
-        <error line="118" column="1" source="standard:spacing-between-declarations-with-annotations" />
-        <error line="120" column="1" source="standard:spacing-between-declarations-with-annotations" />
-        <error line="123" column="1" source="standard:spacing-between-declarations-with-annotations" />
-        <error line="124" column="1" source="standard:spacing-between-declarations-with-annotations" />
-        <error line="129" column="1" source="standard:spacing-between-declarations-with-annotations" />
-        <error line="130" column="1" source="standard:spacing-between-declarations-with-annotations" />
-        <error line="131" column="1" source="standard:spacing-between-declarations-with-annotations" />
-    </file>
-    <file name="src/test/java/com/wyzro/cassandra/IncognitoCleanupTest.kt">
+    <file name="src/test/java/com/wyzro/cassandra/core/engine/DownloadManagerLifecycleTest.kt">
         <error line="3" column="1" source="standard:import-ordering" />
     </file>
-    <file name="src/test/java/com/wyzro/cassandra/PotProviderTest.kt">
+    <file name="src/test/java/com/wyzro/cassandra/core/engine/EngineGateTest.kt">
         <error line="3" column="1" source="standard:import-ordering" />
     </file>
-    <file name="src/test/java/com/wyzro/cassandra/PrivacyTest.kt">
+    <file name="src/test/java/com/wyzro/cassandra/core/security/IncognitoCleanupTest.kt">
         <error line="3" column="1" source="standard:import-ordering" />
     </file>
-    <file name="src/test/java/com/wyzro/cassandra/ReliabilityTest.kt">
+    <file name="src/test/java/com/wyzro/cassandra/core/engine/PotProviderTest.kt">
         <error line="3" column="1" source="standard:import-ordering" />
     </file>
-    <file name="src/test/java/com/wyzro/cassandra/RiskyComponentsTest.kt">
+    <file name="src/test/java/com/wyzro/cassandra/core/security/PrivacyTest.kt">
         <error line="3" column="1" source="standard:import-ordering" />
     </file>
-    <file name="src/test/java/com/wyzro/cassandra/screenshot/ScreenshotFixture.kt">
+    <file name="src/test/java/com/wyzro/cassandra/core/engine/ReliabilityTest.kt">
         <error line="3" column="1" source="standard:import-ordering" />
     </file>
-    <file name="src/test/java/com/wyzro/cassandra/screenshot/ShowcaseScreenshotTest.kt">
+    <file name="src/test/java/com/wyzro/cassandra/ui/screenshot/ScreenshotFixture.kt">
         <error line="3" column="1" source="standard:import-ordering" />
     </file>
-    <file name="src/test/java/com/wyzro/cassandra/StateHandlingTest.kt">
-        <error line="3" column="1" source="standard:import-ordering" />
-        <error line="154" column="51" source="standard:semicolon" />
-    </file>
-    <file name="src/test/java/com/wyzro/cassandra/TaskRemovalTest.kt">
+    <file name="src/test/java/com/wyzro/cassandra/ui/screenshot/ShowcaseScreenshotTest.kt">
         <error line="3" column="1" source="standard:import-ordering" />
     </file>
-    <file name="src/test/java/com/wyzro/cassandra/ThemeContrastTest.kt">
+    <file name="src/test/java/com/wyzro/cassandra/feature/StateHandlingTest.kt">
         <error line="3" column="1" source="standard:import-ordering" />
-        <error line="66" column="1" source="standard:spacing-between-declarations-with-annotations" />
     </file>
-    <file name="src/test/java/com/wyzro/cassandra/UiFlowLogicTest.kt">
+    <file name="src/test/java/com/wyzro/cassandra/core/engine/TaskRemovalTest.kt">
         <error line="3" column="1" source="standard:import-ordering" />
-        <error line="111" column="51" source="standard:semicolon" />
-        <error line="128" column="51" source="standard:semicolon" />
+    </file>
+    <file name="src/test/java/com/wyzro/cassandra/feature/UiFlowLogicTest.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
     </file>
 </baseline>

@@ -304,13 +304,14 @@ class ArchitectureTest {
         val record = CookieCapture.parseSetCookie(
             "SID=abc123; Domain=.youtube.com; Path=/; Secure; HttpOnly; Max-Age=3600",
             "https://www.youtube.com/",
+            nowSeconds = 1_000,
         )
         assertEquals("SID", record?.name)
         assertEquals("abc123", record?.value)
         assertEquals(".youtube.com", record?.domain)
         assertTrue(record?.secure == true)
         assertTrue(record?.httpOnly == true)
-        assertTrue((record?.expiresAtSeconds ?: 0) > System.currentTimeMillis() / 1000)
+        assertEquals(4_600L, record?.expiresAtSeconds)
         assertEquals(null, CookieCapture.parseSetCookie("not-a-cookie", "https://example.com/"))
     }
 

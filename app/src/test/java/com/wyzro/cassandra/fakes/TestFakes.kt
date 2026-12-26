@@ -14,11 +14,15 @@ import com.wyzro.cassandra.core.domain.SettingsRepository
 import com.wyzro.cassandra.core.domain.TaskRepository
 import com.wyzro.cassandra.core.domain.TemplateRepository
 import com.wyzro.cassandra.core.domain.TemporaryFileCleaner
+import com.wyzro.cassandra.core.engine.EngineGateway as BlockingEngineGateway
+import com.wyzro.cassandra.core.engine.GatewayResponse
+import com.wyzro.cassandra.core.engine.ThumbnailFrameExtractor
 import com.wyzro.cassandra.core.model.AppUpdateChannel
 import com.wyzro.cassandra.core.model.CookieProfileUi
 import com.wyzro.cassandra.core.model.CookieRecord
 import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.model.DownloadSpec
+import com.wyzro.cassandra.core.model.EngineCanceledException
 import com.wyzro.cassandra.core.model.EngineFreshnessResult
 import com.wyzro.cassandra.core.model.EngineFreshnessStatus
 import com.wyzro.cassandra.core.model.EngineState
@@ -26,26 +30,30 @@ import com.wyzro.cassandra.core.model.MediaMetadata
 import com.wyzro.cassandra.core.model.ObservedSourceUi
 import com.wyzro.cassandra.core.model.PotProviderInjection
 import com.wyzro.cassandra.core.model.SecretProtector
-import com.wyzro.cassandra.core.model.TaskDetailUi
-import com.wyzro.cassandra.core.model.TaskLogUi
 import com.wyzro.cassandra.core.model.StorageCompletedRow
 import com.wyzro.cassandra.core.model.StorageProjection
 import com.wyzro.cassandra.core.model.StorageTotals
+import com.wyzro.cassandra.core.model.TaskDetailUi
 import com.wyzro.cassandra.core.model.TaskListCounts
+import com.wyzro.cassandra.core.model.TaskLogUi
 import com.wyzro.cassandra.core.model.TaskStatus
 import com.wyzro.cassandra.core.model.TaskStatuses
 import com.wyzro.cassandra.core.model.TaskSummary
 import com.wyzro.cassandra.core.model.TemplateUi
 import com.wyzro.cassandra.core.model.UpdateChannel
 import com.wyzro.cassandra.core.model.UpdateInfo
-import com.wyzro.cassandra.core.engine.ThumbnailFrameExtractor
 import com.wyzro.cassandra.core.model.secretProtectionModule
 import com.wyzro.cassandra.core.security.AesGcmSecretCipher
 import com.wyzro.cassandra.core.security.SecretVault
 import com.wyzro.cassandra.core.settings.AppSettings
 import com.wyzro.cassandra.feature.MessageSink
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import javax.crypto.KeyGenerator
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -323,7 +331,12 @@ class FakeCookieRepository(
 class FakeEngineGateway(
     private val versionName: String = "2026.01.01",
     private val updateResult: String? = null,
+    private val probeGate: CompletableDeferred<Unit>? = null,
 ) : EngineGateway {
+    var probeCalls = 0
+        private set
+    val probeFlatFlags = mutableListOf<Boolean>()
+
     override val state: StateFlow<EngineState> = MutableStateFlow(EngineState.READY)
 
     override fun version(): String = versionName
@@ -339,7 +352,12 @@ class FakeEngineGateway(
         cookieFile: File?,
         processId: String,
         potProvider: PotProviderInjection?,
-    ): MediaMetadata = MediaMetadata(id = "id", title = "Title", webpageUrl = url)
+    ): MediaMetadata {
+        probeCalls += 1
+        probeFlatFlags += flatPlaylist
+        probeGate?.await()
+        return MediaMetadata(id = "id", title = "Title", webpageUrl = url)
+    }
 
     override fun cancel(processId: String): Boolean = true
 
@@ -460,7 +478,6 @@ class FakeAppUpdateGateway(
     }
 }
 
-
 /** Frame extractor seam fake: a solid bitmap for any source. */
 class FakeThumbnailExtractor : ThumbnailFrameExtractor {
     val fileSources = mutableListOf<File>()
@@ -474,5 +491,106 @@ class FakeThumbnailExtractor : ThumbnailFrameExtractor {
     override fun extract(context: Context, source: Uri): Bitmap {
         uriSources += source
         return Bitmap.createBitmap(64, 36, Bitmap.Config.ARGB_8888)
+    }
+}
+
+/** Blocking fake for the yt-dlp library surface. */
+class FakeBlockingEngineGateway : BlockingEngineGateway {
+    @Volatile var currentVersion: String = "2999.01.01"
+    @Volatile var versionAfterUpdate: String = "2999.01.01"
+    val executeStarted = CountDownLatch(1)
+    @Volatile var executeRelease = CountDownLatch(1)
+    val updateStarted = CountDownLatch(1)
+    val updateRelease = CountDownLatch(1)
+    @Volatile var blockExecute = false
+    @Volatile var blockUpdate = false
+    val destroyedProcessIds = mutableListOf<String>()
+    private val destroyedLock = Any()
+    val executeFinished = AtomicBoolean(false)
+    val updateFinished = AtomicBoolean(false)
+    @Volatile var executeFailure: Throwable? = null
+    @Volatile var createPartialFile = false
+    @Volatile var destroyUnblocks = true
+    val executeCount = AtomicInteger(0)
+    @Volatile var partialFileCreated = CountDownLatch(1)
+    /** Probe JSON returned for --dump-single-json; null keeps default. */
+    @Volatile var probeJson: String? = null
+    /** When set, probe executions throw instead of returning JSON. */
+    @Volatile var probeFailure: Throwable? = null
+    /** Finished media file to create in the output directory. */
+    @Volatile var outputFileName: String? = null
+
+    override fun initialize() = Unit
+    override fun version(): String = currentVersion
+
+    override fun update(channel: UpdateChannel) {
+        updateStarted.countDown()
+        if (blockUpdate) {
+            updateRelease.await(10, TimeUnit.SECONDS)
+        }
+        currentVersion = versionAfterUpdate
+        updateFinished.set(true)
+    }
+
+    override fun execute(
+        url: String,
+        arguments: List<String>,
+        processId: String,
+        onProgress: (Float, Long, String) -> Unit,
+    ): GatewayResponse {
+        if ("--dump-single-json" in arguments) {
+            probeFailure?.let { throw it }
+            return GatewayResponse(
+                exitCode = 0,
+                output = probeJson
+                    ?: "{\"id\":\"1\",\"title\":\"Video\"," +
+                    "\"extractor\":\"Example\"}",
+                elapsedMillis = 1,
+            )
+        }
+        executeCount.incrementAndGet()
+        if (createPartialFile) {
+            val outputIndex = arguments.indexOf("--output")
+            if (outputIndex >= 0 && outputIndex + 1 < arguments.size) {
+                val parent = File(arguments[outputIndex + 1]).parentFile
+                parent?.mkdirs()
+                File(parent, "video.mp4.part").writeText("partial")
+                partialFileCreated.countDown()
+            }
+        }
+        executeStarted.countDown()
+        if (blockExecute) {
+            // Poll so destroyProcess can end the fake process like the real
+            // library does.
+            while (!executeRelease.await(10, TimeUnit.MILLISECONDS)) {
+                if (destroyUnblocks) {
+                    synchronized(destroyedLock) {
+                        if (processId in destroyedProcessIds) {
+                            throw EngineCanceledException()
+                        }
+                    }
+                }
+            }
+        }
+        executeFailure?.let { throw it }
+        outputFileName?.let { name ->
+            val outputIndex = arguments.indexOf("--output")
+            if (outputIndex >= 0 && outputIndex + 1 < arguments.size) {
+                val parent = File(arguments[outputIndex + 1]).parentFile
+                parent?.mkdirs()
+                File(parent, name).writeBytes(ByteArray(2048) { 1 })
+            }
+        }
+        executeFinished.set(true)
+        return GatewayResponse(exitCode = 0, output = "", elapsedMillis = 1)
+    }
+
+    override fun destroyProcess(processId: String): Boolean {
+        synchronized(destroyedLock) { destroyedProcessIds += processId }
+        return true
+    }
+
+    fun destroyedSnapshot(): List<String> = synchronized(destroyedLock) {
+        destroyedProcessIds.toList()
     }
 }

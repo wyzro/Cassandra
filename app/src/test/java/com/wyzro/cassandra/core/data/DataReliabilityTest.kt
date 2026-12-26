@@ -1,0 +1,980 @@
+package com.wyzro.cassandra.core.data
+
+import android.content.Context
+import android.database.sqlite.SQLiteConstraintException
+import android.database.sqlite.SQLiteDatabase
+import android.net.Uri
+import android.os.Environment
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.wyzro.cassandra.core.engine.DownloadManager
+import com.wyzro.cassandra.core.engine.EngineGateway
+import com.wyzro.cassandra.core.engine.ErrorClassifier
+import com.wyzro.cassandra.core.engine.GatewayResponse
+import com.wyzro.cassandra.core.engine.ProbeParser
+import com.wyzro.cassandra.core.engine.YtDlpEngine
+import com.wyzro.cassandra.core.model.DownloadOptions
+import com.wyzro.cassandra.core.model.DownloadSpec
+import com.wyzro.cassandra.core.model.EngineExecutionException
+import com.wyzro.cassandra.core.model.ErrorKind
+import com.wyzro.cassandra.core.model.QueueBlockReason
+import com.wyzro.cassandra.core.model.TaskStatus
+import com.wyzro.cassandra.core.model.TaskStatuses
+import com.wyzro.cassandra.core.model.TaskSummary
+import com.wyzro.cassandra.core.model.UpdateChannel
+import com.wyzro.cassandra.core.security.CookieVault
+import com.wyzro.cassandra.core.settings.AppSettings
+import com.wyzro.cassandra.core.settings.SettingsRecoveryState
+import com.wyzro.cassandra.core.settings.SettingsStore
+import com.wyzro.cassandra.core.storage.PublishedFile
+import com.wyzro.cassandra.core.storage.StoragePublisher
+import com.wyzro.cassandra.core.storage.collectPublishFiles
+import com.wyzro.cassandra.core.storage.publishWithManifest
+import com.wyzro.cassandra.core.util.ErrorCategory
+import com.wyzro.cassandra.core.util.errorCategory
+import com.wyzro.cassandra.core.util.runCatchingCancellable
+import com.wyzro.cassandra.notification.NotificationHelper
+import com.wyzro.cassandra.ui.QueueEnvironment
+import com.wyzro.cassandra.ui.queueBlockReason
+import java.io.File
+import java.io.IOException
+import java.security.GeneralSecurityException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class DataReliabilityTest {
+    @get:Rule
+    val tempFolder = TemporaryFolder()
+
+    private val json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+        explicitNulls = false
+    }
+    private lateinit var context: Context
+    private lateinit var database: CassandraDatabase
+
+    @Before
+    fun setUp() {
+        context = ApplicationProvider.getApplicationContext()
+        database = cassandraInMemoryDatabase(context)
+    }
+
+    @After
+    fun tearDown() {
+        database.close()
+    }
+
+    private fun task(
+        id: String,
+        status: String = "QUEUED",
+        extractor: String = "youtube",
+        mediaId: String = id,
+        specHash: String = "hash-$id",
+        sortOrder: Long = 0,
+        wifiOnly: Boolean = false,
+        chargingOnly: Boolean = false,
+        incognito: Boolean = false,
+        createdAt: Long = 1,
+    ) = DownloadTaskEntity(
+        id = id,
+        url = "https://example.test/watch?v=$id",
+        title = id,
+        extractor = extractor,
+        mediaId = mediaId,
+        specJson = "{}",
+        specHash = specHash,
+        status = status,
+        phase = "QUEUED",
+        wifiOnly = wifiOnly,
+        chargingOnly = chargingOnly,
+        incognito = incognito,
+        sortOrder = sortOrder,
+        createdAtMillis = createdAt,
+        updatedAtMillis = createdAt,
+    )
+
+    // one status grouping definition.
+    @Test
+    fun statusGroupingsAreConsistent() {
+        assertTrue(TaskStatuses.active.intersect(TaskStatuses.terminal).isEmpty())
+        assertTrue(TaskStatuses.queue.containsAll(TaskStatuses.active))
+        assertTrue(TaskStatuses.notification.all { it in TaskStatuses.queue })
+        assertEquals(
+            TaskStatus.entries.toSet() - TaskStatuses.terminal,
+            TaskStatuses.holdsActiveIdentity,
+        )
+        assertEquals(TaskStatus.RUNNING, TaskStatuses.parse("RUNNING"))
+        assertNull(TaskStatuses.parse("BOGUS"))
+    }
+
+    // FK cascade on every delete path + unique active identity.
+    @Test
+    fun historyCleanupCascadesLogsAndActiveIdentityIsUnique() = runTest {
+        val dao = database.downloadTasks()
+        dao.insert(task("done", status = "COMPLETED"))
+        dao.insert(task("active", mediaId = "same", specHash = "same-hash"))
+        database.taskLogs().insert(
+            TaskLogEntity(taskId = "done", level = "info", message = "x", createdAtMillis = 1),
+        )
+        database.taskLogs().insert(
+            TaskLogEntity(taskId = "active", level = "info", message = "y", createdAtMillis = 1),
+        )
+
+        // Duplicate active identity is rejected by the database.
+        try {
+            dao.insert(task("dupe", mediaId = "same", specHash = "same-hash"))
+            fail("duplicate active identity must be rejected")
+        } catch (_: SQLiteConstraintException) {
+            // expected
+        }
+        // A terminal task with the same identity is fine.
+        dao.insert(task("old", status = "FAILED", mediaId = "same", specHash = "same-hash"))
+
+        dao.clearHistory()
+        assertNull(dao.getById("done"))
+        assertEquals(0, database.taskLogs().countForTask("done"))
+        assertEquals(1, database.taskLogs().countForTask("active"))
+
+        // Completing the active task frees the identity via trigger.
+        val active = dao.getById("active")!!
+        assertNotNull(active.activeKey)
+        dao.update(active.copy(status = "COMPLETED"))
+        assertNull(dao.getById("active")!!.activeKey)
+        dao.insert(task("again", mediaId = "same", specHash = "same-hash"))
+        assertNotNull(dao.getById("again"))
+    }
+
+    @Test
+    fun trimHistoryCascadesLogs() = runTest {
+        val dao = database.downloadTasks()
+        dao.insert(task("old", status = "COMPLETED", createdAt = 1))
+        dao.insert(task("new", status = "COMPLETED", createdAt = 2))
+        database.taskLogs().insert(
+            TaskLogEntity(taskId = "old", level = "info", message = "x", createdAtMillis = 1),
+        )
+        // updatedAtMillis drives trim order; make "new" the newest.
+        dao.update(dao.getById("new")!!.copy(updatedAtMillis = 100))
+        dao.trimHistory(1)
+        assertNull(dao.getById("old"))
+        assertEquals(0, database.taskLogs().countForTask("old"))
+    }
+
+    // migration 1 -> 2 preserves data, drops orphan logs, backfills.
+    @Test
+    fun migration1To2PreservesDataAndAddsIntegrity() = runTest {
+        val name = "migration-test-${System.nanoTime()}.db"
+        val path = context.getDatabasePath(name)
+        path.parentFile?.mkdirs()
+        SQLiteDatabase.openOrCreateDatabase(path, null).use { db ->
+            V1_DDL.forEach { db.execSQL(it) }
+            db.execSQL(
+                "INSERT INTO download_tasks (id, url, title, thumbnailUrl, extractor, " +
+                    "mediaId, specJson, specHash, status, phase, progressPercent, " +
+                    "downloadedBytes, totalBytes, speedBytesPerSecond, etaSeconds, " +
+                    "attemptCount, processId, tempDirectory, outputUri, outputName, " +
+                    "outputMimeType, outputSizeBytes, errorKind, errorMessage, " +
+                    "scheduledAtMillis, wifiOnly, chargingOnly, incognito, sortOrder, " +
+                    "createdAtMillis, updatedAtMillis, startedAtMillis, completedAtMillis) " +
+                    "VALUES ('a','u','A','','yt','m1','{}','h1','QUEUED','QUEUED',0,0,0,0,0," +
+                    "0,'','','','','',0,'NONE','',0,0,0,0,1000,1,1,0,0)",
+            )
+            db.execSQL(
+                "INSERT INTO download_tasks (id, url, title, thumbnailUrl, extractor, " +
+                    "mediaId, specJson, specHash, status, phase, progressPercent, " +
+                    "downloadedBytes, totalBytes, speedBytesPerSecond, etaSeconds, " +
+                    "attemptCount, processId, tempDirectory, outputUri, outputName, " +
+                    "outputMimeType, outputSizeBytes, errorKind, errorMessage, " +
+                    "scheduledAtMillis, wifiOnly, chargingOnly, incognito, sortOrder, " +
+                    "createdAtMillis, updatedAtMillis, startedAtMillis, completedAtMillis) " +
+                    "VALUES ('b','u','B','','yt','m1','{}','h1','QUEUED','QUEUED',0,0,0,0,0," +
+                    "0,'','','','','',0,'NONE','',0,0,0,0,2000,2,2,0,0)",
+            )
+            db.execSQL(
+                "INSERT INTO task_logs (taskId, level, message, createdAtMillis) " +
+                    "VALUES ('a','info','kept',1)",
+            )
+            db.execSQL(
+                "INSERT INTO task_logs (taskId, level, message, createdAtMillis) " +
+                    "VALUES ('ghost','info','orphan',1)",
+            )
+            db.execSQL(
+                "INSERT INTO cookie_profiles (id, label, siteKey, allowedDomainsJson, " +
+                    "encryptedPayloadBase64, initializationVectorBase64, cookieCount, " +
+                    "earliestExpiryMillis, status, captureMode, isDefaultForSite, " +
+                    "createdAtMillis, updatedAtMillis, lastValidatedAtMillis) VALUES " +
+                    "('c1','L','example.com','[]','p','iv',3,0,'valid','snapshot',1,1,1,1)",
+            )
+            db.execSQL(
+                "INSERT INTO observed_sources (id, label, url, optionsJson, " +
+                    "destinationUri, enabled, intervalMinutes, wifiOnly, chargingOnly, " +
+                    "lastCheckedAtMillis, nextCheckAtMillis, lastError, createdAtMillis, " +
+                    "updatedAtMillis) VALUES ('s1','S','https://example.test','{}','',1," +
+                    "360,1,0,0,0,'',1,1)",
+            )
+            db.version = 1
+        }
+        val migrated = Room.databaseBuilder(context, CassandraDatabase::class.java, name)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val dao = migrated.downloadTasks()
+            // Earliest duplicate holds the identity; the later row survives.
+            assertEquals("yt|m1|h1", dao.getById("a")!!.activeKey)
+            assertEquals("", dao.getById("a")!!.publishedUris)
+            assertEquals("", dao.getById("a")!!.localThumbnailPath)
+            assertNull(dao.getById("b")!!.activeKey)
+            assertEquals(1, migrated.taskLogs().countForTask("a"))
+            assertEquals(0, migrated.taskLogs().countForTask("ghost"))
+            assertEquals(0L, migrated.cookieProfiles().getById("c1")!!.version)
+            val source = migrated.observedSources().getById("s1")!!
+            assertEquals("", source.claimOwner)
+            assertEquals(0L, source.claimExpiresAtMillis)
+            // FK cascade works on the migrated schema.
+            dao.deleteById("a")
+            assertEquals(0, migrated.taskLogs().countForTask("a"))
+        } finally {
+            migrated.close()
+            context.deleteDatabase(name)
+        }
+    }
+
+    // runnable query cannot starve behind blocked tasks.
+    @Test
+    fun runnableQuerySkipsBlockedHeadOfQueue() = runTest {
+        val dao = database.downloadTasks()
+        repeat(60) { index ->
+            dao.insert(task("wifi-$index", sortOrder = index.toLong(), wifiOnly = true))
+        }
+        dao.insert(task("runnable", sortOrder = 10_000))
+        dao.insert(task("charging", sortOrder = 20_000, chargingOnly = true))
+
+        val noWifi = dao.getRunnableQueued(
+            limit = 5,
+            hasInternet = true,
+            wifiAvailable = false,
+            charging = false,
+            meteredBlocked = false,
+        )
+        assertEquals(listOf("runnable"), noWifi.map { it.id })
+
+        val all = dao.getRunnableQueued(
+            limit = 5,
+            hasInternet = true,
+            wifiAvailable = true,
+            charging = true,
+            meteredBlocked = false,
+        )
+        assertEquals(5, all.size)
+        assertEquals("wifi-0", all.first().id)
+
+        val offline = dao.getRunnableQueued(
+            limit = 5,
+            hasInternet = false,
+            wifiAvailable = true,
+            charging = true,
+            meteredBlocked = false,
+        )
+        assertTrue(offline.isEmpty())
+        assertEquals(62, dao.countQueued())
+        val needs = dao.queueConstraintNeeds()
+        assertTrue(needs.needsWifi)
+        assertTrue(needs.needsCharging)
+    }
+
+    // transactional default + version CAS read-back.
+    @Test
+    fun cookieDefaultSwitchAndVersionCas() = runTest {
+        val dao = database.cookieProfiles()
+        fun profile(id: String, isDefault: Boolean, version: Long = 1) = CookieProfileEntity(
+            id = id,
+            label = id,
+            siteKey = "example.com",
+            allowedDomainsJson = "[]",
+            encryptedPayloadBase64 = "payload-$id",
+            initializationVectorBase64 = "iv",
+            isDefaultForSite = isDefault,
+            createdAtMillis = 1,
+            updatedAtMillis = 1,
+            version = version,
+        )
+        dao.saveAsDefault(profile("one", isDefault = true))
+        dao.saveAsDefault(profile("two", isDefault = true))
+        assertEquals("two", dao.getDefaultForSite("example.com")!!.id)
+        assertFalse(dao.getById("one")!!.isDefaultForSite)
+
+        dao.setDefault("one", "example.com", isDefault = true, now = 2)
+        assertEquals("one", dao.getDefaultForSite("example.com")!!.id)
+        assertFalse(dao.getById("two")!!.isDefaultForSite)
+
+        // Stale materialized version cannot overwrite the newer payload.
+        val stale = dao.updatePayloadIfVersion(
+            id = "one",
+            expectedVersion = 99,
+            payload = "stale",
+            iv = "iv2",
+            cookieCount = 1,
+            earliestExpiryMillis = 0,
+            now = 3,
+        )
+        assertEquals(0, stale)
+        assertEquals("payload-one", dao.getById("one")!!.encryptedPayloadBase64)
+
+        val applied = dao.updatePayloadIfVersion(
+            id = "one",
+            expectedVersion = 1,
+            payload = "rotated",
+            iv = "iv2",
+            cookieCount = 2,
+            earliestExpiryMillis = 0,
+            now = 3,
+        )
+        assertEquals(1, applied)
+        val after = dao.getById("one")!!
+        assertEquals("rotated", after.encryptedPayloadBase64)
+        assertEquals(2L, after.version)
+
+        assertEquals(7L, CookieVault.versionFromFileName("abc-job-v7.txt"))
+        assertNull(CookieVault.versionFromFileName("abc-job.txt"))
+    }
+
+    // claim lease + targeted finish preserves user edits.
+    @Test
+    fun observedClaimLeaseAndTargetedFinish() = runTest {
+        val dao = database.observedSources()
+        dao.insert(
+            ObservedSourceEntity(
+                id = "s1",
+                label = "Original",
+                url = "https://example.test/feed",
+                optionsJson = "{}",
+                enabled = true,
+                nextCheckAtMillis = 100,
+                createdAtMillis = 1,
+                updatedAtMillis = 1,
+            ),
+        )
+        assertEquals(1, dao.claimDue("s1", "run-a", now = 200, expiresAtMillis = 10_000))
+        // A second overlapping run cannot claim the same source.
+        assertEquals(0, dao.claimDue("s1", "run-b", now = 200, expiresAtMillis = 10_000))
+
+        // User edits the label during the probe.
+        val current = dao.getById("s1")!!
+        dao.update(current.copy(label = "Renamed", enabled = false))
+
+        val finished = dao.finishClaim(
+            id = "s1",
+            owner = "run-a",
+            lastCheckedAtMillis = 300,
+            nextCheckAtMillis = 400,
+            lastError = "",
+        )
+        assertEquals(1, finished)
+        val after = dao.getById("s1")!!
+        assertEquals("Renamed", after.label)
+        assertFalse(after.enabled)
+        assertEquals(300L, after.lastCheckedAtMillis)
+        assertEquals("", after.claimOwner)
+
+        // Expired lease can be reclaimed.
+        dao.update(after.copy(enabled = true, nextCheckAtMillis = 100))
+        assertEquals(1, dao.claimDue("s1", "run-c", now = 200, expiresAtMillis = 250))
+        assertEquals(1, dao.claimDue("s1", "run-d", now = 300, expiresAtMillis = 10_000))
+        // The expired owner can no longer finish.
+        assertEquals(
+            0,
+            dao.finishClaim("s1", "run-c", 300, 400, ""),
+        )
+    }
+
+    // explicit paths contained; manifest adopt/rollback.
+    @Test
+    fun publishContainmentAndManifestIdempotency() {
+        val root = tempFolder.newFolder("task")
+        val inside = File(root, "video.mp4").apply { writeText("12345") }
+        val outside = tempFolder.newFile("secret.txt").apply { writeText("secret") }
+        File(root, "video.mp4.part").writeText("partial")
+        val collected = collectPublishFiles(
+            root,
+            listOf(outside.absolutePath, inside.absolutePath, "/etc/passwd"),
+        )
+        assertEquals(listOf(inside.canonicalFile), collected)
+
+        val destination = mutableMapOf<String, PublishedFile>()
+        var publishCalls = 0
+        var failSecond = true
+        val audio = File(root, "audio.m4a").apply { writeText("abc") }
+        fun publishOne(file: File, relativePath: String): PublishedFile {
+            publishCalls += 1
+            if (failSecond && relativePath == "audio.m4a") {
+                throw IOException("destination full")
+            }
+            val published = PublishedFile(
+                uri = Uri.parse("content://dest/$relativePath"),
+                name = file.name,
+                mimeType = "application/octet-stream",
+                sizeBytes = file.length(),
+            )
+            destination[relativePath] = published
+            return published
+        }
+        try {
+            publishWithManifest(
+                root = root,
+                files = listOf(inside, audio),
+                publishOne = ::publishOne,
+                deleteOne = { published ->
+                    destination.values.remove(published)
+                },
+                existsOne = { published -> published in destination.values },
+            )
+            fail("partial publish must throw")
+        } catch (_: IOException) {
+            // expected: first file rolled back
+        }
+        assertTrue(destination.isEmpty())
+
+        // Retry succeeds and publishes each file once.
+        failSecond = false
+        val result = publishWithManifest(
+            root = root,
+            files = listOf(inside, audio),
+            publishOne = ::publishOne,
+            deleteOne = { true },
+            existsOne = { published -> published in destination.values },
+        )
+        assertEquals(2, result.size)
+        assertEquals(2, destination.size)
+
+        // A further retry adopts the manifest instead of duplicating.
+        val callsBefore = publishCalls
+        val adopted = publishWithManifest(
+            root = root,
+            files = listOf(inside, audio),
+            publishOne = ::publishOne,
+            deleteOne = { true },
+            existsOne = { published -> published in destination.values },
+        )
+        assertEquals(callsBefore, publishCalls)
+        assertEquals(result.map { it.uri }, adopted.map { it.uri })
+    }
+
+    @Test
+    fun publishRollbackFailureKeepsManifestForAdoption() {
+        val root = tempFolder.newFolder("task2")
+        val first = File(root, "a.mp4").apply { writeText("1234") }
+        val second = File(root, "b.mp4").apply { writeText("1234") }
+        val destination = mutableMapOf<String, PublishedFile>()
+        var failSecond = true
+        fun publishOne(file: File, relativePath: String): PublishedFile {
+            if (failSecond && relativePath == "b.mp4") throw IOException("boom")
+            val published = PublishedFile(
+                Uri.parse("content://dest/$relativePath"),
+                file.name,
+                "video/mp4",
+                file.length(),
+            )
+            destination[relativePath] = published
+            return published
+        }
+        try {
+            publishWithManifest(
+                root, listOf(first, second), ::publishOne,
+                deleteOne = { false },
+                existsOne = { it in destination.values },
+            )
+            fail("must throw")
+        } catch (_: IOException) {
+            // expected; rollback failed so a.mp4 stays published + recorded
+        }
+        assertEquals(1, destination.size)
+        failSecond = false
+        var calls = 0
+        val result = publishWithManifest(
+            root, listOf(first, second),
+            publishOne = { file, relativePath ->
+                calls += 1
+                publishOne(file, relativePath)
+            },
+            deleteOne = { true },
+            existsOne = { it in destination.values },
+        )
+        assertEquals(2, result.size)
+        assertEquals(1, calls)
+        assertEquals(2, destination.size)
+    }
+
+    // corrupt settings preserved, salvaged, recoverable.
+    @Test
+    fun settingsCorruptionIsPreservedAndRecoverable() = runTest {
+        val dataStore = PreferenceDataStoreFactory.create(
+            produceFile = { File(tempFolder.root, "settings.preferences_pb") },
+        )
+        val store = SettingsStore(dataStore, json)
+        val key = stringPreferencesKey("app_settings_json")
+
+        // Legacy v1 payload decodes and is rewritten as a v2 envelope.
+        dataStore.edit { it[key] = """{"maxConcurrentDownloads":4}""" }
+        assertEquals(4, store.current().maxConcurrentDownloads)
+        store.update { it.copy(maxConcurrentDownloads = 3) }
+        val envelope = dataStore.data.first()[key]!!
+        assertTrue(envelope.contains("\"version\":2"))
+        assertEquals(3, store.current().maxConcurrentDownloads)
+
+        // Unknown enum: salvaged values survive, payload preserved.
+        dataStore.edit {
+            it[key] = """{"maxConcurrentDownloads":5,"themeMode":"BOGUS"}"""
+        }
+        assertEquals(5, store.current().maxConcurrentDownloads)
+        assertTrue(store.recoveryState.value is SettingsRecoveryState.Corrupt)
+        store.update { it.copy(maxConcurrentDownloads = 2) }
+        // The corrupt original is still preserved after the update.
+        val preserved = dataStore.data.first()[
+            stringPreferencesKey("app_settings_json_corrupt"),
+        ]
+        assertNotNull(preserved)
+        assertTrue(preserved!!.contains("BOGUS"))
+        // Restore applies the salvaged payload and clears recovery.
+        assertTrue(store.restoreCorruptPayload())
+        assertEquals(5, store.current().maxConcurrentDownloads)
+        assertEquals(SettingsRecoveryState.None, store.recoveryState.value)
+
+        // Unsalvageable payload: defaults run, original preserved, restore
+        // fails without losing it, discard clears it.
+        dataStore.edit { it[key] = """{"maxConcurrentDownloads":"five"}""" }
+        assertEquals(
+            AppSettings().maxConcurrentDownloads,
+            store.current().maxConcurrentDownloads,
+        )
+        assertTrue(store.recoveryState.value is SettingsRecoveryState.Corrupt)
+        assertFalse(store.restoreCorruptPayload())
+        assertNotNull(
+            dataStore.data.first()[stringPreferencesKey("app_settings_json_corrupt")],
+        )
+        store.discardCorruptPayload()
+        assertEquals(SettingsRecoveryState.None, store.recoveryState.value)
+        assertNull(
+            dataStore.data.first()[stringPreferencesKey("app_settings_json_corrupt")],
+        )
+    }
+
+    // taxonomy, deterministic local errors, redaction.
+    @Test
+    fun errorTaxonomyAndDeterministicRetryPolicy() {
+        assertEquals(
+            ErrorCategory.CANCELLATION,
+            CancellationException().errorCategory(),
+        )
+        assertEquals(
+            ErrorCategory.PROGRAMMING,
+            NullPointerException().errorCategory(),
+        )
+        assertEquals(
+            ErrorCategory.DETERMINISTIC_LOCAL,
+            IllegalArgumentException("bad").errorCategory(),
+        )
+        assertEquals(
+            ErrorCategory.TRANSIENT,
+            IOException("reset").errorCategory(),
+        )
+
+        // Unknown engine failures are not auto-retried.
+        val unknown = ErrorClassifier.classify("ERROR: something odd", 1)
+        assertEquals(ErrorKind.UNKNOWN, unknown.kind)
+        assertFalse(unknown.retryable)
+        assertFalse(
+            ErrorClassifier.shouldAutoRetry(unknown.kind, true, attempt = 1, maxAutoRetries = 3),
+        )
+        // Exit code 0 is never an error, whatever the log contains.
+        assertEquals(
+            ErrorKind.NONE,
+            ErrorClassifier.classify("HTTP Error 403 then recovered", 0).kind,
+        )
+        // Transient network errors still retry.
+        val network = ErrorClassifier.classify("ERROR: Connection reset by peer", 1)
+        assertTrue(
+            ErrorClassifier.shouldAutoRetry(
+                network.kind,
+                network.retryable,
+                attempt = 1,
+                maxAutoRetries = 3,
+            ),
+        )
+
+        // Local deterministic errors classify by type and redact secrets.
+        val cookie = ErrorClassifier.classifyLocal(
+            GeneralSecurityException("decrypt failed cookie=session-secret"),
+        )
+        assertEquals(ErrorKind.COOKIE_INVALID, cookie.kind)
+        assertFalse(cookie.retryable)
+        assertFalse(cookie.technicalDetail.contains("session-secret"))
+        assertEquals(
+            ErrorKind.PERMISSION,
+            ErrorClassifier.classifyLocal(SecurityException("denied")).kind,
+        )
+        assertEquals(
+            ErrorKind.STORAGE,
+            ErrorClassifier.classifyLocal(IOException("no space")).kind,
+        )
+        for (kind in ErrorClassifier.deterministicKinds) {
+            assertFalse(
+                "$kind must not auto-retry",
+                ErrorClassifier.shouldAutoRetry(kind, true, 1, 3),
+            )
+        }
+
+        // runCatchingCancellable rethrows cancellation and programming errors.
+        try {
+            runCatchingCancellable { throw CancellationException() }
+            fail("cancellation must rethrow")
+        } catch (_: CancellationException) {
+            // expected
+        }
+        try {
+            runCatchingCancellable { throw NullPointerException() }
+            fail("programming error must rethrow")
+        } catch (_: NullPointerException) {
+            // expected
+        }
+        assertTrue(runCatchingCancellable { throw IOException("x") }.isFailure)
+    }
+
+    // real yt-dlp exit code is checked and carried.
+    @Test
+    fun engineNonZeroExitThrowsWithRealCode() = runTest {
+        val gateway = object : EngineGateway {
+            override fun initialize() = Unit
+            override fun version(): String = "2026.01.01"
+            override fun update(channel: UpdateChannel) = Unit
+            override fun execute(
+                url: String,
+                arguments: List<String>,
+                processId: String,
+                onProgress: (Float, Long, String) -> Unit,
+            ): GatewayResponse = GatewayResponse(
+                exitCode = 2,
+                output = "ERROR: Unsupported URL",
+                elapsedMillis = 1,
+            )
+            override fun destroyProcess(processId: String): Boolean = true
+        }
+        val engine = YtDlpEngine(ProbeParser(json), gateway)
+        try {
+            engine.probe(
+                url = "https://example.test/x",
+                flatPlaylist = false,
+                options = DownloadOptions(),
+            )
+            fail("non-zero exit must throw")
+        } catch (error: EngineExecutionException) {
+            assertEquals(2, error.exitCode)
+            assertEquals(
+                ErrorKind.UNSUPPORTED,
+                ErrorClassifier.classify(error.output, error.exitCode).kind,
+            )
+        }
+    }
+
+    // blocked reason explanation.
+    @Test
+    fun queueBlockReasonExplainsConstraints() {
+        fun summary(
+            status: TaskStatus = TaskStatus.QUEUED,
+            wifiOnly: Boolean = false,
+            chargingOnly: Boolean = false,
+            scheduledAt: Long = 0,
+        ) = TaskSummary(
+            id = "t",
+            url = "https://example.test",
+            title = "t",
+            status = status,
+            phase = com.wyzro.cassandra.core.model.DownloadPhase.QUEUED,
+            scheduledAtMillis = scheduledAt,
+            wifiOnly = wifiOnly,
+            chargingOnly = chargingOnly,
+            createdAtMillis = 1,
+            updatedAtMillis = 1,
+        )
+        val online = QueueEnvironment(
+            hasInternet = true,
+            wifiAvailable = true,
+            metered = false,
+            charging = true,
+        )
+        assertNull(queueBlockReason(summary(), true, online))
+        assertEquals(
+            QueueBlockReason.NO_NETWORK,
+            queueBlockReason(summary(), true, online.copy(hasInternet = false)),
+        )
+        assertEquals(
+            QueueBlockReason.WAITING_FOR_WIFI,
+            queueBlockReason(
+                summary(wifiOnly = true),
+                true,
+                online.copy(wifiAvailable = false),
+            ),
+        )
+        assertEquals(
+            QueueBlockReason.METERED_NETWORK,
+            queueBlockReason(summary(), false, online.copy(metered = true)),
+        )
+        assertEquals(
+            QueueBlockReason.WAITING_FOR_CHARGING,
+            queueBlockReason(
+                summary(chargingOnly = true),
+                true,
+                online.copy(charging = false),
+            ),
+        )
+        assertEquals(
+            QueueBlockReason.SCHEDULED,
+            queueBlockReason(
+                summary(status = TaskStatus.SCHEDULED, scheduledAt = 10_000),
+                true,
+                online,
+                nowMillis = 1_000,
+            ),
+        )
+    }
+
+    // Concurrent enqueue dedupes; the archive is Room-owned and the
+    // archive file reconciles into Room and is deleted.
+    @Test
+    fun enqueueDedupeArchiveAndLegacyReconciliation() = runTest {
+        val settingsStore = SettingsStore(context, json)
+        val storage = StoragePublisher(context)
+        val gateway = object : EngineGateway {
+            override fun initialize() = Unit
+            override fun version(): String = "2026.01.01"
+            override fun update(channel: UpdateChannel) = Unit
+            override fun execute(
+                url: String,
+                arguments: List<String>,
+                processId: String,
+                onProgress: (Float, Long, String) -> Unit,
+            ): GatewayResponse = GatewayResponse(0, "", 1)
+            override fun destroyProcess(processId: String): Boolean = true
+        }
+        val manager = DownloadManager(
+            context = context,
+            database = database,
+            settingsStore = settingsStore,
+            cookieVault = CookieVault(context, database.cookieProfiles(), json),
+            storagePublisher = storage,
+            engine = YtDlpEngine(ProbeParser(json), gateway),
+            notifications = NotificationHelper(context),
+            json = json,
+            canRunCheck = { _, _ -> true },
+            serviceStarter = {},
+            settingsProvider = { AppSettings(notificationsEnabled = false) },
+            settingsUpdater = {},
+        )
+        val spec = DownloadSpec(
+            url = "https://example.test/watch?v=1",
+            title = "Video",
+            extractor = "youtube",
+            mediaId = "m1",
+        )
+        val results = listOf(
+            async { manager.enqueueNow(listOf(spec)) },
+            async { manager.enqueueNow(listOf(spec)) },
+        ).awaitAll()
+        assertEquals(results[0], results[1])
+        assertEquals(1, database.downloadTasks().getAll().size)
+
+        // Room archive blocks re-enqueue when the archive option is on.
+        database.downloadArchive().insert(
+            DownloadArchiveEntity("youtube", "m2", "Old", 1),
+        )
+        // IGNORE semantics: first archive record wins.
+        database.downloadArchive().insert(
+            DownloadArchiveEntity("youtube", "m2", "Newer", 2),
+        )
+        val archivedSpec = spec.copy(
+            mediaId = "m2",
+            options = DownloadOptions(downloadArchive = true),
+        )
+        assertTrue(manager.enqueueNow(listOf(archivedSpec)).isEmpty())
+
+        // Legacy archive file reconciles into Room, then disappears.
+        val legacy = storage.legacyArchiveFile()
+        legacy.parentFile?.mkdirs()
+        legacy.writeText("vimeo 12345\nyoutube m9\n")
+        manager.recoverInterrupted()
+        assertTrue(database.downloadArchive().contains("vimeo", "12345"))
+        assertTrue(database.downloadArchive().contains("youtube", "m9"))
+        assertFalse(legacy.exists())
+    }
+
+    private companion object {
+        // Exact v1 schema DDL (app/schemas/.../1.json).
+        val V1_DDL = listOf(
+            "CREATE TABLE IF NOT EXISTS `download_tasks` (`id` TEXT NOT NULL, " +
+                "`parentId` TEXT, `url` TEXT NOT NULL, `title` TEXT NOT NULL, " +
+                "`thumbnailUrl` TEXT NOT NULL, `extractor` TEXT NOT NULL, " +
+                "`mediaId` TEXT NOT NULL, `specJson` TEXT NOT NULL, " +
+                "`specHash` TEXT NOT NULL, `status` TEXT NOT NULL, " +
+                "`phase` TEXT NOT NULL, `progressPercent` REAL NOT NULL, " +
+                "`downloadedBytes` INTEGER NOT NULL, `totalBytes` INTEGER NOT NULL, " +
+                "`speedBytesPerSecond` INTEGER NOT NULL, `etaSeconds` INTEGER NOT NULL, " +
+                "`attemptCount` INTEGER NOT NULL, `processId` TEXT NOT NULL, " +
+                "`tempDirectory` TEXT NOT NULL, `outputUri` TEXT NOT NULL, " +
+                "`outputName` TEXT NOT NULL, `outputMimeType` TEXT NOT NULL, " +
+                "`outputSizeBytes` INTEGER NOT NULL, `errorKind` TEXT NOT NULL, " +
+                "`errorMessage` TEXT NOT NULL, `scheduledAtMillis` INTEGER NOT NULL, " +
+                "`wifiOnly` INTEGER NOT NULL, `chargingOnly` INTEGER NOT NULL, " +
+                "`incognito` INTEGER NOT NULL, `sortOrder` INTEGER NOT NULL, " +
+                "`createdAtMillis` INTEGER NOT NULL, `updatedAtMillis` INTEGER NOT NULL, " +
+                "`startedAtMillis` INTEGER NOT NULL, `completedAtMillis` INTEGER NOT NULL, " +
+                "PRIMARY KEY(`id`))",
+            "CREATE INDEX IF NOT EXISTS `index_download_tasks_status_createdAtMillis` " +
+                "ON `download_tasks` (`status`, `createdAtMillis`)",
+            "CREATE INDEX IF NOT EXISTS `index_download_tasks_parentId` " +
+                "ON `download_tasks` (`parentId`)",
+            "CREATE INDEX IF NOT EXISTS `index_download_tasks_extractor_mediaId_specHash` " +
+                "ON `download_tasks` (`extractor`, `mediaId`, `specHash`)",
+            "CREATE TABLE IF NOT EXISTS `task_logs` (`id` INTEGER PRIMARY KEY " +
+                "AUTOINCREMENT NOT NULL, `taskId` TEXT NOT NULL, `level` TEXT NOT NULL, " +
+                "`message` TEXT NOT NULL, `createdAtMillis` INTEGER NOT NULL)",
+            "CREATE INDEX IF NOT EXISTS `index_task_logs_taskId_createdAtMillis` " +
+                "ON `task_logs` (`taskId`, `createdAtMillis`)",
+            "CREATE TABLE IF NOT EXISTS `cookie_profiles` (`id` TEXT NOT NULL, " +
+                "`label` TEXT NOT NULL, `siteKey` TEXT NOT NULL, " +
+                "`allowedDomainsJson` TEXT NOT NULL, " +
+                "`encryptedPayloadBase64` TEXT NOT NULL, " +
+                "`initializationVectorBase64` TEXT NOT NULL, " +
+                "`cookieCount` INTEGER NOT NULL, `earliestExpiryMillis` INTEGER NOT NULL, " +
+                "`status` TEXT NOT NULL, `captureMode` TEXT NOT NULL, " +
+                "`isDefaultForSite` INTEGER NOT NULL, `createdAtMillis` INTEGER NOT NULL, " +
+                "`updatedAtMillis` INTEGER NOT NULL, " +
+                "`lastValidatedAtMillis` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+            "CREATE INDEX IF NOT EXISTS `index_cookie_profiles_siteKey` " +
+                "ON `cookie_profiles` (`siteKey`)",
+            "CREATE INDEX IF NOT EXISTS `index_cookie_profiles_isDefaultForSite` " +
+                "ON `cookie_profiles` (`isDefaultForSite`)",
+            "CREATE TABLE IF NOT EXISTS `command_templates` (`id` TEXT NOT NULL, " +
+                "`name` TEXT NOT NULL, `arguments` TEXT NOT NULL, " +
+                "`optionsJson` TEXT NOT NULL, `createdAtMillis` INTEGER NOT NULL, " +
+                "`updatedAtMillis` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+            "CREATE TABLE IF NOT EXISTS `observed_sources` (`id` TEXT NOT NULL, " +
+                "`label` TEXT NOT NULL, `url` TEXT NOT NULL, `optionsJson` TEXT NOT NULL, " +
+                "`destinationUri` TEXT NOT NULL, `enabled` INTEGER NOT NULL, " +
+                "`intervalMinutes` INTEGER NOT NULL, `wifiOnly` INTEGER NOT NULL, " +
+                "`chargingOnly` INTEGER NOT NULL, `lastCheckedAtMillis` INTEGER NOT NULL, " +
+                "`nextCheckAtMillis` INTEGER NOT NULL, `lastError` TEXT NOT NULL, " +
+                "`createdAtMillis` INTEGER NOT NULL, `updatedAtMillis` INTEGER NOT NULL, " +
+                "PRIMARY KEY(`id`))",
+            "CREATE INDEX IF NOT EXISTS `index_observed_sources_enabled_nextCheckAtMillis` " +
+                "ON `observed_sources` (`enabled`, `nextCheckAtMillis`)",
+            "CREATE TABLE IF NOT EXISTS `download_archive` (`extractor` TEXT NOT NULL, " +
+                "`mediaId` TEXT NOT NULL, `title` TEXT NOT NULL, " +
+                "`downloadedAtMillis` INTEGER NOT NULL, " +
+                "PRIMARY KEY(`extractor`, `mediaId`))",
+        )
+    }
+
+    @Test
+    fun settingsStoreConcurrentUpdatesAndLegacyKeys() = runTest {
+        val dataStore = PreferenceDataStoreFactory.create(
+            produceFile = { File(tempFolder.root, "settings.preferences_pb") },
+        )
+        val store = SettingsStore(dataStore, json)
+        coroutineScope {
+            (1..40).map {
+                async { store.update { s -> s.copy(historyLimit = s.historyLimit + 1) } }
+            }.awaitAll()
+        }
+        assertEquals(540, store.current().historyLimit)
+
+        // Settings written by older builds, including keys that no
+        // longer exist, still decode instead of resetting everything.
+        val key = stringPreferencesKey("app_settings_json")
+        dataStore.edit {
+            it[key] = """{"maxConcurrentDownloads":6,"maxConcurrentProbes":9,""" +
+                """"clipboardSuggestions":false,"themeMode":"DARK"}"""
+        }
+        assertEquals(6, store.current().maxConcurrentDownloads)
+        dataStore.edit {
+            it[key] = """{"queue":{"maxConcurrentDownloads":7,"maxConcurrentProbes":9},""" +
+                """"general":{"clipboardSuggestions":false,"captionFirst":true}}"""
+        }
+        assertEquals(7, store.current().maxConcurrentDownloads)
+        assertTrue(store.current().captionFirst)
+    }
+
+    @Test
+    fun storagePublisherTemplateAndTaskDirectoryIsolation() = runTest {
+        val publisher = StoragePublisher(context)
+        val template = publisher.outputTemplate("task-a", "")
+        assertTrue(template.contains("downloads/task-a"))
+        assertTrue(template.endsWith("%(title).180B [%(id)s].%(ext)s"))
+        try {
+            publisher.outputTemplate("task-a", "../escape/%(title)s.%(ext)s")
+            fail("traversal template must be rejected")
+        } catch (expected: IllegalArgumentException) {
+            // Expected.
+        }
+        val keep = File(publisher.taskDirectory("task-keep"), "keep.mp4")
+            .apply { writeText("keep") }
+        val drop = File(publisher.taskDirectory("task-drop"), "drop.mp4")
+            .apply { writeText("drop") }
+        publisher.deleteTaskFiles("task-drop")
+        assertFalse(drop.exists())
+        assertTrue(keep.exists())
+    }
+
+    @Test
+    @Config(sdk = [28])
+    fun storagePublisherLegacyPublishUsesSharedSubdirectoryAndUniqueNames() = runTest {
+        val publisher = StoragePublisher(context)
+        val root = publisher.taskDirectory("legacy-task")
+        File(root, "clip.mp4").writeText("video-bytes")
+        val first = publisher.publish("legacy-task", listOf("clip.mp4"), "")
+        assertEquals("clip.mp4", first.single().name)
+        assertTrue(first.single().uri.toString().contains(".fileprovider"))
+        assertTrue(first.single().uri.path!!.contains("legacy_downloads"))
+        val published = File(
+            context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS),
+            "Cassandra/clip.mp4",
+        )
+        assertEquals("video-bytes", published.readText())
+
+        // Re-publishing the same task adopts the recorded destination
+        // instead of duplicating it.
+        val again = publisher.publish("legacy-task", listOf("clip.mp4"), "")
+        assertEquals(first.single().uri, again.single().uri)
+
+        // A different task publishing the same name never overwrites
+        // the first copy.
+        val otherRoot = publisher.taskDirectory("legacy-task-2")
+        File(otherRoot, "clip.mp4").writeText("other-bytes")
+        val second = publisher.publish("legacy-task-2", listOf("clip.mp4"), "")
+        assertEquals("clip (1).mp4", second.single().name)
+        assertEquals("video-bytes", published.readText())
+    }
+}

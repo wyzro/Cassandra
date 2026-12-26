@@ -1,0 +1,280 @@
+package com.wyzro.cassandra.core.domain
+
+import com.wyzro.cassandra.fakes.FakeObservedSourceRepository
+import com.wyzro.cassandra.fakes.FakeSettingsRepository
+import com.wyzro.cassandra.fakes.FakeTemplateRepository
+import com.wyzro.cassandra.fakes.testJson
+import com.wyzro.cassandra.fakes.testSecretVault
+import com.wyzro.cassandra.core.model.DownloadOptions
+import com.wyzro.cassandra.core.model.ObservedSourceUi
+import com.wyzro.cassandra.core.model.TemplateUi
+import com.wyzro.cassandra.core.security.PrivacyMigration
+import com.wyzro.cassandra.core.security.shouldRunPrivacyMigration
+import com.wyzro.cassandra.core.settings.AppSettings
+import com.wyzro.cassandra.core.update.DownloadProgressState
+import com.wyzro.cassandra.core.update.DownloadProgressTracker
+import com.wyzro.cassandra.core.update.UpdateLogic
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.encodeToString
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Test
+
+class BackupImportTest {
+    private val secretVault = testSecretVault()
+    private val json = testJson(secretVault)
+
+    private fun backupText(
+        settings: AppSettings = AppSettings(maxConcurrentDownloads = 3),
+        templates: List<BackupTemplate> = listOf(
+            BackupTemplate(
+                name = "Audio",
+                arguments = "",
+                optionsJson = json.encodeToString(DownloadOptions()),
+            ),
+        ),
+        sources: List<BackupObservedSource> = listOf(
+            BackupObservedSource(
+                label = "Channel",
+                url = "https://example.com/channel",
+                optionsJson = json.encodeToString(DownloadOptions()),
+            ),
+        ),
+    ): String = json.encodeToString(
+        CassandraBackup(
+            exportedAtMillis = 1,
+            settings = settings,
+            templates = templates,
+            observedSources = sources,
+        ),
+    )
+
+    @Test
+    fun oversizedBackupIsRejectedBeforeAnythingIsWritten() = runTest {
+        val settings = FakeSettingsRepository()
+        val templates = FakeTemplateRepository()
+        val sources = FakeObservedSourceRepository()
+        val manager = BackupManager(settings, templates, sources, json)
+        val oversized = backupText() + " ".repeat(BackupLimits.MAX_BYTES)
+        try {
+            manager.import(oversized, "Template", "Source")
+            fail("Expected the oversized backup to be rejected.")
+        } catch (expected: IllegalArgumentException) {
+            assertEquals("Backup file is too large.", expected.message)
+        }
+        assertEquals(0, settings.replacements)
+        assertTrue(templates.saved.isEmpty())
+        assertTrue(sources.saved.isEmpty())
+    }
+
+    @Test
+    fun tooManyItemsAreRejectedBeforeAnythingIsWritten() = runTest {
+        val settings = FakeSettingsRepository()
+        val templates = FakeTemplateRepository()
+        val sources = FakeObservedSourceRepository()
+        val manager = BackupManager(settings, templates, sources, json)
+        val manyTemplates = List(BackupLimits.MAX_TEMPLATES + 1) { index ->
+            BackupTemplate(name = "T$index", arguments = "")
+        }
+        try {
+            manager.import(backupText(templates = manyTemplates), "Template", "Source")
+            fail("Expected the backup to be rejected.")
+        } catch (expected: IllegalArgumentException) {
+            assertEquals("Backup has too many templates.", expected.message)
+        }
+        assertEquals(0, settings.replacements)
+        assertTrue(templates.saved.isEmpty())
+        assertTrue(sources.saved.isEmpty())
+    }
+
+    @Test
+    fun oversizedSettingsFieldRejectsTheWholeBackup() = runTest {
+        val settings = FakeSettingsRepository()
+        val templates = FakeTemplateRepository()
+        val sources = FakeObservedSourceRepository()
+        val manager = BackupManager(settings, templates, sources, json)
+        val text = backupText(
+            settings = AppSettings(
+                destinationUri = "content://" + "x".repeat(BackupLimits.MAX_URI_LENGTH),
+            ),
+        )
+        try {
+            manager.import(text, "Template", "Source")
+            fail("Expected the backup to be rejected.")
+        } catch (expected: IllegalArgumentException) {
+            assertEquals("Backup settings are too large.", expected.message)
+        }
+        assertEquals(0, settings.replacements)
+        assertTrue(templates.saved.isEmpty())
+        assertTrue(sources.saved.isEmpty())
+    }
+
+    @Test
+    fun invalidItemsAreSkippedAndValidItemsStillImport() = runTest {
+        val settings = FakeSettingsRepository()
+        val templates = FakeTemplateRepository()
+        val sources = FakeObservedSourceRepository()
+        val manager = BackupManager(settings, templates, sources, json)
+        val text = backupText(
+            templates = listOf(
+                BackupTemplate(name = "Good", arguments = ""),
+                BackupTemplate(name = "Broken", arguments = "", optionsJson = "{"),
+                BackupTemplate(
+                    name = "x".repeat(BackupLimits.MAX_NAME_LENGTH + 1),
+                    arguments = "",
+                ),
+            ),
+            sources = listOf(
+                BackupObservedSource(
+                    label = "Good",
+                    url = "https://example.com/channel",
+                    optionsJson = json.encodeToString(DownloadOptions()),
+                    intervalMinutes = 1,
+                ),
+                BackupObservedSource(
+                    label = "NoUrl",
+                    url = "",
+                    optionsJson = json.encodeToString(DownloadOptions()),
+                ),
+            ),
+        )
+        val result = manager.import(text, "Template", "Source")
+        assertEquals(3, result.skipped.size)
+        assertEquals(listOf("Good"), templates.saved.map { it.name })
+        assertEquals(listOf("Good"), sources.saved.map { it.label })
+        assertEquals(
+            BackupLimits.MIN_INTERVAL_MINUTES,
+            sources.saved.single().intervalMinutes,
+        )
+        assertEquals(3, settings.value.maxConcurrentDownloads)
+    }
+
+    @Test
+    fun outOfRangeSettingsAreBoundedAndReportedAsAdjusted() = runTest {
+        val settings = FakeSettingsRepository()
+        val manager = BackupManager(settings, FakeTemplateRepository(), FakeObservedSourceRepository(), json)
+        val result = manager.import(
+            backupText(
+                settings = AppSettings(
+                    maxConcurrentDownloads = 99,
+                    historyLimit = -5,
+                ),
+            ),
+            "Template",
+            "Source",
+        )
+        assertTrue(result.adjustedSettings)
+        assertEquals(5, settings.value.maxConcurrentDownloads)
+        assertEquals(0, settings.value.historyLimit)
+    }
+
+    @Test
+    fun importingTheSameBackupTwiceDoesNotDuplicateItems() = runTest {
+        val settings = FakeSettingsRepository()
+        val templates = FakeTemplateRepository()
+        val sources = FakeObservedSourceRepository()
+        val manager = BackupManager(settings, templates, sources, json)
+        val text = backupText()
+        manager.import(text, "Template", "Source")
+        manager.import(text, "Template", "Source")
+        assertEquals(1, templates.saved.size)
+        assertEquals(1, sources.saved.size)
+        assertEquals(2, settings.replacements)
+    }
+
+    @Test
+    fun identicalExistingItemsAreNotDuplicated() = runTest {
+        val settings = FakeSettingsRepository()
+        val templates = FakeTemplateRepository()
+        val sources = FakeObservedSourceRepository()
+        templates.saved += TemplateUi(
+            id = "existing-template",
+            name = "Audio",
+            arguments = "",
+            options = DownloadOptions(),
+            createdAtMillis = 1,
+            updatedAtMillis = 1,
+        )
+        sources.saved += ObservedSourceUi(
+            id = "existing-source",
+            label = "Channel",
+            url = "https://example.com/channel",
+            options = DownloadOptions(),
+            createdAtMillis = 1,
+            updatedAtMillis = 1,
+        )
+        val manager = BackupManager(settings, templates, sources, json)
+        manager.import(backupText(), "Template", "Source")
+        assertEquals(1, templates.saved.size)
+        assertEquals(1, sources.saved.size)
+    }
+
+    @Test
+    fun failedImportLeavesSettingsUntouchedAndRetryCompletesWithoutDuplicates() =
+        runTest {
+            val settings = FakeSettingsRepository()
+            val templates = FakeTemplateRepository()
+            val sources = FakeObservedSourceRepository()
+            sources.failNextSave = true
+            val manager = BackupManager(settings, templates, sources, json)
+            val text = backupText()
+            try {
+                manager.import(text, "Template", "Source")
+                fail("Expected the import to fail.")
+            } catch (expected: IllegalStateException) {
+                assertEquals("save failed", expected.message)
+            }
+            assertEquals(0, settings.replacements)
+            assertEquals(1, templates.saved.size)
+            assertTrue(sources.saved.isEmpty())
+
+            manager.import(text, "Template", "Source")
+            assertEquals(1, settings.replacements)
+            assertEquals(1, templates.saved.size)
+            assertEquals(1, sources.saved.size)
+            assertEquals(3, settings.value.maxConcurrentDownloads)
+        }
+
+    @Test
+    fun privacyMigrationRunsOnlyUntilItsVersionIsRecorded() {
+        assertTrue(shouldRunPrivacyMigration(completedVersion = 0, currentVersion = 1))
+        assertFalse(shouldRunPrivacyMigration(completedVersion = 1, currentVersion = 1))
+        assertTrue(shouldRunPrivacyMigration(completedVersion = 1, currentVersion = 2))
+        assertFalse(shouldRunPrivacyMigration(completedVersion = 2, currentVersion = 1))
+        assertTrue(PrivacyMigration.CURRENT_VERSION >= 1)
+    }
+
+    @Test
+    fun updateVersionCodeMustStrictlyIncrease() {
+        assertTrue(UpdateLogic.isVersionCodeUpgrade(2, 1))
+        assertTrue(UpdateLogic.isVersionCodeUpgrade(4_000_000_000, 3_999_999_999))
+        assertFalse(UpdateLogic.isVersionCodeUpgrade(1, 1))
+        assertFalse(UpdateLogic.isVersionCodeUpgrade(1, 2))
+    }
+
+    @Test
+    fun downloadProgressTrackerBoundsStallsAndTotalTime() {
+        val tracker = DownloadProgressTracker(
+            startMillis = 0,
+            deadlineMillis = 900_000,
+            stallWindowMillis = 60_000,
+            minBytesPerWindow = 16 * 1024,
+        )
+        assertEquals(DownloadProgressState.OK, tracker.onBytes(20 * 1024, 30_000))
+        assertEquals(DownloadProgressState.OK, tracker.check(60_000))
+        assertEquals(DownloadProgressState.STALLED, tracker.onBytes(10, 120_000))
+
+        val slow = DownloadProgressTracker(
+            startMillis = 0,
+            deadlineMillis = 900_000,
+            stallWindowMillis = 60_000,
+            minBytesPerWindow = 16 * 1024,
+        )
+        assertEquals(
+            DownloadProgressState.DEADLINE_EXCEEDED,
+            slow.onBytes(1024 * 1024, 900_001),
+        )
+    }
+}
