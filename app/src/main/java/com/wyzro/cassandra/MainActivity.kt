@@ -470,6 +470,7 @@ fun CassandraApp(
                                 initialQuery = route.initialQuery,
                                 onBack = ::goBack,
                                 onOpenDownloads = { openPage(DownloadsRoute) },
+                                onOpenHome = ::goHome,
                             )
                             }
                         }

@@ -31,6 +31,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.util.SearchSource
 import com.wyzro.cassandra.core.util.Urls
+import com.wyzro.cassandra.feature.ProbeState
 import com.wyzro.cassandra.feature.SearchRoute
 import com.wyzro.cassandra.feature.SearchState
 import com.wyzro.cassandra.feature.SettingsState
@@ -44,6 +45,7 @@ fun SearchScreen(
     initialQuery: String = "",
     onBack: () -> Unit = {},
     onOpenDownloads: () -> Unit,
+    onOpenHome: () -> Unit = {},
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val settingsState by viewModel.settingsState.collectAsStateWithLifecycle()
@@ -117,12 +119,20 @@ fun SearchScreen(
     }
 
     fun submit(source: SearchSource = provider, rawQuery: String = query) {
+        // An analysis is already running; repeating the submit would
+        // only restart it. The preview appears on Home, so an ANALYZE
+        // outcome moves there immediately instead of leaving this
+        // screen looking unchanged while the probe runs elsewhere.
+        if (probeState is ProbeState.Analyzing) return
         val outcome = viewModel.submitSearch(source, rawQuery, options)
         if (outcome != SearchSubmitOutcome.BLANK) {
             query = rawQuery.trim()
         }
         if (outcome == SearchSubmitOutcome.SEARCH) {
             providerName = source.name
+        }
+        if (outcome == SearchSubmitOutcome.ANALYZE) {
+            onOpenHome()
         }
     }
 
