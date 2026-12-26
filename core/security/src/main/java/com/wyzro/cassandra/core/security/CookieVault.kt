@@ -220,6 +220,9 @@ class CookieVault(
 
     private val leases = CookieLeaseRegistry()
 
+    /** Files created after this instant belong to the current process. */
+    private val processStartMillis = System.currentTimeMillis()
+
     /** Serializes cookie-jobs directory changes against the stale sweep. */
     private val materializedFilesMutex = Mutex()
 
@@ -434,7 +437,9 @@ class CookieVault(
             leases.invalidate(profileId)
             withContext(Dispatchers.IO) {
                 materializedFilesMutex.withLock {
-                    deleteUnleasedFiles { it.name.startsWith("$profileId-") }
+                    deleteUnleasedFiles(
+                        filter = { it.name.startsWith("$profileId-") },
+                    )
                 }
             }
         }
@@ -485,16 +490,28 @@ class CookieVault(
      */
     suspend fun sweepStaleMaterializedFiles(): Int =
         withContext(Dispatchers.IO) {
-            materializedFilesMutex.withLock { deleteUnleasedFiles() }
+            materializedFilesMutex.withLock {
+                // Only leftovers from a previous process: files this
+                // process created are never swept out from under a
+                // caller that has not leased them yet.
+                deleteUnleasedFiles(modifiedBeforeMillis = processStartMillis)
+            }
         }
 
     /** Caller holds [materializedFilesMutex]. */
-    private fun deleteUnleasedFiles(filter: (File) -> Boolean = { true }): Int {
+    private fun deleteUnleasedFiles(
+        filter: (File) -> Boolean = { true },
+        modifiedBeforeMillis: Long = Long.MAX_VALUE,
+    ): Int {
         val files = cookieJobsDirectory().listFiles()
             ?.filter { it.isFile && filter(it) }
             ?: return 0
         val deletable = leases.deletable(files.map { it.name }).toSet()
-        return files.count { it.name in deletable && it.delete() }
+        return files.count {
+            it.name in deletable &&
+                it.lastModified() < modifiedBeforeMillis &&
+                it.delete()
+        }
     }
 
     companion object {

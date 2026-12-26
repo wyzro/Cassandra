@@ -189,7 +189,12 @@ class CookieLeaseTest {
         val profile = vault.save(value = "secret-value")
         val file = vault.materialize(profile.id, "job-1")
         val stale = File(file.parentFile, "stale-job-v1.txt")
-            .apply { writeText("stale") }
+            .apply {
+                writeText("stale")
+                // Left behind by a previous process, before this
+                // vault instance started.
+                setLastModified(System.currentTimeMillis() - 120_000)
+            }
 
         assertEquals(1, vault.sweepStaleMaterializedFiles())
         assertTrue(file.exists())
