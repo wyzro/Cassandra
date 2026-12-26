@@ -22,7 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -35,6 +35,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -57,6 +58,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -86,6 +91,9 @@ import com.wyzro.cassandra.ui.icons.filled.FolderOpen
 import com.wyzro.cassandra.ui.icons.filled.Link
 import com.wyzro.cassandra.ui.icons.filled.OpenInNew
 import com.wyzro.cassandra.ui.icons.filled.Pause
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -854,22 +862,46 @@ internal fun LazyListScope.taskDetailLogSection(
                 )
             }
         } else {
-            items(logs, key = { it.id }) { log ->
+            itemsIndexed(logs, key = { _, log -> log.id }) { index, log ->
+                val colorScheme = MaterialTheme.colorScheme
+                val levelColor = when (log.level.lowercase(Locale.ROOT)) {
+                    "error" -> colorScheme.error
+                    "warning" -> colorScheme.tertiary
+                    "engine" -> colorScheme.primary
+                    else -> colorScheme.onSurfaceVariant
+                }
+                val timeFormat = remember {
+                    SimpleDateFormat("HH:mm:ss", Locale.getDefault())
+                }
                 SelectionContainer {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         Text(
-                            text = "${Formatting.dateTime(log.createdAtMillis)}" +
-                                " · ${log.level}",
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontFeatureSettings = "tnum",
-                            ),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            text = buildAnnotatedString {
+                                withStyle(
+                                    SpanStyle(color = colorScheme.onSurfaceVariant),
+                                ) {
+                                    append(timeFormat.format(Date(log.createdAtMillis)))
+                                }
+                                append("  ")
+                                withStyle(
+                                    SpanStyle(
+                                        color = levelColor,
+                                        fontWeight = FontWeight.SemiBold,
+                                    ),
+                                ) {
+                                    append("● ${log.level.uppercase(Locale.ROOT)}")
+                                }
+                                append("  ")
+                                append(log.message)
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colorScheme.onSurface,
                         )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = log.message,
-                            style = MaterialTheme.typography.bodySmall,
-                        )
+                        if (index < logs.lastIndex) {
+                            Spacer(Modifier.height(12.dp))
+                            HorizontalDivider(color = colorScheme.outlineVariant)
+                            Spacer(Modifier.height(12.dp))
+                        }
                     }
                 }
             }
