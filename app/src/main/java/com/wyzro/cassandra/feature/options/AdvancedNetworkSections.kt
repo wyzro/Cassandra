@@ -8,8 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -30,6 +28,8 @@ import com.wyzro.cassandra.core.model.DownloadMode
 import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.util.Arguments
 import com.wyzro.cassandra.ui.OptionTextField
+import com.wyzro.cassandra.ui.icons.filled.Visibility
+import com.wyzro.cassandra.ui.icons.filled.VisibilityOff
 
 @Composable
 internal fun AdvancedNetworkSection(

@@ -1,32 +1,23 @@
 package com.wyzro.cassandra.feature.cookies
 
-import androidx.compose.runtime.MutableState
-
-import androidx.compose.foundation.lazy.LazyListScope
-
-import androidx.activity.compose.ManagedActivityResultLauncher
-
-import android.net.Uri
-
 import android.content.res.Resources
-
-import android.content.Context
-
-import android.os.Build
 import android.graphics.Bitmap
+import android.net.Uri
 import android.net.http.SslError
+import android.os.Build
 import android.webkit.CookieManager
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.SslErrorHandler
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.activity.compose.ManagedActivityResultLauncher
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.annotation.RequiresApi
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.annotation.RequiresApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -37,19 +28,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Cookie
-import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -57,29 +46,29 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.res.stringResource
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wyzro.cassandra.R
-import com.wyzro.cassandra.core.model.CookieProfileUi
 import com.wyzro.cassandra.core.model.CookieImportPreview
+import com.wyzro.cassandra.core.model.CookieProfileUi
 import com.wyzro.cassandra.feature.CookiesRoute
-import com.wyzro.cassandra.ui.EmptyState
 import com.wyzro.cassandra.ui.AdaptivePage
+import com.wyzro.cassandra.ui.EmptyState
 import com.wyzro.cassandra.ui.PageTopBar
 import com.wyzro.cassandra.ui.SectionTitle
-import kotlinx.coroutines.Dispatchers
+import com.wyzro.cassandra.ui.icons.filled.Cookie
+import com.wyzro.cassandra.ui.icons.filled.FileUpload
+import com.wyzro.cassandra.ui.icons.filled.WarningAmber
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 
 internal data class LoginPreset(
     val label: String,
@@ -191,7 +180,6 @@ internal class LoginWebViewClientApi26(
     }
 }
 
-
 internal val loginPresets = listOf(
     LoginPreset("YouTube", "https://www.youtube.com/", "youtube.com", R.drawable.ic_brand_youtube, 0xFFFF0000),
     LoginPreset("Instagram", "https://www.instagram.com/accounts/login/", "instagram.com", R.drawable.ic_brand_instagram, 0xFFE1306C),
@@ -221,7 +209,6 @@ fun CookieProfilesScreen(
     onOpenHome: () -> Unit,
 ) {
     val profiles by viewModel.cookieProfiles.collectAsStateWithLifecycle()
-    val context = LocalContext.current
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     val actions = remember(viewModel) {
@@ -334,9 +321,8 @@ fun CookieProfilesScreen(
         topBar = {
             CookieProfilesTopBar(
                 profiles = profiles,
-                context = context,
                 resources = resources,
-                showClearAllState = showClearAllState,
+                onShowClearAll = { showClearAll = true },
                 onBack = onBack,
                 showBack = showBack,
                 actions = actions,
@@ -354,10 +340,10 @@ fun CookieProfilesScreen(
         ) {
             cookieProfilesSection(
                 profiles = profiles,
-                showSiteListState = showSiteListState,
-                existingLoginSetupIdState = existingLoginSetupIdState,
-                pendingExportDialogIdState = pendingExportDialogIdState,
-                pendingDeleteIdState = pendingDeleteIdState,
+                onShowSiteList = { showSiteList = true },
+                onSignInAgain = { existingLoginSetupId = it },
+                onExport = { pendingExportDialogId = it },
+                onDelete = { pendingDeleteId = it },
                 importLauncher = importLauncher,
                 actions = actions,
                 onOpenHome = onOpenHome,
@@ -372,16 +358,20 @@ fun CookieProfilesScreen(
         pendingExport = pendingExport,
         pendingDelete = pendingDelete,
         state = CookieDialogState(
-            loginSetupLabel = loginSetupLabelState,
-            existingLoginSetupId = existingLoginSetupIdState,
-            activeLogin = activeLoginState,
-            importText = importTextState,
-            importPreview = importPreviewState,
-            pendingExportDialogId = pendingExportDialogIdState,
-            pendingExportId = pendingExportIdState,
-            pendingDeleteId = pendingDeleteIdState,
-            showClearAll = showClearAllState,
-            showSiteList = showSiteListState,
+            onLoginSetupLabelChange = { loginSetupLabel = it },
+            onExistingLoginSetupIdChange = { existingLoginSetupId = it },
+            onActiveLoginChange = { activeLogin = it },
+            importText = importText,
+            onImportTextChange = { importText = it },
+            importPreview = importPreview,
+            onImportPreviewChange = { importPreview = it },
+            onPendingExportDialogIdChange = { pendingExportDialogId = it },
+            onPendingExportIdChange = { pendingExportId = it },
+            onPendingDeleteIdChange = { pendingDeleteId = it },
+            showClearAll = showClearAll,
+            onShowClearAllChange = { showClearAll = it },
+            showSiteList = showSiteList,
+            onShowSiteListChange = { showSiteList = it },
         ),
         exportLauncher = exportLauncher,
         actions = actions,
@@ -391,14 +381,12 @@ fun CookieProfilesScreen(
 @Composable
 internal fun CookieProfilesTopBar(
     profiles: List<CookieProfileUi>,
-    context: Context,
     resources: Resources,
-    showClearAllState: MutableState<Boolean>,
+    onShowClearAll: () -> Unit,
     onBack: () -> Unit,
     showBack: Boolean,
     actions: CookieActions,
 ) {
-    var showClearAll by showClearAllState
     PageTopBar(
         title = stringResource(R.string.nav_cookies),
         navigationIcon = {
@@ -447,7 +435,7 @@ internal fun CookieProfilesTopBar(
                             },
                             onClick = {
                                 menuExpanded = false
-                                showClearAll = true
+                                onShowClearAll()
                             },
                         )
                     }
@@ -459,18 +447,14 @@ internal fun CookieProfilesTopBar(
 
 internal fun LazyListScope.cookieProfilesSection(
     profiles: List<CookieProfileUi>,
-    showSiteListState: MutableState<Boolean>,
-    existingLoginSetupIdState: MutableState<String?>,
-    pendingExportDialogIdState: MutableState<String?>,
-    pendingDeleteIdState: MutableState<String?>,
+    onShowSiteList: () -> Unit,
+    onSignInAgain: (String) -> Unit,
+    onExport: (String) -> Unit,
+    onDelete: (String) -> Unit,
     importLauncher: ManagedActivityResultLauncher<Array<String>, Uri?>,
     actions: CookieActions,
     onOpenHome: () -> Unit,
 ) {
-    var showSiteList by showSiteListState
-    var existingLoginSetupId by existingLoginSetupIdState
-    var pendingExportDialogId by pendingExportDialogIdState
-    var pendingDeleteId by pendingDeleteIdState
     if (profiles.isEmpty()) {
         item {
             EmptyState(
@@ -479,7 +463,7 @@ internal fun LazyListScope.cookieProfilesSection(
                 title = stringResource(R.string.cookies_empty_title),
                 message = stringResource(R.string.cookies_empty_body),
                 primaryActionLabel = stringResource(R.string.cookies_add_account),
-                onPrimaryAction = { showSiteList = true },
+                onPrimaryAction = onShowSiteList,
                 secondaryActionLabel = stringResource(R.string.ui_import_cookies_txt),
                 onSecondaryAction = {
                     importLauncher.launch(
@@ -497,7 +481,7 @@ internal fun LazyListScope.cookieProfilesSection(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Button(
-                onClick = { showSiteList = true },
+                onClick = onShowSiteList,
                 modifier = Modifier.weight(1f).height(48.dp),
             ) {
                 Icon(
@@ -538,27 +522,31 @@ internal fun LazyListScope.cookieProfilesSection(
                     actions.testCookieProfile(profile.id)
                     onOpenHome()
                 },
-                onSignInAgain = { existingLoginSetupId = profile.id },
+                onSignInAgain = { onSignInAgain(profile.id) },
                 onDefaultChange = { isDefault ->
                     actions.setDefaultCookieProfile(profile.id, isDefault)
                 },
-                onExport = { pendingExportDialogId = profile.id },
-                onDelete = { pendingDeleteId = profile.id },
+                onExport = { onExport(profile.id) },
+                onDelete = { onDelete(profile.id) },
             )
     }
 }
 
 internal class CookieDialogState(
-    val loginSetupLabel: MutableState<String?>,
-    val existingLoginSetupId: MutableState<String?>,
-    val activeLogin: MutableState<LoginRequest?>,
-    val importText: MutableState<String>,
-    val importPreview: MutableState<CookieImportPreview?>,
-    val pendingExportDialogId: MutableState<String?>,
-    val pendingExportId: MutableState<String?>,
-    val pendingDeleteId: MutableState<String?>,
-    val showClearAll: MutableState<Boolean>,
-    val showSiteList: MutableState<Boolean>,
+    val onLoginSetupLabelChange: (String?) -> Unit,
+    val onExistingLoginSetupIdChange: (String?) -> Unit,
+    val onActiveLoginChange: (LoginRequest?) -> Unit,
+    val importText: String,
+    val onImportTextChange: (String) -> Unit,
+    val importPreview: CookieImportPreview?,
+    val onImportPreviewChange: (CookieImportPreview?) -> Unit,
+    val onPendingExportDialogIdChange: (String?) -> Unit,
+    val onPendingExportIdChange: (String?) -> Unit,
+    val onPendingDeleteIdChange: (String?) -> Unit,
+    val showClearAll: Boolean,
+    val onShowClearAllChange: (Boolean) -> Unit,
+    val showSiteList: Boolean,
+    val onShowSiteListChange: (Boolean) -> Unit,
 )
 
 @Composable
@@ -571,22 +559,16 @@ internal fun CookieDialogsHost(
     exportLauncher: ManagedActivityResultLauncher<String, Uri?>,
     actions: CookieActions,
 ) {
-    var loginSetupLabel by state.loginSetupLabel
-    var existingLoginSetupId by state.existingLoginSetupId
-    var activeLogin by state.activeLogin
-    var importText by state.importText
-    var importPreview by state.importPreview
-    var pendingExportDialogId by state.pendingExportDialogId
-    var pendingExportId by state.pendingExportId
-    var pendingDeleteId by state.pendingDeleteId
-    var showClearAll by state.showClearAll
-    var showSiteList by state.showSiteList
+    val importText = state.importText
+    val importPreview = state.importPreview
+    val showClearAll = state.showClearAll
+    val showSiteList = state.showSiteList
     if (showSiteList) {
         SiteListDialog(
-            onDismiss = { showSiteList = false },
+            onDismiss = { state.onShowSiteListChange(false) },
             onSelect = { preset ->
-                showSiteList = false
-                loginSetupLabel = preset.label
+                state.onShowSiteListChange(false)
+                state.onLoginSetupLabelChange(preset.label)
             },
         )
     }
@@ -596,16 +578,18 @@ internal fun CookieDialogsHost(
             initialLabel = preset.label,
             initialUrl = preset.startUrl,
             initialSiteKey = preset.siteKey,
-            onDismiss = { loginSetupLabel = null },
+            onDismiss = { state.onLoginSetupLabelChange(null) },
             onStart = { label, url, siteKey, captureMode, isDefault ->
-                loginSetupLabel = null
-                activeLogin = LoginRequest(
-                    existingId = null,
-                    label = label,
-                    startUrl = url,
-                    siteKey = siteKey,
-                    captureMode = captureMode,
-                    isDefaultForSite = isDefault,
+                state.onLoginSetupLabelChange(null)
+                state.onActiveLoginChange(
+                    LoginRequest(
+                        existingId = null,
+                        label = label,
+                        startUrl = url,
+                        siteKey = siteKey,
+                        captureMode = captureMode,
+                        isDefaultForSite = isDefault,
+                    ),
                 )
             },
         )
@@ -616,16 +600,18 @@ internal fun CookieDialogsHost(
             initialLabel = profile.label,
             initialUrl = "https://${profile.siteKey}",
             initialSiteKey = profile.siteKey,
-            onDismiss = { existingLoginSetupId = null },
+            onDismiss = { state.onExistingLoginSetupIdChange(null) },
             onStart = { label, url, siteKey, captureMode, isDefault ->
-                existingLoginSetupId = null
-                activeLogin = LoginRequest(
-                    existingId = profile.id,
-                    label = label,
-                    startUrl = url,
-                    siteKey = siteKey,
-                    captureMode = captureMode,
-                    isDefaultForSite = isDefault,
+                state.onExistingLoginSetupIdChange(null)
+                state.onActiveLoginChange(
+                    LoginRequest(
+                        existingId = profile.id,
+                        label = label,
+                        startUrl = url,
+                        siteKey = siteKey,
+                        captureMode = captureMode,
+                        isDefaultForSite = isDefault,
+                    ),
                 )
             },
         )
@@ -635,8 +621,8 @@ internal fun CookieDialogsHost(
         ImportCookiesDialog(
             preview = preview,
             onDismiss = {
-                importPreview = null
-                importText = ""
+                state.onImportPreviewChange(null)
+                state.onImportTextChange("")
             },
             onImport = { label, domainFilter, isDefault ->
                 actions.importCookies(
@@ -645,15 +631,15 @@ internal fun CookieDialogsHost(
                     domainFilter,
                     isDefault,
                 )
-                importPreview = null
-                importText = ""
+                state.onImportPreviewChange(null)
+                state.onImportTextChange("")
             },
         )
     }
 
     pendingExport?.let { profile ->
         AlertDialog(
-            onDismissRequest = { pendingExportDialogId = null },
+            onDismissRequest = { state.onPendingExportDialogIdChange(null) },
             icon = { Icon(Icons.Filled.WarningAmber, contentDescription = null) },
             title = { Text(stringResource(R.string.ui_export_session_cookies)) },
             text = {
@@ -664,8 +650,8 @@ internal fun CookieDialogsHost(
             },
             confirmButton = {
                 TextButton(onClick = {
-                        pendingExportId = profile.id
-                        pendingExportDialogId = null
+                        state.onPendingExportIdChange(profile.id)
+                        state.onPendingExportDialogIdChange(null)
                         exportLauncher.launch(
                             "cassandra-${profile.siteKey}-cookies.txt",
                         )
@@ -675,7 +661,7 @@ internal fun CookieDialogsHost(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { pendingExportDialogId = null }) {
+                TextButton(onClick = { state.onPendingExportDialogIdChange(null) }) {
                     Text(stringResource(R.string.cancel))
                 }
             },
@@ -684,7 +670,7 @@ internal fun CookieDialogsHost(
 
     pendingDelete?.let { profile ->
         AlertDialog(
-            onDismissRequest = { pendingDeleteId = null },
+            onDismissRequest = { state.onPendingDeleteIdChange(null) },
             title = { Text(stringResource(R.string.confirm_delete_profile, profile.label)) },
             text = {
                 Text(stringResource(R.string.confirm_delete_profile_text, profile.siteKey))
@@ -692,14 +678,14 @@ internal fun CookieDialogsHost(
             confirmButton = {
                 TextButton(onClick = {
                         actions.deleteCookieProfile(profile.id)
-                        pendingDeleteId = null
+                        state.onPendingDeleteIdChange(null)
                     },
                 ) {
                     Text(stringResource(R.string.ui_delete))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { pendingDeleteId = null }) {
+                TextButton(onClick = { state.onPendingDeleteIdChange(null) }) {
                     Text(stringResource(R.string.cancel))
                 }
             },
@@ -708,7 +694,7 @@ internal fun CookieDialogsHost(
 
     if (showClearAll) {
         AlertDialog(
-            onDismissRequest = { showClearAll = false },
+            onDismissRequest = { state.onShowClearAllChange(false) },
             title = { Text(stringResource(R.string.ui_delete_all_cookie_profiles_2)) },
             text = {
                 Text(stringResource(R.string.ui_every_saved_session_will_be_removed_this_cannot))
@@ -716,14 +702,14 @@ internal fun CookieDialogsHost(
             confirmButton = {
                 TextButton(onClick = {
                         actions.clearCookieProfiles()
-                        showClearAll = false
+                        state.onShowClearAllChange(false)
                     },
                 ) {
                     Text(stringResource(R.string.ui_delete_all))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showClearAll = false }) {
+                TextButton(onClick = { state.onShowClearAllChange(false) }) {
                     Text(stringResource(R.string.cancel))
                 }
             },

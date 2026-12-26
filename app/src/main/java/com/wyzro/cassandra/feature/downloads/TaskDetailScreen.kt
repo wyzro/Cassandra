@@ -1,29 +1,10 @@
 package com.wyzro.cassandra.feature.downloads
 
-import com.wyzro.cassandra.ui.downloadStatusLabel
-import com.wyzro.cassandra.core.model.TaskStatus
-import kotlinx.coroutines.CoroutineScope
-
-import com.wyzro.cassandra.ui.AdaptiveLayout
-
-import com.wyzro.cassandra.core.settings.AppSettings
-
-import com.wyzro.cassandra.core.model.TaskLogUi
-
-import com.wyzro.cassandra.core.model.TaskDetailUi
-
-import androidx.compose.ui.platform.ClipboardManager
-
-import androidx.compose.foundation.lazy.LazyListScope
-
-import androidx.activity.compose.ManagedActivityResultLauncher
-
-import android.content.res.Resources
-
 import android.content.Context
-
 import android.content.Intent
+import android.content.res.Resources
 import android.net.Uri
+import androidx.activity.compose.ManagedActivityResultLauncher
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -40,43 +21,37 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Cookie
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.FileDownload
-import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Link
-import androidx.compose.material.icons.filled.OpenInNew
-import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ClipboardManager
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
@@ -84,10 +59,16 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wyzro.cassandra.R
 import com.wyzro.cassandra.core.model.DownloadSpec
+import com.wyzro.cassandra.core.model.TaskDetailUi
+import com.wyzro.cassandra.core.model.TaskLogUi
+import com.wyzro.cassandra.core.model.TaskStatus
 import com.wyzro.cassandra.core.util.Formatting
+import com.wyzro.cassandra.core.util.MediaTitles
 import com.wyzro.cassandra.feature.TaskDetailRoute
+import com.wyzro.cassandra.ui.AdaptiveLayout
 import com.wyzro.cassandra.ui.AdaptivePage
 import com.wyzro.cassandra.ui.EmptyState
 import com.wyzro.cassandra.ui.MediaThumbnail
@@ -95,11 +76,18 @@ import com.wyzro.cassandra.ui.PageTopBar
 import com.wyzro.cassandra.ui.SectionTitle
 import com.wyzro.cassandra.ui.SettingRow
 import com.wyzro.cassandra.ui.SettingsGroup
-import kotlinx.coroutines.Dispatchers
+import com.wyzro.cassandra.ui.downloadStatusLabel
+import com.wyzro.cassandra.ui.icons.filled.ContentCopy
+import com.wyzro.cassandra.ui.icons.filled.Cookie
+import com.wyzro.cassandra.ui.icons.filled.Download
+import com.wyzro.cassandra.ui.icons.filled.ErrorOutline
+import com.wyzro.cassandra.ui.icons.filled.FileDownload
+import com.wyzro.cassandra.ui.icons.filled.FolderOpen
+import com.wyzro.cassandra.ui.icons.filled.Link
+import com.wyzro.cassandra.ui.icons.filled.OpenInNew
+import com.wyzro.cassandra.ui.icons.filled.Pause
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 
 internal class TaskDetailActions(
     val pause: (String) -> Unit,
@@ -380,6 +368,7 @@ internal fun TaskDetailHeader(
         Row(verticalAlignment = Alignment.Top) {
             MediaThumbnail(
                 url = currentTask.thumbnailUrl,
+                localPath = currentTask.localThumbnailPath,
                 contentDescription = null,
                 modifier = Modifier.size(
                     width = if (layout.width < 380.dp) 84.dp else 112.dp,
@@ -388,7 +377,11 @@ internal fun TaskDetailHeader(
             )
             Spacer(Modifier.width(16.dp))
             Text(
-                text = currentTask.title.ifBlank {
+                text = MediaTitles.resolve(
+                    currentTask.title,
+                    currentTask.url,
+                    MediaTitles.fromOutputName(currentTask.outputName),
+                ).ifBlank {
                     resources.getString(R.string.detail_untitled)
                 },
                 style = MaterialTheme.typography.titleLarge,

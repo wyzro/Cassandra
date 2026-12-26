@@ -6,7 +6,6 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
-    alias(libs.plugins.ksp)
     alias(libs.plugins.roborazzi)
     alias(libs.plugins.kover)
     alias(libs.plugins.detekt)
@@ -88,8 +87,8 @@ android {
         applicationId = "com.wyzro.cassandra"
         minSdk = 24
         targetSdk = 37
-        versionCode = 7
-        versionName = "1.0.6"
+        versionCode = 8
+        versionName = "1.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
     }
@@ -151,6 +150,9 @@ android {
             )
         }
         jniLibs {
+            // The download engine payload ships executables and archives
+            // as native libraries and reads them as files from the native
+            // library directory, so they must be extracted at install.
             useLegacyPackaging = true
         }
     }
@@ -158,13 +160,15 @@ android {
     lint {
         abortOnError = true
         checkReleaseBuilds = true
-        warningsAsErrors = false
+        baseline = file("lint-baseline.xml")
+        // Warnings fail the build once a baseline records the existing
+        // findings; generate it with the lint baseline workflow.
+        warningsAsErrors = file("lint-baseline.xml").exists()
     }
 
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
-            isReturnDefaultValues = true
         }
     }
 }
@@ -186,7 +190,10 @@ tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
         exclude("**/*ScreenshotTest.class")
     }
     // A hung test must fail the job, not consume the whole timeout.
-    timeout.set(Duration.ofMinutes(12))
+    timeout.set(Duration.ofMinutes(6))
+    testLogging {
+        events("started", "failed", "skipped")
+    }
     listOf(
         "http.proxyHost",
         "http.proxyPort",
@@ -224,12 +231,12 @@ kotlin {
     }
 }
 
-ksp {
-    arg("room.schemaLocation", "$projectDir/schemas")
-}
-
 dependencies {
     implementation(project(":core:model"))
+    implementation(project(":core:domain"))
+    implementation(project(":core:data"))
+    implementation(project(":core:security"))
+    implementation(project(":core:engine"))
     implementation(libs.androidx.core)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
@@ -243,13 +250,9 @@ dependencies {
     implementation(libs.androidx.compose.foundation)
     implementation(libs.androidx.compose.animation)
     implementation(libs.androidx.compose.material3)
-    implementation(libs.androidx.compose.material.icons.extended)
+    implementation(libs.androidx.compose.material.icons.core)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 
-    implementation(libs.androidx.room.runtime)
-    implementation(libs.androidx.room.ktx)
-    ksp(libs.androidx.room.compiler)
-    implementation(libs.androidx.datastore.preferences)
     implementation(libs.androidx.work.runtime)
     implementation(libs.androidx.webkit)
     implementation(libs.androidx.documentfile)
@@ -258,9 +261,6 @@ dependencies {
     implementation(libs.coil.network.okhttp)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.android)
-    implementation(libs.youtubedl.library)
-    implementation(libs.youtubedl.ffmpeg)
-    implementation(libs.youtubedl.aria2c)
 
     constraints {
         implementation(libs.kotlin.stdlib)

@@ -1,0 +1,327 @@
+package com.wyzro.cassandra.core.security
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import com.wyzro.cassandra.core.data.cassandraInMemoryDatabase
+import com.wyzro.cassandra.core.model.CookieRecord
+import java.io.File
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+class CookieLeaseRegistryTest {
+
+    @Test
+    fun leasedFileIsNotDeletableUntilLastRelease() {
+        val registry = CookieLeaseRegistry()
+        registry.acquire("profile-job-v1.txt", "profile")
+        registry.acquire("profile-job-v1.txt", "profile")
+
+        assertEquals(
+            listOf("other-job-v1.txt"),
+            registry.deletable(listOf("profile-job-v1.txt", "other-job-v1.txt")),
+        )
+        assertEquals(
+            CookieLeaseRelease.STILL_LEASED,
+            registry.release("profile-job-v1.txt"),
+        )
+        assertTrue(registry.deletable(listOf("profile-job-v1.txt")).isEmpty())
+        assertEquals(
+            CookieLeaseRelease.LAST_CURRENT,
+            registry.release("profile-job-v1.txt"),
+        )
+        assertEquals(
+            listOf("profile-job-v1.txt"),
+            registry.deletable(listOf("profile-job-v1.txt")),
+        )
+        assertEquals(
+            CookieLeaseRelease.UNLEASED,
+            registry.release("profile-job-v1.txt"),
+        )
+    }
+
+    @Test
+    fun deletedProfileLeaseIsStaleEvenAfterRecreate() {
+        val registry = CookieLeaseRegistry()
+        registry.acquire("profile-job-v1.txt", "profile")
+        registry.invalidate("profile")
+
+        // The leased file survives the delete; only its release is stale.
+        assertTrue(registry.deletable(listOf("profile-job-v1.txt")).isEmpty())
+        registry.revive("profile")
+        assertEquals(
+            CookieLeaseRelease.LAST_STALE,
+            registry.release("profile-job-v1.txt"),
+        )
+
+        // A lease taken by the recreated profile is current again.
+        registry.acquire("profile-job2-v1.txt", "profile")
+        assertEquals(
+            CookieLeaseRelease.LAST_CURRENT,
+            registry.release("profile-job2-v1.txt"),
+        )
+    }
+
+    @Test
+    fun clearInvalidatesLeasedProfilesOutsideSnapshot() {
+        val registry = CookieLeaseRegistry()
+        registry.acquire("gone-job-v1.txt", "gone")
+        registry.acquire("kept-job-v1.txt", "kept")
+        registry.invalidateAll(listOf("kept", "unleased"))
+
+        assertEquals(
+            CookieLeaseRelease.LAST_STALE,
+            registry.release("gone-job-v1.txt"),
+        )
+        assertEquals(
+            CookieLeaseRelease.LAST_STALE,
+            registry.release("kept-job-v1.txt"),
+        )
+    }
+}
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class CookieLeaseTest {
+    private val context: Context get() = ApplicationProvider.getApplicationContext()
+    private val testKey: SecretKey =
+        KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+    private val json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+        explicitNulls = false
+    }
+
+    private fun record(value: String) = CookieRecord(
+        domain = ".example.com",
+        name = "SID",
+        value = value,
+        expiresAtSeconds = 1_900_000_000,
+    )
+
+    private suspend fun CookieVault.save(
+        existingId: String? = null,
+        value: String,
+    ) = saveProfile(
+        existingId = existingId,
+        label = "Example",
+        siteKey = "example.com",
+        records = listOf(record(value)),
+        captureMode = "snapshot",
+        isDefaultForSite = false,
+    )
+
+    @Test
+    fun deleteKeepsLeasedFileUntilRelease() = runTest {
+        val database = cassandraInMemoryDatabase(context)
+        val vault = CookieVault(context, database.cookieProfiles(), json) { testKey }
+        val profile = vault.save(value = "secret-value")
+        val file = vault.materialize(profile.id, "job-1")
+
+        vault.delete(profile.id)
+        assertNull(database.cookieProfiles().getById(profile.id))
+        assertTrue(file.exists())
+
+        vault.readBackAndDelete(profile.id, file)
+        assertFalse(file.exists())
+        assertNull(database.cookieProfiles().getById(profile.id))
+        database.close()
+    }
+
+    @Test
+    fun staleLeaseDoesNotOverwriteRecreatedProfile() = runTest {
+        val database = cassandraInMemoryDatabase(context)
+        val vault = CookieVault(context, database.cookieProfiles(), json) { testKey }
+        val profile = vault.save(value = "original-value")
+        val file = vault.materialize(profile.id, "job-1")
+
+        vault.delete(profile.id)
+        vault.save(existingId = profile.id, value = "recreated-value")
+        file.writeText(
+            "# Netscape HTTP Cookie File\n" +
+                ".example.com\tTRUE\t/\tTRUE\t1900000000\tSID\trotated-value\n",
+        )
+        vault.readBackAndDelete(profile.id, file)
+
+        assertFalse(file.exists())
+        assertTrue(vault.exportText(profile.id).contains("recreated-value"))
+        assertFalse(vault.exportText(profile.id).contains("rotated-value"))
+        database.close()
+    }
+
+    @Test
+    fun clearKeepsLeasedFileAndSaveAfterClearSurvives() = runTest {
+        val database = cassandraInMemoryDatabase(context)
+        val vault = CookieVault(context, database.cookieProfiles(), json) { testKey }
+        val profile = vault.save(value = "secret-value")
+        val file = vault.materialize(profile.id, "job-1")
+        val stale = File(file.parentFile, "stale-job-v1.txt")
+            .apply { writeText("stale") }
+
+        vault.clearAll()
+        assertNull(database.cookieProfiles().getById(profile.id))
+        assertTrue(file.exists())
+        assertFalse(stale.exists())
+
+        val recreated = vault.save(value = "after-clear-value")
+        assertNotNull(database.cookieProfiles().getById(recreated.id))
+
+        vault.readBackAndDelete(profile.id, file)
+        assertFalse(file.exists())
+        database.close()
+    }
+
+    @Test
+    fun sweepDeletesOnlyUnleasedFiles() = runTest {
+        val database = cassandraInMemoryDatabase(context)
+        val vault = CookieVault(context, database.cookieProfiles(), json) { testKey }
+        val profile = vault.save(value = "secret-value")
+        val file = vault.materialize(profile.id, "job-1")
+        val stale = File(file.parentFile, "stale-job-v1.txt")
+            .apply { writeText("stale") }
+
+        assertEquals(1, vault.sweepStaleMaterializedFiles())
+        assertTrue(file.exists())
+        assertFalse(stale.exists())
+
+        vault.readBackAndDelete(profile.id, file)
+        assertFalse(file.exists())
+        database.close()
+    }
+
+    @Test
+    fun sharedMaterializedFileNeedsEveryRelease() = runTest {
+        val database = cassandraInMemoryDatabase(context)
+        val vault = CookieVault(context, database.cookieProfiles(), json) { testKey }
+        val profile = vault.save(value = "secret-value")
+        val first = vault.materialize(profile.id, "job-1")
+        val second = vault.materialize(profile.id, "job-1")
+        assertEquals(first, second)
+
+        vault.readBackAndDelete(profile.id, first)
+        assertTrue(second.exists())
+        vault.readBackAndDelete(profile.id, second)
+        assertFalse(second.exists())
+        database.close()
+    }
+
+    private fun vault(
+        database: com.wyzro.cassandra.core.data.CassandraDatabase,
+    ) = CookieVault(context, database.cookieProfiles(), json) { testKey }
+
+    @Test
+    fun cookieVaultEncryptsResolvesAndReadsBackByVersion() = runTest {
+        val database = cassandraInMemoryDatabase(context)
+        val vault = vault(database)
+        val record = CookieRecord(
+            domain = ".youtube.com",
+            name = "SID",
+            value = "secret-value",
+            expiresAtSeconds = 1_900_000_000,
+        )
+        val first = vault.saveProfile(
+            existingId = null,
+            label = "YouTube",
+            siteKey = "youtube.com",
+            records = listOf(record),
+            captureMode = "snapshot",
+            isDefaultForSite = true,
+        )
+        val stored = database.cookieProfiles().getById(first.id)!!
+        assertFalse(stored.encryptedPayloadBase64.contains("secret-value"))
+        assertEquals(first.id, vault.resolveProfileId(null, "https://www.youtube.com/watch?v=x"))
+        assertEquals(first.id, vault.resolveProfileId(first.id, "https://example.com/"))
+        assertNull(vault.resolveProfileId("missing", "https://www.youtube.com/"))
+        assertNull(vault.resolveProfileId(null, "https://example.com/"))
+
+        // Materialized file carries the payload version and the cookie.
+        val file = vault.materialize(first.id, "job-1")
+        assertTrue(file.name.endsWith("-v1.txt"))
+        assertTrue(file.readText().contains("secret-value"))
+
+        // A newer save wins over a stale read-back; the file is removed.
+        vault.saveProfile(
+            existingId = first.id,
+            label = "YouTube",
+            siteKey = "youtube.com",
+            records = listOf(record.copy(value = "rotated-value")),
+            captureMode = "snapshot",
+            isDefaultForSite = true,
+        )
+        file.writeText(
+            "# Netscape HTTP Cookie File\n" +
+                ".youtube.com\tTRUE\t/\tTRUE\t1900000000\tSID\tstale-value\n",
+        )
+        vault.readBackAndDelete(first.id, file)
+        assertFalse(file.exists())
+        assertTrue(vault.exportText(first.id).contains("rotated-value"))
+
+        // Read-back at the current version adopts rotated cookies.
+        val current = vault.materialize(first.id, "job-2")
+        current.writeText(
+            "# Netscape HTTP Cookie File\n" +
+                ".youtube.com\tTRUE\t/\tTRUE\t1900000000\tSID\tfresh-value\n",
+        )
+        vault.readBackAndDelete(first.id, current)
+        assertFalse(current.exists())
+        assertTrue(vault.exportText(first.id).contains("fresh-value"))
+
+        // A second default replaces the first for the same site.
+        val second = vault.saveProfile(
+            existingId = null,
+            label = "YouTube 2",
+            siteKey = "youtube.com",
+            records = listOf(record),
+            captureMode = "persistent",
+            isDefaultForSite = true,
+        )
+        assertEquals(second.id, vault.resolveProfileId(null, "https://youtube.com/"))
+        assertFalse(database.cookieProfiles().getById(first.id)!!.isDefaultForSite)
+
+        // Delete removes the profile; a materialized file still in use
+        // stays until its job releases it.
+        val orphan = vault.materialize(second.id, "job-3")
+        vault.delete(second.id)
+        assertNull(database.cookieProfiles().getById(second.id))
+        assertTrue(orphan.exists())
+        vault.readBackAndDelete(second.id, orphan)
+        assertFalse(orphan.exists())
+        database.close()
+    }
+
+    @Test
+    fun cookieVaultTamperedPayloadFailsClosed() = runTest {
+        val database = cassandraInMemoryDatabase(context)
+        val vault = vault(database)
+        val profile = vault.saveProfile(
+            existingId = null,
+            label = "Example",
+            siteKey = "example.com",
+            records = listOf(CookieRecord(domain = "example.com", name = "a", value = "b")),
+            captureMode = "snapshot",
+            isDefaultForSite = false,
+        )
+        val entity = database.cookieProfiles().getById(profile.id)!!
+        database.cookieProfiles().saveAsDefault(
+            entity.copy(encryptedPayloadBase64 = entity.encryptedPayloadBase64.dropLast(4) + "AAAA"),
+        )
+        try {
+            vault.exportText(profile.id)
+            fail("tampered payload must not decrypt")
+        } catch (expected: Exception) {
+            // AES-GCM authentication failure surfaces instead of plaintext.
+        }
+        database.close()
+    }
+}

@@ -20,13 +20,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ContentPaste
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.NorthWest
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ElevatedFilterChip
 import androidx.compose.material3.Icon
@@ -62,6 +56,12 @@ import com.wyzro.cassandra.ui.OptionTextField
 import com.wyzro.cassandra.ui.SectionTitle
 import com.wyzro.cassandra.ui.SkeletonList
 import com.wyzro.cassandra.ui.StockSearchField
+import com.wyzro.cassandra.ui.icons.filled.ContentPaste
+import com.wyzro.cassandra.ui.icons.filled.Download
+import com.wyzro.cassandra.ui.icons.filled.ErrorOutline
+import com.wyzro.cassandra.ui.icons.filled.History
+import com.wyzro.cassandra.ui.icons.filled.NorthWest
+import com.wyzro.cassandra.ui.icons.filled.SearchOff
 
 @Composable
 internal fun SearchInputRow(

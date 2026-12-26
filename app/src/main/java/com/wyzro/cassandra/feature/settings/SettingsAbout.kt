@@ -14,13 +14,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Engineering
-import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Storage
-import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -29,25 +25,28 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.wyzro.cassandra.R
 import com.wyzro.cassandra.core.model.AppUpdateChannel
-import com.wyzro.cassandra.core.settings.AppSettings
 import com.wyzro.cassandra.core.model.UpdateErrorKind
 import com.wyzro.cassandra.core.model.UpdateInfo
 import com.wyzro.cassandra.core.util.Formatting
 import com.wyzro.cassandra.ui.DropdownField
 import com.wyzro.cassandra.ui.SettingRow
 import com.wyzro.cassandra.ui.SettingsGroup
+import com.wyzro.cassandra.ui.icons.filled.Description
+import com.wyzro.cassandra.ui.icons.filled.Engineering
+import com.wyzro.cassandra.ui.icons.filled.Storage
+import com.wyzro.cassandra.ui.icons.filled.SystemUpdate
 import java.io.File
 
 /**
@@ -57,7 +56,8 @@ import java.io.File
  */
 @Composable
 internal fun AboutSection(
-    settings: AppSettings,
+    engineVersion: String,
+    appUpdateChannel: AppUpdateChannel,
     appVersion: String,
     availableBytes: Long,
     appUpdate: AppUpdateState,
@@ -174,7 +174,7 @@ SettingsGroup {
     SettingRow(
         icon = Icons.Filled.Engineering,
         title = stringResource(R.string.about_engine),
-        subtitle = settings.engineVersion.ifBlank {
+        subtitle = engineVersion.ifBlank {
             stringResource(R.string.about_engine_unknown)
         },
     )
@@ -196,7 +196,7 @@ SettingsGroup {
         val betaLabel = stringResource(R.string.app_update_beta)
         DropdownField(
             label = stringResource(R.string.app_update_channel),
-            value = settings.appUpdateChannel,
+            value = appUpdateChannel,
             options = AppUpdateChannel.entries,
             optionLabel = { channel ->
                 when (channel) {

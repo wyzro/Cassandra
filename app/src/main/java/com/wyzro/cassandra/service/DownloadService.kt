@@ -1,7 +1,5 @@
 package com.wyzro.cassandra.service
 
-import com.wyzro.cassandra.core.model.TaskStatus
-import com.wyzro.cassandra.core.util.isProgrammingError
 import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
@@ -9,6 +7,8 @@ import android.os.Build
 import android.os.IBinder
 import com.wyzro.cassandra.CassandraApplication
 import com.wyzro.cassandra.core.engine.QueueOutcome
+import com.wyzro.cassandra.core.model.ActiveNotificationState
+import com.wyzro.cassandra.core.util.isProgrammingError
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -23,7 +23,7 @@ class DownloadService : Service() {
     private var notificationJob: Job? = null
 
     @Volatile
-    private var lastTasks: List<com.wyzro.cassandra.core.model.TaskSummary> = emptyList()
+    private var lastState: ActiveNotificationState = ActiveNotificationState()
 
     // Guarded by stateLock: a start command that arrives while the queue
     // owner is finishing must either relaunch the owner or be the startId
@@ -38,17 +38,15 @@ class DownloadService : Service() {
         val container = (application as CassandraApplication).container
         container.downloadManager.setNotificationOwnerActive(true)
         container.notifications.createChannels()
-        startForegroundWith(emptyList())
+        startForegroundWith(ActiveNotificationState())
         notificationJob = scope.launch {
-            container.database.downloadTasks().observeNotificationSummaries().collectLatest { tasks ->
-                lastTasks = tasks
-                if (tasks.any {
-                        it.status in setOf(TaskStatus.QUEUED, TaskStatus.RUNNING, TaskStatus.PROBING, TaskStatus.CANCELING)
+            container.database.downloadTasks().observeNotificationState()
+                .collectLatest { state ->
+                    lastState = state
+                    if (state.activeCount > 0) {
+                        container.notifications.showActive(state)
                     }
-                ) {
-                    container.notifications.showActive(tasks)
                 }
-            }
         }
     }
 
@@ -57,7 +55,7 @@ class DownloadService : Service() {
         // Every startForegroundService call must be answered with
         // startForeground, including starts that arrive while the queue
         // owner from an earlier start is still running.
-        startForegroundWith(lastTasks)
+        startForegroundWith(lastState)
         container.downloadManager.notifyQueueChanged()
         val shouldLaunch = synchronized(stateLock) {
             latestStartId = maxOf(latestStartId, startId)
@@ -162,9 +160,9 @@ class DownloadService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
-    private fun startForegroundWith(tasks: List<com.wyzro.cassandra.core.model.TaskSummary>) {
+    private fun startForegroundWith(state: ActiveNotificationState) {
         val container = (application as CassandraApplication).container
-        val notification = container.notifications.activeNotification(tasks)
+        val notification = container.notifications.activeNotification(state)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(
                 com.wyzro.cassandra.notification.NotificationHelper.ACTIVE_NOTIFICATION_ID,

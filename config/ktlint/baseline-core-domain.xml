@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<baseline version="1.0">
+    <file name="src/main/java/com/wyzro/cassandra/core/domain/Repositories.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+    </file>
+    <file name="src/main/java/com/wyzro/cassandra/core/util/Arguments.kt">
+        <error line="681" column="1" source="standard:no-blank-line-before-rbrace" />
+    </file>
+    <file name="src/main/java/com/wyzro/cassandra/core/util/LibraryInsights.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+        <error line="54" column="121" source="standard:max-line-length" />
+    </file>
+    <file name="src/main/java/com/wyzro/cassandra/core/util/SearchSources.kt">
+        <error line="1" column="1" source="standard:filename" />
+        <error line="10" column="5" source="standard:spacing-between-declarations-with-comments" />
+    </file>
+    <file name="src/main/java/com/wyzro/cassandra/core/util/Redaction.kt">
+        <error line="9" column="121" source="standard:max-line-length" />
+        <error line="12" column="121" source="standard:max-line-length" />
+        <error line="15" column="121" source="standard:max-line-length" />
+        <error line="18" column="121" source="standard:max-line-length" />
+        <error line="21" column="121" source="standard:max-line-length" />
+        <error line="27" column="121" source="standard:max-line-length" />
+        <error line="37" column="121" source="standard:max-line-length" />
+    </file>
+</baseline>

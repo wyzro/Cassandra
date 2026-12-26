@@ -1,7 +1,4 @@
 package com.wyzro.cassandra
-import androidx.compose.ui.res.stringResource
-
-import com.wyzro.cassandra.R
 
 import android.content.Context
 import android.content.Intent
@@ -15,8 +12,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -24,49 +21,51 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material3.Button
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.wyzro.cassandra.R
 import com.wyzro.cassandra.core.model.DownloadOptions
-import com.wyzro.cassandra.feature.applyTemplate
-import com.wyzro.cassandra.feature.options.DownloadOptionsSaver
-import com.wyzro.cassandra.ui.rememberNotificationPermissionRequester
-import com.wyzro.cassandra.core.util.AppLanguage
 import com.wyzro.cassandra.core.model.QualityPreset
+import com.wyzro.cassandra.core.settings.ONBOARDING_CURRENT_VERSION
+import com.wyzro.cassandra.core.util.AppLanguage
 import com.wyzro.cassandra.core.util.Arguments
 import com.wyzro.cassandra.core.util.Urls
-import com.wyzro.cassandra.core.settings.ONBOARDING_CURRENT_VERSION
 import com.wyzro.cassandra.feature.CassandraViewModel
 import com.wyzro.cassandra.feature.QuickRoute
 import com.wyzro.cassandra.feature.SettingsState
+import com.wyzro.cassandra.feature.applyTemplate
 import com.wyzro.cassandra.feature.options.DownloadOptionsEditor
+import com.wyzro.cassandra.feature.options.DownloadOptionsSaver
+import com.wyzro.cassandra.ui.icons.filled.Download
+import com.wyzro.cassandra.ui.icons.filled.OpenInNew
+import com.wyzro.cassandra.ui.rememberNotificationPermissionRequester
 import com.wyzro.cassandra.ui.theme.CassandraTheme
 import kotlinx.coroutines.launch
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 
 class QuickDownloadActivity : ComponentActivity() {
     override fun attachBaseContext(newBase: Context) {
@@ -107,7 +106,7 @@ class QuickDownloadActivity : ComponentActivity() {
                     finish()
                 }
             }
-            CassandraTheme(settings = settings) {
+            CassandraTheme(appearance = settings.appearance) {
                 if (onboardingComplete) {
                 QuickDownloadSheet(
                     viewModel = viewModel,

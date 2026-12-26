@@ -1,7 +1,7 @@
 package com.wyzro.cassandra.core.model
 
-import kotlinx.serialization.Serializable
 import java.io.File
+import kotlinx.serialization.Serializable
 
 /**
  * Lightweight task projection for lists, badges, and notifications. It
@@ -14,6 +14,7 @@ data class TaskSummary(
     val url: String,
     val title: String,
     val thumbnailUrl: String = "",
+    val localThumbnailPath: String = "",
     val extractor: String = "",
     val mediaId: String = "",
     val status: TaskStatus,
@@ -40,6 +41,110 @@ data class TaskSummary(
     val completedAtMillis: Long = 0,
 )
 
+/**
+ * Aggregate state for the ongoing notification: exact counts and byte
+ * totals over every shown task, plus the primary task the notification
+ * acts on. No task list is materialized to build it.
+ */
+data class ActiveNotificationState(
+    val shownCount: Int = 0,
+    val activeCount: Int = 0,
+    val queuedCount: Int = 0,
+    val pausedCount: Int = 0,
+    val speedBytesPerSecond: Long = 0,
+    val etaSeconds: Long = 0,
+    val runningCount: Int = 0,
+    val runningDownloadedBytes: Long = 0,
+    val runningTotalBytes: Long = 0,
+    val runningUnknownTotalCount: Int = 0,
+    val runningProgressPercent: Float = 0f,
+    val primaryId: String? = null,
+    val primaryTitle: String? = null,
+    val primaryStatus: String? = null,
+    val primaryPhase: String? = null,
+    val primaryIncognito: Boolean? = null,
+    val primaryDownloadedBytes: Long? = null,
+    val primaryTotalBytes: Long? = null,
+) {
+    companion object {
+        fun from(tasks: List<TaskSummary>): ActiveNotificationState {
+            val shown = tasks.filter { it.status in TaskStatuses.notification }
+            val primary = shown.firstOrNull { it.status == TaskStatus.RUNNING }
+                ?: shown.firstOrNull { it.status != TaskStatus.PAUSED }
+                ?: shown.firstOrNull()
+            val running = shown.filter {
+                it.status == TaskStatus.RUNNING || it.status == TaskStatus.PAUSED
+            }
+            return ActiveNotificationState(
+                shownCount = shown.size,
+                activeCount = shown.count {
+                    it.status in setOf(
+                        TaskStatus.QUEUED,
+                        TaskStatus.RUNNING,
+                        TaskStatus.PROBING,
+                        TaskStatus.CANCELING,
+                    )
+                },
+                queuedCount = shown.count { it.status == TaskStatus.QUEUED },
+                pausedCount = shown.count { it.status == TaskStatus.PAUSED },
+                speedBytesPerSecond = shown.sumOf { it.speedBytesPerSecond },
+                etaSeconds = shown.maxOfOrNull { it.etaSeconds } ?: 0L,
+                runningCount = running.size,
+                runningDownloadedBytes = running.sumOf {
+                    it.downloadedBytes.coerceAtMost(it.totalBytes)
+                },
+                runningTotalBytes = running.sumOf { it.totalBytes },
+                runningUnknownTotalCount = running.count { it.totalBytes <= 0 },
+                runningProgressPercent =
+                    running.maxOfOrNull { it.progressPercent } ?: 0f,
+                primaryId = primary?.id,
+                primaryTitle = primary?.title,
+                primaryStatus = primary?.status?.name,
+                primaryPhase = primary?.phase?.name,
+                primaryIncognito = primary?.incognito,
+                primaryDownloadedBytes = primary?.downloadedBytes,
+                primaryTotalBytes = primary?.totalBytes,
+            )
+        }
+    }
+}
+
+/** Exact queue/history counts, independent of capped list projections. */
+data class TaskListCounts(
+    val queue: Int = 0,
+    val history: Int = 0,
+    val completed: Int = 0,
+    val failed: Int = 0,
+)
+
+/** Exact storage byte totals over every task. */
+data class StorageTotals(
+    val downloadedBytes: Long = 0,
+    val queuedEstimateBytes: Long = 0,
+)
+
+/** Completed-task fields storage accounting needs, nothing more. */
+data class StorageCompletedRow(
+    val id: String,
+    val title: String = "",
+    val url: String = "",
+    val extractor: String = "",
+    val mediaId: String = "",
+    val outputSizeBytes: Long = 0,
+    val completedAtMillis: Long = 0,
+)
+
+/**
+ * Storage projection: exact totals plus only the rows duplicate,
+ * retention, and cleanup actions can act on.
+ */
+data class StorageProjection(
+    val totals: StorageTotals = StorageTotals(),
+    val duplicateCandidates: List<StorageCompletedRow> = emptyList(),
+    val failedIds: List<String> = emptyList(),
+    val completedRows: List<StorageCompletedRow> = emptyList(),
+)
+
 /** Task detail for the UI: decoded specification, no storage internals. */
 data class TaskDetailUi(
     val id: String,
@@ -47,6 +152,7 @@ data class TaskDetailUi(
     val url: String,
     val title: String,
     val thumbnailUrl: String = "",
+    val localThumbnailPath: String = "",
     val extractor: String = "",
     val mediaId: String = "",
     val spec: DownloadSpec? = null,

@@ -1,16 +1,17 @@
 package com.wyzro.cassandra.feature
 
-import com.wyzro.cassandra.core.model.EngineState
 import com.wyzro.cassandra.core.model.CookieProfileUi
+import com.wyzro.cassandra.core.model.CookieRecord
 import com.wyzro.cassandra.core.model.DownloadOptions
+import com.wyzro.cassandra.core.model.EngineState
 import com.wyzro.cassandra.core.model.MediaMetadata
 import com.wyzro.cassandra.core.model.ObservedSourceUi
 import com.wyzro.cassandra.core.model.PlaylistEntry
 import com.wyzro.cassandra.core.model.TaskDetailUi
+import com.wyzro.cassandra.core.model.TaskListCounts
 import com.wyzro.cassandra.core.model.TaskLogUi
 import com.wyzro.cassandra.core.model.TaskSummary
 import com.wyzro.cassandra.core.model.TemplateUi
-import com.wyzro.cassandra.core.model.CookieRecord
 import com.wyzro.cassandra.core.settings.AppSettings
 import com.wyzro.cassandra.core.settings.SettingsRecoveryState
 import com.wyzro.cassandra.core.util.SearchSource
@@ -87,6 +88,7 @@ interface SearchRoute : HomeRoute {
 
 interface DownloadsRoute {
     val queueTasks: StateFlow<List<TaskSummary>>
+    val taskListCounts: StateFlow<TaskListCounts>
     val historyTasks: StateFlow<List<TaskSummary>>
     val historyDerived: StateFlow<com.wyzro.cassandra.feature.downloads.DownloadsDerived>
     fun visibleTasks(

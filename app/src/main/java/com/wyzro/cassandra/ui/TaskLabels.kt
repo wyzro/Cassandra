@@ -11,8 +11,10 @@ import android.os.BatteryManager
 import android.os.Build
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import com.wyzro.cassandra.R
@@ -20,8 +22,6 @@ import com.wyzro.cassandra.core.model.DownloadPhase
 import com.wyzro.cassandra.core.model.QueueBlockReason
 import com.wyzro.cassandra.core.model.TaskStatus
 import com.wyzro.cassandra.core.model.TaskSummary
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 
 /** Localized label for every task status; the only status-to-text map. */
 @Composable

@@ -18,17 +18,20 @@ import com.wyzro.cassandra.core.engine.CommandBuilder
 import com.wyzro.cassandra.core.engine.CommunityMetadata
 import com.wyzro.cassandra.core.engine.DownloadManager
 import com.wyzro.cassandra.core.engine.ErrorClassifier
+import com.wyzro.cassandra.core.engine.LocalThumbnailStore
 import com.wyzro.cassandra.core.engine.PotProviderPing
 import com.wyzro.cassandra.core.engine.PotProviderUrl
 import com.wyzro.cassandra.core.engine.YtDlpEngine
 import com.wyzro.cassandra.core.model.CookieProfileUi
+import com.wyzro.cassandra.core.model.CookieRecord
 import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.model.DownloadSpec
 import com.wyzro.cassandra.core.model.ObservedSourceUi
+import com.wyzro.cassandra.core.model.StorageProjection
 import com.wyzro.cassandra.core.model.TaskDetailUi
 import com.wyzro.cassandra.core.model.TaskLogUi
 import com.wyzro.cassandra.core.model.TemplateUi
-import com.wyzro.cassandra.core.model.CookieRecord
+import com.wyzro.cassandra.core.model.UpdateInfo
 import com.wyzro.cassandra.core.security.CookieVault
 import com.wyzro.cassandra.core.security.NetscapeCookies
 import com.wyzro.cassandra.core.security.SecretVault
@@ -36,7 +39,6 @@ import com.wyzro.cassandra.core.settings.AppSettings
 import com.wyzro.cassandra.core.settings.SettingsStore
 import com.wyzro.cassandra.core.storage.StoragePublisher
 import com.wyzro.cassandra.core.update.AppUpdater
-import com.wyzro.cassandra.core.model.UpdateInfo
 import com.wyzro.cassandra.core.util.LinkImportError
 import com.wyzro.cassandra.core.util.LinkImportOutcome
 import com.wyzro.cassandra.core.util.LinkImportParser
@@ -46,6 +48,7 @@ import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
@@ -74,9 +77,20 @@ class TaskRepositoryAdapter(
     private val appContext = context.applicationContext
 
     override fun queueSummaries() = database.downloadTasks().observeQueueSummaries()
+    override fun activeQueueSummaries() =
+        database.downloadTasks().observeActiveQueueSummaries()
     override fun historySummaries() = database.downloadTasks().observeHistorySummaries()
     override fun recentSummaries() = database.downloadTasks().observeRecentSummaries()
-    override fun storageSummaries() = database.downloadTasks().observeStorageSummaries()
+    override fun taskListCounts() = database.downloadTasks().observeTaskListCounts()
+
+    override fun storageProjection(): Flow<StorageProjection> = combine(
+        database.downloadTasks().observeStorageTotals(),
+        database.downloadTasks().observeDuplicateCandidates(),
+        database.downloadTasks().observeFailedTaskIds(),
+        database.downloadTasks().observeCompletedStorageRows(),
+    ) { totals, duplicateCandidates, failedIds, completedRows ->
+        StorageProjection(totals, duplicateCandidates, failedIds, completedRows)
+    }
     override fun activeCount() = database.downloadTasks().observeActiveCount()
 
     override fun observeTask(taskId: String): Flow<TaskDetailUi?> {
@@ -151,7 +165,11 @@ class TaskRepositoryAdapter(
     override suspend fun clearHistory() {
         val ids = database.downloadTasks().getHistoryIds()
         database.downloadTasks().clearHistory()
-        ids.forEach { storagePublisher.deleteTaskFiles(it) }
+        val thumbnails = LocalThumbnailStore(appContext)
+        ids.forEach {
+            storagePublisher.deleteTaskFiles(it)
+            thumbnails.delete(it)
+        }
     }
     override suspend fun clearLogs() = database.taskLogs().clearAll()
     override suspend fun clearTaskLogs(taskId: String) =
@@ -169,6 +187,7 @@ fun DownloadTaskEntity.toDetailUi(decodedSpec: DownloadSpec?): TaskDetailUi = Ta
     url = url,
     title = title,
     thumbnailUrl = thumbnailUrl,
+    localThumbnailPath = localThumbnailPath,
     extractor = extractor,
     mediaId = mediaId,
     spec = decodedSpec,

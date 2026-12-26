@@ -81,7 +81,11 @@ object CookieCapture {
             .sortedWith(compareBy<CookieRecord> { it.domain }.thenBy { it.name })
     }
 
-    fun parseSetCookie(setCookie: String, requestUrl: String): CookieRecord? {
+    fun parseSetCookie(
+        setCookie: String,
+        requestUrl: String,
+        nowSeconds: Long = System.currentTimeMillis() / 1000,
+    ): CookieRecord? {
         val parts = setCookie.split(';').map { it.trim() }.filter { it.isNotBlank() }
         val first = parts.firstOrNull() ?: return null
         val name = first.substringBefore('=', "").trim()
@@ -102,7 +106,7 @@ object CookieCapture {
         if (domain.isBlank()) return null
         val maxAge = attributes["max-age"]?.toLongOrNull()
         val expires = when {
-            maxAge != null && maxAge > 0 -> System.currentTimeMillis() / 1000 + maxAge
+            maxAge != null && maxAge > 0 -> nowSeconds + maxAge
             maxAge != null && maxAge <= 0 -> 1
             else -> parseCookieExpiry(attributes["expires"].orEmpty())
         }

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<baseline version="1.0">
+    <file name="src/main/java/com/wyzro/cassandra/core/security/CookieVault.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+        <error line="547" column="1" source="standard:no-blank-line-before-rbrace" />
+        <error line="548" column="1" source="standard:no-consecutive-blank-lines" />
+    </file>
+    <file name="src/main/java/com/wyzro/cassandra/core/security/SecretVault.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+    </file>
+</baseline>

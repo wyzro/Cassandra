@@ -1,7 +1,5 @@
 package com.wyzro.cassandra
 
-import com.wyzro.cassandra.core.util.AppLanguage
-
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -18,15 +16,29 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
@@ -37,53 +49,40 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.metadata
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
-import androidx.compose.foundation.layout.Box
 import com.wyzro.cassandra.core.settings.ONBOARDING_CURRENT_VERSION
+import com.wyzro.cassandra.core.util.AppLanguage
 import com.wyzro.cassandra.feature.CassandraViewModel
 import com.wyzro.cassandra.feature.SettingsState
-import com.wyzro.cassandra.feature.onboarding.OnboardingScreen
 import com.wyzro.cassandra.feature.cookies.CookieProfilesScreen
 import com.wyzro.cassandra.feature.downloads.DownloadsScreen
 import com.wyzro.cassandra.feature.downloads.TaskDetailScreen
 import com.wyzro.cassandra.feature.home.HomeScreen
 import com.wyzro.cassandra.feature.home.SearchScreen
+import com.wyzro.cassandra.feature.onboarding.OnboardingScreen
 import com.wyzro.cassandra.feature.settings.SettingsScreen
 import com.wyzro.cassandra.notification.NotificationActions
+import com.wyzro.cassandra.ui.icons.filled.Download
+import com.wyzro.cassandra.ui.icons.outlined.Download
 import com.wyzro.cassandra.ui.theme.CassandraTheme
 import kotlinx.serialization.Serializable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
-import androidx.compose.ui.res.painterResource
 
 @Serializable
 data object HomeRoute : NavKey
@@ -102,7 +101,6 @@ data object CookieProfilesRoute : NavKey
 
 @Serializable
 data class TaskDetailRoute(val taskId: String) : NavKey
-
 
 class MainActivity : ComponentActivity() {
     override fun attachBaseContext(newBase: Context) {
@@ -124,7 +122,7 @@ class MainActivity : ComponentActivity() {
                 ),
             )
             val settings by viewModel.settings.collectAsStateWithLifecycle()
-            CassandraTheme(settings = settings) {
+            CassandraTheme(appearance = settings.appearance) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background,
@@ -331,8 +329,16 @@ fun CassandraApp(
     }
     if (!onboardingComplete) {
         OnboardingScreen(
-            settings = loadedSettings,
-            onUpdateSettings = viewModel::updateSettings,
+            destination = loadedSettings.destination,
+            engineVersion = loadedSettings.engineVersion,
+            onDestinationChange = { uri, label ->
+                viewModel.updateSettings {
+                    it.copy(destinationUri = uri, destinationLabel = label)
+                }
+            },
+            onNotificationsEnabledChange = { granted ->
+                viewModel.updateSettings { it.copy(notificationsEnabled = granted) }
+            },
             onInitializeEngine = viewModel::initializeEngine,
             onComplete = {
                 viewModel.updateSettings {

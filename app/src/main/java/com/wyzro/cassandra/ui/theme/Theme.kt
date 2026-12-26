@@ -18,7 +18,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.wyzro.cassandra.R
 import com.wyzro.cassandra.core.model.ThemeMode
-import com.wyzro.cassandra.core.settings.AppSettings
+import com.wyzro.cassandra.core.settings.AppearanceSettings
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -285,17 +285,17 @@ internal fun selectColorScheme(
 
 @Composable
 fun CassandraTheme(
-    settings: AppSettings = AppSettings(),
+    appearance: AppearanceSettings = AppearanceSettings(),
     content: @Composable () -> Unit,
 ) {
     val systemDark = isSystemInDarkTheme()
-    val darkTheme = when (settings.themeMode) {
+    val darkTheme = when (appearance.themeMode) {
         ThemeMode.SYSTEM -> systemDark
         ThemeMode.LIGHT -> false
         ThemeMode.DARK, ThemeMode.AMOLED -> true
     }
     val context = LocalContext.current
-    val useDynamicColor = settings.dynamicColor &&
+    val useDynamicColor = appearance.dynamicColor &&
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val dynamicScheme = if (useDynamicColor) {
         if (darkTheme) dynamicDarkColorScheme(context)
@@ -305,10 +305,10 @@ fun CassandraTheme(
     }
     val colorScheme = selectColorScheme(
         dynamicScheme = dynamicScheme,
-        seedColor = Color(settings.seedColorArgb),
+        seedColor = Color(appearance.seedColorArgb),
         darkTheme = darkTheme,
-        highContrast = settings.highContrast,
-        amoled = settings.themeMode == ThemeMode.AMOLED,
+        highContrast = appearance.highContrast,
+        amoled = appearance.themeMode == ThemeMode.AMOLED,
     )
     // System bar icons follow the app theme actually in use, not only
     // the system theme: the default enableEdgeToEdge style detects the

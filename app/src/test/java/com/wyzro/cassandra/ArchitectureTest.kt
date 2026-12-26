@@ -73,6 +73,50 @@ class ArchitectureTest {
     }
 
     @Test
+    fun coreModuleDependenciesFlowOneWay() {
+        val root = listOf(File("."), File(".."))
+            .firstOrNull { File(it, "settings.gradle.kts").isFile }
+            ?: error("Repository root not found from ${File(".").absolutePath}")
+        val settings = File(root, "settings.gradle.kts").readText()
+        listOf(":core:model", ":core:domain", ":core:data", ":core:security", ":core:engine")
+            .forEach { module ->
+                assertTrue(module, settings.contains("include(\"$module\")"))
+            }
+        fun dependencies(module: String): Set<String> {
+            val buildFile = File(root, "core/$module/build.gradle.kts")
+            assertTrue(buildFile.path, buildFile.isFile)
+            return Regex("""project\(":core:(\w+)"\)""")
+                .findAll(buildFile.readText())
+                .map { it.groupValues[1] }
+                .toSet()
+        }
+        assertEquals(setOf("model"), dependencies("domain"))
+        assertEquals(setOf("model", "domain"), dependencies("data"))
+        assertEquals(setOf("model", "data", "domain"), dependencies("security"))
+        assertEquals(
+            setOf("model", "domain", "data", "security"),
+            dependencies("engine"),
+        )
+        // Extracted sources live in their modules, not back in the app.
+        listOf("domain", "data", "security", "engine").forEach { module ->
+            val sources = File(
+                root,
+                "core/$module/src/main/java/com/wyzro/cassandra/core/$module",
+            )
+            assertTrue(sources.path, sources.isDirectory)
+            assertTrue(
+                sources.path,
+                sources.walkTopDown().any { it.isFile && it.extension == "kt" },
+            )
+        }
+        val appCore = File(root, "app/src/main/java/com/wyzro/cassandra/core")
+        listOf("domain", "engine", "security", "settings", "storage", "util")
+            .forEach { area ->
+                assertFalse(area, File(appCore, area).exists())
+            }
+    }
+
+    @Test
     fun oldFlatOptionsJsonDecodesAndNewWritesStayFlat() {
         val legacy = """
             {"mode":"AUDIO","preset":"P720","audioFormat":"flac",
@@ -260,13 +304,14 @@ class ArchitectureTest {
         val record = CookieCapture.parseSetCookie(
             "SID=abc123; Domain=.youtube.com; Path=/; Secure; HttpOnly; Max-Age=3600",
             "https://www.youtube.com/",
+            nowSeconds = 1_000,
         )
         assertEquals("SID", record?.name)
         assertEquals("abc123", record?.value)
         assertEquals(".youtube.com", record?.domain)
         assertTrue(record?.secure == true)
         assertTrue(record?.httpOnly == true)
-        assertTrue((record?.expiresAtSeconds ?: 0) > System.currentTimeMillis() / 1000)
+        assertEquals(4_600L, record?.expiresAtSeconds)
         assertEquals(null, CookieCapture.parseSetCookie("not-a-cookie", "https://example.com/"))
     }
 

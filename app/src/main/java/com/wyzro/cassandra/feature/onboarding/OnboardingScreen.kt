@@ -18,8 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Engineering
-import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
@@ -42,7 +40,9 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.documentfile.provider.DocumentFile
 import com.wyzro.cassandra.R
-import com.wyzro.cassandra.core.settings.AppSettings
+import com.wyzro.cassandra.core.settings.DestinationSettings
+import com.wyzro.cassandra.ui.icons.filled.Engineering
+import com.wyzro.cassandra.ui.icons.filled.FolderOpen
 
 private const val STEP_DESTINATION = 0
 private const val STEP_NOTIFICATIONS = 1
@@ -57,8 +57,10 @@ private const val STEP_COUNT = 3
  */
 @Composable
 fun OnboardingScreen(
-    settings: AppSettings,
-    onUpdateSettings: ((AppSettings) -> AppSettings) -> Unit,
+    destination: DestinationSettings,
+    engineVersion: String,
+    onDestinationChange: (String, String) -> Unit,
+    onNotificationsEnabledChange: (Boolean) -> Unit,
     onInitializeEngine: () -> Unit,
     onComplete: () -> Unit,
 ) {
@@ -85,7 +87,7 @@ fun OnboardingScreen(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
         permissionState = if (granted) "granted" else "denied"
-        onUpdateSettings { it.copy(notificationsEnabled = granted) }
+        onNotificationsEnabledChange(granted)
     }
     val destinationLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocumentTree(),
@@ -99,9 +101,7 @@ fun OnboardingScreen(
             val label = DocumentFile.fromTreeUri(context, uri)?.name
                 ?: uri.lastPathSegment
                 ?: "Selected folder"
-            onUpdateSettings {
-                it.copy(destinationUri = uri.toString(), destinationLabel = label)
-            }
+            onDestinationChange(uri.toString(), label)
         }
     }
 
@@ -154,7 +154,7 @@ fun OnboardingScreen(
                         Text(
                             stringResource(
                                 R.string.onboarding_destination_body,
-                                settings.destinationLabel,
+                                destination.destinationLabel,
                             ),
                             style = MaterialTheme.typography.bodyLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -165,15 +165,10 @@ fun OnboardingScreen(
                         ) {
                             Text(stringResource(R.string.onboarding_choose_folder))
                         }
-                        if (settings.destinationUri.isNotBlank()) {
+                        if (destination.destinationUri.isNotBlank()) {
                             TextButton(
                                 onClick = {
-                                    onUpdateSettings {
-                                        it.copy(
-                                            destinationUri = "",
-                                            destinationLabel = "Download/Cassandra",
-                                        )
-                                    }
+                                    onDestinationChange("", "Download/Cassandra")
                                 },
                             ) {
                                 Text(
@@ -245,7 +240,7 @@ fun OnboardingScreen(
                         Text(
                             stringResource(
                                 R.string.onboarding_engine_body,
-                                settings.engineVersion.ifBlank {
+                                engineVersion.ifBlank {
                                     stringResource(
                                         R.string.onboarding_engine_bundled,
                                     )

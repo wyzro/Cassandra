@@ -34,7 +34,7 @@ Cassandra is an Android media downloader powered by yt-dlp. Paste a link to anal
 
 ## Install
 
-Cassandra 1.0.6 is available from [GitHub Releases](https://github.com/wyzro/Cassandra/releases). Download the signed APK for your device; most phones use `arm64-v8a`.
+Cassandra 1.1.0 is available from [GitHub Releases](https://github.com/wyzro/Cassandra/releases). Download the signed APK for your device; most phones use `arm64-v8a`.
 
 ## Android support
 

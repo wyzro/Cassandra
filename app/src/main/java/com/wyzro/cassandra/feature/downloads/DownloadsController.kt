@@ -3,10 +3,13 @@ package com.wyzro.cassandra.feature.downloads
 import com.wyzro.cassandra.R
 import com.wyzro.cassandra.core.domain.DownloadGateway
 import com.wyzro.cassandra.core.domain.TaskRepository
+import com.wyzro.cassandra.core.model.DownloadPhase
+import com.wyzro.cassandra.core.model.StorageCompletedRow
+import com.wyzro.cassandra.core.model.StorageProjection
 import com.wyzro.cassandra.core.model.TaskDetailUi
+import com.wyzro.cassandra.core.model.TaskListCounts
 import com.wyzro.cassandra.core.model.TaskLogUi
 import com.wyzro.cassandra.core.model.TaskStatus
-import com.wyzro.cassandra.core.model.TaskStatuses
 import com.wyzro.cassandra.core.model.TaskSummary
 import com.wyzro.cassandra.core.util.DuplicateGroup
 import com.wyzro.cassandra.core.util.LibraryInsights
@@ -16,6 +19,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -28,6 +32,7 @@ class DownloadsController(
     private val tasks: TaskRepository,
     private val downloads: DownloadGateway,
     private val messages: MessageSink,
+    retentionDays: Flow<Int>,
 ) {
     /** Projection flows: no stored specification reaches list UI. */
     val queueTasks: StateFlow<List<TaskSummary>> = tasks.queueSummaries()
@@ -42,23 +47,26 @@ class DownloadsController(
         .distinctUntilChanged()
         .stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    val storageTasks: StateFlow<List<TaskSummary>> = tasks.storageSummaries()
+    val taskListCounts: StateFlow<TaskListCounts> = tasks.taskListCounts()
         .distinctUntilChanged()
-        .stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
+        .stateIn(scope, SharingStarted.WhileSubscribed(5_000), TaskListCounts())
 
-    val storageInsights: StateFlow<StorageInsights> = storageTasks
-        .map { tasks -> StorageInsights.from(tasks) }
+    val storageInsights: StateFlow<StorageInsights> =
+        combine(tasks.storageProjection(), retentionDays) { projection, days ->
+            StorageInsights.from(projection, days, System.currentTimeMillis())
+        }
         .flowOn(Dispatchers.Default)
+        .distinctUntilChanged()
         .stateIn(scope, SharingStarted.WhileSubscribed(5_000), StorageInsights())
 
     val activeCount: StateFlow<Int> = tasks.activeCount()
         .distinctUntilChanged()
         .stateIn(scope, SharingStarted.WhileSubscribed(5_000), 0)
 
-    val activeQueueTasks: StateFlow<List<TaskSummary>> = queueTasks
-        .map { tasks -> tasks.filter { it.status in TaskStatuses.active } }
-        .flowOn(Dispatchers.Default)
-        .stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val activeQueueTasks: StateFlow<List<TaskSummary>> =
+        tasks.activeQueueSummaries()
+            .distinctUntilChanged()
+            .stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val historyDerived: StateFlow<DownloadsDerived> = historyTasks
         .map { history ->
@@ -69,6 +77,7 @@ class DownloadsController(
                     it.status == TaskStatus.FAILED || it.status == TaskStatus.CANCELED
                 },
                 duplicateRemovable = duplicates.flatMap { it.removable },
+                savedBytes = LibraryInsights.downloadedBytes(history),
             )
         }
         .flowOn(Dispatchers.Default)
@@ -129,6 +138,7 @@ data class DownloadsDerived(
     val completed: List<TaskSummary> = emptyList(),
     val failed: List<TaskSummary> = emptyList(),
     val duplicateRemovable: List<TaskSummary> = emptyList(),
+    val savedBytes: Long = 0,
 )
 
 data class StorageInsights(
@@ -137,21 +147,43 @@ data class StorageInsights(
     val queuedEstimateBytes: Long = 0,
     val reclaimableBytes: Long = 0,
     val failedIds: List<String> = emptyList(),
-    val completedTasks: List<TaskSummary> = emptyList(),
+    val retentionCandidates: List<TaskSummary> = emptyList(),
 ) {
     companion object {
-        fun from(tasks: List<TaskSummary>): StorageInsights {
-            val groups = LibraryInsights.duplicateGroups(tasks)
+        fun from(
+            projection: StorageProjection,
+            retentionDays: Int,
+            nowMillis: Long,
+        ): StorageInsights {
+            val groups = LibraryInsights.duplicateGroups(
+                projection.duplicateCandidates.map { it.toSummary() },
+            )
             return StorageInsights(
                 duplicateGroups = groups,
-                downloadedBytes = LibraryInsights.downloadedBytes(tasks),
-                queuedEstimateBytes = LibraryInsights.queuedEstimateBytes(tasks),
+                downloadedBytes = projection.totals.downloadedBytes,
+                queuedEstimateBytes = projection.totals.queuedEstimateBytes,
                 reclaimableBytes = groups.sumOf { it.reclaimableBytes },
-                failedIds = tasks
-                    .filter { it.status == TaskStatus.FAILED || it.status == TaskStatus.CANCELED }
-                    .map { it.id },
-                completedTasks = tasks.filter { it.status == TaskStatus.COMPLETED },
+                failedIds = projection.failedIds,
+                retentionCandidates = LibraryInsights.retentionCandidates(
+                    projection.completedRows.map { it.toSummary() },
+                    retentionDays,
+                    nowMillis,
+                ),
             )
         }
+
+        private fun StorageCompletedRow.toSummary(): TaskSummary = TaskSummary(
+            id = id,
+            url = url,
+            title = title,
+            extractor = extractor,
+            mediaId = mediaId,
+            status = TaskStatus.COMPLETED,
+            phase = DownloadPhase.COMPLETED,
+            outputSizeBytes = outputSizeBytes,
+            createdAtMillis = completedAtMillis,
+            updatedAtMillis = completedAtMillis,
+            completedAtMillis = completedAtMillis,
+        )
     }
 }

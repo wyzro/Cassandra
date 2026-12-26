@@ -29,6 +29,9 @@ class CassandraApplication : Application(), Configuration.Provider {
             container.privacyMigration.run()
             container.downloadManager.recoverInterrupted()
             container.database.downloadTasks().releaseDueScheduled(System.currentTimeMillis())
+            runCatching {
+                container.downloadManager.backfillCompletedMetadata()
+            }
         }
     }
 }

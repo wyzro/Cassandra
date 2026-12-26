@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -21,10 +20,11 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import com.wyzro.cassandra.R
 import com.wyzro.cassandra.automation.AutomationAuth
-import com.wyzro.cassandra.core.settings.AppSettings
+import com.wyzro.cassandra.core.settings.GeneralSettings
 import com.wyzro.cassandra.ui.SectionTitle
 import com.wyzro.cassandra.ui.SettingSwitch
 import com.wyzro.cassandra.ui.SettingsGroup
+import com.wyzro.cassandra.ui.icons.filled.Bolt
 
 /**
  * Automation intents: off by default, token shown only here so the user
@@ -33,7 +33,7 @@ import com.wyzro.cassandra.ui.SettingsGroup
  */
 @Composable
 internal fun SettingsAutomationSection(
-    settings: AppSettings,
+    general: GeneralSettings,
     actions: SettingsActions,
 ) {
     val clipboard = LocalClipboardManager.current
@@ -44,7 +44,7 @@ internal fun SettingsAutomationSection(
             icon = Icons.Filled.Bolt,
             title = stringResource(R.string.automation_title),
             subtitle = stringResource(R.string.automation_subtitle),
-            checked = settings.automationEnabled,
+            checked = general.automationEnabled,
             onCheckedChange = { enabled ->
                 actions.updateSettings { current ->
                     current.copy(
@@ -60,7 +60,7 @@ internal fun SettingsAutomationSection(
                 }
             },
         )
-        if (settings.automationToken.isNotBlank()) {
+        if (general.automationToken.isNotBlank()) {
             Column(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -71,7 +71,7 @@ internal fun SettingsAutomationSection(
                 )
                 SelectionContainer {
                     Text(
-                        settings.automationToken,
+                        general.automationToken,
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }
@@ -82,7 +82,7 @@ internal fun SettingsAutomationSection(
                     FilledTonalButton(
                         onClick = {
                             clipboard.setText(
-                                AnnotatedString(settings.automationToken),
+                                AnnotatedString(general.automationToken),
                             )
                             actions.showMessage(copiedMessage)
                         },

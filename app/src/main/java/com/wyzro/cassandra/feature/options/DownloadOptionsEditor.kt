@@ -1,39 +1,39 @@
 package com.wyzro.cassandra.feature.options
 
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.ui.res.stringResource
-import com.wyzro.cassandra.R
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import com.wyzro.cassandra.core.model.TemplateUi
+import com.wyzro.cassandra.R
 import com.wyzro.cassandra.core.model.CookieProfileUi
 import com.wyzro.cassandra.core.model.DownloadMode
 import com.wyzro.cassandra.core.model.DownloadOptions
+import com.wyzro.cassandra.core.model.MediaFormat
 import com.wyzro.cassandra.core.model.MediaMetadata
 import com.wyzro.cassandra.core.model.QualityPreset
-import com.wyzro.cassandra.core.model.MediaFormat
 import com.wyzro.cassandra.core.model.SubtitleTrack
+import com.wyzro.cassandra.core.model.TemplateUi
 import com.wyzro.cassandra.core.util.Formatting
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
+import com.wyzro.cassandra.ui.icons.filled.ExpandLess
+import com.wyzro.cassandra.ui.icons.filled.ExpandMore
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -176,7 +176,6 @@ fun DownloadOptionsEditor(
     }
 }
 
-
 internal fun formatSelectorFor(format: MediaFormat): String {
     return if (format.isVideo && !format.isAudio) {
         "${format.formatId}+ba/${format.formatId}"
@@ -200,7 +199,6 @@ internal fun formatLabel(format: MediaFormat): String {
     }.joinToString(" \u00b7 ").ifBlank { format.formatId }
 }
 
-
 internal fun selectedSubtitleLanguages(options: DownloadOptions): List<String> {
     return options.subtitleLanguages
         .split(',')
@@ -208,7 +206,6 @@ internal fun selectedSubtitleLanguages(options: DownloadOptions): List<String> {
         .filter { it.isNotBlank() }
         .distinct()
 }
-
 
 internal fun toggleSubtitleLanguage(
     track: SubtitleTrack,
@@ -234,7 +231,6 @@ internal fun toggleSubtitleLanguage(
         ),
     )
 }
-
 
 @Composable
 internal fun modeLabel(mode: DownloadMode): String {

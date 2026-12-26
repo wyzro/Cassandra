@@ -1,8 +1,5 @@
 package com.wyzro.cassandra.feature.downloads
 
-import com.wyzro.cassandra.ui.downloadStatusLabel
-import com.wyzro.cassandra.ui.extractorDisplayName
-import com.wyzro.cassandra.core.model.TaskStatus
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.animation.core.animateFloatAsState
@@ -20,26 +17,25 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.OpenInNew
-import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -47,13 +43,18 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.wyzro.cassandra.R
+import com.wyzro.cassandra.core.model.TaskStatus
 import com.wyzro.cassandra.core.model.TaskSummary
 import com.wyzro.cassandra.core.util.Formatting
+import com.wyzro.cassandra.core.util.MediaTitles
 import com.wyzro.cassandra.ui.AdaptiveLayout
-import com.wyzro.cassandra.ui.MediaThumbnail
 import com.wyzro.cassandra.ui.FloatingActionSurface
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
+import com.wyzro.cassandra.ui.MediaThumbnail
+import com.wyzro.cassandra.ui.downloadStatusLabel
+import com.wyzro.cassandra.ui.extractorDisplayName
+import com.wyzro.cassandra.ui.icons.filled.Cancel
+import com.wyzro.cassandra.ui.icons.filled.OpenInNew
+import com.wyzro.cassandra.ui.icons.filled.Pause
 @Composable
 internal fun SelectionBar(
     selectedCount: Int,
@@ -277,6 +278,7 @@ internal fun TaskRow(
                 if (showThumbnail) {
                     MediaThumbnail(
                         url = task.thumbnailUrl,
+                        localPath = task.localThumbnailPath,
                         contentDescription = null,
                         modifier = Modifier.size(
                             width = when {
@@ -298,7 +300,11 @@ internal fun TaskRow(
                         text = if (task.incognito) {
                             stringResource(R.string.detail_untitled)
                         } else {
-                            task.title.ifBlank { task.url }
+                            MediaTitles.resolve(
+                                task.title,
+                                task.url,
+                                MediaTitles.fromOutputName(task.outputName),
+                            ).ifBlank { task.url }
                         },
                         style = MaterialTheme.typography.titleSmall,
                         maxLines = 2,

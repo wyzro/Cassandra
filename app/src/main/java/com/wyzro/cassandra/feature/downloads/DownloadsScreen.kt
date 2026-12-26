@@ -21,16 +21,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.FilterList
-import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
@@ -39,6 +32,7 @@ import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ElevatedFilterChip
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -46,17 +40,18 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.ElevatedFilterChip
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -64,21 +59,23 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wyzro.cassandra.R
-import com.wyzro.cassandra.core.model.TaskStatus
 import com.wyzro.cassandra.core.model.TaskSummary
-import com.wyzro.cassandra.core.settings.AppSettings
 import com.wyzro.cassandra.core.util.Formatting
-import com.wyzro.cassandra.core.util.LibraryInsights
 import com.wyzro.cassandra.feature.DownloadsRoute
 import com.wyzro.cassandra.ui.AdaptiveLayout
-import com.wyzro.cassandra.ui.DropdownField
-import com.wyzro.cassandra.ui.StockSearchField
-import com.wyzro.cassandra.ui.extractorDisplayName
 import com.wyzro.cassandra.ui.AdaptivePage
+import com.wyzro.cassandra.ui.DropdownField
 import com.wyzro.cassandra.ui.EmptyState
 import com.wyzro.cassandra.ui.PageTopBar
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
+import com.wyzro.cassandra.ui.StockSearchField
+import com.wyzro.cassandra.ui.extractorDisplayName
+import com.wyzro.cassandra.ui.icons.filled.Checklist
+import com.wyzro.cassandra.ui.icons.filled.ContentCopy
+import com.wyzro.cassandra.ui.icons.filled.DeleteSweep
+import com.wyzro.cassandra.ui.icons.filled.Download
+import com.wyzro.cassandra.ui.icons.filled.FilterList
+import com.wyzro.cassandra.ui.icons.filled.History
+import com.wyzro.cassandra.ui.icons.filled.Pause
 
 internal enum class DownloadTab { QUEUE, HISTORY }
 
@@ -114,6 +111,7 @@ fun DownloadsScreen(
     onOpenSearch: () -> Unit = {},
 ) {
     val queueTasks by viewModel.queueTasks.collectAsStateWithLifecycle()
+    val taskListCounts by viewModel.taskListCounts.collectAsStateWithLifecycle()
     val historyTasks by viewModel.historyTasks.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val historyDerived by viewModel.historyDerived.collectAsStateWithLifecycle()
@@ -197,11 +195,11 @@ fun DownloadsScreen(
                 selectionMode = selectionMode,
                 hasTasks = tabTasks.isNotEmpty(),
                 filterActive = filter.isActive,
-                completedCount = completedTasks.size,
-                failedCount = failedTasks.size,
+                completedCount = taskListCounts.completed,
+                failedCount = taskListCounts.failed,
                 duplicateCount = duplicateRemovable.size,
-                historyCount = historyTasks.size,
-                queueCount = queueTasks.size,
+                historyCount = taskListCounts.history,
+                queueCount = taskListCounts.queue,
                 onToggleSearch = { searchExpanded = !searchExpanded },
                 onOpenFilter = { showFilterSheet = true },
                 onSelect = { selectionMode = true },
@@ -351,8 +349,12 @@ fun DownloadsScreen(
                         DownloadsSummaryStrip(
                             selectedTab = selectedTab,
                             visibleCount = visibleTasks.size,
-                            totalCount = tabTasks.size,
-                            savedBytes = LibraryInsights.downloadedBytes(historyTasks),
+                            totalCount = if (selectedTab == DownloadTab.QUEUE) {
+                                taskListCounts.queue
+                            } else {
+                                taskListCounts.history
+                            },
+                            savedBytes = historyDerived.savedBytes,
                             duplicateCount = duplicateRemovable.size,
                             filterActive = filter.isActive || search.isNotBlank(),
                             onClearFilters = ::clearFilters,
@@ -405,8 +407,8 @@ fun DownloadsScreen(
     DownloadsConfirmDialog(
         confirm = confirm,
         selectedCount = selectedIds.size,
-        completedCount = completedTasks.size,
-        failedCount = failedTasks.size,
+        completedCount = taskListCounts.completed,
+        failedCount = taskListCounts.failed,
         duplicateCount = duplicateRemovable.size,
         onDismiss = { confirmName = null },
         onConfirm = {
