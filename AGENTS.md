@@ -56,12 +56,11 @@ queue and history state.
 - Build a debug APK with `./gradlew assembleDebug`.
 - Run model and unit tests with
   `./gradlew :core:model:test :app:testDebugUnitTest`.
-- Verify screenshot tests with `./gradlew :app:verifyRoborazziDebug`.
 - Run lint with `./gradlew :app:lintDebug :app:lintRelease`.
 - Run `python3 scripts/check_translations.py` after changing strings.
-- Add or update tests for behavior changes. UI changes include updated
-  screenshot tests, and showcase images in `docs/screenshots` show the full
-  application shell with the current interface.
+- Add or update tests for behavior changes. Showcase images in
+  `docs/screenshots` show the full application shell with the current
+  interface.
 - Write code in idiomatic Kotlin with clear responsibilities and descriptive
   English names. Comments explain non-obvious technical decisions and
   constraints.

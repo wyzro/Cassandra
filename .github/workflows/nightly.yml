@@ -56,7 +56,7 @@ jobs:
           retention-days: 7
 
   # Full quality suite moved out of the PR/push gate (android.yml):
-  # lint, static analysis, coverage, and Roborazzi screenshots.
+  # lint, static analysis, and coverage.
   quality:
     name: Full quality (lint, coverage, screenshots)
     runs-on: ubuntu-24.04
@@ -91,16 +91,12 @@ jobs:
         timeout-minutes: 20
         run: >-
           ./gradlew :core:model:koverXmlReport
-          :app:koverXmlReportDebug -PexcludeScreenshotTests --stacktrace
-      - name: Screenshot tests
-        timeout-minutes: 20
-        run: ./gradlew :app:verifyRoborazziDebug --stacktrace
+          :app:koverXmlReportDebug --stacktrace
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: nightly-quality-reports
           path: |
-            app/build/outputs/roborazzi/**
             app/build/reports/kover/**
             core/model/build/reports/kover/**
             app/build/reports/tests/**

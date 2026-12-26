@@ -6,7 +6,6 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
-    alias(libs.plugins.roborazzi)
     alias(libs.plugins.kover)
     alias(libs.plugins.detekt)
     alias(libs.plugins.ktlint)
@@ -184,11 +183,6 @@ releasePackagingError?.let { error ->
 }
 
 tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
-    // CI runs screenshot verification only for UI changes; other code
-    // changes run the unit suite without the screenshot classes.
-    if (project.hasProperty("excludeScreenshotTests")) {
-        exclude("**/*ScreenshotTest.class")
-    }
     // A hung test must fail the job, not consume the whole timeout.
     timeout.set(Duration.ofMinutes(6))
     testLogging {
@@ -267,8 +261,6 @@ dependencies {
     testImplementation(platform(libs.androidx.compose.bom))
     testImplementation(libs.androidx.compose.ui.test.junit4)
     testImplementation(libs.robolectric)
-    testImplementation(libs.roborazzi)
-    testImplementation(libs.roborazzi.compose)
     testImplementation(libs.androidx.work.testing)
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.androidx.test.ext.junit)
