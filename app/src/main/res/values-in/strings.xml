@@ -116,8 +116,6 @@
     <string name="provenance_export">Ekspor provenance</string>
     <string name="estimate_preset">Perkiraan ukuran: %1$s</string>
     <string name="metered_warning">Jaringan metered: unduhan besar bisa memakai data seluler.</string>
-    <string name="settings_storage_budget">Anggaran penyimpanan (GB, 0 = nonaktif)</string>
-    <string name="settings_retention">Retensi (hari, 0 = nonaktif)</string>
     <string name="settings_auto_wifi_heavy">Unduhan besar lewat Wi-Fi</string>
     <string name="settings_auto_wifi_heavy_sub">Item di atas batas menunggu Wi-Fi non-metered.</string>
     <string name="download_mode">Mode unduhan</string>
@@ -469,6 +467,17 @@
     <string name="cookies_import_count">%1$d Cookies ditemukan.</string>
     <string name="cookies_login_hint">Masuk, buka halaman utama situs bila perlu, lalu simpan sesi.</string>
     <string name="settings_concurrent_downloads_title">Unduhan bersamaan</string>
+    <string name="settings_section_queue">Antrean dan setelan bawaan</string>
+    <string name="settings_section_network_storage">Jaringan dan penyimpanan</string>
+    <string name="settings_section_updates">Pembaruan</string>
+    <string name="settings_advanced_sub">Engine, otomasi, templat perintah, dan sumber terpantau</string>
+    <string name="settings_storage_budget_title">Anggaran penyimpanan</string>
+    <string name="settings_storage_budget_hint">Batas dalam gigabita. 0 berarti nonaktif.</string>
+    <string name="settings_retention_title">Retensi</string>
+    <string name="settings_retention_hint">Lama menyimpan unduhan selesai, dalam hari. 0 berarti nonaktif.</string>
+    <string name="settings_option_gb">%1$d GB</string>
+    <string name="settings_option_days">%1$d hari</string>
+    <string name="settings_option_items">%1$d item</string>
     <string name="home_download_all">Unduh semua %1$d</string>
     <string name="home_search_on">Cari di %1$s</string>
     <string name="home_options">Opsi</string>

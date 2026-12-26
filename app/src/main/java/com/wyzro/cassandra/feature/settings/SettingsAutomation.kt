@@ -1,11 +1,6 @@
 package com.wyzro.cassandra.feature.settings
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
@@ -22,6 +17,9 @@ import com.wyzro.cassandra.R
 import com.wyzro.cassandra.automation.AutomationAuth
 import com.wyzro.cassandra.core.settings.GeneralSettings
 import com.wyzro.cassandra.ui.SectionTitle
+import com.wyzro.cassandra.ui.SettingActions
+import com.wyzro.cassandra.ui.SettingDivider
+import com.wyzro.cassandra.ui.SettingNote
 import com.wyzro.cassandra.ui.SettingSwitch
 import com.wyzro.cassandra.ui.SettingsGroup
 import com.wyzro.cassandra.ui.icons.filled.Bolt
@@ -61,55 +59,56 @@ internal fun SettingsAutomationSection(
             },
         )
         if (general.automationToken.isNotBlank()) {
+            SettingDivider()
             Column(
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
             ) {
-                Text(
-                    stringResource(R.string.automation_token),
-                    style = MaterialTheme.typography.titleSmall,
-                )
-                SelectionContainer {
+                // The token block sits under the row's text column.
+                Column(modifier = Modifier.padding(start = 40.dp)) {
                     Text(
-                        general.automationToken,
-                        style = MaterialTheme.typography.bodyMedium,
+                        stringResource(R.string.automation_token),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    FilledTonalButton(
-                        onClick = {
-                            clipboard.setText(
-                                AnnotatedString(general.automationToken),
-                            )
-                            actions.showMessage(copiedMessage)
-                        },
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Text(stringResource(R.string.automation_copy))
+                    SelectionContainer {
+                        Text(
+                            general.automationToken,
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
                     }
-                    FilledTonalButton(
-                        onClick = {
-                            actions.updateSettings { current ->
-                                current.copy(
-                                    automationToken =
-                                        AutomationAuth.generateToken(),
+                }
+                SettingActions {
+                    action { modifier ->
+                        FilledTonalButton(
+                            onClick = {
+                                clipboard.setText(
+                                    AnnotatedString(general.automationToken),
                                 )
-                            }
-                        },
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Text(stringResource(R.string.automation_regenerate))
+                                actions.showMessage(copiedMessage)
+                            },
+                            modifier = modifier,
+                        ) {
+                            Text(stringResource(R.string.automation_copy))
+                        }
+                    }
+                    action { modifier ->
+                        FilledTonalButton(
+                            onClick = {
+                                actions.updateSettings { current ->
+                                    current.copy(
+                                        automationToken =
+                                            AutomationAuth.generateToken(),
+                                    )
+                                }
+                            },
+                            modifier = modifier,
+                        ) {
+                            Text(stringResource(R.string.automation_regenerate))
+                        }
                     }
                 }
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    stringResource(R.string.automation_help),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                SettingNote(stringResource(R.string.automation_help))
             }
         }
     }

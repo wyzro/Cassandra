@@ -116,8 +116,6 @@
     <string name="provenance_export">Export provenance</string>
     <string name="estimate_preset">Estimated size: %1$s</string>
     <string name="metered_warning">Metered network: large downloads may use mobile data.</string>
-    <string name="settings_storage_budget">Storage budget (GB, 0 = off)</string>
-    <string name="settings_retention">Retention (days, 0 = off)</string>
     <string name="settings_auto_wifi_heavy">Heavy downloads on Wi-Fi</string>
     <string name="settings_auto_wifi_heavy_sub">Items above the limit wait for unmetered Wi-Fi.</string>
     <string name="download_mode">Download mode</string>
@@ -469,6 +467,17 @@
     <string name="cookies_import_count">%1$d cookies found.</string>
     <string name="cookies_login_hint">Sign in, open the site\'s home page if needed, then save the session.</string>
     <string name="settings_concurrent_downloads_title">Concurrent downloads</string>
+    <string name="settings_section_queue">Queue and defaults</string>
+    <string name="settings_section_network_storage">Network and storage</string>
+    <string name="settings_section_updates">Updates</string>
+    <string name="settings_advanced_sub">Engine, automation, command templates, and observed sources</string>
+    <string name="settings_storage_budget_title">Storage budget</string>
+    <string name="settings_storage_budget_hint">Limit in gigabytes. 0 turns it off.</string>
+    <string name="settings_retention_title">Retention</string>
+    <string name="settings_retention_hint">Days to keep finished downloads. 0 turns it off.</string>
+    <string name="settings_option_gb">%1$d GB</string>
+    <string name="settings_option_days">%1$d days</string>
+    <string name="settings_option_items">%1$d items</string>
     <string name="home_download_all">Download all %1$d</string>
     <string name="home_search_on">Search %1$s</string>
     <string name="home_options">Options</string>

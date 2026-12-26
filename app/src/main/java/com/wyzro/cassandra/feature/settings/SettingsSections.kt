@@ -1,14 +1,11 @@
 package com.wyzro.cassandra.feature.settings
 
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import com.wyzro.cassandra.R
 internal enum class SettingsCategory {
     DOWNLOADS,
@@ -106,12 +103,12 @@ internal val settingsSearchEntries = listOf(
     SettingsSearchEntry(SettingsCategory.DOWNLOADS, R.string.settings_auto_wifi_heavy, "heavy large wifi wi-fi"),
     SettingsSearchEntry(
         SettingsCategory.DOWNLOADS,
-        R.string.settings_storage_budget,
+        R.string.settings_storage_budget_title,
         "storage budget limit",
     ),
     SettingsSearchEntry(
         SettingsCategory.DOWNLOADS,
-        R.string.settings_retention,
+        R.string.settings_retention_title,
         "retention delete old",
     ),
     SettingsSearchEntry(
@@ -226,22 +223,21 @@ internal val settingsSearchEntries = listOf(
     SettingsSearchEntry(SettingsCategory.ABOUT, R.string.ui_third_party_notices, "notices license"),
 )
 
+/** One figure of the storage summary: the value leads, the label sits under it. */
 @Composable
 internal fun StorageStat(label: String, value: String, modifier: Modifier = Modifier) {
-    Column(modifier = modifier.height(84.dp).padding(vertical = 10.dp)) {
-        Column {
-            Text(
-                value,
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.primary,
-                maxLines = 1,
-            )
-            Text(
-                label,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-            )
-        }
+    Column(modifier = modifier) {
+        Text(
+            value,
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.primary,
+            maxLines = 1,
+        )
+        Text(
+            label,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 2,
+        )
     }
 }

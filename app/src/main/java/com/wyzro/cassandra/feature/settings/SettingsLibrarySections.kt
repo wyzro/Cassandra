@@ -9,16 +9,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -26,7 +24,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -39,17 +36,46 @@ import com.wyzro.cassandra.core.model.TemplateUi
 import com.wyzro.cassandra.core.util.Formatting
 import com.wyzro.cassandra.ui.EmptyState
 import com.wyzro.cassandra.ui.SectionTitle
+import com.wyzro.cassandra.ui.SettingActions
+import com.wyzro.cassandra.ui.SettingDivider
+import com.wyzro.cassandra.ui.SettingListRow
 import com.wyzro.cassandra.ui.SettingRow
 import com.wyzro.cassandra.ui.SettingsGroup
 import com.wyzro.cassandra.ui.StatusChip
 import com.wyzro.cassandra.ui.icons.filled.Archive
 import com.wyzro.cassandra.ui.icons.filled.CleaningServices
+import com.wyzro.cassandra.ui.icons.filled.ContentCopy
 import com.wyzro.cassandra.ui.icons.filled.FileDownload
 import com.wyzro.cassandra.ui.icons.filled.FileUpload
 import com.wyzro.cassandra.ui.icons.filled.History
 import com.wyzro.cassandra.ui.icons.filled.Schedule
 import com.wyzro.cassandra.ui.icons.filled.Terminal
-import kotlinx.coroutines.launch
+
+/** 40dp tonal icon button that carries a section header's single action. */
+@Composable
+private fun SectionActionButton(label: String, enabled: Boolean = true, onClick: () -> Unit) {
+    FilledTonalIconButton(onClick = onClick, enabled = enabled) {
+        Icon(Icons.Filled.Add, contentDescription = label)
+    }
+}
+
+/** Edit and delete controls for one entry of a list; no chevron, they act in place. */
+@Composable
+private fun EntryActions(
+    editLabel: String,
+    deleteLabel: String,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = onEdit) {
+            Icon(Icons.Filled.Edit, contentDescription = editLabel)
+        }
+        IconButton(onClick = onDelete) {
+            Icon(Icons.Filled.Delete, contentDescription = deleteLabel)
+        }
+    }
+}
 
 internal fun LazyListScope.settingsTemplatesSection(
     showDownloadsAdvanced: Boolean,
@@ -58,58 +84,49 @@ internal fun LazyListScope.settingsTemplatesSection(
     onCreateTemplate: () -> Unit,
     actions: SettingsActions,
 ) {
-    if (showDownloadsAdvanced) item {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                SectionTitle(stringResource(R.string.ui_command_templates))
-            }
-            FilledTonalButton(onClick = onCreateTemplate) {
-                Icon(Icons.Filled.Add, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.ui_add))
-            }
-        }
+    if (!showDownloadsAdvanced) return
+    item(key = "templates-header") {
+        SectionTitle(
+            stringResource(R.string.ui_command_templates),
+            action = {
+                SectionActionButton(
+                    label = stringResource(R.string.ui_add),
+                    onClick = onCreateTemplate,
+                )
+            },
+        )
     }
-    if (showDownloadsAdvanced && templates.isEmpty()) {
-        item {
-            EmptyState(
-                icon = Icons.Filled.Terminal,
-                title = stringResource(R.string.ui_no_templates),
-                message = "Create one for repeated formats, subtitles, or custom arguments.",
-            )
+    if (templates.isEmpty()) {
+        item(key = "templates-empty") {
+            SettingsGroup {
+                EmptyState(
+                    icon = Icons.Filled.Terminal,
+                    title = stringResource(R.string.ui_no_templates),
+                    message = "Create one for repeated formats, subtitles, or custom arguments.",
+                )
+            }
         }
-    } else if (showDownloadsAdvanced) {
-        items(templates, key = { it.id }) { template ->
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp),
-                    verticalAlignment = Alignment.Top,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            template.name,
-                            style = MaterialTheme.typography.titleMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            template.arguments.ifBlank {
-                                "Saved download options"
-                            },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    IconButton(onClick = { onEditTemplate(template.id) }) {
-                        Icon(Icons.Filled.Edit, contentDescription = stringResource(R.string.ui_edit_template))
-                    }
-                    IconButton(onClick = { actions.deleteTemplate(template.id) }) {
-                        Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.ui_delete_template))
-                    }
+    } else {
+        item(key = "templates-list") {
+            SettingsGroup {
+                templates.forEachIndexed { index, template ->
+                    if (index > 0) SettingDivider()
+                    // Entries have no leading icon: the name and arguments need the width.
+                    SettingListRow(
+                        title = template.name,
+                        subtitle = template.arguments.ifBlank {
+                            "Saved download options"
+                        },
+                        trailing = {
+                            EntryActions(
+                                editLabel = stringResource(R.string.ui_edit_template),
+                                deleteLabel = stringResource(R.string.ui_delete_template),
+                                onEdit = { onEditTemplate(template.id) },
+                                onDelete = { actions.deleteTemplate(template.id) },
+                            )
+                        },
+                    )
+                }
             }
         }
     }
@@ -122,105 +139,112 @@ internal fun LazyListScope.settingsObservedSourcesSection(
     onCreateObservedSource: () -> Unit,
     actions: SettingsActions,
 ) {
-    if (showDownloadsAdvanced) item {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                SectionTitle(stringResource(R.string.ui_observed_sources))
-            }
-            FilledTonalButton(onClick = onCreateObservedSource) {
-                Icon(Icons.Filled.Add, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.ui_add))
+    if (!showDownloadsAdvanced) return
+    item(key = "observed-header") {
+        val checkLabel = stringResource(R.string.ui_check_observed_sources_now)
+        SectionTitle(
+            stringResource(R.string.ui_observed_sources),
+            action = {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    // List-level actions live in the header: check every source, add a source.
+                    FilledTonalIconButton(
+                        onClick = actions.checkObservedSourcesNow,
+                        enabled = observedSources.any { it.enabled },
+                    ) {
+                        Icon(Icons.Filled.Refresh, contentDescription = checkLabel)
+                    }
+                    SectionActionButton(
+                        label = stringResource(R.string.ui_add),
+                        onClick = onCreateObservedSource,
+                    )
+                }
+            },
+        )
+    }
+    if (observedSources.isEmpty()) {
+        item(key = "observed-empty") {
+            SettingsGroup {
+                EmptyState(
+                    icon = Icons.Filled.Schedule,
+                    title = stringResource(R.string.ui_no_observed_sources),
+                    message = "The first check records existing items; later checks " +
+                        "queue only new uploads.",
+                )
             }
         }
-        FilledTonalButton(onClick = actions.checkObservedSourcesNow,
-            enabled = observedSources.any { it.enabled },
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Icon(Icons.Filled.Refresh, contentDescription = null)
-            Spacer(Modifier.width(8.dp))
-            Text(stringResource(R.string.ui_check_observed_sources_now))
+    } else {
+        item(key = "observed-list") {
+            SettingsGroup {
+                observedSources.forEachIndexed { index, source ->
+                    if (index > 0) SettingDivider()
+                    ObservedSourceEntry(
+                        source = source,
+                        onEdit = { onEditObservedSource(source.id) },
+                        onDelete = { actions.deleteObservedSource(source.id) },
+                    )
+                }
+            }
         }
     }
-    if (showDownloadsAdvanced && observedSources.isEmpty()) {
-        item {
-            EmptyState(
-                icon = Icons.Filled.Schedule,
-                title = stringResource(R.string.ui_no_observed_sources),
-                message = "The first check records existing items; later checks " +
-                    "queue only new uploads.",
-            )
-        }
-    } else if (showDownloadsAdvanced) {
-        items(observedSources, key = { it.id }) { source ->
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp),
+}
+
+/** One watched source: name and address, status and schedule, then the last error if any. */
+@Composable
+private fun ObservedSourceEntry(
+    source: ObservedSourceUi,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        SettingListRow(
+            title = source.label,
+            subtitle = source.url,
+            trailing = {
+                EntryActions(
+                    editLabel = stringResource(R.string.ui_edit),
+                    deleteLabel = stringResource(R.string.ui_delete),
+                    onEdit = onEdit,
+                    onDelete = onDelete,
+                )
+            },
+        )
+        Column(
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Column {
-                    Row(verticalAlignment = Alignment.Top) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                source.label,
-                                style = MaterialTheme.typography.titleMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                StatusChip(
+                    text = if (source.enabled) "Enabled" else "Paused",
+                )
+                Text(
+                    buildList {
+                        add("every ${source.intervalMinutes / 60} hours")
+                        if (source.wifiOnly) add("Wi-Fi only")
+                        if (source.chargingOnly) add("charging only")
+                        if (source.lastCheckedAtMillis > 0) {
+                            add(
+                                "checked " +
+                                    Formatting.dateTime(source.lastCheckedAtMillis),
                             )
-                            Text(
-                                source.url,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                        } else {
+                            add("baseline pending")
                         }
-                        StatusChip(
-                            text = if (source.enabled) "Enabled" else "Paused",
-                        )
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        buildList {
-                            add("every ${source.intervalMinutes / 60} hours")
-                            if (source.wifiOnly) add("Wi-Fi only")
-                            if (source.chargingOnly) add("charging only")
-                            if (source.lastCheckedAtMillis > 0) {
-                                add(
-                                    "checked " +
-                                        Formatting.dateTime(source.lastCheckedAtMillis),
-                                )
-                            } else {
-                                add("baseline pending")
-                            }
-                        }.joinToString(" · "),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    if (source.lastError.isNotBlank()) {
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            source.lastError,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.error,
-                            maxLines = 3,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilledTonalButton(onClick = { onEditObservedSource(source.id) }) {
-                            Icon(Icons.Filled.Edit, contentDescription = null)
-                            Spacer(Modifier.width(8.dp))
-                            Text(stringResource(R.string.ui_edit))
-                        }
-                        FilledTonalButton(onClick = { actions.deleteObservedSource(source.id) }) {
-                            Icon(Icons.Filled.Delete, contentDescription = null)
-                            Spacer(Modifier.width(8.dp))
-                            Text(stringResource(R.string.ui_delete))
-                        }
-                    }
-                }
+                    }.joinToString(" · "),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (source.lastError.isNotBlank()) {
+                Text(
+                    source.lastError,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }
@@ -231,7 +255,7 @@ internal fun SettingsStorageSection(
     storageBudgetGb: Int,
     insightsFlow: kotlinx.coroutines.flow.StateFlow<
         com.wyzro.cassandra.feature.downloads.StorageInsights,
-        >,
+    >,
     onShowDeleteDuplicates: () -> Unit,
     actions: SettingsActions,
 ) {
@@ -243,108 +267,127 @@ internal fun SettingsStorageSection(
     val retention = insights.retentionCandidates
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SectionTitle(stringResource(R.string.storage_title))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            StorageStat(
-                label = stringResource(R.string.storage_downloaded),
-                value = if (downloaded == 0L) "0 B" else Formatting.bytes(downloaded),
-                modifier = Modifier.weight(1f),
-            )
-            StorageStat(
-                label = stringResource(R.string.storage_queue_estimate),
-                value = if (queueEstimate == 0L) "0 B" else Formatting.bytes(queueEstimate),
-                modifier = Modifier.weight(1f),
-            )
-            StorageStat(
-                label = stringResource(R.string.storage_reclaim),
-                value = if (reclaimable == 0L) "0 B" else Formatting.bytes(reclaimable),
-                modifier = Modifier.weight(1f),
-            )
-        }
-        if (storageBudgetGb > 0) {
-            val budgetBytes = storageBudgetGb * 1024L * 1024L * 1024L
-            Text(
-                stringResource(
-                    R.string.storage_budget_value,
-                    Formatting.bytes(downloaded),
-                    Formatting.bytes(budgetBytes),
-                ),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            LinearProgressIndicator(
-                progress = {
-                    (downloaded.toFloat() / budgetBytes.toFloat()).coerceIn(0f, 1f)
-                },
-                modifier = Modifier.fillMaxWidth(),
-            )
+        SettingsGroup {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                StorageStat(
+                    label = stringResource(R.string.storage_downloaded),
+                    value = if (downloaded == 0L) "0 B" else Formatting.bytes(downloaded),
+                    modifier = Modifier.weight(1f),
+                )
+                StorageStat(
+                    label = stringResource(R.string.storage_queue_estimate),
+                    value = if (queueEstimate == 0L) "0 B" else Formatting.bytes(queueEstimate),
+                    modifier = Modifier.weight(1f),
+                )
+                StorageStat(
+                    label = stringResource(R.string.storage_reclaim),
+                    value = if (reclaimable == 0L) "0 B" else Formatting.bytes(reclaimable),
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            if (storageBudgetGb > 0) {
+                val budgetBytes = storageBudgetGb * 1024L * 1024L * 1024L
+                Column(
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                ) {
+                    Text(
+                        stringResource(
+                            R.string.storage_budget_value,
+                            Formatting.bytes(downloaded),
+                            Formatting.bytes(budgetBytes),
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    LinearProgressIndicator(
+                        progress = {
+                            (downloaded.toFloat() / budgetBytes.toFloat()).coerceIn(0f, 1f)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        gapSize = 0.dp,
+                        drawStopIndicator = {},
+                    )
+                }
+            }
         }
         if (duplicateGroups.isNotEmpty()) {
-            Text(
+            SectionTitle(
                 stringResource(R.string.duplicates_title),
-                style = MaterialTheme.typography.titleSmall,
-            )
-            Text(
-                stringResource(
+                subtitle = stringResource(
                     R.string.duplicates_body,
                     duplicateGroups.size,
                     Formatting.bytes(reclaimable),
                 ),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            duplicateGroups.take(5).forEach { group ->
-                Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                    Text(
-                        group.keep.title,
-                        style = MaterialTheme.typography.bodyMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        "${group.tasks.size} copies · ${Formatting.bytes(group.reclaimableBytes)}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+            SettingsGroup {
+                duplicateGroups.take(5).forEachIndexed { index, group ->
+                    if (index > 0) SettingDivider()
+                    SettingListRow(
+                        icon = Icons.Filled.ContentCopy,
+                        title = group.keep.title,
+                        subtitle = "${group.tasks.size} copies · ${Formatting.bytes(group.reclaimableBytes)}",
+                        trailing = {},
                     )
                 }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilledTonalButton(onClick = {
-                        duplicateGroups.forEach { group ->
-                            group.removable.forEach {
-                                actions.remove(it.id, false)
-                            }
+                SettingActions {
+                    action { modifier ->
+                        FilledTonalButton(
+                            onClick = {
+                                duplicateGroups.forEach { group ->
+                                    group.removable.forEach {
+                                        actions.remove(it.id, false)
+                                    }
+                                }
+                            },
+                            modifier = modifier,
+                        ) {
+                            Text(stringResource(R.string.duplicates_keep_best), maxLines = 1)
                         }
-                    },
-                    modifier = Modifier.weight(1f).height(48.dp),
-                ) {
-                    Text(stringResource(R.string.duplicates_keep_best), maxLines = 1)
-                }
-                FilledTonalButton(onClick = onShowDeleteDuplicates,
-                    modifier = Modifier.weight(1f).height(48.dp),
-                ) {
-                    Text(stringResource(R.string.duplicates_delete_others), maxLines = 1)
+                    }
+                    action { modifier ->
+                        FilledTonalButton(
+                            onClick = onShowDeleteDuplicates,
+                            modifier = modifier,
+                        ) {
+                            Text(stringResource(R.string.duplicates_delete_others), maxLines = 1)
+                        }
+                    }
                 }
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilledTonalButton(onClick = {
-                    insights.failedIds.forEach { actions.remove(it, false) }
-                },
-                modifier = Modifier.weight(1f).height(48.dp),
-            ) {
-                Text(stringResource(R.string.storage_cleanup_failed), maxLines = 1)
-            }
-            FilledTonalButton(onClick = {
-                    retention.forEach { actions.remove(it.id, false) }
-                },
-                enabled = retention.isNotEmpty(),
-                modifier = Modifier.weight(1f).height(48.dp),
-            ) {
-                Text(
-                    stringResource(R.string.storage_apply_retention) +
-                        if (retention.isNotEmpty()) " (${retention.size})" else "",
-                    maxLines = 1,
-                )
+        SettingsGroup {
+            SettingActions {
+                action { modifier ->
+                    FilledTonalButton(
+                        onClick = {
+                            insights.failedIds.forEach { actions.remove(it, false) }
+                        },
+                        modifier = modifier,
+                    ) {
+                        Text(stringResource(R.string.storage_cleanup_failed), maxLines = 1)
+                    }
+                }
+                action { modifier ->
+                    FilledTonalButton(
+                        onClick = {
+                            retention.forEach { actions.remove(it.id, false) }
+                        },
+                        enabled = retention.isNotEmpty(),
+                        modifier = modifier,
+                    ) {
+                        Text(
+                            stringResource(R.string.storage_apply_retention) +
+                                if (retention.isNotEmpty()) " (${retention.size})" else "",
+                            maxLines = 1,
+                        )
+                    }
+                }
             }
         }
     }

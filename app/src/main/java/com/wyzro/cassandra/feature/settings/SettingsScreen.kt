@@ -14,15 +14,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -33,7 +30,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
@@ -51,6 +47,7 @@ import com.wyzro.cassandra.feature.SettingsState
 import com.wyzro.cassandra.feature.options.DownloadOptionsSaver
 import com.wyzro.cassandra.ui.AdaptivePage
 import com.wyzro.cassandra.ui.PageTopBar
+import com.wyzro.cassandra.ui.SettingsGroup
 
 internal class SettingsActions(
     val updateSettings: ((AppSettings) -> AppSettings) -> Unit,
@@ -77,7 +74,7 @@ internal class SettingsActions(
     val openInstallPermissionSettings: () -> Boolean = { false },
 )
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     viewModel: SettingsRoute,
@@ -196,22 +193,15 @@ fun SettingsScreen(
 
     val normalizedQuery = searchQuery.trim().lowercase()
 
-    val topBarScrollBehavior = androidx.compose.material3.TopAppBarDefaults
-        .exitUntilCollapsedScrollBehavior()
-    val largeTopBar = selectedCategory == null ||
-        selectedCategory == SettingsCategory.APPEARANCE
+    // Every Settings page uses the regular top bar, like the rest of the
+    // app: a large title only pushed the content down on these short pages.
     Scaffold(
-        modifier = if (largeTopBar) {
-            Modifier.nestedScroll(topBarScrollBehavior.nestedScrollConnection)
-        } else {
-            Modifier
-        },
         topBar = {
             SettingsTopBar(
                 selectedCategory = selectedCategory,
                 onBack = onBack,
-                scrollBehavior = if (largeTopBar) topBarScrollBehavior else null,
-            ) { selectedCategoryName = null }
+                onBackToCategories = { selectedCategoryName = null },
+            )
         },
     ) { padding ->
         AdaptivePage(modifier = Modifier.padding(padding)) { layout ->
@@ -226,9 +216,11 @@ fun SettingsScreen(
             if (settingsRecovery is
                 com.wyzro.cassandra.core.settings.SettingsRecoveryState.Corrupt
             ) item {
-                Column(modifier = Modifier.fillMaxWidth()) {
+                SettingsGroup {
                     Column(
-                        modifier = Modifier.padding(vertical = 8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Text(
@@ -238,6 +230,7 @@ fun SettingsScreen(
                         Text(
                             stringResource(R.string.settings_recovery_body),
                             style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(onClick = viewModel::restoreCorruptSettings) {
@@ -450,14 +443,13 @@ fun SettingsScreen(
 internal fun SettingsTopBar(
     selectedCategory: SettingsCategory?,
     onBack: () -> Unit,
-    scrollBehavior: TopAppBarScrollBehavior? = null,
     onBackToCategories: () -> Unit,
 ) {
+    // A category page repeats its one-line summary under the title, so the
+    // user keeps the scope of the page in view while scrolling.
     PageTopBar(
         title = selectedCategory?.let { categoryLabel(it) } ?: stringResource(R.string.cat_settings),
-        large = selectedCategory == null ||
-            selectedCategory == SettingsCategory.APPEARANCE,
-        scrollBehavior = scrollBehavior,
+        subtitle = selectedCategory?.let { categorySubtitle(it) }.orEmpty(),
         navigationIcon = {
             IconButton(
                 onClick = if (selectedCategory != null) onBackToCategories else onBack,

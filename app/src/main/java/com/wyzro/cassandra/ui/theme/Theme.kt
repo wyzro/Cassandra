@@ -240,8 +240,8 @@ private fun ColorScheme.withAmoledSurfaces(seed: Color): ColorScheme {
 /** Spacing scale for page padding, section rhythm, and row gaps. */
 object CassandraSpacing {
     val page = 20.dp
-    val sectionTop = 28.dp
-    val sectionBottom = 8.dp
+    val sectionTop = 24.dp
+    val sectionBottom = 4.dp
     val rowGap = 4.dp
     val itemGap = 12.dp
     val inlineGap = 8.dp
