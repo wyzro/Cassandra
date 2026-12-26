@@ -100,10 +100,18 @@ object DownloadRetryPolicy {
         finalRetry: Boolean,
     ): DownloadSpec {
         val selector = current.options.formatSelector
-        val selectorStillValid = selector.isBlank() ||
+        // Only literal format IDs joined by '+' can be validated
+        // against the fresh format list. Expression selectors
+        // (bv*/ba/b, [height<=...], fallbacks) are preserved until
+        // the final retry instead of being cleared immediately.
+        val literalParts = selector.split('+').map { it.trim() }
+        val literalSelector = literalParts.all { part ->
+            part.matches(Regex("^[A-Za-z0-9_-]+$"))
+        }
+        val selectorStillValid = selector.isBlank() || !literalSelector ||
             fresh.formats.any { it.formatId == selector } ||
-            selector.split('+').all { part ->
-                fresh.formats.any { it.formatId == part.trim() }
+            literalParts.all { part ->
+                fresh.formats.any { it.formatId == part }
             }
         return current.copy(
             url = fresh.webpageUrl.ifBlank { current.url },

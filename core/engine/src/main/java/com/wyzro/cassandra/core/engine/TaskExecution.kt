@@ -157,7 +157,18 @@ internal class TaskExecution(
                 taskId,
                 effectiveSpec.options.filenameTemplate,
             )
+            if (registry.desiredTerminalStatus[taskId] != null) {
+                // Pause/cancel landed while metadata was refreshed.
+                controls.finishDesired(taskId)
+                return
+            }
             val music = postProcessor.prepareMusic(taskId, effectiveSpec, tempDirectory)
+            if (registry.desiredTerminalStatus[taskId] != null) {
+                // Pause/cancel landed during music preparation, which
+                // runs no engine process the controls could destroy.
+                controls.finishDesired(taskId)
+                return
+            }
             val (result, currentSpec) = downloadWithRetries(
                 taskId = taskId,
                 spec = effectiveSpec,
@@ -592,6 +603,17 @@ internal class TaskExecution(
             )
         }
         val completedSpec = currentSpec.copy(title = resolvedTitle)
+        if (registry.desiredTerminalStatus[taskId] == TaskStatus.PAUSED) {
+            // Pause landed during the copy. Unlike cancel, pause wrote
+            // no intermediate status, so it cannot win the commit race
+            // below on its own: roll the published copies back and keep
+            // the task-directory files for resume.
+            withContext(NonCancellable) {
+                rollbackPublishedQuietly(taskId, publishedFiles)
+            }
+            localThumbnails.delete(taskId)
+            return false
+        }
         val now = System.currentTimeMillis()
         val completed = stateStore.updateIfStatus(
             taskId,
@@ -696,6 +718,39 @@ internal class TaskExecution(
             controls.finishDesired(taskId)
             return
         }
+        val engineStuck = error is EngineExecutionException &&
+            "update is stuck" in error.output.lowercase()
+        if (engineStuck) {
+            // The engine update thread is hung; every later task would
+            // fail the same way. Hold this task INTERRUPTED (resumable
+            // after restart) instead of burning it as FAILED.
+            val stuckMessage =
+                "The download engine update is stuck. " +
+                    "Restart Cassandra, then resume this download."
+            stateStore.updateIfStatus(
+                taskId,
+                setOf(TaskStatus.RUNNING, TaskStatus.PROBING),
+            ) {
+                it.copy(
+                    status = TaskStatus.INTERRUPTED.name,
+                    phase = DownloadPhase.QUEUED.name,
+                    processId = "",
+                    speedBytesPerSecond = 0,
+                    etaSeconds = 0,
+                    errorKind = ErrorKind.UNKNOWN.name,
+                    errorMessage = stuckMessage,
+                )
+            }
+            log(taskId, "warning", stuckMessage, spec.incognito)
+            return
+        }
+        val freshSettings = try {
+            currentSettings()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            settings
+        }
         val classified = when {
             error.isProgrammingError() -> ClassifiedError(
                 kind = ErrorKind.UNKNOWN,
@@ -712,8 +767,8 @@ internal class TaskExecution(
         val shouldRetry = DownloadRetryPolicy.shouldAutoRetry(
             classified = classified,
             attempt = attempt,
-            autoRetryEnabled = settings.autoRetry,
-            maxAutoRetries = settings.maxAutoRetries,
+            autoRetryEnabled = freshSettings.autoRetry,
+            maxAutoRetries = freshSettings.maxAutoRetries,
             stopRequested = registry.desiredTerminalStatus[taskId] != null,
         )
         if (shouldRetry) {
@@ -768,7 +823,7 @@ internal class TaskExecution(
             )
             return
         }
-        if (failTask(latest, classified) && settings.notificationsEnabled) {
+        if (failTask(latest, classified) && freshSettings.notificationsEnabled) {
             database.downloadTasks().getById(taskId)?.let(notifications::showFailed)
         }
     }

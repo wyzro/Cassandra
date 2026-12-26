@@ -6,6 +6,7 @@ import com.wyzro.cassandra.core.model.DownloadSpec
 import com.wyzro.cassandra.core.model.EngineResult
 import com.wyzro.cassandra.core.model.LyricsMode
 import java.io.File
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -35,9 +36,13 @@ internal class DownloadPostProcessor(
         return withContext(Dispatchers.IO) {
             var lyrics: LyricsResult? = null
             if (wantsLyrics) {
-                lyrics = runCatching {
+                lyrics = try {
                     lyricsFetcher.fetch(LyricsQuery.fromSpec(spec))
-                }.getOrNull()
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    null
+                }
                 if (lyrics != null) {
                     log(
                         taskId,
@@ -56,9 +61,13 @@ internal class DownloadPostProcessor(
             }
             var coverFile: File? = null
             if (wantsCover) {
-                coverFile = runCatching {
+                coverFile = try {
                     CoverArt.download(options.coverArtUrl, tempDirectory)
-                }.getOrNull()
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    null
+                }
                 if (coverFile == null) {
                     log(
                         taskId,

@@ -58,6 +58,9 @@ object CommandBuilder {
         addCommonNetworkArguments(arguments, options)
         addAuthenticationArguments(arguments, options, cookieFile, potProvider)
         addRuntimeArguments(arguments, options)
+        // The library appends the URL after these tokens; "--" stops
+        // a URL starting with "-" from being parsed as an option.
+        arguments += "--"
         return arguments
     }
 
@@ -97,6 +100,7 @@ object CommandBuilder {
             addAuthenticationArguments(arguments, options, context.cookieFile, context.potProvider)
             addRuntimeArguments(arguments, options)
             arguments += custom
+            arguments += "--"
             return arguments
         }
 
@@ -253,6 +257,7 @@ object CommandBuilder {
             Arguments.validateCustomArguments(custom)?.let { throw IllegalArgumentException(it) }
             arguments += custom
         }
+        arguments += "--"
         return arguments
     }
 
@@ -351,6 +356,14 @@ object CommandBuilder {
         if (options.writeComments) arguments += "--write-comments"
         if (options.embedInfoJson && options.mode == DownloadMode.VIDEO) {
             arguments += "--embed-info-json"
+        }
+        // Info JSON can carry signed URLs and http_headers; strip them
+        // by default. A user --no-clean-info-json in custom arguments
+        // is appended later and still wins.
+        if (options.writeInfoJson || options.writeComments ||
+            (options.embedInfoJson && options.mode == DownloadMode.VIDEO)
+        ) {
+            arguments += "--clean-info-json"
         }
         if (options.writePlaylistMetafiles) arguments += "--write-playlist-metafiles"
         when (options.writeLinkFormat.trim().lowercase()) {

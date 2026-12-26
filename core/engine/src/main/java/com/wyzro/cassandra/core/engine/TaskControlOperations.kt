@@ -135,7 +135,9 @@ internal class TaskControlOperations(
                 scheduledAtMillis = 0,
                 errorKind = ErrorKind.NONE.name,
                 errorMessage = "",
-                attemptCount = if (it.status == TaskStatus.FAILED.name) 0 else it.attemptCount,
+                // A manual resume starts a fresh retry budget; claim
+                // increments alone must not consume it across pauses.
+                attemptCount = 0,
             )
         }
         if (updated != null) {

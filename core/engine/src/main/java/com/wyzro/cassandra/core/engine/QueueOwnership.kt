@@ -92,6 +92,10 @@ internal class QueueOwnership(
 ) {
     private val queueMutex = Mutex()
     private val queueStateLock = Any()
+
+    private companion object {
+        const val MAX_SETTINGS_RETRY_DELAY_MILLIS = 30_000L
+    }
     private val queueHalted = AtomicBoolean(false)
 
     // Guarded by queueStateLock so the last-owner decrement and the
@@ -264,13 +268,34 @@ internal class QueueOwnership(
      * last scheduled task removes it, so no stale worker remains.
      */
     suspend fun refreshQueueWakeup() {
+        // An active owner rechecks the queue on every generation bump
+        // and schedules the wakeup itself when it exits (DRAINED and
+        // BLOCKED paths). Enqueuing here would replace the running
+        // scheduled worker and strand its tasks as INTERRUPTED.
+        val owned = synchronized(queueStateLock) { queueOwners > 0 }
+        if (owned) return
+        scheduleQueueWakeup()
+    }
+
+    private suspend fun scheduleQueueWakeup() {
         val scheduler = wakeupScheduler ?: return
         val next = database.downloadTasks().nextScheduledAtMillis()
         if (next == null) {
             wakeupCanceler?.invoke()
         } else {
             val needs = database.downloadTasks().queueConstraintNeeds()
-            scheduler(next, needs.needsWifi, needs.needsCharging)
+            val meteredAllowed = try {
+                currentSettings().meteredAllowed
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                true
+            }
+            scheduler(
+                next,
+                needs.needsWifi || !meteredAllowed,
+                needs.needsCharging,
+            )
         }
     }
 
@@ -335,6 +360,9 @@ internal class QueueOwnership(
                     continue
                 }
                 if (database.downloadTasks().countQueued() == 0) {
+                    // Future SCHEDULED work may remain: leave exactly
+                    // one persistent wakeup for it before exiting.
+                    scheduleQueueWakeup()
                     return QueueOutcome.DRAINED
                 }
                 // Queued work remains but constraints block it. Register a
@@ -344,7 +372,7 @@ internal class QueueOwnership(
                 val needs = database.downloadTasks().queueConstraintNeeds()
                 wakeupScheduler?.invoke(
                     System.currentTimeMillis(),
-                    needs.needsWifi,
+                    needs.needsWifi || !settings.meteredAllowed,
                     needs.needsCharging,
                 )
                 return QueueOutcome.BLOCKED
@@ -518,14 +546,19 @@ internal class QueueOwnership(
         settings: Flow<AppSettings>,
         retryDelayMillis: Long = 1_000,
     ) {
+        var retryDelay = retryDelayMillis
         while (true) {
             try {
-                settings.distinctUntilChanged().collect { notifyQueueChanged() }
+                settings.distinctUntilChanged().collect {
+                    retryDelay = retryDelayMillis
+                    notifyQueueChanged()
+                }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
                 recordBackgroundError(error.redactedMessage())
-                delay(retryDelayMillis)
+                delay(retryDelay)
+                retryDelay = (retryDelay * 2).coerceAtMost(MAX_SETTINGS_RETRY_DELAY_MILLIS)
             }
         }
     }
@@ -604,9 +637,13 @@ internal class QueueOwnership(
             hasInternet = capabilities?.hasCapability(
                 NetworkCapabilities.NET_CAPABILITY_INTERNET,
             ) == true,
-            wifiAvailable = capabilities?.hasTransport(
-                NetworkCapabilities.TRANSPORT_WIFI,
-            ) == true,
+            // wifiOnly also accepts Ethernet: WorkManager's UNMETERED
+            // constraint already allows it, and rejecting it here only
+            // caused wakeup loops on unmetered wired networks.
+            wifiAvailable = capabilities?.let {
+                it.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+                    it.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+            } == true,
             metered = capabilities?.hasCapability(
                 NetworkCapabilities.NET_CAPABILITY_NOT_METERED,
             ) != true,

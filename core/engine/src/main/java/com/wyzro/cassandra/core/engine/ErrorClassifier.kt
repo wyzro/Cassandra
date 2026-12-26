@@ -145,6 +145,12 @@ object ErrorClassifier {
         }
         val lower = sample.lowercase()
         return when {
+            "update is stuck" in lower -> ClassifiedError(
+                kind = ErrorKind.UNKNOWN,
+                message = "The download engine update is stuck. " +
+                    "Restart Cassandra, then resume this download.",
+                technicalDetail = detail,
+            )
             "drm" in lower && ("protected" in lower || "not supported" in lower) -> ClassifiedError(
                 kind = ErrorKind.DRM,
                 message = "This media is DRM protected and cannot be downloaded.",
@@ -153,7 +159,7 @@ object ErrorClassifier {
             "cookies are no longer valid" in lower ||
                 "cookies have expired" in lower ||
                 "invalid cookies" in lower ||
-                "cookie" in lower && "rotated" in lower -> ClassifiedError(
+                ("cookie" in lower && "rotated" in lower) -> ClassifiedError(
                 kind = ErrorKind.COOKIE_INVALID,
                 message = "The saved cookie session is no longer valid. Sign in again or import fresh cookies.",
                 technicalDetail = detail,
@@ -173,7 +179,8 @@ object ErrorClassifier {
             )
             "po token" in lower || "po_token" in lower || "proof of origin" in lower -> ClassifiedError(
                 kind = ErrorKind.PO_TOKEN_REQUIRED,
-                message = "The site requires a PO token for this request. Add a valid token in advanced options or update the engine.",
+                message = "The site requires a PO token for this request. " +
+                    "Add a valid token in advanced options or update the engine.",
                 technicalDetail = detail,
                 needsEngineUpdate = true,
             )
@@ -182,20 +189,40 @@ object ErrorClassifier {
                 "captcha" in lower ||
                 "unusual traffic" in lower -> ClassifiedError(
                 kind = ErrorKind.BOT_CHECK,
-                message = "The site is challenging automated access. Try again later, use cookies, or update the engine.",
+                message = "The site is challenging automated access. " +
+                    "Try again later, use cookies, or update the engine.",
                 technicalDetail = detail,
                 retryable = true,
                 needsCookies = true,
                 needsEngineUpdate = true,
             )
+            // Strong transient network signatures win over the broad
+            // JS/post-processing substring matches below: a timeout
+            // that merely mentions ffmpeg or the challenge solver is
+            // still a network failure worth backing off for.
+            "signature solving failed" !in lower &&
+                "n challenge solving failed" !in lower &&
+                ("timed out" in lower || "timeout" in lower ||
+                    "connection reset" in lower ||
+                    "connection refused" in lower ||
+                    "temporary failure in name resolution" in lower ||
+                    "network is unreachable" in lower ||
+                    "failed to establish a new connection" in lower ||
+                    "name or service not known" in lower) -> ClassifiedError(
+                kind = ErrorKind.NETWORK,
+                message = "A network error interrupted the download. Cassandra can retry it.",
+                technicalDetail = detail,
+                retryable = true,
+            )
             "found 0 n function" in lower ||
                 "n challenge solving failed" in lower ||
                 "signature solving failed" in lower ||
                 "only images are available" in lower ||
-                "error solving" in lower && "challenge" in lower ||
+                ("error solving" in lower && "challenge" in lower) ||
                 "javascript runtime" in lower ||
                 "js runtime" in lower ||
-                "quickjs" in lower && ("not found" in lower || "failed" in lower || "error" in lower) ||
+                ("quickjs" in lower &&
+                    ("not found" in lower || "failed" in lower || "error" in lower)) ||
                 "challenge solver" in lower -> ClassifiedError(
                 kind = ErrorKind.JS_RUNTIME,
                 message = "The JavaScript challenge solver failed. Update the download engine and retry.",
@@ -210,7 +237,8 @@ object ErrorClassifier {
             )
             "http error 403" in lower || "403 forbidden" in lower -> ClassifiedError(
                 kind = ErrorKind.FORBIDDEN,
-                message = "The media URL was rejected even after re-analyzing. The link may need cookies or a different format.",
+                message = "The media URL was rejected even after re-analyzing. " +
+                    "The link may need cookies or a different format.",
                 technicalDetail = detail,
                 needsCookies = true,
             )
@@ -239,15 +267,15 @@ object ErrorClassifier {
             )
             "unable to extract" in lower ||
                 "failed to extract" in lower ||
-                "signature" in lower && "failed" in lower ||
-                "player" in lower && "failed" in lower -> ClassifiedError(
+                ("signature" in lower && "failed" in lower) ||
+                ("player" in lower && "failed" in lower) -> ClassifiedError(
                 kind = ErrorKind.EXTRACTOR,
                 message = "The site extractor failed. Updating the download engine may fix it.",
                 technicalDetail = detail,
                 needsEngineUpdate = true,
             )
-            "ffmpeg" in lower && ("error" in lower || "failed" in lower) ||
-                "postprocessing" in lower && "failed" in lower ||
+            ("ffmpeg" in lower && ("error" in lower || "failed" in lower)) ||
+                ("postprocessing" in lower && "failed" in lower) ||
                 "conversion failed" in lower -> ClassifiedError(
                 kind = ErrorKind.POST_PROCESSING,
                 message = "Downloaded streams could not be processed into the selected format.",

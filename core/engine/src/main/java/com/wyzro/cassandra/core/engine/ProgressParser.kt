@@ -11,11 +11,16 @@ object ProgressParser {
         if (trimmed.startsWith(CommandBuilder.PROGRESS_PREFIX)) {
             val values = trimmed.removePrefix(CommandBuilder.PROGRESS_PREFIX).split('|')
             val downloaded = values.getOrNull(0)?.toLongOrNull() ?: previous.downloadedBytes
+            // A new stream restarts the byte counter; the previous
+            // stream's total no longer describes progress.
+            val streamSwitched = downloaded < previous.downloadedBytes
             val total = values.getOrNull(1)?.toLongOrNull()?.takeIf { it > 0 }
                 ?: values.getOrNull(2)?.toLongOrNull()?.takeIf { it > 0 }
-                ?: previous.totalBytes
-            val speed = values.getOrNull(3)?.toDoubleOrNull()?.toLong() ?: previous.speedBytesPerSecond
-            val eta = values.getOrNull(4)?.toLongOrNull() ?: previous.etaSeconds
+                ?: if (streamSwitched) 0 else previous.totalBytes
+            // NA means yt-dlp currently has no speed/ETA sample; showing
+            // the previous stream's values would be stale.
+            val speed = values.getOrNull(3)?.toDoubleOrNull()?.toLong() ?: 0
+            val eta = values.getOrNull(4)?.toLongOrNull() ?: 0
             val percent = if (total > 0) {
                 (downloaded.toDouble() / total.toDouble() * 100.0).toFloat()
             } else {
@@ -34,7 +39,8 @@ object ProgressParser {
 
         val lower = trimmed.lowercase()
         val phase = when {
-            "merging formats" in lower || "merging" in lower && "ffmpeg" in lower -> DownloadPhase.MERGING
+            "merging formats" in lower ||
+                ("merging" in lower && "ffmpeg" in lower) -> DownloadPhase.MERGING
             "extracting audio" in lower || "extractaudio" in lower -> DownloadPhase.EXTRACTING_AUDIO
             "embedding" in lower || "embedthumbnail" in lower || "embedsubtitle" in lower -> DownloadPhase.EMBEDDING
             "post-process" in lower || "postprocess" in lower || "[ffmpeg]" in lower -> DownloadPhase.POST_PROCESSING
