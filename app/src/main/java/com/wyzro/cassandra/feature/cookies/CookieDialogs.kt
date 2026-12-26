@@ -262,15 +262,24 @@ internal fun CookieProfileRow(
                     ) {
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.ui_sign_in_again)) },
-                            onClick = { menuExpanded = false; onSignInAgain() },
+                            onClick = {
+                                menuExpanded = false
+                                onSignInAgain()
+                            },
                         )
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.ui_export)) },
-                            onClick = { menuExpanded = false; onExport() },
+                            onClick = {
+                                menuExpanded = false
+                                onExport()
+                            },
                         )
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.ui_delete)) },
-                            onClick = { menuExpanded = false; onDelete() },
+                            onClick = {
+                                menuExpanded = false
+                                onDelete()
+                            },
                         )
                     }
                 }
