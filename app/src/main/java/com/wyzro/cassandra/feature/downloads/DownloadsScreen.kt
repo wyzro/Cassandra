@@ -1,6 +1,7 @@
 package com.wyzro.cassandra.feature.downloads
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -56,6 +57,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -305,6 +307,9 @@ fun DownloadsScreen(
                                     }
                                 },
                                 selected = selectedTab == tab,
+                                // Tonal split instead of a hard outline
+                                // around and between the segments.
+                                border = BorderStroke(0.dp, Color.Transparent),
                                 label = {
                                     Text(
                                         stringResource(
