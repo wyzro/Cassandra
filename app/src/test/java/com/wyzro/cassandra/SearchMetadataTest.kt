@@ -177,4 +177,56 @@ class SearchMetadataTest {
         assertEquals("Full", entry.title)
         assertEquals("Artist", entry.uploader)
     }
+
+    @Test
+    fun enrichmentRetriesUntilSuccessAndCaches() = runTest {
+        val entry = PlaylistEntry(
+            id = "retryVideo1",
+            title = "Song",
+            url = "https://music.youtube.com/watch?v=retryVideo1",
+            thumbnailUrl = "https://i.ytimg.com/vi/retryVideo1/hqdefault.jpg",
+        )
+        var attempts = 0
+        val enriched = SearchMetadataEnricher.enrich(
+            SearchSource.YOUTUBE_MUSIC,
+            listOf(entry),
+        ) { _, _ ->
+            attempts++
+            if (attempts < 3) {
+                null
+            } else {
+                """{"author_name":"Artist","thumbnail_url":"https://example.com/c.jpg"}"""
+            }
+        }.single()
+        assertEquals(3, attempts)
+        assertEquals("Artist", enriched.uploader)
+        val cached = SearchMetadataEnricher.enrich(
+            SearchSource.YOUTUBE_MUSIC,
+            listOf(entry),
+        ) { _, _ ->
+            attempts++
+            null
+        }.single()
+        assertEquals(3, attempts)
+        assertEquals("Artist", cached.uploader)
+    }
+
+    @Test
+    fun enrichmentFailureIsBoundedAndKeepsEntry() = runTest {
+        val entry = PlaylistEntry(
+            id = "BVfailcase1",
+            title = "Untitled",
+            url = "https://www.bilibili.com/video/BVfailcase1",
+        )
+        var attempts = 0
+        val result = SearchMetadataEnricher.enrich(
+            SearchSource.BILIBILI,
+            listOf(entry),
+        ) { _, _ ->
+            attempts++
+            null
+        }.single()
+        assertEquals(3, attempts)
+        assertEquals(entry, result)
+    }
 }

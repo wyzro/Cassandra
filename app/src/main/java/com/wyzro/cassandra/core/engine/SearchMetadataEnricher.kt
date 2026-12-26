@@ -12,6 +12,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -31,6 +32,9 @@ internal object SearchMetadataEnricher {
     private val json = Json { ignoreUnknownKeys = true }
     private const val MAX_BODY_BYTES = 256L * 1024
     private const val TIMEOUT_MILLIS = 5_000
+    private const val MAX_ATTEMPTS = 3
+    private const val MAX_CACHED = 256
+    private val cache = LinkedHashMap<String, PlaylistEntry>()
 
     suspend fun enrich(
         source: SearchSource,
@@ -45,19 +49,48 @@ internal object SearchMetadataEnricher {
         return coroutineScope {
             entries.map { entry ->
                 async {
+                    val key = cacheKey(source, entry)
+                    cached(key)?.let { return@async it }
                     semaphore.withPermit {
                         withContext(dispatcher) {
-                            try {
-                                enrichEntry(source, entry, fetch)
-                            } catch (error: CancellationException) {
-                                throw error
-                            } catch (_: Exception) {
-                                entry
+                            var result = entry
+                            for (attempt in 1..MAX_ATTEMPTS) {
+                                result = try {
+                                    enrichEntry(source, result, fetch)
+                                } catch (error: CancellationException) {
+                                    throw error
+                                } catch (_: Exception) {
+                                    result
+                                }
+                                if (isComplete(result)) break
+                                if (attempt < MAX_ATTEMPTS) {
+                                    delay(300L * attempt)
+                                }
                             }
+                            if (isComplete(result)) store(key, result)
+                            result
                         }
                     }
                 }
             }.awaitAll()
+        }
+    }
+
+    private fun isComplete(entry: PlaylistEntry): Boolean =
+        entry.title.isNotBlank() && entry.title != "Untitled" &&
+            entry.uploader.isNotBlank() && entry.thumbnailUrl.isNotBlank()
+
+    private fun cacheKey(source: SearchSource, entry: PlaylistEntry): String =
+        source.name + ":" + entry.id.ifBlank { entry.url }
+
+    @Synchronized
+    private fun cached(key: String): PlaylistEntry? = cache[key]
+
+    @Synchronized
+    private fun store(key: String, entry: PlaylistEntry) {
+        cache[key] = entry
+        while (cache.size > MAX_CACHED) {
+            cache.remove(cache.keys.first())
         }
     }
 
