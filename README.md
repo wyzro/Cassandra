@@ -7,7 +7,7 @@
 </div>
 
 > [!WARNING]
-> **Cassandra is an unofficial app and is not affiliated with yt-dlp, YouTube, or any other site it can download from.** Only download content you have the right to save, and respect copyright and each site's terms. How you use the app is your responsibility.
+> **Cassandra is not affiliated with yt-dlp, YouTube, or any other site it can download from.** Only download content you have the right to save, and respect copyright and each site's terms. How you use the app is your responsibility.
 
 Cassandra is an Android media downloader powered by yt-dlp. Paste a link, choose the format and quality, and save video, audio, or subtitles to your device.
 
@@ -21,16 +21,6 @@ Cassandra is an Android media downloader powered by yt-dlp. Paste a link, choose
 - Queue with pause, resume, retry, and scheduling
 - Cookie profiles for sites that need sign-in
 - Lyrics, metadata editing, trimming, and other finishing touches
-
-## Screenshots
-
-| Home | Search | Downloads |
-| --- | --- | --- |
-| <img src="docs/screenshots/home.png" width="260" alt="Home with unified search field"> | <img src="docs/screenshots/search.png" width="260" alt="Search with provider chips and recent searches"> | <img src="docs/screenshots/downloads.png" width="260" alt="Download queue with progress"> |
-
-| History | Settings | About |
-| --- | --- | --- |
-| <img src="docs/screenshots/history.png" width="260" alt="Completed downloads in history"> | <img src="docs/screenshots/settings.png" width="260" alt="Settings"> | <img src="docs/screenshots/about.png" width="260" alt="About Cassandra"> |
 
 ## Download
 
