@@ -1,0 +1,71 @@
+# Overlay on the default configuration (buildUponDefaultConfig).
+# Correctness-oriented rule sets stay on; complexity thresholds and
+# formatting rules that ktlint already covers stay off. Existing
+# findings are recorded in the per-module baseline files, so new
+# findings fail the build.
+complexity:
+  active: false
+
+coroutines:
+  InjectDispatcher:
+    active: false
+
+naming:
+  FunctionNaming:
+    active: false
+  MatchingDeclarationName:
+    active: false
+
+style:
+  AbstractClassCanBeConcreteClass:
+    active: false
+  AbstractClassCanBeInterface:
+    active: false
+  DestructuringDeclarationWithTooManyEntries:
+    active: false
+  ExplicitCollectionElementAccessMethod:
+    active: false
+  ExplicitItLambdaMultipleParameters:
+    active: false
+  ExplicitItLambdaParameter:
+    active: false
+  ForbiddenComment:
+    active: false
+  FunctionOnlyReturningConstant:
+    active: false
+  LoopWithTooManyJumpStatements:
+    active: false
+  MagicNumber:
+    active: false
+  MaxLineLength:
+    active: false
+  MayBeConstant:
+    active: false
+  ModifierOrder:
+    active: false
+  NestedClassesVisibility:
+    active: false
+  NewLineAtEndOfFile:
+    active: false
+  OptionalAbstractKeyword:
+    active: false
+  ProtectedMemberInFinalClass:
+    active: false
+  RedundantConstructorKeyword:
+    active: false
+  ReturnCount:
+    active: false
+  SerialVersionUIDInSerializableClass:
+    active: false
+  StringShouldBeRawString:
+    active: false
+  ThrowsCount:
+    active: false
+  UnnecessaryBracesAroundTrailingLambda:
+    active: false
+  UnnecessaryInheritance:
+    active: false
+  UseArrayLiteralsInAnnotations:
+    active: false
+  UtilityClassWithPublicConstructor:
+    active: false

@@ -14,7 +14,7 @@ import com.wyzro.cassandra.core.engine.CommandBuilder
 import com.wyzro.cassandra.core.engine.CommandContext
 import com.wyzro.cassandra.core.engine.DownloadRetryPolicy
 import com.wyzro.cassandra.core.engine.PotPluginInstaller
-import com.wyzro.cassandra.core.engine.PotProviderInjection
+import com.wyzro.cassandra.core.model.PotProviderInjection
 import com.wyzro.cassandra.core.engine.PotProviderPolicy
 import com.wyzro.cassandra.core.engine.PotProviderUrl
 import com.wyzro.cassandra.core.model.ClassifiedError

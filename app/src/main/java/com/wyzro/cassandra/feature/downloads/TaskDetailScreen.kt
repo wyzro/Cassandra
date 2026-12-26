@@ -89,7 +89,7 @@ import androidx.compose.ui.unit.dp
 import com.wyzro.cassandra.R
 import com.wyzro.cassandra.core.model.DownloadSpec
 import com.wyzro.cassandra.core.util.Formatting
-import com.wyzro.cassandra.feature.CassandraViewModel
+import com.wyzro.cassandra.feature.TaskDetailRoute
 import com.wyzro.cassandra.ui.AdaptivePage
 import com.wyzro.cassandra.ui.EmptyState
 import com.wyzro.cassandra.ui.MediaThumbnail
@@ -116,7 +116,7 @@ internal class TaskDetailActions(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TaskDetailScreen(
-    viewModel: CassandraViewModel,
+    viewModel: TaskDetailRoute,
     taskId: String,
     onBack: () -> Unit,
     onOpenCookieProfiles: () -> Unit,
@@ -157,11 +157,7 @@ fun TaskDetailScreen(
                 "${Formatting.dateTime(log.createdAtMillis)} [${log.level}] ${log.message}"
             }
             scope.launch {
-                withContext(Dispatchers.IO) {
-                    context.contentResolver.openOutputStream(uri, "w")?.bufferedWriter()?.use {
-                        it.write(text)
-                    }
-                }
+                viewModel.exportLog(uri.toString(), text)
                 viewModel.showMessage(resources.getString(R.string.ui_task_log_exported))
             }
         }

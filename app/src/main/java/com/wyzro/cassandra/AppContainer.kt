@@ -20,7 +20,9 @@ import com.wyzro.cassandra.core.domain.BackupManager
 import com.wyzro.cassandra.core.engine.DownloadManager
 import com.wyzro.cassandra.core.engine.ProbeParser
 import com.wyzro.cassandra.core.engine.YtDlpEngine
+import com.wyzro.cassandra.core.model.SecretProtection
 import com.wyzro.cassandra.core.security.CookieVault
+import com.wyzro.cassandra.core.security.SecretVault
 import com.wyzro.cassandra.core.security.PrivacyMigration
 import com.wyzro.cassandra.core.security.SharedPreferencesPrivacyMigrationFlagStore
 import com.wyzro.cassandra.core.settings.SettingsStore
@@ -47,11 +49,15 @@ class AppContainer(context: Context) {
 
     val database: CassandraDatabase = cassandraDatabase(appContext)
 
+    val secretVault: SecretVault = SecretVault.keystore().also {
+        SecretProtection.protector = it
+    }
     val settingsStore = SettingsStore(appContext, json)
     val privacyMigration = PrivacyMigration(
         database,
         settingsStore,
         json,
+        secretVault,
         SharedPreferencesPrivacyMigrationFlagStore(appContext),
     )
     val cookieVault = CookieVault(appContext, database.cookieProfiles(), json)
@@ -86,13 +92,13 @@ class AppContainer(context: Context) {
         settings = SettingsRepositoryAdapter(settingsStore),
         tasks = TaskRepositoryAdapter(appContext, database, storagePublisher, json),
         cookies = CookieRepositoryAdapter(cookieVault),
-        templates = TemplateRepositoryAdapter(database, json),
+        templates = TemplateRepositoryAdapter(database, json, secretVault),
         observedSources = ObservedSourceRepositoryAdapter(database, json),
         engine = EngineGatewayAdapter(engine),
         downloads = DownloadGatewayAdapter(downloadManager),
         backupManager = BackupManager(
             settings = SettingsRepositoryAdapter(settingsStore),
-            templates = TemplateRepositoryAdapter(database, json),
+            templates = TemplateRepositoryAdapter(database, json, secretVault),
             observedSources = ObservedSourceRepositoryAdapter(database, json),
             json = json,
         ),

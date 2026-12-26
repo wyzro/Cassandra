@@ -23,7 +23,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.wyzro.cassandra.core.engine.SponsorSegment
+import com.wyzro.cassandra.core.model.SponsorSegment
 import com.wyzro.cassandra.core.model.CropAspect
 import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.model.ThemeMode

@@ -12,6 +12,8 @@ import com.wyzro.cassandra.core.model.DownloadSpec
 import com.wyzro.cassandra.core.model.TaskStatus
 import com.wyzro.cassandra.core.security.AesGcmSecretCipher
 import com.wyzro.cassandra.core.security.CookieVault
+import com.wyzro.cassandra.core.model.SecretProtection
+import com.wyzro.cassandra.core.model.SecretProtector
 import com.wyzro.cassandra.core.security.SecretVault
 import com.wyzro.cassandra.core.settings.AppSettings
 import com.wyzro.cassandra.core.settings.SettingsStore
@@ -47,10 +49,15 @@ class TaskRemovalTest {
     private lateinit var database: CassandraDatabase
     private lateinit var manager: DownloadManager
 
+    private lateinit var secretVault: SecretVault
+    private var previousProtector: SecretProtector? = null
+
     @Before
     fun setUp() {
         val key = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
-        SecretVault.cipher = AesGcmSecretCipher { key }
+        secretVault = SecretVault(AesGcmSecretCipher { key })
+        previousProtector = SecretProtection.protector
+        SecretProtection.protector = secretVault
         context = ApplicationProvider.getApplicationContext()
         database = Room.inMemoryDatabaseBuilder(context, CassandraDatabase::class.java)
             .allowMainThreadQueries()
@@ -76,7 +83,7 @@ class TaskRemovalTest {
     @After
     fun tearDown() {
         database.close()
-        SecretVault.cipher = SecretVault.keystoreCipher()
+        SecretProtection.protector = previousProtector
     }
 
     private fun spec() = DownloadSpec(

@@ -1,5 +1,8 @@
 package com.wyzro.cassandra.core.security
 
+import com.wyzro.cassandra.core.model.CookieImportPreview
+import com.wyzro.cassandra.core.model.CookieRecord
+
 import android.content.Context
 import android.util.Base64
 import com.wyzro.cassandra.core.data.CookieProfileDao
@@ -12,7 +15,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
@@ -20,18 +22,6 @@ import java.util.UUID
 import javax.crypto.Cipher
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
-
-@Serializable
-data class CookieRecord(
-    val domain: String,
-    val includeSubdomains: Boolean = true,
-    val path: String = "/",
-    val secure: Boolean = true,
-    val expiresAtSeconds: Long = 0,
-    val name: String,
-    val value: String,
-    val httpOnly: Boolean = false,
-)
 
 data class CookieProfileSummary(
     val id: String,
@@ -46,12 +36,6 @@ data class CookieProfileSummary(
     val createdAtMillis: Long,
     val updatedAtMillis: Long,
     val lastValidatedAtMillis: Long,
-)
-
-data class CookieImportPreview(
-    val records: List<CookieRecord>,
-    val domains: List<String>,
-    val earliestExpiryMillis: Long,
 )
 
 object NetscapeCookies {

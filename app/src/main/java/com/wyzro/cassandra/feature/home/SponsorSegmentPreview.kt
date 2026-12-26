@@ -25,7 +25,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.wyzro.cassandra.R
-import com.wyzro.cassandra.core.engine.SponsorSegment
+import com.wyzro.cassandra.core.model.SponsorSegment
 import com.wyzro.cassandra.ui.SectionTitle
 import java.util.Locale
 

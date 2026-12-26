@@ -69,7 +69,7 @@ import com.wyzro.cassandra.core.model.TaskSummary
 import com.wyzro.cassandra.core.settings.AppSettings
 import com.wyzro.cassandra.core.util.Formatting
 import com.wyzro.cassandra.core.util.LibraryInsights
-import com.wyzro.cassandra.feature.CassandraViewModel
+import com.wyzro.cassandra.feature.DownloadsRoute
 import com.wyzro.cassandra.ui.AdaptiveLayout
 import com.wyzro.cassandra.ui.DropdownField
 import com.wyzro.cassandra.ui.StockSearchField
@@ -107,7 +107,7 @@ internal class DownloadsActions(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DownloadsScreen(
-    viewModel: CassandraViewModel,
+    viewModel: DownloadsRoute,
     onBack: () -> Unit = {},
     onOpenTask: (String) -> Unit,
     onOpenHome: () -> Unit = {},
@@ -116,6 +116,7 @@ fun DownloadsScreen(
     val queueTasks by viewModel.queueTasks.collectAsStateWithLifecycle()
     val historyTasks by viewModel.historyTasks.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val historyDerived by viewModel.historyDerived.collectAsStateWithLifecycle()
     var selectedTab by rememberSaveable { mutableStateOf(DownloadTab.QUEUE) }
     var search by rememberSaveable { mutableStateOf("") }
     var searchExpanded by rememberSaveable { mutableStateOf(false) }
@@ -161,23 +162,13 @@ fun DownloadsScreen(
             ?: DownloadSort.NEWEST,
     )
     val tabTasks = if (selectedTab == DownloadTab.QUEUE) queueTasks else historyTasks
-    val visibleTasks = remember(tabTasks, search, filter) {
-        DownloadsFilter.apply(tabTasks, search, filter)
+    val visibleFlow = remember(viewModel, selectedTab, search, filter) {
+        viewModel.visibleTasks(selectedTab == DownloadTab.QUEUE, search, filter)
     }
-    val completedTasks = remember(historyTasks) {
-        historyTasks.filter { it.status == TaskStatus.COMPLETED }
-    }
-    val failedTasks = remember(historyTasks) {
-        historyTasks.filter {
-            it.status == TaskStatus.FAILED || it.status == TaskStatus.CANCELED
-        }
-    }
-    val duplicateGroups = remember(historyTasks) {
-        LibraryInsights.duplicateGroups(historyTasks)
-    }
-    val duplicateRemovable = remember(duplicateGroups) {
-        duplicateGroups.flatMap { it.removable }
-    }
+    val visibleTasks by visibleFlow.collectAsStateWithLifecycle(initialValue = tabTasks)
+    val completedTasks = historyDerived.completed
+    val failedTasks = historyDerived.failed
+    val duplicateRemovable = historyDerived.duplicateRemovable
     val queueEnvironment = com.wyzro.cassandra.ui.rememberQueueEnvironment()
 
     fun exitSelection() {

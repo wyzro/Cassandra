@@ -14,6 +14,8 @@ import com.wyzro.cassandra.core.model.MediaFormat
 import com.wyzro.cassandra.core.model.MediaMetadata
 import com.wyzro.cassandra.core.model.QualityPreset
 import com.wyzro.cassandra.core.security.AesGcmSecretCipher
+import com.wyzro.cassandra.core.model.SecretProtection
+import com.wyzro.cassandra.core.model.SecretProtector
 import com.wyzro.cassandra.core.security.SecretVault
 import com.wyzro.cassandra.core.settings.AppSettings
 import com.wyzro.cassandra.feature.EnqueueDownloads
@@ -45,10 +47,15 @@ import javax.crypto.KeyGenerator
 class StateHandlingTest {
     private lateinit var database: CassandraDatabase
 
+    private lateinit var secretVault: SecretVault
+    private var previousProtector: SecretProtector? = null
+
     @Before
     fun setUp() {
         val key = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
-        SecretVault.cipher = AesGcmSecretCipher { key }
+        secretVault = SecretVault(AesGcmSecretCipher { key })
+        previousProtector = SecretProtection.protector
+        SecretProtection.protector = secretVault
         val context = ApplicationProvider.getApplicationContext<Context>()
         database = Room.inMemoryDatabaseBuilder(context, CassandraDatabase::class.java)
             .allowMainThreadQueries()
@@ -58,7 +65,7 @@ class StateHandlingTest {
     @After
     fun tearDown() {
         database.close()
-        SecretVault.cipher = SecretVault.keystoreCipher()
+        SecretProtection.protector = previousProtector
     }
 
     private fun settings() = AppSettings(

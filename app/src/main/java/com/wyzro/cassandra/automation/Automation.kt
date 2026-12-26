@@ -4,6 +4,8 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import com.wyzro.cassandra.CassandraApplication
+import com.wyzro.cassandra.core.model.DownloadSpec
+import com.wyzro.cassandra.core.settings.AppSettings
 import com.wyzro.cassandra.feature.EnqueueDownloads
 import java.net.URI
 import java.security.MessageDigest
@@ -203,6 +205,59 @@ class AutomationRateLimiter(
     }
 }
 
+/** Queue actions an accepted automation request can trigger. */
+internal interface AutomationActions {
+    fun enqueue(specs: List<DownloadSpec>, wifiOnly: Boolean?)
+    fun pauseAll()
+    fun resumeAll()
+    fun cancelAll()
+}
+
+/**
+ * Validates one automation intent and, when accepted, dispatches it to
+ * [actions]. Returns true only when a command was dispatched; rejected
+ * intents have no effect.
+ */
+internal fun handleAutomationIntent(
+    settings: AppSettings,
+    action: String?,
+    providedToken: String?,
+    command: String?,
+    url: String?,
+    extraKeys: Set<String>,
+    hasData: Boolean,
+    actions: AutomationActions,
+): Boolean {
+    val decision = AutomationAuth.evaluate(
+        enabled = settings.automationEnabled,
+        storedToken = settings.automationToken,
+        action = action,
+        providedToken = providedToken,
+        command = command,
+        url = url,
+        extraKeys = extraKeys,
+        hasData = hasData,
+    )
+    val request = (decision as? AutomationDecision.Accepted)?.request
+        ?: return false
+    when (request.command) {
+        AutomationCommand.ENQUEUE_URL -> {
+            val enqueueUrl = request.url ?: return false
+            val plan = EnqueueDownloads.planUrls(
+                settings = settings,
+                urls = listOf(enqueueUrl),
+                options = settings.defaultOptions,
+                meteredNetwork = false,
+            )
+            actions.enqueue(plan.specs, wifiOnly = plan.wifiOnly)
+        }
+        AutomationCommand.PAUSE_ALL -> actions.pauseAll()
+        AutomationCommand.RESUME_ALL -> actions.resumeAll()
+        AutomationCommand.CANCEL_ALL -> actions.cancelAll()
+    }
+    return true
+}
+
 /**
  * Exported receiver for [AutomationContract.ACTION]. Rejected intents
  * are dropped silently; nothing about the token or settings is echoed
@@ -221,9 +276,9 @@ class AutomationReceiver : BroadcastReceiver() {
         scope.launch {
             try {
                 val settings = app.container.settingsStore.current()
-                val decision = AutomationAuth.evaluate(
-                    enabled = settings.automationEnabled,
-                    storedToken = settings.automationToken,
+                val manager = app.container.downloadManager
+                handleAutomationIntent(
+                    settings = settings,
                     action = intent.action,
                     providedToken = intent.getStringExtra(
                         AutomationContract.EXTRA_TOKEN,
@@ -234,25 +289,17 @@ class AutomationReceiver : BroadcastReceiver() {
                     url = intent.getStringExtra(AutomationContract.EXTRA_URL),
                     extraKeys = extraKeys,
                     hasData = intent.data != null,
+                    actions = object : AutomationActions {
+                        override fun enqueue(
+                            specs: List<DownloadSpec>,
+                            wifiOnly: Boolean?,
+                        ) = manager.enqueue(specs, wifiOnly = wifiOnly)
+
+                        override fun pauseAll() = manager.pauseAll()
+                        override fun resumeAll() = manager.resumeAll()
+                        override fun cancelAll() = manager.cancelAll()
+                    },
                 )
-                val request = (decision as? AutomationDecision.Accepted)
-                    ?.request ?: return@launch
-                val manager = app.container.downloadManager
-                when (request.command) {
-                    AutomationCommand.ENQUEUE_URL -> {
-                        val url = request.url ?: return@launch
-                        val plan = EnqueueDownloads.planUrls(
-                            settings = settings,
-                            urls = listOf(url),
-                            options = settings.defaultOptions,
-                            meteredNetwork = false,
-                        )
-                        manager.enqueue(plan.specs, wifiOnly = plan.wifiOnly)
-                    }
-                    AutomationCommand.PAUSE_ALL -> manager.pauseAll()
-                    AutomationCommand.RESUME_ALL -> manager.resumeAll()
-                    AutomationCommand.CANCEL_ALL -> manager.cancelAll()
-                }
             } catch (_: Exception) {
                 // Automation failures stay silent to the sender and never
                 // surface token or settings detail.

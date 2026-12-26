@@ -6,6 +6,8 @@ import com.wyzro.cassandra.core.model.scrubbedForIncognito
 import com.wyzro.cassandra.core.data.DownloadTaskEntity
 import com.wyzro.cassandra.core.data.toSummary
 import com.wyzro.cassandra.core.security.AesGcmSecretCipher
+import com.wyzro.cassandra.core.model.SecretProtection
+import com.wyzro.cassandra.core.model.SecretProtector
 import com.wyzro.cassandra.core.security.SecretVault
 import com.wyzro.cassandra.core.model.hasSecrets
 import com.wyzro.cassandra.core.model.withoutSecrets
@@ -60,15 +62,20 @@ class PrivacyTest {
         "192.0.2.44",
     )
 
+    private lateinit var secretVault: SecretVault
+    private var previousProtector: SecretProtector? = null
+
     @Before
     fun installTestCipher() {
         val key = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
-        SecretVault.cipher = AesGcmSecretCipher { key }
+        secretVault = SecretVault(AesGcmSecretCipher { key })
+        previousProtector = SecretProtection.protector
+        SecretProtection.protector = secretVault
     }
 
     @After
     fun restoreCipher() {
-        SecretVault.cipher = SecretVault.keystoreCipher()
+        SecretProtection.protector = previousProtector
     }
 
     @Test
@@ -121,19 +128,19 @@ class PrivacyTest {
         val encoded = json.encodeToString(DownloadOptions())
         assertFalse(encoded.contains(SecretVault.PREFIX))
         assertEquals(DownloadOptions(), json.decodeFromString<DownloadOptions>(encoded))
-        assertEquals("", SecretVault.protect("proxy", ""))
-        assertEquals("", SecretVault.reveal("proxy", ""))
-        assertEquals("plain", SecretVault.reveal("proxy", "plain"))
+        assertEquals("", secretVault.protect("proxy", ""))
+        assertEquals("", secretVault.reveal("proxy", ""))
+        assertEquals("plain", secretVault.reveal("proxy", "plain"))
     }
 
     @Test
     fun tamperedOrSwappedSecretsFailWithoutLeaking() {
-        val protected = SecretVault.protect("proxy", "proxy-pass-value")
+        val protected = secretVault.protect("proxy", "proxy-pass-value")
         assertFalse(protected.contains("proxy-pass-value"))
-        assertEquals("proxy-pass-value", SecretVault.reveal("proxy", protected))
+        assertEquals("proxy-pass-value", secretVault.reveal("proxy", protected))
 
         try {
-            SecretVault.reveal("poToken", protected)
+            secretVault.reveal("poToken", protected)
             fail("field-swapped secret must not decrypt")
         } catch (error: IllegalStateException) {
             assertFalse(error.message.orEmpty().contains("proxy-pass-value"))
@@ -141,7 +148,7 @@ class PrivacyTest {
 
         val tampered = protected.dropLast(4) + "AAAA"
         try {
-            SecretVault.reveal("proxy", tampered)
+            secretVault.reveal("proxy", tampered)
             fail("tampered secret must not decrypt")
         } catch (error: IllegalStateException) {
             assertFalse(error.message.orEmpty().contains("proxy-pass-value"))
@@ -151,13 +158,13 @@ class PrivacyTest {
     @Test
     fun templateArgumentsEncryptAndReveal() {
         val arguments = "--add-header 'Authorization: Bearer custom-secret'"
-        val protected = SecretVault.protect(SecretVault.TEMPLATE_ARGUMENTS_FIELD, arguments)
+        val protected = secretVault.protect(SecretVault.TEMPLATE_ARGUMENTS_FIELD, arguments)
         assertFalse(protected.contains("custom-secret"))
         assertTrue(SecretVault.hasPlaintext(arguments))
         assertFalse(SecretVault.hasPlaintext(protected))
         assertEquals(
             arguments,
-            SecretVault.reveal(SecretVault.TEMPLATE_ARGUMENTS_FIELD, protected),
+            secretVault.reveal(SecretVault.TEMPLATE_ARGUMENTS_FIELD, protected),
         )
     }
 

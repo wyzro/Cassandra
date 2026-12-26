@@ -42,9 +42,8 @@ import androidx.compose.ui.unit.dp
 import com.wyzro.cassandra.R
 import com.wyzro.cassandra.core.model.AppUpdateChannel
 import com.wyzro.cassandra.core.settings.AppSettings
-import com.wyzro.cassandra.core.update.AppUpdater
-import com.wyzro.cassandra.core.update.UpdateErrorKind
-import com.wyzro.cassandra.core.update.UpdateInfo
+import com.wyzro.cassandra.core.model.UpdateErrorKind
+import com.wyzro.cassandra.core.model.UpdateInfo
 import com.wyzro.cassandra.core.util.Formatting
 import com.wyzro.cassandra.ui.DropdownField
 import com.wyzro.cassandra.ui.SettingRow
@@ -73,9 +72,12 @@ internal fun AboutSection(
     ) -> Unit,
     onInstallFailed: () -> Unit,
     onAppUpdateChannelChange: (AppUpdateChannel) -> Unit = {},
+    canInstallPackages: () -> Boolean = { false },
+    openPackageInstaller: (String) -> Boolean = { false },
+    openInstallPermissionSettings: () -> Boolean = { false },
 ) {
     val context = LocalContext.current
-val canInstallNow = remember(resumeTick) { AppUpdater.canInstall(context) }
+val canInstallNow = remember(resumeTick) { canInstallPackages() }
 val updateInfo = appUpdate.info
 val updatePhase = appUpdate.phase
 val updateBusy = appUpdate.busy
@@ -91,26 +93,16 @@ fun openUrl(url: String) {
     }
 }
 fun launchInstaller(apk: File) {
-    runCatching {
-        context.startActivity(AppUpdater.installIntent(context, apk))
-    }.onFailure {
-        onInstallFailed()
-    }
+    if (!openPackageInstaller(apk.absolutePath)) onInstallFailed()
 }
 fun checkForUpdate() = onCheckUpdate()
 fun downloadUpdate(info: UpdateInfo) {
     onDownloadUpdate(
         canInstallNow,
         { apk ->
-            if (AppUpdater.canInstall(context)) launchInstaller(apk)
+            if (canInstallPackages()) launchInstaller(apk)
         },
-        {
-            runCatching {
-                context.startActivity(
-                    AppUpdater.installPermissionIntent(context),
-                )
-            }
-        },
+        { openInstallPermissionSettings() },
     )
 }
 
@@ -318,13 +310,7 @@ SettingsGroup {
             }
             Spacer(Modifier.height(12.dp))
             if (!canInstallNow) {
-                FilledTonalButton(onClick = {
-                        runCatching {
-                            context.startActivity(
-                                AppUpdater.installPermissionIntent(context),
-                            )
-                        }
-                    },
+                FilledTonalButton(onClick = { openInstallPermissionSettings() },
                     modifier = Modifier.fillMaxWidth().height(48.dp),
                 ) {
                     Text(stringResource(R.string.update_allow_install))

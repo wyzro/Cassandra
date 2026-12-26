@@ -1,5 +1,11 @@
 package com.wyzro.cassandra.core.update
 
+import com.wyzro.cassandra.core.model.UpdateInfo
+
+import com.wyzro.cassandra.core.model.UpdateException
+
+import com.wyzro.cassandra.core.model.UpdateErrorKind
+
 import android.content.Context
 import com.wyzro.cassandra.core.model.AppUpdateChannel
 import android.content.Intent

@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<baseline version="1.0">
+    <file name="src/main/kotlin/com/wyzro/cassandra/core/model/DownloadOptions.kt">
+        <error line="328" column="121" source="standard:max-line-length" />
+        <error line="329" column="121" source="standard:max-line-length" />
+        <error line="330" column="121" source="standard:max-line-length" />
+        <error line="331" column="121" source="standard:max-line-length" />
+        <error line="332" column="121" source="standard:max-line-length" />
+        <error line="333" column="121" source="standard:max-line-length" />
+        <error line="334" column="121" source="standard:max-line-length" />
+        <error line="335" column="121" source="standard:max-line-length" />
+        <error line="336" column="121" source="standard:max-line-length" />
+        <error line="337" column="121" source="standard:max-line-length" />
+        <error line="459" column="5" source="standard:spacing-between-declarations-with-comments" />
+        <error line="581" column="121" source="standard:max-line-length" />
+        <error line="582" column="121" source="standard:max-line-length" />
+        <error line="583" column="121" source="standard:max-line-length" />
+        <error line="584" column="121" source="standard:max-line-length" />
+        <error line="585" column="121" source="standard:max-line-length" />
+        <error line="586" column="121" source="standard:max-line-length" />
+        <error line="587" column="121" source="standard:max-line-length" />
+        <error line="588" column="121" source="standard:max-line-length" />
+        <error line="589" column="121" source="standard:max-line-length" />
+        <error line="590" column="121" source="standard:max-line-length" />
+        <error line="653" column="121" source="standard:max-line-length" />
+        <error line="656" column="121" source="standard:max-line-length" />
+        <error line="659" column="121" source="standard:max-line-length" />
+        <error line="662" column="121" source="standard:max-line-length" />
+        <error line="665" column="121" source="standard:max-line-length" />
+        <error line="668" column="121" source="standard:max-line-length" />
+        <error line="671" column="121" source="standard:max-line-length" />
+        <error line="674" column="121" source="standard:max-line-length" />
+        <error line="677" column="121" source="standard:max-line-length" />
+        <error line="680" column="121" source="standard:max-line-length" />
+        <error line="686" column="121" source="standard:max-line-length" />
+        <error line="687" column="121" source="standard:max-line-length" />
+        <error line="688" column="121" source="standard:max-line-length" />
+        <error line="689" column="121" source="standard:max-line-length" />
+        <error line="690" column="121" source="standard:max-line-length" />
+        <error line="691" column="121" source="standard:max-line-length" />
+        <error line="692" column="121" source="standard:max-line-length" />
+        <error line="693" column="121" source="standard:max-line-length" />
+    </file>
+    <file name="src/main/kotlin/com/wyzro/cassandra/core/model/UiModels.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+    </file>
+    <file name="src/main/kotlin/com/wyzro/cassandra/core/settings/AppSettings.kt">
+        <error line="173" column="121" source="standard:max-line-length" />
+        <error line="174" column="121" source="standard:max-line-length" />
+        <error line="175" column="121" source="standard:max-line-length" />
+        <error line="176" column="121" source="standard:max-line-length" />
+        <error line="177" column="121" source="standard:max-line-length" />
+        <error line="178" column="121" source="standard:max-line-length" />
+        <error line="235" column="5" source="standard:spacing-between-declarations-with-comments" />
+        <error line="286" column="121" source="standard:max-line-length" />
+        <error line="287" column="121" source="standard:max-line-length" />
+        <error line="288" column="121" source="standard:max-line-length" />
+        <error line="289" column="121" source="standard:max-line-length" />
+        <error line="290" column="121" source="standard:max-line-length" />
+        <error line="291" column="121" source="standard:max-line-length" />
+        <error line="341" column="121" source="standard:max-line-length" />
+        <error line="344" column="121" source="standard:max-line-length" />
+        <error line="347" column="121" source="standard:max-line-length" />
+        <error line="350" column="121" source="standard:max-line-length" />
+        <error line="353" column="121" source="standard:max-line-length" />
+        <error line="356" column="121" source="standard:max-line-length" />
+        <error line="365" column="121" source="standard:max-line-length" />
+        <error line="366" column="121" source="standard:max-line-length" />
+        <error line="367" column="121" source="standard:max-line-length" />
+        <error line="368" column="121" source="standard:max-line-length" />
+        <error line="369" column="121" source="standard:max-line-length" />
+        <error line="370" column="121" source="standard:max-line-length" />
+    </file>
+</baseline>

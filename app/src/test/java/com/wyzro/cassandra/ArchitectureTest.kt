@@ -13,10 +13,10 @@ import com.wyzro.cassandra.core.domain.SettingsRepository
 import com.wyzro.cassandra.core.domain.TaskRepository
 import com.wyzro.cassandra.core.domain.TemplateRepository
 import com.wyzro.cassandra.core.domain.TemporaryFileCleaner
-import com.wyzro.cassandra.core.engine.EngineFreshnessResult
-import com.wyzro.cassandra.core.engine.EngineFreshnessStatus
-import com.wyzro.cassandra.core.engine.EngineState
-import com.wyzro.cassandra.core.engine.PotProviderInjection
+import com.wyzro.cassandra.core.model.EngineFreshnessResult
+import com.wyzro.cassandra.core.model.EngineFreshnessStatus
+import com.wyzro.cassandra.core.model.EngineState
+import com.wyzro.cassandra.core.model.PotProviderInjection
 import com.wyzro.cassandra.core.model.CookieProfileUi
 import com.wyzro.cassandra.core.model.DownloadMode
 import com.wyzro.cassandra.core.model.DownloadOptions
@@ -33,12 +33,14 @@ import com.wyzro.cassandra.core.model.ThemeMode
 import com.wyzro.cassandra.core.model.UpdateChannel
 import com.wyzro.cassandra.core.model.withFormat
 import com.wyzro.cassandra.core.security.AesGcmSecretCipher
-import com.wyzro.cassandra.core.security.CookieCapture
-import com.wyzro.cassandra.core.security.CookieRecord
+import com.wyzro.cassandra.feature.cookies.CookieCapture
+import com.wyzro.cassandra.core.model.CookieRecord
+import com.wyzro.cassandra.core.model.SecretProtection
+import com.wyzro.cassandra.core.model.SecretProtector
 import com.wyzro.cassandra.core.security.SecretVault
 import com.wyzro.cassandra.core.settings.AppSettings
 import com.wyzro.cassandra.core.settings.withQueue
-import com.wyzro.cassandra.core.update.UpdateInfo
+import com.wyzro.cassandra.core.model.UpdateInfo
 import com.wyzro.cassandra.feature.MessageSink
 import com.wyzro.cassandra.feature.home.HomeController
 import com.wyzro.cassandra.feature.settings.SettingsController
@@ -68,15 +70,50 @@ class ArchitectureTest {
         explicitNulls = false
     }
 
+    private lateinit var secretVault: SecretVault
+    private var previousProtector: SecretProtector? = null
+
     @Before
     fun installTestCipher() {
         val key = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
-        SecretVault.cipher = AesGcmSecretCipher { key }
+        secretVault = SecretVault(AesGcmSecretCipher { key })
+        previousProtector = SecretProtection.protector
+        SecretProtection.protector = secretVault
     }
 
     @After
     fun restoreCipher() {
-        SecretVault.cipher = SecretVault.keystoreCipher()
+        SecretProtection.protector = previousProtector
+    }
+
+    @Test
+    fun featureCodeDependsOnDomainInterfacesOnly() {
+        val roots = listOf(
+            File("src/main/java/com/wyzro/cassandra/feature"),
+            File("app/src/main/java/com/wyzro/cassandra/feature"),
+        )
+        val featureRoot = roots.firstOrNull { it.isDirectory }
+            ?: error("Feature source directory not found from ${File(".").absolutePath}")
+        val forbidden = listOf(
+            "import com.wyzro.cassandra.core.engine.",
+            "import com.wyzro.cassandra.core.data.",
+            "import com.wyzro.cassandra.core.security.",
+            "import com.wyzro.cassandra.core.update.",
+            "import com.wyzro.cassandra.core.storage.",
+        )
+        val violations = featureRoot.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .flatMap { file ->
+                file.readLines().mapIndexedNotNull { index, line ->
+                    if (forbidden.any { line.startsWith(it) }) {
+                        "${file.path}:${index + 1}: $line"
+                    } else {
+                        null
+                    }
+                }
+            }
+            .toList()
+        assertTrue(violations.joinToString("\n"), violations.isEmpty())
     }
 
     @Test

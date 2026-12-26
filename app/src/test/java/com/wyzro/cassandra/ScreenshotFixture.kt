@@ -24,10 +24,10 @@ import com.wyzro.cassandra.core.domain.SettingsRepository
 import com.wyzro.cassandra.core.domain.TaskRepository
 import com.wyzro.cassandra.core.domain.TemplateRepository
 import com.wyzro.cassandra.core.domain.TemporaryFileCleaner
-import com.wyzro.cassandra.core.engine.EngineFreshnessResult
-import com.wyzro.cassandra.core.engine.EngineFreshnessStatus
-import com.wyzro.cassandra.core.engine.EngineState
-import com.wyzro.cassandra.core.engine.PotProviderInjection
+import com.wyzro.cassandra.core.model.EngineFreshnessResult
+import com.wyzro.cassandra.core.model.EngineFreshnessStatus
+import com.wyzro.cassandra.core.model.EngineState
+import com.wyzro.cassandra.core.model.PotProviderInjection
 import com.wyzro.cassandra.core.model.CookieProfileUi
 import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.model.DownloadPhase
@@ -42,9 +42,9 @@ import com.wyzro.cassandra.core.model.TaskSummary
 import com.wyzro.cassandra.core.model.TemplateUi
 import com.wyzro.cassandra.core.model.ThemeMode
 import com.wyzro.cassandra.core.model.UpdateChannel
-import com.wyzro.cassandra.core.security.CookieRecord
+import com.wyzro.cassandra.core.model.CookieRecord
 import com.wyzro.cassandra.core.settings.AppSettings
-import com.wyzro.cassandra.core.update.UpdateInfo
+import com.wyzro.cassandra.core.model.UpdateInfo
 import com.wyzro.cassandra.feature.CassandraViewModel
 import java.io.File
 import java.util.Locale
@@ -108,6 +108,12 @@ object ScreenshotFixture {
 
     fun capture(rule: AndroidComposeTestRule<*, *>, name: String) {
         rule.waitForIdle()
+        rule.onRoot().captureGolden(name)
+    }
+
+    /** For content whose animations never idle under Robolectric. */
+    fun capturePaused(rule: AndroidComposeTestRule<*, *>, name: String) {
+        rule.mainClock.advanceTimeBy(1_000)
         rule.onRoot().captureGolden(name)
     }
 

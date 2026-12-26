@@ -60,6 +60,7 @@ import com.wyzro.cassandra.core.util.Arguments
 import com.wyzro.cassandra.core.util.Urls
 import com.wyzro.cassandra.core.settings.ONBOARDING_CURRENT_VERSION
 import com.wyzro.cassandra.feature.CassandraViewModel
+import com.wyzro.cassandra.feature.QuickRoute
 import com.wyzro.cassandra.feature.SettingsState
 import com.wyzro.cassandra.feature.options.DownloadOptionsEditor
 import com.wyzro.cassandra.ui.theme.CassandraTheme
@@ -136,12 +137,14 @@ class QuickDownloadActivity : ComponentActivity() {
 
     private fun extractSharedText(intent: Intent?): String {
         if (intent == null) return ""
-        return listOf(
-            intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.toString(),
-            intent.getStringExtra(Intent.EXTRA_TEXT),
-            intent.getStringExtra(Intent.EXTRA_SUBJECT),
-            intent.dataString,
-        ).firstOrNull { !it.isNullOrBlank() }.orEmpty().trim()
+        return sharedTextFrom(
+            processText = intent.getCharSequenceExtra(
+                Intent.EXTRA_PROCESS_TEXT,
+            )?.toString(),
+            text = intent.getStringExtra(Intent.EXTRA_TEXT),
+            subject = intent.getStringExtra(Intent.EXTRA_SUBJECT),
+            data = intent.dataString,
+        )
     }
 
     companion object {
@@ -149,10 +152,43 @@ class QuickDownloadActivity : ComponentActivity() {
     }
 }
 
+/** First non-blank shared value, in process-text, text, subject, data order. */
+internal fun sharedTextFrom(
+    processText: String?,
+    text: String?,
+    subject: String?,
+    data: String?,
+): String = listOf(processText, text, subject, data)
+    .firstOrNull { !it.isNullOrBlank() }
+    .orEmpty()
+    .trim()
+
+/** Links in the shared text, or a search for the text itself. */
+internal fun quickDownloadUrls(sharedText: String): List<String> =
+    Urls.extract(sharedText).ifEmpty {
+        val trimmed = sharedText.trim()
+        when {
+            trimmed.isBlank() -> emptyList()
+            trimmed.startsWith("ytsearch", ignoreCase = true) ->
+                listOf(trimmed)
+            else -> listOf("ytsearch5:$trimmed")
+        }
+    }
+
+/** Saved quick-download preset applied over the default options. */
+internal fun quickDownloadOptions(
+    defaultOptions: DownloadOptions,
+    presetName: String,
+): DownloadOptions {
+    val preset = runCatching { QualityPreset.valueOf(presetName) }
+        .getOrDefault(QualityPreset.BEST)
+    return defaultOptions.copy(preset = preset, formatSelector = "")
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun QuickDownloadSheet(
-    viewModel: CassandraViewModel,
+    viewModel: QuickRoute,
     sharedText: String,
     onDismiss: () -> Unit,
     onOpenApp: () -> Unit,
@@ -172,18 +208,7 @@ private fun QuickDownloadSheet(
     var autoSubmitted by rememberSaveable(sharedText) { mutableStateOf(false) }
     val submitKey = remember(sharedText) { sharedText.hashCode().toString() }
 
-    val urls = remember(sharedText) {
-        Urls.extract(sharedText).ifEmpty {
-            val trimmed = sharedText.trim()
-            if (trimmed.isBlank()) {
-                emptyList()
-            } else if (trimmed.startsWith("ytsearch", ignoreCase = true)) {
-                listOf(trimmed)
-            } else {
-                listOf("ytsearch5:$trimmed")
-            }
-        }
-    }
+    val urls = remember(sharedText) { quickDownloadUrls(sharedText) }
 
     val requestNotificationPermission = rememberNotificationPermissionRequester()
 
@@ -202,6 +227,8 @@ private fun QuickDownloadSheet(
                     rawInput = sharedText,
                     urls = urls,
                     options = options,
+                    scheduledAtMillis = 0,
+                    rememberChoices = true,
                     notify = false,
                     titleFallback = { sharedText.take(120) },
                     rememberQuickPreset = true,
@@ -244,10 +271,10 @@ private fun QuickDownloadSheet(
     LaunchedEffect(Unit) {
         if (loaded) return@LaunchedEffect
         val current = viewModel.currentSettings()
-        val preset = runCatching {
-            QualityPreset.valueOf(current.quickDownloadPreset)
-        }.getOrDefault(QualityPreset.BEST)
-        options = current.defaultOptions.copy(preset = preset, formatSelector = "")
+        options = quickDownloadOptions(
+            current.defaultOptions,
+            current.quickDownloadPreset,
+        )
         askBeforeDownload = current.askBeforeQuickDownload
         loaded = true
     }

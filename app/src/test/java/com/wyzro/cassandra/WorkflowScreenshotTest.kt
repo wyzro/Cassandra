@@ -1,6 +1,7 @@
 package com.wyzro.cassandra
 
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -131,7 +132,8 @@ class WorkflowScreenshotTest {
 
     @Test
     fun perItemDialog() {
-        composeTestRule.setContent {
+        composeTestRule.mainClock.autoAdvance = false
+        composeTestRule.activity.setContent {
             CassandraTheme(settings = settings()) {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     PerItemOverrideDialog(
@@ -148,7 +150,7 @@ class WorkflowScreenshotTest {
                 }
             }
         }
-        ScreenshotFixture.capture(composeTestRule, "per-item-dialog")
+        ScreenshotFixture.capturePaused(composeTestRule, "per-item-dialog")
     }
 
     @Test
@@ -178,7 +180,7 @@ class WorkflowScreenshotTest {
     }
 
     @Test
-    @Config(sdk = [35], qualifiers = "w411dp-h1500dp-xxhdpi")
+    @Config(sdk = [35], qualifiers = "w411dp-h1000dp-xxhdpi")
     fun aboutUpdateChannel() {
         composeTestRule.setContent {
             CassandraTheme(settings = settings()) {
@@ -193,7 +195,7 @@ class WorkflowScreenshotTest {
                             settings = settings().copy(
                                 appUpdateChannel = AppUpdateChannel.BETA,
                             ),
-                            appVersion = "2.0.0",
+                            appVersion = "1.0.5",
                             availableBytes = 12_000_000_000,
                             appUpdate = AppUpdateState(),
                             resumeTick = 0,

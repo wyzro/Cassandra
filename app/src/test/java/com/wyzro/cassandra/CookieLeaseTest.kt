@@ -5,7 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.wyzro.cassandra.core.data.cassandraInMemoryDatabase
 import com.wyzro.cassandra.core.security.CookieLeaseRegistry
 import com.wyzro.cassandra.core.security.CookieLeaseRelease
-import com.wyzro.cassandra.core.security.CookieRecord
+import com.wyzro.cassandra.core.model.CookieRecord
 import com.wyzro.cassandra.core.security.CookieVault
 import java.io.File
 import javax.crypto.KeyGenerator

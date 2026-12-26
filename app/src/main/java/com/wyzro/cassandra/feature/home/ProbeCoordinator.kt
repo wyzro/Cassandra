@@ -1,0 +1,64 @@
+package com.wyzro.cassandra.feature.home
+
+import com.wyzro.cassandra.core.model.MediaMetadata
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.sync.Semaphore
+
+/**
+ * Owns in-flight probe runs and the completed-probe cache so dismissing
+ * or switching away from a preview never restarts analysis that is
+ * already running or recently finished.
+ */
+internal class ProbeCoordinator(
+    private val clock: () -> Long,
+) {
+    data class Key(val url: String, val fingerprint: String)
+
+    class Run(
+        val key: Key,
+        val processIds: List<String>,
+        val retainResult: Boolean,
+    ) {
+        var job: Job? = null
+    }
+
+    private data class Cached(
+        val metadata: MediaMetadata,
+        val storedAtMillis: Long,
+    )
+
+    val runs = linkedMapOf<Key, Run>()
+    private val cache = linkedMapOf<Key, Cached>()
+    var visibleKey: Key? = null
+    private var sequence = 0L
+    val slots = Semaphore(2)
+
+    fun nextSequence(): Long {
+        sequence += 1
+        return sequence
+    }
+
+    fun cached(key: Key): MediaMetadata? {
+        val entry = cache[key] ?: return null
+        if (clock() - entry.storedAtMillis > CACHE_TTL_MILLIS) {
+            cache.remove(key)
+            return null
+        }
+        cache.remove(key)
+        cache[key] = entry
+        return entry.metadata
+    }
+
+    fun store(key: Key, metadata: MediaMetadata) {
+        cache.remove(key)
+        cache[key] = Cached(metadata, clock())
+        while (cache.size > CACHE_MAX_ENTRIES) {
+            cache.remove(cache.keys.first())
+        }
+    }
+
+    private companion object {
+        const val CACHE_TTL_MILLIS = 15 * 60 * 1000L
+        const val CACHE_MAX_ENTRIES = 16
+    }
+}

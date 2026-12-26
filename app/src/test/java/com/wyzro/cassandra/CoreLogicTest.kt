@@ -12,7 +12,7 @@ import com.wyzro.cassandra.core.model.DownloadSpec
 import com.wyzro.cassandra.core.model.EngineProgress
 import com.wyzro.cassandra.core.model.ErrorKind
 import com.wyzro.cassandra.core.model.QualityPreset
-import com.wyzro.cassandra.core.security.CookieRecord
+import com.wyzro.cassandra.core.model.CookieRecord
 import com.wyzro.cassandra.core.security.NetscapeCookies
 import com.wyzro.cassandra.core.settings.AppSettings
 import com.wyzro.cassandra.core.data.DownloadTaskEntity

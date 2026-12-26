@@ -410,7 +410,7 @@ class EngineUpdateWorker(
                     engineLastCheckedMillis = System.currentTimeMillis(),
                     engineLastUpdatedMillis = if (
                         freshness.status ==
-                        com.wyzro.cassandra.core.engine.EngineFreshnessStatus.UPDATED
+                        com.wyzro.cassandra.core.model.EngineFreshnessStatus.UPDATED
                     ) {
                         System.currentTimeMillis()
                     } else {
@@ -419,7 +419,7 @@ class EngineUpdateWorker(
                 )
             }
             if (freshness.status ==
-                com.wyzro.cassandra.core.engine.EngineFreshnessStatus.FAILED
+                com.wyzro.cassandra.core.model.EngineFreshnessStatus.FAILED
             ) {
                 Result.retry()
             } else {
@@ -618,8 +618,9 @@ object WorkScheduler {
         scheduledAtMillis: Long,
         wifiOnly: Boolean,
         chargingOnly: Boolean,
+        nowMillis: Long = System.currentTimeMillis(),
     ) {
-        val delayMillis = (scheduledAtMillis - System.currentTimeMillis()).coerceAtLeast(0)
+        val delayMillis = (scheduledAtMillis - nowMillis).coerceAtLeast(0)
         val constraints = Constraints.Builder()
             .setRequiredNetworkType(if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED)
             .setRequiresCharging(chargingOnly)

@@ -1,19 +1,13 @@
 package com.wyzro.cassandra.core.update
 
 import com.wyzro.cassandra.core.model.AppUpdateChannel
+import com.wyzro.cassandra.core.model.UpdateErrorKind
+import com.wyzro.cassandra.core.model.UpdateException
+import com.wyzro.cassandra.core.model.UpdateInfo
 import java.io.File
 import java.io.InputStream
 import java.net.URI
 import java.security.MessageDigest
-
-data class UpdateInfo(
-    val version: String,
-    val notes: String,
-    val apkUrl: String,
-    val apkName: String,
-    val checksumUrl: String? = null,
-    val expectedSha256: String? = null,
-)
 
 data class ReleaseCandidate(
     val tag: String,
@@ -28,22 +22,6 @@ data class ReleaseAsset(
     val url: String,
     val digest: String? = null,
 )
-
-enum class UpdateErrorKind {
-    NETWORK,
-    HTTP,
-    INVALID_ASSET,
-    NO_ASSET,
-    CHECKSUM,
-    PACKAGE,
-    BUSY,
-}
-
-class UpdateException(
-    val kind: UpdateErrorKind,
-    message: String,
-    cause: Throwable? = null,
-) : Exception(message, cause)
 
 /** Pure update rules: version ordering, asset choice, and download validation. */
 object UpdateLogic {

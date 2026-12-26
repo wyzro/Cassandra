@@ -1,11 +1,11 @@
 package com.wyzro.cassandra
 
 import com.wyzro.cassandra.core.engine.CommandContext
-import com.wyzro.cassandra.core.engine.EngineCanceledException
-import com.wyzro.cassandra.core.engine.EngineFreshnessStatus
-import com.wyzro.cassandra.core.engine.EngineExecutionException
+import com.wyzro.cassandra.core.model.EngineCanceledException
+import com.wyzro.cassandra.core.model.EngineFreshnessStatus
+import com.wyzro.cassandra.core.model.EngineExecutionException
 import com.wyzro.cassandra.core.engine.EngineGate
-import com.wyzro.cassandra.core.engine.EngineState
+import com.wyzro.cassandra.core.model.EngineState
 import com.wyzro.cassandra.core.engine.EngineGateway
 import com.wyzro.cassandra.core.engine.GatewayResponse
 import com.wyzro.cassandra.core.engine.ProbeParser
@@ -17,6 +17,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
@@ -35,56 +38,58 @@ import java.util.concurrent.atomic.AtomicReference
 class EngineGateTest {
 
     @Test
-    fun exclusiveWaitsForSharedAndSharedWaitsForExclusive(): Unit = runBlocking {
+    fun exclusiveWaitsForSharedAndSharedWaitsForExclusive() = runTest {
         val gate = EngineGate()
         val shared = gate.acquireShared()
-        val exclusive = async(Dispatchers.Default) { gate.acquireExclusive() }
-        delay(100)
+        val exclusive = async { gate.acquireExclusive() }
+        runCurrent()
         assertFalse(exclusive.isCompleted)
         shared.release()
-        val exclusivePermit = withTimeout(2_000) { exclusive.await() }
+        val exclusivePermit = exclusive.await()
 
-        val lateShared = async(Dispatchers.Default) { gate.acquireShared() }
-        delay(100)
+        val lateShared = async { gate.acquireShared() }
+        runCurrent()
         assertFalse(lateShared.isCompleted)
         exclusivePermit.release()
-        withTimeout(2_000) { lateShared.await() }.release()
+        lateShared.await().release()
     }
 
     @Test
-    fun queuedExclusiveIsNotOvertakenByLaterShared(): Unit = runBlocking {
+    fun queuedExclusiveIsNotOvertakenByLaterShared() = runTest {
         val gate = EngineGate()
         val first = gate.acquireShared()
-        val exclusive = async(Dispatchers.Default) { gate.acquireExclusive() }
-        delay(50)
-        val laterShared = async(Dispatchers.Default) { gate.acquireShared() }
-        delay(100)
+        val exclusive = async { gate.acquireExclusive() }
+        runCurrent()
+        val laterShared = async { gate.acquireShared() }
+        runCurrent()
         // The later reader must queue behind the waiting writer even though
         // a shared permit is currently active.
         assertFalse(laterShared.isCompleted)
         first.release()
-        val exclusivePermit = withTimeout(2_000) { exclusive.await() }
+        val exclusivePermit = exclusive.await()
+        runCurrent()
         assertFalse(laterShared.isCompleted)
         exclusivePermit.release()
-        withTimeout(2_000) { laterShared.await() }.release()
+        laterShared.await().release()
     }
 
     @Test
-    fun concurrentSharedPermitsDoNotBlockEachOther(): Unit = runBlocking {
+    fun concurrentSharedPermitsDoNotBlockEachOther() = runTest {
         val gate = EngineGate()
-        val permits = (1..8).map { async(Dispatchers.Default) { gate.acquireShared() } }
-        val acquired = withTimeout(2_000) { permits.map { it.await() } }
-        acquired.forEach { it.release() }
+        val permits = (1..8).map { async { gate.acquireShared() } }
+        advanceUntilIdle()
+        assertTrue(permits.all { it.isCompleted })
+        permits.map { it.await() }.forEach { it.release() }
         // Gate is fully free afterwards.
-        withTimeout(2_000) { gate.acquireExclusive() }.release()
+        gate.acquireExclusive().release()
     }
 
     @Test
-    fun canceledWaiterDoesNotLeakPermit(): Unit = runBlocking {
+    fun canceledWaiterDoesNotLeakPermit() = runTest {
         val gate = EngineGate()
         val exclusive = gate.acquireExclusive()
-        val waiter = async(Dispatchers.Default) { gate.acquireShared() }
-        delay(50)
+        val waiter = async { gate.acquireShared() }
+        runCurrent()
         waiter.cancel()
         try {
             waiter.await()
@@ -93,17 +98,17 @@ class EngineGateTest {
             // expected
         }
         exclusive.release()
-        withTimeout(2_000) { gate.acquireExclusive() }.release()
-        withTimeout(2_000) { gate.acquireShared() }.release()
+        gate.acquireExclusive().release()
+        gate.acquireShared().release()
     }
 
     @Test
-    fun doubleReleaseIsHarmless(): Unit = runBlocking {
+    fun doubleReleaseIsHarmless() = runTest {
         val gate = EngineGate()
         val permit = gate.acquireExclusive()
         permit.release()
         permit.release()
-        withTimeout(2_000) { gate.acquireExclusive() }.release()
+        gate.acquireExclusive().release()
     }
 }
 

@@ -106,32 +106,56 @@ private const val ANDROID_KEYSTORE = "AndroidKeyStore"
  * never leaves the Android Keystore. Legacy plaintext values decode as-is so
  * existing data keeps working, and the next write re-encrypts them.
  */
-object SecretVault : SecretProtector {
-    const val PREFIX = SecretProtection.PREFIX
-    const val TEMPLATE_ARGUMENTS_FIELD = "templateArguments"
+class SecretVault(
+    private val cipher: SecretCipher,
+) : SecretProtector {
+    companion object {
+        const val PREFIX = SecretProtection.PREFIX
+        const val TEMPLATE_ARGUMENTS_FIELD = "templateArguments"
 
-    val secretOptionFields: Set<String> = setOf(
-        "sponsorBlockApi",
-        "proxy",
-        "customArguments",
-        "customCommand",
-        "extractorArguments",
-        "poToken",
-        "referer",
-        "httpHeaders",
-        "sourceAddress",
-        "automationToken",
-    )
+        val secretOptionFields: Set<String> = setOf(
+            "sponsorBlockApi",
+            "proxy",
+            "customArguments",
+            "customCommand",
+            "extractorArguments",
+            "poToken",
+            "referer",
+            "httpHeaders",
+            "sourceAddress",
+            "automationToken",
+        )
 
-    @Volatile
-    var cipher: SecretCipher = keystoreCipher()
+        fun keystore(): SecretVault = SecretVault(
+            AesGcmSecretCipher { keystoreSecretKey("cassandra_secret_vault_v1") },
+        )
 
-    init {
-        SecretProtection.protector = this
-    }
+        fun keystoreCipher(): SecretCipher = AesGcmSecretCipher {
+            keystoreSecretKey("cassandra_secret_vault_v1")
+        }
 
-    fun keystoreCipher(): SecretCipher = AesGcmSecretCipher {
-        keystoreSecretKey("cassandra_secret_vault_v1")
+        fun isProtected(value: String): Boolean = value.startsWith(PREFIX)
+
+        fun hasPlaintext(value: String): Boolean =
+            value.isNotEmpty() && !isProtected(value)
+
+        fun jsonHasPlaintextSecrets(encoded: String): Boolean {
+            val element = runCatching { Json.parseToJsonElement(encoded) }
+                .getOrNull() ?: return false
+            return elementHasPlaintextSecrets(element)
+        }
+
+        private fun elementHasPlaintextSecrets(element: JsonElement): Boolean =
+            when (element) {
+                is JsonObject -> element.entries.any { (key, value) ->
+                    val primitive = value as? JsonPrimitive
+                    (key in secretOptionFields && primitive?.isString == true &&
+                        hasPlaintext(primitive.content)) ||
+                        elementHasPlaintextSecrets(value)
+                }
+                is JsonArray -> element.any { elementHasPlaintextSecrets(it) }
+                else -> false
+            }
     }
 
     override fun protect(field: String, value: String): String {
@@ -150,24 +174,11 @@ object SecretVault : SecretProtector {
         }
     }
 
-    fun isProtected(value: String): Boolean = value.startsWith(PREFIX)
+    fun isProtected(value: String): Boolean = Companion.isProtected(value)
 
-    fun hasPlaintext(value: String): Boolean = value.isNotEmpty() && !isProtected(value)
+    fun hasPlaintext(value: String): Boolean = Companion.hasPlaintext(value)
 
-    fun jsonHasPlaintextSecrets(encoded: String): Boolean {
-        val element = runCatching { Json.parseToJsonElement(encoded) }.getOrNull() ?: return false
-        return elementHasPlaintextSecrets(element)
-    }
-
-    private fun elementHasPlaintextSecrets(element: JsonElement): Boolean = when (element) {
-        is JsonObject -> element.entries.any { (key, value) ->
-            val primitive = value as? JsonPrimitive
-            (key in secretOptionFields && primitive?.isString == true &&
-                hasPlaintext(primitive.content)) ||
-                elementHasPlaintextSecrets(value)
-        }
-        is JsonArray -> element.any { elementHasPlaintextSecrets(it) }
-        else -> false
-    }
+    fun jsonHasPlaintextSecrets(encoded: String): Boolean =
+        Companion.jsonHasPlaintextSecrets(encoded)
 }
 

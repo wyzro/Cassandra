@@ -19,7 +19,7 @@ import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.model.DownloadSpec
 import com.wyzro.cassandra.core.model.MediaMetadata
 import com.wyzro.cassandra.core.model.PlaylistEntry
-import com.wyzro.cassandra.core.security.CookieRecord
+import com.wyzro.cassandra.core.model.CookieRecord
 import com.wyzro.cassandra.core.settings.AppSettings
 import com.wyzro.cassandra.core.util.SearchSource
 import com.wyzro.cassandra.feature.cookies.CookiesController
@@ -41,7 +41,8 @@ import kotlinx.coroutines.flow.StateFlow
  */
 class CassandraViewModel(
     dependencies: Dependencies,
-) : ViewModel() {
+) : ViewModel(), SearchRoute, DownloadsRoute, TaskDetailRoute,
+    SettingsRoute, CookiesRoute, QuickRoute {
 
     data class Dependencies(
         val settings: SettingsRepository,
@@ -58,6 +59,7 @@ class CassandraViewModel(
         val platform: PlatformActions,
     )
 
+    private val platform = dependencies.platform
     private val messageEvents = OneShotEvents<UiMessage>()
     val messages = messageEvents.flow
 
@@ -115,28 +117,31 @@ class CassandraViewModel(
     )
 
     /** Survives Quick Download recreation so one share enqueues once. */
-    val quickSubmitGate = SubmitGate()
+    override val quickSubmitGate = SubmitGate()
 
     // Settings
-    val settingsState get() = settingsController.settingsState
-    val settingsRecovery get() = settingsController.settingsRecovery
-    fun restoreCorruptSettings() = settingsController.restoreCorruptSettings()
-    fun discardCorruptSettings() = settingsController.discardCorruptSettings()
-    val settings get() = settingsController.settings
-    val templates get() = settingsController.templates
-    val observedSources get() = settingsController.observedSources
-    val engineState get() = settingsController.engineState
-    val appUpdateState: StateFlow<AppUpdateState> get() = settingsController.appUpdateState
-    suspend fun currentSettings(): AppSettings = settingsController.currentSettings()
-    fun updateSettings(transform: (AppSettings) -> AppSettings) =
+    override val settingsState get() = settingsController.settingsState
+    override val settingsRecovery get() = settingsController.settingsRecovery
+    override fun restoreCorruptSettings() = settingsController.restoreCorruptSettings()
+    override fun discardCorruptSettings() = settingsController.discardCorruptSettings()
+    override val settings get() = settingsController.settings
+    val secureScreen get() = settingsController.secureScreen
+    val reduceMotion get() = settingsController.reduceMotion
+    val notificationsEnabled get() = settingsController.notificationsEnabled
+    override val templates get() = settingsController.templates
+    override val observedSources get() = settingsController.observedSources
+    override val engineState get() = settingsController.engineState
+    override val appUpdateState: StateFlow<AppUpdateState> get() = settingsController.appUpdateState
+    override suspend fun currentSettings(): AppSettings = settingsController.currentSettings()
+    override fun updateSettings(transform: (AppSettings) -> AppSettings) =
         settingsController.updateSettings(transform)
-    fun refreshEngineVersion() = settingsController.refreshEngineVersion()
-    fun updateEngine() = settingsController.updateEngine()
-    fun initializeEngine() = settingsController.initializeEngine()
-    fun saveTemplate(id: String?, name: String, arguments: String, options: DownloadOptions?) =
+    override fun refreshEngineVersion() = settingsController.refreshEngineVersion()
+    override fun updateEngine() = settingsController.updateEngine()
+    override fun initializeEngine() = settingsController.initializeEngine()
+    override fun saveTemplate(id: String?, name: String, arguments: String, options: DownloadOptions?) =
         settingsController.saveTemplate(id, name, arguments, options)
-    fun deleteTemplate(id: String) = settingsController.deleteTemplate(id)
-    fun saveObservedSource(
+    override fun deleteTemplate(id: String) = settingsController.deleteTemplate(id)
+    override fun saveObservedSource(
         id: String?,
         label: String,
         url: String,
@@ -148,66 +153,66 @@ class CassandraViewModel(
     ) = settingsController.saveObservedSource(
         id, label, url, options, intervalMinutes, wifiOnly, chargingOnly, enabled,
     )
-    fun deleteObservedSource(id: String) = settingsController.deleteObservedSource(id)
-    fun checkObservedSourcesNow() = settingsController.checkObservedSourcesNow()
-    fun clearTemporaryFiles() = settingsController.clearTemporaryFiles()
-    fun clearDownloadArchive() = settingsController.clearDownloadArchive()
+    override fun deleteObservedSource(id: String) = settingsController.deleteObservedSource(id)
+    override fun checkObservedSourcesNow() = settingsController.checkObservedSourcesNow()
+    override fun clearTemporaryFiles() = settingsController.clearTemporaryFiles()
+    override fun clearDownloadArchive() = settingsController.clearDownloadArchive()
     suspend fun exportBackup(): String = settingsController.exportBackup()
-    fun prepareBackupExport(onReady: () -> Unit) =
+    override fun prepareBackupExport(onReady: () -> Unit) =
         settingsController.prepareBackupExport(onReady)
-    fun writePendingBackup(uri: String?) = settingsController.writePendingBackup(uri)
-    fun importBackupFrom(uri: String) = settingsController.importBackupFrom(uri)
+    override fun writePendingBackup(uri: String?) = settingsController.writePendingBackup(uri)
+    override fun importBackupFrom(uri: String) = settingsController.importBackupFrom(uri)
     fun importBackup(text: String) = settingsController.importBackup(text)
-    fun checkForAppUpdate(currentVersion: String) =
+    override fun checkForAppUpdate(currentVersion: String) =
         settingsController.checkForAppUpdate(currentVersion)
-    fun downloadAppUpdate(
+    override fun downloadAppUpdate(
         canInstall: Boolean,
         onInstallReady: (File) -> Unit,
         onInstallPermissionNeeded: () -> Unit,
     ) = settingsController.downloadAppUpdate(
         canInstall, onInstallReady, onInstallPermissionNeeded,
     )
-    fun markAppUpdateInstallFailed() = settingsController.markAppUpdateInstallFailed()
+    override fun markAppUpdateInstallFailed() = settingsController.markAppUpdateInstallFailed()
 
     // Home / Quick
-    val probeState get() = homeController.probeState
-    val searchState get() = homeController.searchState
-    val queuedEvent get() = homeController.queuedEvent
+    override val probeState get() = homeController.probeState
+    override val searchState get() = homeController.searchState
+    override val queuedEvent get() = homeController.queuedEvent
     val downloadStarted get() = homeController.downloadStarted
     fun showProbePreview(state: ProbeState) = homeController.showProbePreview(state)
     fun showSearchPreview(state: SearchState) = homeController.showSearchPreview(state)
-    fun search(source: SearchSource, rawQuery: String, options: DownloadOptions? = null) =
+    override fun search(source: SearchSource, rawQuery: String, options: DownloadOptions?) =
         homeController.search(source, rawQuery, options)
-    fun submitSearch(
+    override fun submitSearch(
         source: SearchSource,
         rawQuery: String,
         options: DownloadOptions,
     ) = homeController.submitSearch(source, rawQuery, options)
-    fun selectSearchSource(source: SearchSource, currentQuery: String) =
+    override fun selectSearchSource(source: SearchSource, currentQuery: String) =
         homeController.selectSearchSource(source, currentQuery)
-    fun clearSearchHistory() = homeController.clearSearchHistory()
-    fun removeSearchHistory(entry: SearchHistoryEntry) =
+    override fun clearSearchHistory() = homeController.clearSearchHistory()
+    override fun removeSearchHistory(entry: SearchHistoryEntry) =
         homeController.removeSearchHistory(entry)
-    fun clearSearchResults() = homeController.clearSearchResults()
-    fun cancelSearch() = homeController.cancelSearch()
-    fun analyze(
+    override fun clearSearchResults() = homeController.clearSearchResults()
+    override fun cancelSearch() = homeController.cancelSearch()
+    override fun analyze(
         rawInput: String,
-        options: DownloadOptions? = null,
-        previewEntry: PlaylistEntry? = null,
+        options: DownloadOptions?,
+        previewEntry: PlaylistEntry?,
     ) = homeController.analyze(rawInput, options, previewEntry)
-    fun cancelProbe() = homeController.cancelProbe()
-    fun clearProbe() = homeController.clearProbe()
+    override fun cancelProbe() = homeController.cancelProbe()
+    override fun clearProbe() = homeController.clearProbe()
     fun rememberLastChoices(options: DownloadOptions) =
         homeController.rememberLastChoices(options)
-    fun enqueueMetadata(
+    override fun enqueueMetadata(
         url: String,
         metadata: MediaMetadata,
         selectedEntries: List<PlaylistEntry>,
         options: DownloadOptions,
-        scheduledAtMillis: Long = 0,
-        wifiOnly: Boolean? = null,
-        chargingOnly: Boolean? = null,
-        perItemOptions: Map<String, DownloadOptions> = emptyMap(),
+        scheduledAtMillis: Long,
+        wifiOnly: Boolean?,
+        chargingOnly: Boolean?,
+        perItemOptions: Map<String, DownloadOptions>,
     ) = homeController.enqueueMetadata(
         url, metadata, selectedEntries, options, scheduledAtMillis, wifiOnly,
         chargingOnly, perItemOptions,
@@ -226,27 +231,27 @@ class CassandraViewModel(
         url, metadata, selectedEntries, options,
         scheduledAtMillis, wifiOnly, chargingOnly, notify, perItemOptions,
     )
-    fun enqueueUrls(
+    override fun enqueueUrls(
         rawInput: String,
-        options: DownloadOptions? = null,
-        scheduledAtMillis: Long = 0,
-        rememberChoices: Boolean = true,
-        notify: Boolean = true,
-        orderedUrls: List<String>? = null,
-        perItemOptions: Map<String, DownloadOptions> = emptyMap(),
+        options: DownloadOptions?,
+        scheduledAtMillis: Long,
+        rememberChoices: Boolean,
+        notify: Boolean,
+        orderedUrls: List<String>?,
+        perItemOptions: Map<String, DownloadOptions>,
     ) = homeController.enqueueUrls(
         rawInput, options, scheduledAtMillis, rememberChoices, notify,
         orderedUrls, perItemOptions,
     )
-    suspend fun enqueueUrlsNow(
+    override suspend fun enqueueUrlsNow(
         rawInput: String,
-        urls: List<String>? = null,
-        options: DownloadOptions? = null,
-        scheduledAtMillis: Long = 0,
-        rememberChoices: Boolean = true,
-        notify: Boolean = true,
-        titleFallback: (String) -> String = { it },
-        rememberQuickPreset: Boolean = false,
+        urls: List<String>?,
+        options: DownloadOptions?,
+        scheduledAtMillis: Long,
+        rememberChoices: Boolean,
+        notify: Boolean,
+        titleFallback: (String) -> String,
+        rememberQuickPreset: Boolean,
     ): QueuedEvent? = homeController.enqueueUrlsNow(
         rawInput, urls, options, scheduledAtMillis,
         rememberChoices, notify, titleFallback, rememberQuickPreset,
@@ -276,62 +281,95 @@ class CassandraViewModel(
     fun isMeteredNetwork(): Boolean = homeController.isMeteredNetwork()
 
     // Downloads
-    val queueTasks get() = downloadsController.queueTasks
-    val historyTasks get() = downloadsController.historyTasks
-    val recentTasks get() = downloadsController.recentTasks
-    val storageTasks get() = downloadsController.storageTasks
+    override val queueTasks get() = downloadsController.queueTasks
+    override val activeQueueTasks get() = downloadsController.activeQueueTasks
+    override val historyTasks get() = downloadsController.historyTasks
+    override val historyDerived get() = downloadsController.historyDerived
+    override fun visibleTasks(
+        queue: Boolean,
+        search: String,
+        filter: com.wyzro.cassandra.feature.downloads.DownloadsFilterState,
+    ) =
+        downloadsController.visibleTasks(queue, search, filter)
+    override val recentTasks get() = downloadsController.recentTasks
+    override val storageTasks get() = downloadsController.storageTasks
     val activeCount get() = downloadsController.activeCount
-    fun task(taskId: String) = downloadsController.task(taskId)
-    fun logs(taskId: String) = downloadsController.logs(taskId)
-    suspend fun provenanceJson(taskId: String): String =
+    override fun task(taskId: String) = downloadsController.task(taskId)
+    override fun logs(taskId: String) = downloadsController.logs(taskId)
+    override suspend fun provenanceJson(taskId: String): String =
         downloadsController.provenanceJson(taskId)
-    fun pause(taskId: String) = downloadsController.pause(taskId)
-    fun resume(taskId: String) = downloadsController.resume(taskId)
-    fun cancel(taskId: String) = downloadsController.cancel(taskId)
-    fun retry(taskId: String) = downloadsController.retry(taskId)
-    fun remove(taskId: String, deleteFile: Boolean) =
+    override fun pause(taskId: String) = downloadsController.pause(taskId)
+    override fun resume(taskId: String) = downloadsController.resume(taskId)
+    override fun cancel(taskId: String) = downloadsController.cancel(taskId)
+    override fun retry(taskId: String) = downloadsController.retry(taskId)
+    override fun remove(taskId: String, deleteFile: Boolean) =
         downloadsController.remove(taskId, deleteFile)
-    fun reorder(taskId: String, direction: Int) =
+    override fun reorder(taskId: String, direction: Int) =
         downloadsController.reorder(taskId, direction)
-    fun pauseAll() = downloadsController.pauseAll()
-    fun resumeAll() = downloadsController.resumeAll()
-    fun cancelAll() = downloadsController.cancelAll()
-    fun cancelQueued(taskIds: List<String>) = downloadsController.cancelQueued(taskIds)
-    fun clearHistory() = downloadsController.clearHistory()
-    fun clearLogs() = downloadsController.clearLogs()
+    override fun pauseAll() = downloadsController.pauseAll()
+    override fun resumeAll() = downloadsController.resumeAll()
+    override fun cancelAll() = downloadsController.cancelAll()
+    override fun cancelQueued(taskIds: List<String>) = downloadsController.cancelQueued(taskIds)
+    override fun clearHistory() = downloadsController.clearHistory()
+    override fun clearLogs() = downloadsController.clearLogs()
     fun clearTaskLogs(taskId: String) = downloadsController.clearTaskLogs(taskId)
 
     // Cookies
-    val cookieProfiles get() = cookiesController.cookieProfiles
-    fun saveCookieProfile(
+    override val cookieProfiles get() = cookiesController.cookieProfiles
+    override fun saveCookieProfile(
         existingId: String?,
         label: String,
         siteKey: String,
         records: List<CookieRecord>,
         captureMode: String,
         isDefaultForSite: Boolean,
-        onComplete: (Boolean) -> Unit = {},
+        onComplete: (Boolean) -> Unit,
     ) = cookiesController.saveCookieProfile(
         existingId, label, siteKey, records, captureMode, isDefaultForSite, onComplete,
     )
-    fun importCookies(
+    override fun importCookies(
         label: String,
         text: String,
         domainFilter: String,
         isDefaultForSite: Boolean,
     ) = cookiesController.importCookies(label, text, domainFilter, isDefaultForSite)
-    suspend fun exportCookies(profileId: String): String =
+    override suspend fun exportCookies(profileId: String): String =
         cookiesController.exportCookies(profileId)
-    fun deleteCookieProfile(profileId: String) =
+    override fun deleteCookieProfile(profileId: String) =
         cookiesController.deleteCookieProfile(profileId)
-    fun setDefaultCookieProfile(profileId: String, isDefault: Boolean) =
+    override fun setDefaultCookieProfile(profileId: String, isDefault: Boolean) =
         cookiesController.setDefaultCookieProfile(profileId, isDefault)
-    fun testCookieProfile(profileId: String) =
+    override fun testCookieProfile(profileId: String) =
         cookiesController.testCookieProfile(profileId)
-    fun clearCookieProfiles() = cookiesController.clearCookieProfiles()
+    override fun clearCookieProfiles() = cookiesController.clearCookieProfiles()
 
-    fun showMessage(message: String) = messageSink.show(message)
+    override suspend fun importLinks(uri: String) = homeController.importLinks(uri)
+    override fun communityVideoId(url: String, extractor: String, mediaId: String) =
+        homeController.communityVideoId(url, extractor, mediaId)
+    override suspend fun communitySegments(videoId: String, categories: String, apiBase: String) =
+        homeController.communitySegments(videoId, categories, apiBase)
+    override suspend fun communityBranding(videoId: String, apiBase: String) =
+        homeController.communityBranding(videoId, apiBase)
+    override fun pingPotProvider(
+        baseUrl: String,
+        onResult: (com.wyzro.cassandra.core.model.PotPingResult) -> Unit,
+    ) = settingsController.pingPotProvider(baseUrl, onResult)
+    override fun normalizePotProviderUrl(baseUrl: String): String? =
+        settingsController.normalizePotProviderUrl(baseUrl)
+    override fun canInstallPackages(): Boolean = settingsController.canInstallPackages()
+    override fun openPackageInstaller(apkPath: String): Boolean =
+        settingsController.openPackageInstaller(apkPath)
+    override fun openInstallPermissionSettings(): Boolean =
+        settingsController.openInstallPermissionSettings()
+    override suspend fun exportLog(uri: String, text: String): Boolean =
+        platform.writeTextDocument(uri, text)
+    override fun previewCookieImport(text: String) = cookiesController.previewImport(text)
+    override suspend fun readTextDocument(uri: String): String = platform.readTextDocument(uri)
+    override fun clearWebViewData() = platform.clearWebViewData()
+    override suspend fun exportCookiesTo(uri: String, profileId: String): Boolean =
+        platform.writeTextDocument(uri, cookiesController.exportCookies(profileId))
 
+    override fun showMessage(message: String) = messageSink.show(message)
 
     companion object {
         fun factory(dependencies: Dependencies): ViewModelProvider.Factory =

@@ -1,5 +1,13 @@
 package com.wyzro.cassandra.core.engine
 
+import com.wyzro.cassandra.core.model.PotProviderInjection
+
+import com.wyzro.cassandra.core.model.EngineCanceledException
+import com.wyzro.cassandra.core.model.EngineExecutionException
+import com.wyzro.cassandra.core.model.EngineFreshnessResult
+import com.wyzro.cassandra.core.model.EngineFreshnessStatus
+import com.wyzro.cassandra.core.model.EngineState
+
 import com.wyzro.cassandra.core.util.isProgrammingError
 import android.content.Context
 import com.wyzro.cassandra.core.model.DownloadOptions
@@ -37,38 +45,6 @@ import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.UUID
 
-enum class EngineState {
-    NOT_INITIALIZED,
-    INITIALIZING,
-    READY,
-    UPDATING,
-    UPDATE_STUCK,
-    FAILED,
-}
-
-enum class EngineFreshnessStatus {
-    CURRENT,
-    UPDATED,
-    FAILED,
-}
-
-data class EngineFreshnessResult(
-    val status: EngineFreshnessStatus,
-    val versionBefore: String,
-    val versionAfter: String,
-    val message: String,
-) {
-    val canRetryAfterEngineUpdate: Boolean
-        get() = status != EngineFreshnessStatus.FAILED
-}
-
-class EngineCanceledException : Exception("Download canceled.")
-
-class EngineExecutionException(
-    val output: String,
-    val exitCode: Int = 1,
-    cause: Throwable? = null,
-) : Exception(output.lineSequence().lastOrNull { it.isNotBlank() } ?: "Download engine failed.", cause)
 
 /**
  * Blocking library surface behind [YtDlpEngine]. Every call may block the

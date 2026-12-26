@@ -62,9 +62,8 @@ import com.wyzro.cassandra.R
 import com.wyzro.cassandra.core.model.DownloadMode
 import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.model.MediaMetadata
-import com.wyzro.cassandra.core.engine.CommunityMetadata
-import com.wyzro.cassandra.core.engine.DeArrowBranding
-import com.wyzro.cassandra.core.engine.SponsorSegment
+import com.wyzro.cassandra.core.model.DeArrowBranding
+import com.wyzro.cassandra.core.model.SponsorSegment
 import com.wyzro.cassandra.core.model.PlaylistEntry
 import com.wyzro.cassandra.core.util.Arguments
 import com.wyzro.cassandra.core.util.Formatting
@@ -93,6 +92,10 @@ internal fun PreviewContent(
     reduceMotion: Boolean = false,
     onDismiss: () -> Unit,
     onMessage: (String) -> Unit,
+    communityVideoId: (String, String, String) -> String? = { _, _, _ -> null },
+    communitySegments: suspend (String, String, String) -> List<SponsorSegment> =
+        { _, _, _ -> emptyList() },
+    communityBranding: suspend (String, String) -> DeArrowBranding? = { _, _ -> null },
     onDownload: (
         List<PlaylistEntry>,
         DownloadOptions,
@@ -155,7 +158,7 @@ internal fun PreviewContent(
         if (metadata.isPlaylist) {
             null
         } else {
-            CommunityMetadata.youtubeVideoId(url, metadata.extractor, metadata.id)
+            communityVideoId(url, metadata.extractor, metadata.id)
         }
     }
     var sponsorSegments by remember(youtubeVideoId) {
@@ -175,18 +178,14 @@ internal fun PreviewContent(
         if (!options.previewSegments && !options.deArrow) return@LaunchedEffect
         delay(400)
         if (options.previewSegments) {
-            sponsorSegments = withContext(Dispatchers.IO) {
-                CommunityMetadata.fetchSegments(
-                    videoId,
-                    options.sponsorBlockCategories,
-                    options.sponsorBlockApi,
-                )
-            }
+            sponsorSegments = communitySegments(
+                videoId,
+                options.sponsorBlockCategories,
+                options.sponsorBlockApi,
+            )
         }
         if (options.deArrow) {
-            deArrowBranding = withContext(Dispatchers.IO) {
-                CommunityMetadata.fetchBranding(videoId, options.sponsorBlockApi)
-            }
+            deArrowBranding = communityBranding(videoId, options.sponsorBlockApi)
         }
     }
     val effectiveMetadata = if (options.deArrow && deArrowBranding != null) {
@@ -262,14 +261,16 @@ internal fun PreviewContent(
             templates = templates,
             reduceMotion = reduceMotion,
             onMessage = onMessage,
-            optionsState = optionsState,
-            scheduledAtState = scheduledAtState,
-            wifiChoiceState = wifiChoiceState,
-            chargingChoiceState = chargingChoiceState,
+            state = PreviewOptionsState(
+                options = optionsState,
+                scheduledAt = scheduledAtState,
+                wifiChoice = wifiChoiceState,
+                chargingChoice = chargingChoiceState,
+                showDatePicker = showDatePickerState,
+                scheduleChoice = scheduleChoiceState,
+            ),
             wifiOnly = wifiOnly,
             chargingOnly = chargingOnly,
-            showDatePickerState = showDatePickerState,
-            scheduleChoiceState = scheduleChoiceState,
         )
         Spacer(Modifier.height(8.dp))
     }
@@ -305,10 +306,12 @@ internal fun PreviewContent(
     }
 
     PreviewSchedulePickers(
-        scheduledAtState = scheduledAtState,
-        showDatePickerState = showDatePickerState,
-        showTimePickerState = showTimePickerState,
-        pendingDateMillisState = pendingDateMillisState,
+        state = PreviewScheduleState(
+            scheduledAt = scheduledAtState,
+            showDatePicker = showDatePickerState,
+            showTimePicker = showTimePickerState,
+            pendingDateMillis = pendingDateMillisState,
+        ),
     )
 }
 
@@ -536,6 +539,22 @@ internal fun PreviewPlaylistSection(
     }
 }
 
+internal class PreviewOptionsState(
+    val options: MutableState<DownloadOptions>,
+    val scheduledAt: MutableState<Long>,
+    val wifiChoice: MutableState<String>,
+    val chargingChoice: MutableState<String>,
+    val showDatePicker: MutableState<Boolean>,
+    val scheduleChoice: MutableState<String>,
+)
+
+internal class PreviewScheduleState(
+    val scheduledAt: MutableState<Long>,
+    val showDatePicker: MutableState<Boolean>,
+    val showTimePicker: MutableState<Boolean>,
+    val pendingDateMillis: MutableState<Long>,
+)
+
 @Composable
 internal fun PreviewOptionsSection(
     metadata: MediaMetadata,
@@ -543,21 +562,16 @@ internal fun PreviewOptionsSection(
     templates: List<TemplateUi>,
     reduceMotion: Boolean,
     onMessage: (String) -> Unit,
-    optionsState: MutableState<DownloadOptions>,
-    scheduledAtState: MutableState<Long>,
-    wifiChoiceState: MutableState<String>,
-    chargingChoiceState: MutableState<String>,
+    state: PreviewOptionsState,
     wifiOnly: Boolean?,
     chargingOnly: Boolean?,
-    showDatePickerState: MutableState<Boolean>,
-    scheduleChoiceState: MutableState<String>,
 ) {
-    var options by optionsState
-    var scheduledAt by scheduledAtState
-    var wifiChoice by wifiChoiceState
-    var chargingChoice by chargingChoiceState
-    var showDatePicker by showDatePickerState
-    var scheduleChoice by scheduleChoiceState
+    var options by state.options
+    var scheduledAt by state.scheduledAt
+    var wifiChoice by state.wifiChoice
+    var chargingChoice by state.chargingChoice
+    var showDatePicker by state.showDatePicker
+    var scheduleChoice by state.scheduleChoice
     val previewContext = LocalContext.current
     val metered = remember {
         previewContext.getSystemService(android.net.ConnectivityManager::class.java)
@@ -696,15 +710,12 @@ internal fun PreviewDownloadButton(
 
 @Composable
 internal fun PreviewSchedulePickers(
-    scheduledAtState: MutableState<Long>,
-    showDatePickerState: MutableState<Boolean>,
-    showTimePickerState: MutableState<Boolean>,
-    pendingDateMillisState: MutableState<Long>,
+    state: PreviewScheduleState,
 ) {
-    var scheduledAt by scheduledAtState
-    var showDatePicker by showDatePickerState
-    var showTimePicker by showTimePickerState
-    var pendingDateMillis by pendingDateMillisState
+    var scheduledAt by state.scheduledAt
+    var showDatePicker by state.showDatePicker
+    var showTimePicker by state.showTimePicker
+    var pendingDateMillis by state.pendingDateMillis
     if (showDatePicker) {
         val dateState = rememberDatePickerState(
             initialSelectedDateMillis = System.currentTimeMillis(),

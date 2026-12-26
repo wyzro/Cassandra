@@ -1,5 +1,8 @@
 package com.wyzro.cassandra.core.engine
 
+import com.wyzro.cassandra.core.model.PotPingResult
+import com.wyzro.cassandra.core.model.PotProviderInjection
+
 import android.content.Context
 import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.settings.AppSettings
@@ -22,14 +25,6 @@ import java.util.UUID
  * anywhere while the feature is off, and every failure falls back to
  * downloading without a provider token.
  */
-data class PotProviderInjection(
-    val pluginDir: File,
-    val baseUrl: String,
-) {
-    // The provider address is user configuration; keep it out of logs.
-    override fun toString(): String = "PotProviderInjection(pluginDir=$pluginDir)"
-}
-
 /**
  * Provider address validation, mirrored by the bundled plugin so a
  * hand-edited command line cannot widen what the settings UI allows.
@@ -244,13 +239,6 @@ object PotPluginInstaller {
     internal fun sha256(bytes: ByteArray): String =
         MessageDigest.getInstance("SHA-256").digest(bytes)
             .joinToString("") { "%02x".format(it) }
-}
-
-enum class PotPingResult {
-    OK,
-    INVALID_URL,
-    UNREACHABLE,
-    BAD_RESPONSE,
 }
 
 /**

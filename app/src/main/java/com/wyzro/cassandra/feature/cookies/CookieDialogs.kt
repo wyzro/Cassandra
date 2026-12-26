@@ -49,7 +49,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.wyzro.cassandra.R
 import com.wyzro.cassandra.core.model.CookieProfileUi
-import com.wyzro.cassandra.core.security.CookieImportPreview
+import com.wyzro.cassandra.core.model.CookieImportPreview
 import com.wyzro.cassandra.core.util.Formatting
 import com.wyzro.cassandra.core.util.Urls
 import com.wyzro.cassandra.ui.StockSearchField

@@ -68,6 +68,7 @@ class PrivacyMigration(
     private val database: CassandraDatabase,
     private val settingsStore: SettingsStore,
     private val json: Json,
+    private val secretVault: SecretVault,
     private val flagStore: PrivacyMigrationFlagStore? = null,
 ) {
     suspend fun run() {
@@ -102,7 +103,7 @@ class PrivacyMigration(
         task: DownloadTaskEntity,
     ): Boolean {
         val plaintextSecrets = hasPlaintextSecretMarkers(task.specJson) &&
-            SecretVault.jsonHasPlaintextSecrets(task.specJson)
+            secretVault.jsonHasPlaintextSecrets(task.specJson)
         if (!task.incognito && !plaintextSecrets) return true
         val terminal = task.status in terminalTaskStatuses.map { it.name }
         val spec = runCatchingCancellable {
@@ -150,10 +151,10 @@ class PrivacyMigration(
     private suspend fun migrateTemplate(
         template: CommandTemplateEntity,
     ): Boolean {
-        val argumentsPlaintext = SecretVault.hasPlaintext(template.arguments)
+        val argumentsPlaintext = secretVault.hasPlaintext(template.arguments)
         val optionsPlaintext = template.optionsJson.isNotBlank() &&
             hasPlaintextSecretMarkers(template.optionsJson) &&
-            SecretVault.jsonHasPlaintextSecrets(template.optionsJson)
+            secretVault.jsonHasPlaintextSecrets(template.optionsJson)
         if (!argumentsPlaintext && !optionsPlaintext) return true
         val optionsJson = if (!optionsPlaintext) {
             template.optionsJson
@@ -168,7 +169,7 @@ class PrivacyMigration(
             oldArguments = template.arguments,
             oldOptionsJson = template.optionsJson,
             arguments = if (argumentsPlaintext) {
-                SecretVault.protect(SecretVault.TEMPLATE_ARGUMENTS_FIELD, template.arguments)
+                secretVault.protect(SecretVault.TEMPLATE_ARGUMENTS_FIELD, template.arguments)
             } else {
                 template.arguments
             },
@@ -192,7 +193,7 @@ class PrivacyMigration(
         source: ObservedSourceEntity,
     ): Boolean {
         if (!hasPlaintextSecretMarkers(source.optionsJson) ||
-            !SecretVault.jsonHasPlaintextSecrets(source.optionsJson)
+            !secretVault.jsonHasPlaintextSecrets(source.optionsJson)
         ) {
             return true
         }
@@ -210,7 +211,7 @@ class PrivacyMigration(
     /**
      * Cheap pre-check so rows without any secret field name are never parsed
      * or decoded. Rows that pass it are still confirmed with
-     * [SecretVault.jsonHasPlaintextSecrets].
+     * [secretVault.jsonHasPlaintextSecrets].
      */
     private fun hasPlaintextSecretMarkers(encoded: String): Boolean =
         SecretVault.secretOptionFields.any { field -> "\"$field\"" in encoded }

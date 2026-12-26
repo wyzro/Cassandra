@@ -27,7 +27,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.util.SearchSource
 import com.wyzro.cassandra.core.util.Urls
-import com.wyzro.cassandra.feature.CassandraViewModel
+import com.wyzro.cassandra.feature.SearchRoute
 import com.wyzro.cassandra.feature.SearchState
 import com.wyzro.cassandra.feature.SettingsState
 import com.wyzro.cassandra.feature.options.DownloadOptionsSaver
@@ -36,7 +36,7 @@ import kotlinx.coroutines.delay
 
 @Composable
 fun SearchScreen(
-    viewModel: CassandraViewModel,
+    viewModel: SearchRoute,
     initialQuery: String = "",
     onBack: () -> Unit = {},
     onOpenDownloads: () -> Unit,
@@ -47,29 +47,7 @@ fun SearchScreen(
     val probeState by viewModel.probeState.collectAsStateWithLifecycle()
     val cookieProfiles by viewModel.cookieProfiles.collectAsStateWithLifecycle()
     val templates by viewModel.templates.collectAsStateWithLifecycle()
-    val actions = remember(viewModel) {
-        HomeActions(
-            analyze = { raw, opts, entry -> viewModel.analyze(raw, opts, entry) },
-            search = viewModel::search,
-            clearSearchResults = viewModel::clearSearchResults,
-            clearProbe = viewModel::clearProbe,
-            cancelProbe = viewModel::cancelProbe,
-            cancelSearch = viewModel::cancelSearch,
-            enqueueUrls = { raw, opts, at, remember, notify, ordered, perItem ->
-                viewModel.enqueueUrls(
-                    raw, opts, at, remember, notify, ordered, perItem,
-                )
-            },
-            enqueueMetadata = { url, metadata, entries, opts, at, wifi, charging, perItem ->
-                viewModel.enqueueMetadata(
-                    url, metadata, entries, opts, at, wifi, charging, perItem,
-                )
-            },
-            initializeEngine = viewModel::initializeEngine,
-            updateSettings = viewModel::updateSettings,
-            showMessage = viewModel::showMessage,
-        )
-    }
+    val actions = rememberHomeActions(viewModel)
     var query by rememberSaveable { mutableStateOf(initialQuery) }
     var providerName by rememberSaveable { mutableStateOf(settings.lastSearchSource) }
     val provider = SearchSource.entries.firstOrNull { it.name == providerName }

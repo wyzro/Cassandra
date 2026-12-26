@@ -1,4 +1,4 @@
-package com.wyzro.cassandra.core.security
+package com.wyzro.cassandra.feature.cookies
 
 import android.content.Context
 import android.webkit.CookieManager
@@ -6,6 +6,7 @@ import android.webkit.WebStorage
 import android.webkit.WebView
 import androidx.webkit.CookieManagerCompat
 import androidx.webkit.WebViewFeature
+import com.wyzro.cassandra.core.model.CookieRecord
 import com.wyzro.cassandra.core.util.Urls
 import java.text.SimpleDateFormat
 import java.util.Locale

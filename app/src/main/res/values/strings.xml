@@ -23,7 +23,6 @@
     <string name="bulk_flow_manual_sub">One setup for every link.</string>
     <string name="search_source">Source</string>
     <string name="search_searching">Searching…</string>
-    <string name="search_results">Results</string>
     <string name="search_no_results_title">Nothing found</string>
     <string name="analyzing_link">Analyzing link</string>
     <string name="cancel">Cancel</string>
