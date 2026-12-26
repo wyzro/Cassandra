@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -32,10 +31,11 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -862,45 +862,67 @@ internal fun LazyListScope.taskDetailLogSection(
                 )
             }
         } else {
-            itemsIndexed(logs, key = { _, log -> log.id }) { index, log ->
+            item {
                 val colorScheme = MaterialTheme.colorScheme
-                val levelColor = when (log.level.lowercase(Locale.ROOT)) {
-                    "error" -> colorScheme.error
-                    "warning" -> colorScheme.tertiary
-                    "engine" -> colorScheme.primary
-                    else -> colorScheme.onSurfaceVariant
-                }
                 val timeFormat = remember {
                     SimpleDateFormat("HH:mm:ss", Locale.getDefault())
                 }
-                SelectionContainer {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        Text(
-                            text = buildAnnotatedString {
-                                withStyle(
-                                    SpanStyle(color = colorScheme.onSurfaceVariant),
-                                ) {
-                                    append(timeFormat.format(Date(log.createdAtMillis)))
+                // One card holds the whole log: each entry is a single
+                // line (time, level, message) with no divider rules,
+                // so the list reads as one contained log block. Full
+                // untruncated text stays available via copy/export.
+                ElevatedCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.elevatedCardColors(
+                        containerColor = colorScheme.surfaceContainerLow,
+                        contentColor = colorScheme.onSurface,
+                    ),
+                ) {
+                    SelectionContainer {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                        ) {
+                            logs.forEachIndexed { index, log ->
+                                val levelColor = when (log.level.lowercase(Locale.ROOT)) {
+                                    "error" -> colorScheme.error
+                                    "warning" -> colorScheme.tertiary
+                                    "engine" -> colorScheme.primary
+                                    else -> colorScheme.onSurfaceVariant
                                 }
-                                append("  ")
-                                withStyle(
-                                    SpanStyle(
-                                        color = levelColor,
-                                        fontWeight = FontWeight.SemiBold,
-                                    ),
-                                ) {
-                                    append("● ${log.level.uppercase(Locale.ROOT)}")
+                                Text(
+                                    text = buildAnnotatedString {
+                                        withStyle(
+                                            SpanStyle(color = colorScheme.onSurfaceVariant),
+                                        ) {
+                                            append(
+                                                timeFormat.format(
+                                                    Date(log.createdAtMillis),
+                                                ),
+                                            )
+                                        }
+                                        append("  ")
+                                        withStyle(
+                                            SpanStyle(
+                                                color = levelColor,
+                                                fontWeight = FontWeight.SemiBold,
+                                            ),
+                                        ) {
+                                            append("● ${log.level.uppercase(Locale.ROOT)}")
+                                        }
+                                        append("  ")
+                                        append(log.message)
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (index < logs.lastIndex) {
+                                    Spacer(Modifier.height(6.dp))
                                 }
-                                append("  ")
-                                append(log.message)
-                            },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colorScheme.onSurface,
-                        )
-                        if (index < logs.lastIndex) {
-                            Spacer(Modifier.height(12.dp))
-                            HorizontalDivider(color = colorScheme.outlineVariant)
-                            Spacer(Modifier.height(12.dp))
+                            }
                         }
                     }
                 }
