@@ -147,7 +147,7 @@ class DownloadRetryPolicyTest {
     }
 
     @Test
-    fun refreshedSpecKeepsValidSelectorAndDropsInvalidOne() {
+    fun refreshedSpecKeepsSelectorOnNonFinalRetries() {
         val spec = DownloadSpec(
             url = "https://example.test/old",
             title = "Old",
@@ -160,17 +160,19 @@ class DownloadRetryPolicyTest {
             extractor = "example",
             formats = listOf(MediaFormat(formatId = "137"), MediaFormat(formatId = "140")),
         )
-        val kept = DownloadRetryPolicy.refreshedSpec(spec, fresh, finalRetry = false)
+        val kept = DownloadRetryPolicy.refreshedSpec(spec, fresh)
         assertEquals("https://example.test/new", kept.url)
         assertEquals("New", kept.title)
         assertEquals("137+140", kept.options.formatSelector)
 
-        val dropped = DownloadRetryPolicy.refreshedSpec(
+        // Even a selector missing from the fresh list is preserved
+        // until the final retry, so a resumed download continues in
+        // the format its partial files belong to.
+        val keptAfterReprobe = DownloadRetryPolicy.refreshedSpec(
             spec,
             fresh.copy(formats = listOf(MediaFormat(formatId = "18"))),
-            finalRetry = false,
         )
-        assertEquals("", dropped.options.formatSelector)
+        assertEquals("137+140", keptAfterReprobe.options.formatSelector)
     }
 
     @Test
@@ -187,12 +189,12 @@ class DownloadRetryPolicyTest {
             extractor = "example",
             formats = listOf(MediaFormat(formatId = "18")),
         )
-        val kept = DownloadRetryPolicy.refreshedSpec(spec, fresh, finalRetry = false)
+        val kept = DownloadRetryPolicy.refreshedSpec(spec, fresh)
         assertEquals(selector, kept.options.formatSelector)
     }
 
     @Test
-    fun refreshedSpecFinalRetryUsesSaferFallback() {
+    fun refreshedSpecNeverDowngradesUserFormat() {
         val spec = DownloadSpec(
             url = "https://example.test/old",
             options = DownloadOptions(formatSelector = "137+140", useAria2c = true),
@@ -200,12 +202,8 @@ class DownloadRetryPolicyTest {
         val refreshed = DownloadRetryPolicy.refreshedSpec(
             spec,
             MediaMetadata(formats = listOf(MediaFormat(formatId = "137"))),
-            finalRetry = true,
         )
-        assertEquals(
-            ErrorClassifier.saferFallback(spec.options).formatSelector,
-            refreshed.options.formatSelector,
-        )
-        assertFalse(refreshed.options.useAria2c)
+        assertEquals("137+140", refreshed.options.formatSelector)
+        assertTrue(refreshed.options.useAria2c)
     }
 }

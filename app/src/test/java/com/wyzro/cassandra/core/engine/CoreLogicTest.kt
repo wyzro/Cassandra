@@ -712,30 +712,6 @@ class CoreLogicTest {
     }
 
     @Test
-    fun saferFallbackDropsExactFormatAndParallelDownloader() {
-        val best = ErrorClassifier.saferFallback(
-            DownloadOptions(
-                mode = DownloadMode.VIDEO,
-                preset = QualityPreset.BEST,
-                formatSelector = "137+140",
-                useAria2c = true,
-                concurrentFragments = 8,
-            ),
-        )
-        assertEquals("b/bv*+ba", best.formatSelector)
-        assertFalse(best.useAria2c)
-        assertEquals(1, best.concurrentFragments)
-        val capped = ErrorClassifier.saferFallback(
-            DownloadOptions(mode = DownloadMode.VIDEO, preset = QualityPreset.P720, formatSelector = "22"),
-        )
-        assertEquals("b[height<=720]/bv*[height<=720]+ba/b[height<=720]", capped.formatSelector)
-        val audio = ErrorClassifier.saferFallback(
-            DownloadOptions(mode = DownloadMode.AUDIO, formatSelector = "251"),
-        )
-        assertEquals("ba/b", audio.formatSelector)
-    }
-
-    @Test
     fun parsesAndGeneratesNetscapeCookies() {
         val records = listOf(
             CookieRecord(
