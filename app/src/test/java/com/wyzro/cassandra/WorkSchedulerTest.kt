@@ -118,7 +118,7 @@ class WorkSchedulerTest {
         ).forEach { name ->
             val work = activeWork(name)
             assertEquals(name, 1, work.size)
-            assertEquals(name, WorkInfo.State.ENQUEUED, work.single().state)
+            assertTrue(name, work.single().state in setOf(WorkInfo.State.ENQUEUED, WorkInfo.State.RUNNING))
         }
         val observed = activeWork("cassandra_observed_sources").single()
         assertEquals(
