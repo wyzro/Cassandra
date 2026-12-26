@@ -362,7 +362,6 @@ fun CookieProfilesScreen(
                 actions = actions,
                 onOpenHome = onOpenHome,
             )
-
         }
         }
     }
