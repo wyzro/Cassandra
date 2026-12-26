@@ -341,18 +341,22 @@ jobs:
         with:
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
       - name: Resolve every CI configuration and record checksums
-        run: >-
-          ./gradlew --write-verification-metadata sha256
-          :core:model:test :app:verifyRoborazziDebug
-          :app:lintDebug :app:lintRelease
-          :app:assembleDebug :app:assembleRelease
-          :app:assembleDebugAndroidTest
-          :core:model:koverXmlReport :app:koverXmlReportDebug
-          :app:detekt :core:model:detekt :core:domain:detekt
-          :core:data:detekt :core:security:detekt :core:engine:detekt
-          :app:ktlintCheck :core:model:ktlintCheck :core:domain:ktlintCheck
-          :core:data:ktlintCheck :core:security:ktlintCheck
-          :core:engine:ktlintCheck --stacktrace
+        run: |
+          cp gradle/verification-metadata.xml /tmp/verification-metadata-previous.xml
+          ./gradlew --write-verification-metadata sha256 \
+            :core:model:test :app:verifyRoborazziDebug \
+            :app:lintDebug :app:lintRelease \
+            :app:assembleDebug :app:assembleRelease \
+            :app:assembleDebugAndroidTest \
+            :core:model:koverXmlReport :app:koverXmlReportDebug \
+            :app:detekt :core:model:detekt :core:domain:detekt \
+            :core:data:detekt :core:security:detekt :core:engine:detekt \
+            :app:ktlintCheck :core:model:ktlintCheck :core:domain:ktlintCheck \
+            :core:data:ktlintCheck :core:security:ktlintCheck \
+            :core:engine:ktlintCheck --stacktrace
+          python3 scripts/merge_verification_sources.py \
+            /tmp/verification-metadata-previous.xml \
+            gradle/verification-metadata.xml
       - name: Upload metadata to commit
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
