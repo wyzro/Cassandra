@@ -8,6 +8,7 @@ import com.wyzro.cassandra.core.settings.AppSettings
 import com.wyzro.cassandra.core.util.SearchSource
 import com.wyzro.cassandra.feature.EnqueueDownloads
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -15,7 +16,7 @@ import org.junit.Test
 class SearchMetadataTest {
     @Test
     fun youtubeMusicFlatEntryDerivesThumbnailAndEnrichesAuthor() = runTest {
-        val metadata = ProbeParser.parse(
+        val metadata = ProbeParser(Json { ignoreUnknownKeys = true }).parse(
             """
             {"id":"search","title":"search","extractor":"youtube:music:search_url",
              "entries":[{"_type":"url","id":"iLOq3u5LH0U","title":"Tarot",
@@ -53,7 +54,7 @@ class SearchMetadataTest {
 
     @Test
     fun bilibiliFlatEntryEnrichesTitleAuthorThumbnailDuration() = runTest {
-        val metadata = ProbeParser.parse(
+        val metadata = ProbeParser(Json { ignoreUnknownKeys = true }).parse(
             """
             {"id":"ani","title":"ani","extractor":"BiliBiliSearch",
              "entries":[{"_type":"url","id":"123456",
@@ -79,7 +80,7 @@ class SearchMetadataTest {
 
     @Test
     fun youtubeAndSoundCloudEntriesKeepAuthorAndThumbnail() = runTest {
-        val youtube = ProbeParser.parse(
+        val youtube = ProbeParser(Json { ignoreUnknownKeys = true }).parse(
             """
             {"id":"s","title":"s","extractor":"youtube:search","entries":[
              {"id":"w8pjAV8u2OE","title":".Feast - Tarot","uploader":".Feast",
@@ -92,7 +93,7 @@ class SearchMetadataTest {
         assertEquals(".Feast", youtube.uploader)
         assertEquals(307, youtube.durationSeconds)
         assertTrue(youtube.thumbnailUrl.contains("hq720"))
-        val soundCloud = ProbeParser.parse(
+        val soundCloud = ProbeParser(Json { ignoreUnknownKeys = true }).parse(
             """
             {"id":"s","title":"s","extractor":"soundcloud:search","entries":[
              {"id":"1","title":".Feast - Tarot","uploader":"YusupKakuu",
@@ -118,7 +119,7 @@ class SearchMetadataTest {
 
     @Test
     fun socialProbeTitleAndThumbnailCarryIntoSpec() {
-        val tiktok = ProbeParser.parse(
+        val tiktok = ProbeParser(Json { ignoreUnknownKeys = true }).parse(
             """
             {"id":"7300000000000000000","title":"dance #fyp",
              "description":"dance #fyp","uploader":"creator",
@@ -142,7 +143,7 @@ class SearchMetadataTest {
         assertEquals(tiktok.thumbnailUrl, spec.thumbnailUrl)
         assertEquals("TikTok", spec.extractor)
 
-        val instagram = ProbeParser.parse(
+        val instagram = ProbeParser(Json { ignoreUnknownKeys = true }).parse(
             """
             {"id":"ABC123","title":"Video by creator",
              "description":"caption line\nmore","uploader":"Creator Name",
@@ -155,7 +156,7 @@ class SearchMetadataTest {
         assertEquals("Creator Name", instagram.uploader)
         assertTrue(instagram.thumbnailUrl.contains("cdninstagram"))
 
-        val descriptionOnly = ProbeParser.parse(
+        val descriptionOnly = ProbeParser(Json { ignoreUnknownKeys = true }).parse(
             """
             {"id":"x","description":"first line\nsecond","extractor":"TikTok",
              "uploader":"creator","thumbnail":"https://example.com/c.jpg"}
@@ -166,7 +167,7 @@ class SearchMetadataTest {
 
     @Test
     fun entryAuthorFallbacks() {
-        val entry: PlaylistEntry = ProbeParser.parse(
+        val entry: PlaylistEntry = ProbeParser(Json { ignoreUnknownKeys = true }).parse(
             """
             {"id":"s","title":"s","entries":[
              {"id":"a","fulltitle":"Full","artist":"Artist",
