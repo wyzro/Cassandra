@@ -152,6 +152,49 @@ class BackupImportTest {
     }
 
     @Test
+    fun unsafeObservedSourceUrlsAreSkippedAndSecretsStripped() = runTest {
+        val settings = FakeSettingsRepository()
+        val templates = FakeTemplateRepository()
+        val sources = FakeObservedSourceRepository()
+        val manager = BackupManager(settings, templates, sources, json)
+        val optionsJson = json.encodeToString(DownloadOptions())
+        val text = backupText(
+            settings = AppSettings(
+                destinationUri = "file:///tmp/not-a-tree",
+                defaultOptions = DownloadOptions(proxy = "http://u:p@proxy.test:8080"),
+            ),
+            sources = listOf(
+                BackupObservedSource(
+                    label = "Good",
+                    url = "https://example.com/channel",
+                    optionsJson = optionsJson,
+                ),
+                BackupObservedSource(
+                    label = "Dash",
+                    url = "--exec=evil",
+                    optionsJson = optionsJson,
+                ),
+                BackupObservedSource(
+                    label = "Creds",
+                    url = "https://user:pass@example.com/feed",
+                    optionsJson = optionsJson,
+                ),
+                BackupObservedSource(
+                    label = "Ftp",
+                    url = "ftp://example.com/feed",
+                    optionsJson = optionsJson,
+                ),
+            ),
+        )
+        val result = manager.import(text, "Template", "Source")
+        assertEquals(listOf("Dash", "Creds", "Ftp"), result.skipped)
+        assertEquals(listOf("Good"), sources.saved.map { it.label })
+        assertEquals("", settings.value.defaultOptions.proxy)
+        assertEquals("", settings.value.destinationUri)
+        assertTrue(result.migratedSecrets)
+    }
+
+    @Test
     fun outOfRangeSettingsAreBoundedAndReportedAsAdjusted() = runTest {
         val settings = FakeSettingsRepository()
         val manager = BackupManager(settings, FakeTemplateRepository(), FakeObservedSourceRepository(), json)

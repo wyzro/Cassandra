@@ -172,6 +172,7 @@ class CoreLogicTest {
         assertTrue(video.containsAll(listOf("--cookies", "/tmp/cassandra/cookies.txt")))
         assertFalse(video.contains("--js-runtimes"))
         assertTrue(video.containsAll(listOf("--remote-components", "ejs:github")))
+        assertEquals("--", video.last())
 
         val audio = CommandBuilder.downloadArguments(
             DownloadSpec(
@@ -201,6 +202,22 @@ class CoreLogicTest {
         assertTrue(subtitles.contains("--skip-download"))
         assertTrue(subtitles.contains("--write-subs"))
         assertTrue(subtitles.contains("--write-auto-subs"))
+    }
+
+    @Test
+    fun infoJsonArgumentsAreCleanedAndUrlTerminated() {
+        val context = CommandContext(outputTemplate = "/tmp/cassandra/%(title)s.%(ext)s")
+        val arguments = CommandBuilder.downloadArguments(
+            DownloadSpec(
+                url = "https://example.com/video",
+                options = DownloadOptions(writeInfoJson = true),
+            ),
+            context,
+        )
+        assertTrue(arguments.contains("--write-info-json"))
+        assertTrue(arguments.contains("--clean-info-json"))
+        assertEquals("--", arguments.last())
+        assertEquals("--", CommandBuilder.probeArguments(flatPlaylist = false).last())
     }
 
     @Test
@@ -499,6 +516,24 @@ class CoreLogicTest {
 
         val merging = ProgressParser.parse("[Merger] Merging formats into file.mp4", progress)
         assertEquals(DownloadPhase.MERGING, merging?.phase)
+
+        val stalled = ProgressParser.parse(
+            "${CommandBuilder.PROGRESS_PREFIX}600|NA|NA|NA|NA|1|2",
+            progress,
+        )
+        assertNotNull(stalled)
+        assertEquals(600L, stalled!!.downloadedBytes)
+        assertEquals(1000L, stalled.totalBytes)
+        assertEquals(0L, stalled.speedBytesPerSecond)
+        assertEquals(0L, stalled.etaSeconds)
+
+        val switched = ProgressParser.parse(
+            "${CommandBuilder.PROGRESS_PREFIX}10|NA|NA|100.0|3|1|2",
+            progress,
+        )
+        assertNotNull(switched)
+        assertEquals(0L, switched!!.totalBytes)
+        assertEquals(100L, switched.speedBytesPerSecond)
     }
 
     @Test
@@ -524,6 +559,20 @@ class CoreLogicTest {
         assertFalse(redacted.contains("abc"))
         assertFalse(redacted.contains("def"))
         assertFalse(redacted.contains("u:p@host"))
+
+        val stuck = ErrorClassifier.classify(
+            "The download engine update is stuck. Restart Cassandra and retry.",
+            1,
+        )
+        assertEquals(ErrorKind.UNKNOWN, stuck.kind)
+        assertTrue(stuck.message.contains("update is stuck"))
+
+        val timeoutWithFfmpeg = ErrorClassifier.classify(
+            "ERROR: ffmpeg timed out while downloading a segment",
+            1,
+        )
+        assertEquals(ErrorKind.NETWORK, timeoutWithFfmpeg.kind)
+        assertTrue(timeoutWithFfmpeg.retryable)
     }
 
     @Test

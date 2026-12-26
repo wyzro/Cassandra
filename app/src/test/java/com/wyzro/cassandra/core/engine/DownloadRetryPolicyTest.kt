@@ -174,6 +174,24 @@ class DownloadRetryPolicyTest {
     }
 
     @Test
+    fun refreshedSpecKeepsExpressionSelector() {
+        val selector = "bv*[height<=720]+ba/b[height<=720]"
+        val spec = DownloadSpec(
+            url = "https://example.test/old",
+            options = DownloadOptions(formatSelector = selector),
+        )
+        val fresh = MediaMetadata(
+            id = "abc",
+            title = "New",
+            webpageUrl = "https://example.test/new",
+            extractor = "example",
+            formats = listOf(MediaFormat(formatId = "18")),
+        )
+        val kept = DownloadRetryPolicy.refreshedSpec(spec, fresh, finalRetry = false)
+        assertEquals(selector, kept.options.formatSelector)
+    }
+
+    @Test
     fun refreshedSpecFinalRetryUsesSaferFallback() {
         val spec = DownloadSpec(
             url = "https://example.test/old",

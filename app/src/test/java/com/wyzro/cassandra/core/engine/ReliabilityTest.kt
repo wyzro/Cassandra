@@ -36,6 +36,12 @@ class ReliabilityTest {
                 "Authorization Bearer no-colon-secret",
                 "Bearer standalone-secret1",
                 "https://example.test/?token = query-secret",
+                "socks5://user:socks-secret@proxy.example.test:1080",
+                "https://cdn.example.test/v.mp4?auth_key=authkey-secret&x=1",
+                "https://s3.example.test/v?X-Amz-Signature=amz-secret",
+                "{\"Cookie\": \"SID=json-cookie-secret\"}",
+                "{\"Set-Cookie\": \"session=json-session-secret\"}",
+                "https://cdn.example.test/v?token%3Dencoded-secret",
             ),
         )
         listOf(
@@ -55,6 +61,12 @@ class ReliabilityTest {
             "no-colon-secret",
             "standalone-secret1",
             "query-secret",
+            "socks-secret",
+            "authkey-secret",
+            "amz-secret",
+            "json-cookie-secret",
+            "json-session-secret",
+            "encoded-secret",
         ).forEach { secret ->
             assertFalse("leaked $secret in: $redacted", redacted.contains(secret))
         }

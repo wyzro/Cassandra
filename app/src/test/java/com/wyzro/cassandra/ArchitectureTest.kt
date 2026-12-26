@@ -236,9 +236,13 @@ class ArchitectureTest {
         assertTrue(result.migratedSecrets)
         assertEquals(4, settings.current().maxConcurrentDownloads)
         assertEquals(DownloadMode.AUDIO, settings.current().defaultOptions.mode)
+        // Secret options from a backup file are stripped on import,
+        // matching export redaction; the import is still reported.
+        assertEquals("", settings.current().defaultOptions.proxy)
         assertEquals(1, templates.saved.size)
-        assertEquals("--write-description", templates.saved.single().arguments)
+        assertEquals("", templates.saved.single().arguments)
         assertEquals(DownloadMode.AUDIO, templates.saved.single().options?.mode)
+        assertEquals("", templates.saved.single().options?.customArguments)
         assertEquals(1, observed.saved.size)
 
         val exported = manager.export()
