@@ -219,6 +219,7 @@ class CookieLeaseTest {
     private fun vault(
         database: com.wyzro.cassandra.core.data.CassandraDatabase,
     ) = CookieVault(context, database.cookieProfiles(), json) { testKey }
+
     @Test
     fun cookieVaultEncryptsResolvesAndReadsBackByVersion() = runTest {
         val database = cassandraInMemoryDatabase(context)

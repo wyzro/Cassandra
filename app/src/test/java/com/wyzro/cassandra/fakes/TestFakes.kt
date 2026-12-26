@@ -510,27 +510,49 @@ class FakeThumbnailExtractor : ThumbnailFrameExtractor {
 /** Blocking fake for the yt-dlp library surface. */
 class FakeBlockingEngineGateway : BlockingEngineGateway {
     @Volatile var currentVersion: String = "2999.01.01"
+
     @Volatile var versionAfterUpdate: String = "2999.01.01"
+
     val executeStarted = CountDownLatch(1)
+
     @Volatile var executeRelease = CountDownLatch(1)
+
     val updateStarted = CountDownLatch(1)
+
     val updateRelease = CountDownLatch(1)
+
     @Volatile var blockExecute = false
+
     @Volatile var blockUpdate = false
+
     val destroyedProcessIds = mutableListOf<String>()
+
     private val destroyedLock = Any()
+
     val executeFinished = AtomicBoolean(false)
+
     val updateFinished = AtomicBoolean(false)
+
     @Volatile var executeFailure: Throwable? = null
+
     @Volatile var createPartialFile = false
+
     @Volatile var destroyUnblocks = true
+
     val executeCount = AtomicInteger(0)
+
     @Volatile var partialFileCreated = CountDownLatch(1)
+
     /** Probe JSON returned for --dump-single-json; null keeps default. */
+
     @Volatile var probeJson: String? = null
+
     /** When set, probe executions throw instead of returning JSON. */
+
     @Volatile var probeFailure: Throwable? = null
+
     /** Finished media file to create in the output directory. */
+
     @Volatile var outputFileName: String? = null
 
     override fun initialize() = Unit

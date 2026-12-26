@@ -480,6 +480,7 @@ class StateHandlingTest {
         assertEquals(QualityPreset.BEST, fallback.preset)
         assertEquals("", fallback.formatSelector)
     }
+
     // Shared social links enqueue as ordinary history-bound tasks:
     // incognito follows the setting only, never the source site.
     @Test

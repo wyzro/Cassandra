@@ -106,8 +106,6 @@ class EngineGateTest {
     }
 }
 
-/** Blocking fake for the yt-dlp library surface. */
-
 /**
  * The library surface blocks real threads, so these tests drive it with
  * latches in real time; virtual time cannot release a blocked thread.
