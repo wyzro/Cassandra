@@ -65,7 +65,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
+@Config(sdk = [34])
 class DataReliabilityTest {
     @get:Rule
     val tempFolder = TemporaryFolder()

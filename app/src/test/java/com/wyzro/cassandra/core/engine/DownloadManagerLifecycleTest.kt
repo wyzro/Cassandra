@@ -48,7 +48,7 @@ import java.util.concurrent.TimeUnit
  * sequential tests use virtual time.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
+@Config(sdk = [34])
 class DownloadManagerLifecycleTest {
     private val secretVault = testSecretVault()
     private val json = testJson(secretVault)

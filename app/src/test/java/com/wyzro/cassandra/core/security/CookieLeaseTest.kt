@@ -92,7 +92,7 @@ class CookieLeaseRegistryTest {
 }
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
+@Config(sdk = [34])
 class CookieLeaseTest {
     private val context: Context get() = ApplicationProvider.getApplicationContext()
     private val testKey: SecretKey =
