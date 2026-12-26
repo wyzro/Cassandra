@@ -195,7 +195,7 @@ class WorkflowScreenshotTest {
                             settings = settings().copy(
                                 appUpdateChannel = AppUpdateChannel.BETA,
                             ),
-                            appVersion = "1.0.6",
+                            appVersion = "1.1.0",
                             availableBytes = 12_000_000_000,
                             appUpdate = AppUpdateState(),
                             resumeTick = 0,
