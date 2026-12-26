@@ -9,8 +9,11 @@ import com.wyzro.cassandra.core.model.EngineProgress
 import com.wyzro.cassandra.core.model.ErrorKind
 import com.wyzro.cassandra.core.util.BoundedHttp
 import com.wyzro.cassandra.core.util.Redaction
-import kotlinx.coroutines.test.advanceUntilIdle
-import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -179,7 +182,7 @@ class ReliabilityTest {
     }
 
     @Test
-    fun reporterWritersContinueAfterWriteFailure() = runTest {
+    fun reporterWritersContinueAfterWriteFailure() = runBlocking {
         var progressWrites = 0
         var logWrites = 0
         var errors = 0
@@ -200,13 +203,13 @@ class ReliabilityTest {
             logBatchWindowMillis = 0,
             onError = { errors += 1 },
         )
-        reporter.start(backgroundScope)
+        reporter.start(CoroutineScope(Dispatchers.Default))
         reporter.onProgress(EngineProgress(percent = 10f))
         reporter.onLog("first")
-        advanceUntilIdle()
+        delay(200)
         reporter.onProgress(EngineProgress(percent = 20f))
         reporter.onLog("second")
-        reporter.closeAndJoin()
+        withTimeout(2_000) { reporter.closeAndJoin() }
         assertEquals(2, progressWrites)
         assertEquals(2, logWrites)
         assertEquals(2, errors)
