@@ -50,6 +50,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.wyzro.cassandra.R
@@ -230,6 +231,7 @@ internal fun CookieProfileRow(
                     Switch(
                         checked = profile.isDefaultForSite,
                         onCheckedChange = onDefaultChange,
+                        modifier = Modifier.clearAndSetSemantics {},
                     )
                 },
                 colors = ListItemDefaults.colors(containerColor = Color.Transparent),

@@ -466,6 +466,9 @@
     <string name="cookies_more_actions">Tindakan lainnya</string>
     <string name="cookies_import_count">%1$d Cookies ditemukan.</string>
     <string name="cookies_login_hint">Masuk, buka halaman utama situs bila perlu, lalu simpan sesi.</string>
+    <string name="cookie_login_discard_title">Buang sesi login ini?</string>
+    <string name="cookie_login_discard_body">Profil ini belum disimpan. Keluar sekarang akan membuang sesi yang sudah login di browser login.</string>
+    <string name="cookie_login_discard_action">Buang sesi</string>
     <string name="settings_concurrent_downloads_title">Unduhan bersamaan</string>
     <string name="settings_section_queue">Antrean dan setelan bawaan</string>
     <string name="settings_section_network_storage">Jaringan dan penyimpanan</string>

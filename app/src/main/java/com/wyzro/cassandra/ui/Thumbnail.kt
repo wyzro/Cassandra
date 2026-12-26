@@ -38,7 +38,7 @@ fun MediaThumbnail(
             .background(MaterialTheme.colorScheme.surfaceVariant),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(Icons.Filled.Image, contentDescription = contentDescription)
+        Icon(Icons.Filled.Image, contentDescription = null)
         // Remote social thumbnail addresses are signed and expire.
         // When the remote image is missing or fails to load, fall
         // back to the frame captured from the finished file.

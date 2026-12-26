@@ -113,8 +113,11 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        requestedTaskId = intent.getStringExtra(NotificationActions.EXTRA_TASK_ID)
-        requestedSharedText = intent.getStringExtra(QuickDownloadActivity.EXTRA_SHARED_TEXT)
+        // Consume incoming extras exactly once: recreation (locale or
+        // font-scale change, process-death restore) must not replay them.
+        if (savedInstanceState == null) {
+            consumeIntentExtras(intent)
+        }
         setContent {
             val viewModel: CassandraViewModel = viewModel(
                 factory = CassandraViewModel.factory(
@@ -143,8 +146,14 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        requestedTaskId = intent.getStringExtra(NotificationActions.EXTRA_TASK_ID)
-        requestedSharedText = intent.getStringExtra(QuickDownloadActivity.EXTRA_SHARED_TEXT)
+        consumeIntentExtras(intent)
+    }
+
+    private fun consumeIntentExtras(source: Intent) {
+        requestedTaskId = source.getStringExtra(NotificationActions.EXTRA_TASK_ID)
+        source.removeExtra(NotificationActions.EXTRA_TASK_ID)
+        requestedSharedText = source.getStringExtra(QuickDownloadActivity.EXTRA_SHARED_TEXT)
+        source.removeExtra(QuickDownloadActivity.EXTRA_SHARED_TEXT)
     }
 }
 

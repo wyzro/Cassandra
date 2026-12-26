@@ -50,6 +50,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -66,6 +67,9 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wyzro.cassandra.R
 import com.wyzro.cassandra.core.model.CookieProfileUi
@@ -280,8 +284,18 @@ fun HomeScreen(
         }
     }
 
-    val clipboardUrl = remember {
-        clipboard.getText()?.text?.let { Urls.first(it) }
+    var clipboardUrl by remember {
+        mutableStateOf(clipboard.getText()?.text?.let { Urls.first(it) })
+    }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, clipboard) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                clipboardUrl = clipboard.getText()?.text?.let { Urls.first(it) }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     var dismissedClipboardUrl by rememberSaveable { mutableStateOf<String?>(null) }
     Scaffold(
@@ -294,8 +308,9 @@ fun HomeScreen(
             )
         },
         bottomBar = {
-            if (clipboardUrl != null && input.isBlank() &&
-                dismissedClipboardUrl != clipboardUrl
+            val url = clipboardUrl
+            if (url != null && input.isBlank() &&
+                dismissedClipboardUrl != url
             ) {
                 Row(
                     modifier = Modifier
@@ -305,7 +320,7 @@ fun HomeScreen(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Button(
-                        onClick = { actions.analyze(clipboardUrl, options, null) },
+                        onClick = { actions.analyze(url, options, null) },
                         modifier = Modifier.weight(1f).height(48.dp),
                     ) {
                         Icon(
@@ -315,12 +330,12 @@ fun HomeScreen(
                         )
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            clipboardUrl,
+                            url,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    AccentIconButton(onClick = { dismissedClipboardUrl = clipboardUrl }) {
+                    AccentIconButton(onClick = { dismissedClipboardUrl = url }) {
                         Icon(
                             Icons.Filled.Close,
                             contentDescription = stringResource(R.string.dismiss),

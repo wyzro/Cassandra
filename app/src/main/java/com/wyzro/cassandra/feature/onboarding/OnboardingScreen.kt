@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -66,6 +67,7 @@ fun OnboardingScreen(
 ) {
     val context = LocalContext.current
     var step by rememberSaveable { mutableIntStateOf(STEP_DESTINATION) }
+    BackHandler(enabled = step > STEP_DESTINATION) { step -= 1 }
     var enginePrepareRequested by rememberSaveable { mutableStateOf(false) }
     // "granted", "denied", or "" before the user decides. On Android
     // versions without a notification permission it starts granted.

@@ -77,7 +77,9 @@ class QuickDownloadActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        sharedText = extractSharedText(intent)
+        if (savedInstanceState == null) {
+            sharedText = extractSharedText(intent)
+        }
         setContent {
             val viewModel: CassandraViewModel = viewModel(
                 factory = CassandraViewModel.factory(
@@ -136,7 +138,7 @@ class QuickDownloadActivity : ComponentActivity() {
 
     private fun extractSharedText(intent: Intent?): String {
         if (intent == null) return ""
-        return sharedTextFrom(
+        val text = sharedTextFrom(
             processText = intent.getCharSequenceExtra(
                 Intent.EXTRA_PROCESS_TEXT,
             )?.toString(),
@@ -144,6 +146,12 @@ class QuickDownloadActivity : ComponentActivity() {
             subject = intent.getStringExtra(Intent.EXTRA_SUBJECT),
             data = intent.dataString,
         )
+        // Consume the extras so recreation cannot replay the share.
+        intent.removeExtra(Intent.EXTRA_PROCESS_TEXT)
+        intent.removeExtra(Intent.EXTRA_TEXT)
+        intent.removeExtra(Intent.EXTRA_SUBJECT)
+        intent.data = null
+        return text
     }
 
     companion object {

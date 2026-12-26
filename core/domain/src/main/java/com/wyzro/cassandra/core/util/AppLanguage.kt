@@ -26,7 +26,6 @@ object AppLanguage {
         val language = current(context)
         if (language == "system") return context
         val locale = Locale.forLanguageTag(language)
-        Locale.setDefault(locale)
         val config = Configuration(context.resources.configuration)
         config.setLocale(locale)
         return context.createConfigurationContext(config)

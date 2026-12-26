@@ -1,5 +1,6 @@
 package com.wyzro.cassandra.feature.downloads
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -172,6 +173,14 @@ fun DownloadsScreen(
     fun exitSelection() {
         selectionMode = false
         selectedIds.clear()
+    }
+
+    BackHandler(enabled = selectionMode || searchExpanded) {
+        if (selectionMode) {
+            exitSelection()
+        } else {
+            searchExpanded = false
+        }
     }
 
     fun clearFilters() {

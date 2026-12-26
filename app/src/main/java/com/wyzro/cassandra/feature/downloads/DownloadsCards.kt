@@ -352,7 +352,9 @@ internal fun TaskRow(
                                 } else {
                                     MaterialTheme.colorScheme.onSurfaceVariant
                                 },
-                                contentDescription = stringResource(R.string.ui_pause_download),
+                                contentDescription = stringResource(R.string.ui_pause_download) +
+                                    task.title.takeIf { it.isNotBlank() }
+                                        ?.let { ": $it" }.orEmpty(),
                             )
                         }
                         TaskStatus.PAUSED, TaskStatus.INTERRUPTED, TaskStatus.SCHEDULED -> IconButton(
@@ -360,7 +362,9 @@ internal fun TaskRow(
                         ) {
                             Icon(
                                 Icons.Filled.PlayArrow,
-                                contentDescription = stringResource(R.string.ui_resume_download),
+                                contentDescription = stringResource(R.string.ui_resume_download) +
+                                    task.title.takeIf { it.isNotBlank() }
+                                        ?.let { ": $it" }.orEmpty(),
                             )
                         }
                         TaskStatus.FAILED, TaskStatus.CANCELED -> IconButton(
@@ -368,7 +372,9 @@ internal fun TaskRow(
                         ) {
                             Icon(
                                 Icons.Filled.Refresh,
-                                contentDescription = stringResource(R.string.ui_retry_download),
+                                contentDescription = stringResource(R.string.ui_retry_download) +
+                                    task.title.takeIf { it.isNotBlank() }
+                                        ?.let { ": $it" }.orEmpty(),
                             )
                         }
                         TaskStatus.COMPLETED -> if (task.outputUri.isNotBlank()) {
@@ -388,7 +394,8 @@ internal fun TaskRow(
                                     Icons.Filled.OpenInNew,
                                     contentDescription = stringResource(
                                         R.string.ui_open_downloaded_file,
-                                    ),
+                                    ) + task.title.takeIf { it.isNotBlank() }
+                                        ?.let { ": $it" }.orEmpty(),
                                 )
                             }
                         }

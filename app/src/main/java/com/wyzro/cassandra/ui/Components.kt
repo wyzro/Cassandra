@@ -48,7 +48,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
@@ -186,7 +189,7 @@ private val RowValueMaxWidth = 168.dp
 private val RowTextStart = 56.dp
 
 /** Opacity of text and icons in a disabled row. */
-private const val DisabledAlpha = 0.38f
+private const val DISABLED_ALPHA = 0.38f
 
 /**
  * Trailing value or state text of a row. Kept to the body style in the
@@ -198,7 +201,7 @@ private fun RowValueText(text: String, enabled: Boolean = true) {
         text = text,
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(
-            alpha = if (enabled) 1f else DisabledAlpha,
+            alpha = if (enabled) 1f else DISABLED_ALPHA,
         ),
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
@@ -213,7 +216,7 @@ private fun RowChevron(enabled: Boolean = true) {
         contentDescription = null,
         modifier = Modifier.size(20.dp),
         tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(
-            alpha = if (enabled) 1f else DisabledAlpha,
+            alpha = if (enabled) 1f else DISABLED_ALPHA,
         ),
     )
 }
@@ -239,12 +242,12 @@ fun SettingListRow(
     val headline = if (enabled) {
         MaterialTheme.colorScheme.onSurface
     } else {
-        MaterialTheme.colorScheme.onSurface.copy(alpha = DisabledAlpha)
+        MaterialTheme.colorScheme.onSurface.copy(alpha = DISABLED_ALPHA)
     }
     val supporting = if (enabled) {
         MaterialTheme.colorScheme.onSurfaceVariant
     } else {
-        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = DisabledAlpha)
+        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = DISABLED_ALPHA)
     }
     ListItem(
         headlineContent = {
@@ -266,7 +269,7 @@ fun SettingListRow(
                             stackedValue,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.primary.copy(
-                                alpha = if (enabled) 1f else DisabledAlpha,
+                                alpha = if (enabled) 1f else DISABLED_ALPHA,
                             ),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -352,7 +355,14 @@ fun SettingSwitch(
         role = Role.Switch,
         enabled = enabled,
     ) {
-        Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
+        // The row already exposes the switch semantics; clearing the
+        // thumb's own semantics avoids a second TalkBack stop.
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            enabled = enabled,
+            modifier = Modifier.clearAndSetSemantics {},
+        )
     }
 }
 
@@ -392,7 +402,7 @@ fun <T> SettingDropdown(
                 tint = if (enabled) {
                     MaterialTheme.colorScheme.onSurfaceVariant
                 } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = DisabledAlpha)
+                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = DISABLED_ALPHA)
                 },
             )
         }
@@ -400,7 +410,7 @@ fun <T> SettingDropdown(
     val valueColor = if (enabled) {
         MaterialTheme.colorScheme.onSurfaceVariant
     } else {
-        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = DisabledAlpha)
+        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = DISABLED_ALPHA)
     }
     val currentLabel = valueLabel ?: optionLabel(value)
     // An enlarged system font moves the value under the title, as in [SettingRow].
@@ -504,14 +514,14 @@ fun SettingSlider(
             AccentLeadingIcon(
                 icon,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(
-                    alpha = if (enabled) 1f else DisabledAlpha,
+                    alpha = if (enabled) 1f else DISABLED_ALPHA,
                 ),
             )
             Text(
                 title,
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurface.copy(
-                    alpha = if (enabled) 1f else DisabledAlpha,
+                    alpha = if (enabled) 1f else DISABLED_ALPHA,
                 ),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -535,7 +545,7 @@ fun SettingSlider(
                 subtitle,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(
-                    alpha = if (enabled) 1f else DisabledAlpha,
+                    alpha = if (enabled) 1f else DISABLED_ALPHA,
                 ),
                 modifier = Modifier.padding(start = RowTextStart, end = 16.dp, top = 2.dp),
             )
@@ -587,7 +597,7 @@ private fun StackedValue(text: String, enabled: Boolean, modifier: Modifier = Mo
         text,
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.primary.copy(
-            alpha = if (enabled) 1f else DisabledAlpha,
+            alpha = if (enabled) 1f else DISABLED_ALPHA,
         ),
         maxLines = 1,
         modifier = modifier,
@@ -737,6 +747,7 @@ fun StatusChip(text: String, modifier: Modifier = Modifier) {
         selected = true,
         onClick = {},
         label = { Text(text, maxLines = 1) },
-        modifier = modifier,
+        // A status label is not an action: expose only its text.
+        modifier = modifier.clearAndSetSemantics { this.text = AnnotatedString(text) },
     )
 }

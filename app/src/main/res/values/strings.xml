@@ -466,6 +466,9 @@
     <string name="cookies_more_actions">More actions</string>
     <string name="cookies_import_count">%1$d cookies found.</string>
     <string name="cookies_login_hint">Sign in, open the site\'s home page if needed, then save the session.</string>
+    <string name="cookie_login_discard_title">Discard this login session?</string>
+    <string name="cookie_login_discard_body">You have not saved this profile yet. Leaving now discards the signed-in session in the login browser.</string>
+    <string name="cookie_login_discard_action">Discard session</string>
     <string name="settings_concurrent_downloads_title">Concurrent downloads</string>
     <string name="settings_section_queue">Queue and defaults</string>
     <string name="settings_section_network_storage">Network and storage</string>
