@@ -1225,7 +1225,7 @@ class DownloadManager(
                     settings.notificationsEnabled
                 ) {
                     lastNotificationWrite = now
-                    notifications.showActive(database.downloadTasks().getNotificationSummaries())
+                    notifications.showActive(database.downloadTasks().getNotificationState())
                 }
             },
             onError = { error ->

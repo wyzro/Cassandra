@@ -23,6 +23,7 @@ import com.wyzro.cassandra.MainActivity
 import com.wyzro.cassandra.R
 import com.wyzro.cassandra.core.data.DownloadTaskEntity
 import com.wyzro.cassandra.core.engine.DownloadNotifier
+import com.wyzro.cassandra.core.model.ActiveNotificationState
 import com.wyzro.cassandra.core.model.TaskSummary
 import com.wyzro.cassandra.core.util.Formatting
 
@@ -101,8 +102,8 @@ class NotificationHelper(private val context: Context) : DownloadNotifier {
         )
     }
 
-    fun activeNotification(tasks: List<TaskSummary>): Notification {
-        val content = contentFor(tasks, labels())
+    fun activeNotification(state: ActiveNotificationState): Notification {
+        val content = contentFor(state, labels())
         val style = LiveNotificationDecision.decide(
             sdkInt = Build.VERSION.SDK_INT,
             minorSdkVersion = minorSdkVersion(),
@@ -246,9 +247,9 @@ class NotificationHelper(private val context: Context) : DownloadNotifier {
             .build()
 
     @SuppressLint("MissingPermission")
-    override fun showActive(tasks: List<TaskSummary>) {
+    override fun showActive(state: ActiveNotificationState) {
         if (!canPost()) return
-        val content = contentFor(tasks, labels())
+        val content = contentFor(state, labels())
         val key = listOf(
             content.primaryTaskId,
             content.title,
@@ -260,7 +261,7 @@ class NotificationHelper(private val context: Context) : DownloadNotifier {
         if (key == lastActiveKey && now - lastActiveShownAt < ACTIVE_UPDATE_INTERVAL_MS) return
         lastActiveKey = key
         lastActiveShownAt = now
-        manager.notify(ACTIVE_NOTIFICATION_ID, activeNotification(tasks))
+        manager.notify(ACTIVE_NOTIFICATION_ID, activeNotification(state))
     }
 
     fun cancelActive() {
@@ -420,12 +421,14 @@ class NotificationHelper(private val context: Context) : DownloadNotifier {
         fun contentFor(
             tasks: List<TaskSummary>,
             labels: Labels = Labels(),
+        ): ActiveContent = contentFor(ActiveNotificationState.from(tasks), labels)
+
+        fun contentFor(
+            state: ActiveNotificationState,
+            labels: Labels = Labels(),
         ): ActiveContent {
-            val shown = tasks.filter { it.status in SHOWN_STATUSES }
-            val primary = shown.firstOrNull { it.status == TaskStatus.RUNNING }
-                ?: shown.firstOrNull { it.status != TaskStatus.PAUSED }
-                ?: shown.firstOrNull()
-            if (primary == null) {
+            val primaryId = state.primaryId
+            if (primaryId == null) {
                 return ActiveContent(
                     title = "Cassandra",
                     text = labels.preparing,
@@ -435,55 +438,54 @@ class NotificationHelper(private val context: Context) : DownloadNotifier {
                     primaryCanceling = false,
                 )
             }
+            val primaryStatus = TaskStatuses.parse(state.primaryStatus.orEmpty())
             val title = when {
-                shown.size == 1 ->
-                    primary.title.takeIf { it.isNotBlank() && !primary.incognito }
-                        ?: labels.downloadingMedia
-                else -> labels.downloadingItems(shown.size)
+                state.shownCount == 1 ->
+                    state.primaryTitle?.takeIf {
+                        it.isNotBlank() && state.primaryIncognito != true
+                    } ?: labels.downloadingMedia
+                else -> labels.downloadingItems(state.shownCount)
             }
-            val percent = aggregatePercent(shown)
-            val speed = shown.sumOf { it.speedBytesPerSecond }
-            val eta = shown.maxOfOrNull { it.etaSeconds } ?: 0L
+            val percent = aggregatePercent(state)
             val text = buildList {
-                if (shown.size == 1) {
-                    add(labels.phase(primary.phase))
+                if (state.shownCount == 1) {
+                    add(labels.phase(TaskStatuses.parsePhase(state.primaryPhase.orEmpty())))
                 }
                 if (percent != null) add(Formatting.percent(percent.toFloat()))
-                if (shown.size == 1 && primary.totalBytes > 0) {
+                val primaryTotal = state.primaryTotalBytes ?: 0L
+                if (state.shownCount == 1 && primaryTotal > 0) {
                     add(
-                        "${Formatting.bytes(primary.downloadedBytes)} / " +
-                            Formatting.bytes(primary.totalBytes),
+                        "${Formatting.bytes(state.primaryDownloadedBytes ?: 0L)} / " +
+                            Formatting.bytes(primaryTotal),
                     )
                 }
-                Formatting.speed(speed).takeIf { it.isNotBlank() }?.let(::add)
-                Formatting.eta(eta).takeIf { it.isNotBlank() }?.let(::add)
-                if (shown.size > 1) {
-                    val queued = shown.count { it.status == TaskStatus.QUEUED }
-                    if (queued > 0) add(labels.queued(queued))
-                    val paused = shown.count { it.status == TaskStatus.PAUSED }
-                    if (paused > 0) add(labels.paused(paused))
+                Formatting.speed(state.speedBytesPerSecond)
+                    .takeIf { it.isNotBlank() }?.let(::add)
+                Formatting.eta(state.etaSeconds)
+                    .takeIf { it.isNotBlank() }?.let(::add)
+                if (state.shownCount > 1) {
+                    if (state.queuedCount > 0) add(labels.queued(state.queuedCount))
+                    if (state.pausedCount > 0) add(labels.paused(state.pausedCount))
                 }
             }.joinToString(" \u00b7 ")
             return ActiveContent(
                 title = title,
                 text = text.ifBlank { labels.preparing },
                 percent = percent,
-                primaryTaskId = primary.id,
-                primaryPaused = primary.status == TaskStatus.PAUSED,
-                primaryCanceling = primary.status == TaskStatus.CANCELING,
+                primaryTaskId = primaryId,
+                primaryPaused = primaryStatus == TaskStatus.PAUSED,
+                primaryCanceling = primaryStatus == TaskStatus.CANCELING,
             )
         }
 
-        private fun aggregatePercent(shown: List<TaskSummary>): Int? {
-            val running = shown.filter { it.status in setOf(TaskStatus.RUNNING, TaskStatus.PAUSED) }
-            if (running.isEmpty()) return null
-            if (running.all { it.totalBytes > 0 }) {
-                val downloaded = running.sumOf { it.downloadedBytes.coerceAtMost(it.totalBytes) }
-                val total = running.sumOf { it.totalBytes }
-                if (total > 0) return (downloaded * 100 / total).toInt().coerceIn(0, 100)
+        private fun aggregatePercent(state: ActiveNotificationState): Int? {
+            if (state.runningCount == 0) return null
+            if (state.runningUnknownTotalCount == 0 && state.runningTotalBytes > 0) {
+                return (state.runningDownloadedBytes * 100 / state.runningTotalBytes)
+                    .toInt().coerceIn(0, 100)
             }
-            if (running.size == 1 && running.first().progressPercent > 0f) {
-                return running.first().progressPercent.toInt().coerceIn(0, 100)
+            if (state.runningCount == 1 && state.runningProgressPercent > 0f) {
+                return state.runningProgressPercent.toInt().coerceIn(0, 100)
             }
             return null
         }
@@ -492,7 +494,6 @@ class NotificationHelper(private val context: Context) : DownloadNotifier {
         const val CHANNEL_COMPLETE = "completed_downloads"
         const val CHANNEL_FAILURE = "failed_downloads"
         const val ACTIVE_NOTIFICATION_ID = 1001
-        private val SHOWN_STATUSES = TaskStatuses.notification
     }
 }
 

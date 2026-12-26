@@ -8,6 +8,7 @@ import com.wyzro.cassandra.core.model.ObservedSourceUi
 import com.wyzro.cassandra.core.model.PlaylistEntry
 import com.wyzro.cassandra.core.model.TaskDetailUi
 import com.wyzro.cassandra.core.model.TaskLogUi
+import com.wyzro.cassandra.core.model.TaskListCounts
 import com.wyzro.cassandra.core.model.TaskSummary
 import com.wyzro.cassandra.core.model.TemplateUi
 import com.wyzro.cassandra.core.model.CookieRecord
@@ -87,6 +88,7 @@ interface SearchRoute : HomeRoute {
 
 interface DownloadsRoute {
     val queueTasks: StateFlow<List<TaskSummary>>
+    val taskListCounts: StateFlow<TaskListCounts>
     val historyTasks: StateFlow<List<TaskSummary>>
     val historyDerived: StateFlow<com.wyzro.cassandra.feature.downloads.DownloadsDerived>
     fun visibleTasks(

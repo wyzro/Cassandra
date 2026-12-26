@@ -228,6 +228,113 @@ class IncognitoCleanupTest {
     }
 
     @Test
+    fun privacyMigrationEncryptsEscapedSecretKeys() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val escapedSpec = "{\"url\":\"https://example.test/watch?v=1\"," +
+            "\"options\":{\"pr\\u006fxy\":\"socks5://u:proxy-pass@host:1080\"," +
+            "\"po\\u0054oken\":\"po-token-secret-value\"}}"
+        database.downloadTasks().insert(
+            task(
+                "escaped-task",
+                "COMPLETED",
+                incognito = false,
+                specJson = escapedSpec,
+            ),
+        )
+        database.commandTemplates().insert(
+            CommandTemplateEntity(
+                id = "escaped-template",
+                name = "Template",
+                arguments = "",
+                optionsJson =
+                    "{\"http\\u0048eaders\":\"Authorization: Bearer header-secret\"}",
+                createdAtMillis = 1,
+                updatedAtMillis = 1,
+            ),
+        )
+        database.observedSources().insert(
+            ObservedSourceEntity(
+                id = "escaped-source",
+                label = "Source",
+                url = "https://example.test/channel",
+                optionsJson =
+                    "{\"custom\\u0041rguments\":\"--password observed-secret\"}",
+                createdAtMillis = 1,
+                updatedAtMillis = 1,
+            ),
+        )
+
+        PrivacyMigration(database, SettingsStore(context, json), json, secretVault).run()
+
+        val migratedTask = database.downloadTasks().getById("escaped-task")!!
+        assertFalse(migratedTask.specJson.contains("proxy-pass"))
+        assertFalse(migratedTask.specJson.contains("po-token-secret-value"))
+        val spec = json.decodeFromString<DownloadSpec>(migratedTask.specJson)
+        assertEquals("socks5://u:proxy-pass@host:1080", spec.options.proxy)
+        assertEquals("po-token-secret-value", spec.options.poToken)
+
+        val template = database.commandTemplates().getById("escaped-template")!!
+        assertFalse(template.optionsJson.contains("header-secret"))
+        assertEquals(
+            "Authorization: Bearer header-secret",
+            json.decodeFromString<DownloadOptions>(template.optionsJson).httpHeaders,
+        )
+
+        val source = database.observedSources().getById("escaped-source")!!
+        assertFalse(source.optionsJson.contains("observed-secret"))
+        assertEquals(
+            "--password observed-secret",
+            json.decodeFromString<DownloadOptions>(source.optionsJson).customArguments,
+        )
+    }
+
+    @Test
+    fun privacyMigrationPagesBeyondOneChunkAndSkipsCleanRows() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        repeat(205) { index ->
+            database.commandTemplates().insert(
+                CommandTemplateEntity(
+                    id = "template-%03d".format(index),
+                    name = "Template $index",
+                    arguments = "--password secret-$index",
+                    createdAtMillis = 1,
+                    updatedAtMillis = 1,
+                ),
+            )
+        }
+        database.downloadTasks().insertAll(
+            (0 until 205).map { index ->
+                task(
+                    "clean-%03d".format(index),
+                    "COMPLETED",
+                    incognito = false,
+                    specJson = "{\"url\":\"https://example.test/$index\"}",
+                )
+            },
+        )
+        assertTrue(
+            database.downloadTasks()
+                .getPrivacyMigrationPage(afterId = "", limit = 200).isEmpty(),
+        )
+        assertEquals(
+            200,
+            database.commandTemplates()
+                .getPrivacyMigrationPage(afterId = "", limit = 200).size,
+        )
+
+        PrivacyMigration(database, SettingsStore(context, json), json, secretVault).run()
+
+        val templates = database.commandTemplates().getAll()
+        assertEquals(205, templates.size)
+        assertTrue(templates.none { it.arguments.contains("secret-") })
+        assertEquals(
+            "--password secret-204",
+            templates.first { it.id == "template-204" }
+                .decryptedArguments(secretVault),
+        )
+    }
+
+    @Test
     fun encodedSpecNeverContainsSecretPlaintext() {
         val spec = DownloadSpec(
             url = "https://example.test/watch?v=1",

@@ -25,6 +25,11 @@ import com.wyzro.cassandra.core.model.PotProviderInjection
 import com.wyzro.cassandra.core.model.SecretProtector
 import com.wyzro.cassandra.core.model.TaskDetailUi
 import com.wyzro.cassandra.core.model.TaskLogUi
+import com.wyzro.cassandra.core.model.StorageCompletedRow
+import com.wyzro.cassandra.core.model.StorageProjection
+import com.wyzro.cassandra.core.model.StorageTotals
+import com.wyzro.cassandra.core.model.TaskListCounts
+import com.wyzro.cassandra.core.model.TaskStatus
 import com.wyzro.cassandra.core.model.TaskStatuses
 import com.wyzro.cassandra.core.model.TaskSummary
 import com.wyzro.cassandra.core.model.TemplateUi
@@ -182,10 +187,72 @@ class FakeTaskRepository(
             .take(3),
     )
 
-    override fun storageSummaries(): Flow<List<TaskSummary>> = flowOf(
-        tasks.filter { it.status in TaskStatuses.storage }
-            .sortedWith(compareBy({ it.sortOrder }, { it.createdAtMillis })),
+    override fun activeQueueSummaries(): Flow<List<TaskSummary>> = flowOf(
+        tasks.filter { it.status in TaskStatuses.active }
+            .sortedWith(compareBy({ it.sortOrder }, { it.createdAtMillis }))
+            .take(3),
     )
+
+    override fun taskListCounts(): Flow<TaskListCounts> = flowOf(
+        TaskListCounts(
+            queue = tasks.count { it.status in TaskStatuses.queue },
+            history = tasks.count {
+                it.status in TaskStatuses.terminal && !it.incognito
+            },
+            completed = tasks.count {
+                it.status == TaskStatus.COMPLETED && !it.incognito
+            },
+            failed = tasks.count {
+                (it.status == TaskStatus.FAILED ||
+                    it.status == TaskStatus.CANCELED) && !it.incognito
+            },
+        ),
+    )
+
+    override fun storageProjection(): Flow<StorageProjection> {
+        val completed = tasks.filter { it.status == TaskStatus.COMPLETED }
+            .sortedWith(compareBy({ it.sortOrder }, { it.createdAtMillis }))
+        fun row(task: TaskSummary) = StorageCompletedRow(
+            id = task.id,
+            title = task.title,
+            url = task.url,
+            extractor = task.extractor,
+            mediaId = task.mediaId,
+            outputSizeBytes = task.outputSizeBytes,
+            completedAtMillis = task.completedAtMillis,
+        )
+        return flowOf(
+            StorageProjection(
+                totals = StorageTotals(
+                    downloadedBytes = completed.sumOf { it.outputSizeBytes },
+                    queuedEstimateBytes = tasks.filter {
+                        it.status in setOf(
+                            TaskStatus.QUEUED,
+                            TaskStatus.RUNNING,
+                            TaskStatus.PROBING,
+                            TaskStatus.SCHEDULED,
+                            TaskStatus.PAUSED,
+                        )
+                    }.sumOf {
+                        (it.totalBytes - it.downloadedBytes).coerceAtLeast(0)
+                    },
+                ),
+                duplicateCandidates = completed.map(::row),
+                failedIds = tasks.filter {
+                    it.status == TaskStatus.FAILED ||
+                        it.status == TaskStatus.CANCELED
+                }.sortedWith(
+                    compareBy({ it.sortOrder }, { it.createdAtMillis }),
+                ).map { it.id },
+                completedRows = completed.map {
+                    StorageCompletedRow(
+                        id = it.id,
+                        completedAtMillis = it.completedAtMillis,
+                    )
+                },
+            ),
+        )
+    }
 
     override fun activeCount(): Flow<Int> =
         flowOf(tasks.count { it.status in TaskStatuses.active })

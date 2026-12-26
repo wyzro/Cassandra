@@ -23,6 +23,7 @@ import com.wyzro.cassandra.core.data.DownloadArchiveEntity
 import com.wyzro.cassandra.core.data.ObservedSourceEntity
 import com.wyzro.cassandra.core.engine.QueueOutcome
 import com.wyzro.cassandra.core.engine.YtDlpEngine
+import com.wyzro.cassandra.core.model.ActiveNotificationState
 import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.model.DownloadSpec
 import com.wyzro.cassandra.core.model.PlaylistEntry
@@ -77,7 +78,7 @@ class ScheduledDownloadWorker(
         val container = (applicationContext as CassandraApplication).container
         container.database.downloadTasks().releaseDueScheduled(System.currentTimeMillis())
         try {
-            val notification = container.notifications.activeNotification(emptyList())
+            val notification = container.notifications.activeNotification(ActiveNotificationState())
             val foregroundInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 ForegroundInfo(
                     NotificationHelper.ACTIVE_NOTIFICATION_ID,

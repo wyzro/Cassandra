@@ -12,6 +12,8 @@ import com.wyzro.cassandra.core.util.SearchSource
 import com.wyzro.cassandra.core.model.ObservedSourceUi
 import com.wyzro.cassandra.core.model.TaskDetailUi
 import com.wyzro.cassandra.core.model.TaskLogUi
+import com.wyzro.cassandra.core.model.StorageProjection
+import com.wyzro.cassandra.core.model.TaskListCounts
 import com.wyzro.cassandra.core.model.TaskSummary
 import com.wyzro.cassandra.core.model.TemplateUi
 import com.wyzro.cassandra.core.model.UpdateChannel
@@ -57,9 +59,11 @@ interface SettingsRepository {
 
 interface TaskRepository {
     fun queueSummaries(): Flow<List<TaskSummary>>
+    fun activeQueueSummaries(): Flow<List<TaskSummary>>
     fun historySummaries(): Flow<List<TaskSummary>>
     fun recentSummaries(): Flow<List<TaskSummary>>
-    fun storageSummaries(): Flow<List<TaskSummary>>
+    fun taskListCounts(): Flow<TaskListCounts>
+    fun storageProjection(): Flow<StorageProjection>
     fun activeCount(): Flow<Int>
     fun observeTask(taskId: String): Flow<TaskDetailUi?>
     fun observeLogs(taskId: String): Flow<List<TaskLogUi>>

@@ -90,11 +90,17 @@ class PrivacyMigration(
 
     private suspend fun migrateTasks(): Boolean {
         var complete = true
-        database.downloadTasks().getAll().chunked(CHUNK_SIZE).forEach { chunk ->
+        var afterId = ""
+        while (true) {
             currentCoroutineContext().ensureActive()
-            chunk.forEach { task ->
+            val page = database.downloadTasks()
+                .getPrivacyMigrationPage(afterId, CHUNK_SIZE)
+            if (page.isEmpty()) break
+            page.forEach { task ->
                 if (!attempt { migrateTask(task) }) complete = false
             }
+            afterId = page.last().id
+            if (page.size < CHUNK_SIZE) break
         }
         return complete
     }
@@ -139,11 +145,17 @@ class PrivacyMigration(
 
     private suspend fun migrateTemplates(): Boolean {
         var complete = true
-        database.commandTemplates().getAll().chunked(CHUNK_SIZE).forEach { chunk ->
+        var afterId = ""
+        while (true) {
             currentCoroutineContext().ensureActive()
-            chunk.forEach { template ->
+            val page = database.commandTemplates()
+                .getPrivacyMigrationPage(afterId, CHUNK_SIZE)
+            if (page.isEmpty()) break
+            page.forEach { template ->
                 if (!attempt { migrateTemplate(template) }) complete = false
             }
+            afterId = page.last().id
+            if (page.size < CHUNK_SIZE) break
         }
         return complete
     }
@@ -180,11 +192,17 @@ class PrivacyMigration(
 
     private suspend fun migrateObservedSources(): Boolean {
         var complete = true
-        database.observedSources().getAll().chunked(CHUNK_SIZE).forEach { chunk ->
+        var afterId = ""
+        while (true) {
             currentCoroutineContext().ensureActive()
-            chunk.forEach { source ->
+            val page = database.observedSources()
+                .getPrivacyMigrationPage(afterId, CHUNK_SIZE)
+            if (page.isEmpty()) break
+            page.forEach { source ->
                 if (!attempt { migrateObservedSource(source) }) complete = false
             }
+            afterId = page.last().id
+            if (page.size < CHUNK_SIZE) break
         }
         return complete
     }
@@ -208,13 +226,6 @@ class PrivacyMigration(
         return updated > 0
     }
 
-    /**
-     * Cheap pre-check so rows without any secret field name are never parsed
-     * or decoded. Rows that pass it are still confirmed with
-     * [secretVault.jsonHasPlaintextSecrets].
-     */
-    private fun hasPlaintextSecretMarkers(encoded: String): Boolean =
-        SecretVault.secretOptionFields.any { field -> "\"$field\"" in encoded }
 
     /** Runs [block], reporting failure instead of throwing; cancellation propagates. */
     private suspend fun attempt(block: suspend () -> Boolean): Boolean = try {
@@ -231,7 +242,7 @@ class PrivacyMigration(
     }
 
     companion object {
-        const val CURRENT_VERSION = 1
+        const val CURRENT_VERSION = 2
         private const val CHUNK_SIZE = 200
     }
 }
@@ -244,3 +255,22 @@ internal suspend inline fun <T> runCatchingCancellable(block: () -> T): Result<T
 } catch (error: Throwable) {
     Result.failure(error)
 }
+
+/**
+ * Cheap pre-check so rows without any secret field name are never parsed
+ * or decoded. Unicode escapes are decoded first, so an escaped key such
+ * as `"pr\u006fxy"` cannot slip past; rows that pass are still
+ * confirmed by parsing the JSON.
+ */
+internal fun hasPlaintextSecretMarkers(encoded: String): Boolean {
+    val decoded = if ("\\u" in encoded) {
+        UNICODE_ESCAPE.replace(encoded) { match ->
+            match.groupValues[1].toInt(16).toChar().toString()
+        }
+    } else {
+        encoded
+    }
+    return SecretVault.secretOptionFields.any { field -> "\"$field\"" in decoded }
+}
+
+private val UNICODE_ESCAPE = Regex("\\\\u([0-9a-fA-F]{4})")

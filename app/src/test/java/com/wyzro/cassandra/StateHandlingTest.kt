@@ -266,10 +266,12 @@ class StateHandlingTest {
             setOf("done", "failed"),
             database.downloadTasks().observeHistorySummaries().first().map { it.id }.toSet(),
         )
-        assertEquals(
-            setOf("queued", "running", "paused"),
-            database.downloadTasks().getNotificationSummaries().map { it.id }.toSet(),
-        )
+        val notification = database.downloadTasks().getNotificationState()
+        assertEquals(3, notification.shownCount)
+        assertEquals(2, notification.activeCount)
+        assertEquals(1, notification.queuedCount)
+        assertEquals(1, notification.pausedCount)
+        assertEquals("running", notification.primaryId)
         assertEquals(
             setOf("queued", "running", "scheduled", "paused"),
             database.downloadTasks().getProtectedTaskIds().toSet(),
@@ -277,6 +279,120 @@ class StateHandlingTest {
         assertEquals(
             listOf("queued", "scheduled", "paused"),
             database.downloadTasks().getReorderCandidates().map { it.id },
+        )
+    }
+
+    @Test
+    fun historyIncludesSocialAndUnidentifiedCompletedTasks() = runTest {
+        listOf(
+            task("tiktok-done", "COMPLETED", 1).copy(
+                extractor = "TikTok",
+                mediaId = "t1",
+            ),
+            task("instagram-done", "COMPLETED", 2).copy(
+                extractor = "Instagram",
+                mediaId = "i1",
+            ),
+            task("unidentified-done", "COMPLETED", 3),
+            task("incognito-done", "COMPLETED", 4),
+        ).forEach { database.downloadTasks().insert(it) }
+
+        assertEquals(
+            setOf("tiktok-done", "instagram-done", "unidentified-done"),
+            database.downloadTasks().observeHistorySummaries().first()
+                .map { it.id }.toSet(),
+        )
+        val counts = database.downloadTasks().observeTaskListCounts().first()
+        assertEquals(3, counts.history)
+        assertEquals(3, counts.completed)
+    }
+
+    @Test
+    fun cappedQueueAndAggregatesKeepExactCounts() = runTest {
+        database.downloadTasks().insertAll(
+            (0 until 1005).map { index ->
+                task("queued-%04d".format(index), "QUEUED", index.toLong())
+            },
+        )
+        database.downloadTasks().insert(
+            task("running", "RUNNING", 2000).copy(
+                downloadedBytes = 250,
+                totalBytes = 1000,
+                speedBytesPerSecond = 2048,
+                etaSeconds = 65,
+            ),
+        )
+        database.downloadTasks().insert(
+            task("paused", "PAUSED", 2001).copy(
+                downloadedBytes = 10,
+                totalBytes = 100,
+            ),
+        )
+        database.downloadTasks().insert(
+            task("done-a", "COMPLETED", 2002).copy(
+                extractor = "TikTok",
+                mediaId = "t1",
+                outputSizeBytes = 500,
+                completedAtMillis = 10,
+            ),
+        )
+        database.downloadTasks().insert(
+            task("done-b", "COMPLETED", 2003).copy(
+                extractor = "TikTok",
+                mediaId = "t1",
+                outputSizeBytes = 300,
+                completedAtMillis = 20,
+            ),
+        )
+        database.downloadTasks().insert(
+            task("done-unique", "COMPLETED", 2004).copy(
+                extractor = "youtube",
+                mediaId = "y1",
+                outputSizeBytes = 200,
+                completedAtMillis = 30,
+            ),
+        )
+        database.downloadTasks().insert(task("failed", "FAILED", 2005))
+
+        assertEquals(
+            1000,
+            database.downloadTasks().observeQueueSummaries().first().size,
+        )
+        assertEquals(
+            3,
+            database.downloadTasks().observeActiveQueueSummaries().first().size,
+        )
+        val counts = database.downloadTasks().observeTaskListCounts().first()
+        assertEquals(1007, counts.queue)
+        assertEquals(4, counts.history)
+        assertEquals(3, counts.completed)
+        assertEquals(1, counts.failed)
+
+        val notification = database.downloadTasks().getNotificationState()
+        assertEquals(1007, notification.shownCount)
+        assertEquals(1006, notification.activeCount)
+        assertEquals(1005, notification.queuedCount)
+        assertEquals(1, notification.pausedCount)
+        assertEquals("running", notification.primaryId)
+        assertEquals(260L, notification.runningDownloadedBytes)
+        assertEquals(1100L, notification.runningTotalBytes)
+
+        val totals = database.downloadTasks().observeStorageTotals().first()
+        assertEquals(1000L, totals.downloadedBytes)
+        assertEquals(840L, totals.queuedEstimateBytes)
+        assertEquals(
+            listOf("done-a", "done-b"),
+            database.downloadTasks().observeDuplicateCandidates().first()
+                .map { it.id },
+        )
+        assertEquals(
+            listOf("failed"),
+            database.downloadTasks().observeFailedTaskIds().first(),
+        )
+        assertEquals(
+            listOf("done-a", "done-b", "done-unique"),
+            database.downloadTasks().observeCompletedStorageRows().first()
+                .map { it.id },
         )
     }
 

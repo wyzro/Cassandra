@@ -3,10 +3,13 @@ package com.wyzro.cassandra.feature.downloads
 import com.wyzro.cassandra.R
 import com.wyzro.cassandra.core.domain.DownloadGateway
 import com.wyzro.cassandra.core.domain.TaskRepository
+import com.wyzro.cassandra.core.model.DownloadPhase
+import com.wyzro.cassandra.core.model.StorageCompletedRow
+import com.wyzro.cassandra.core.model.StorageProjection
 import com.wyzro.cassandra.core.model.TaskDetailUi
+import com.wyzro.cassandra.core.model.TaskListCounts
 import com.wyzro.cassandra.core.model.TaskLogUi
 import com.wyzro.cassandra.core.model.TaskStatus
-import com.wyzro.cassandra.core.model.TaskStatuses
 import com.wyzro.cassandra.core.model.TaskSummary
 import com.wyzro.cassandra.core.util.DuplicateGroup
 import com.wyzro.cassandra.core.util.LibraryInsights
@@ -42,23 +45,24 @@ class DownloadsController(
         .distinctUntilChanged()
         .stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    val storageTasks: StateFlow<List<TaskSummary>> = tasks.storageSummaries()
+    val taskListCounts: StateFlow<TaskListCounts> = tasks.taskListCounts()
         .distinctUntilChanged()
-        .stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
+        .stateIn(scope, SharingStarted.WhileSubscribed(5_000), TaskListCounts())
 
-    val storageInsights: StateFlow<StorageInsights> = storageTasks
-        .map { tasks -> StorageInsights.from(tasks) }
+    val storageInsights: StateFlow<StorageInsights> = tasks.storageProjection()
+        .map { projection -> StorageInsights.from(projection) }
         .flowOn(Dispatchers.Default)
+        .distinctUntilChanged()
         .stateIn(scope, SharingStarted.WhileSubscribed(5_000), StorageInsights())
 
     val activeCount: StateFlow<Int> = tasks.activeCount()
         .distinctUntilChanged()
         .stateIn(scope, SharingStarted.WhileSubscribed(5_000), 0)
 
-    val activeQueueTasks: StateFlow<List<TaskSummary>> = queueTasks
-        .map { tasks -> tasks.filter { it.status in TaskStatuses.active } }
-        .flowOn(Dispatchers.Default)
-        .stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val activeQueueTasks: StateFlow<List<TaskSummary>> =
+        tasks.activeQueueSummaries()
+            .distinctUntilChanged()
+            .stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val historyDerived: StateFlow<DownloadsDerived> = historyTasks
         .map { history ->
@@ -140,18 +144,32 @@ data class StorageInsights(
     val completedTasks: List<TaskSummary> = emptyList(),
 ) {
     companion object {
-        fun from(tasks: List<TaskSummary>): StorageInsights {
-            val groups = LibraryInsights.duplicateGroups(tasks)
+        fun from(projection: StorageProjection): StorageInsights {
+            val groups = LibraryInsights.duplicateGroups(
+                projection.duplicateCandidates.map { it.toSummary() },
+            )
             return StorageInsights(
                 duplicateGroups = groups,
-                downloadedBytes = LibraryInsights.downloadedBytes(tasks),
-                queuedEstimateBytes = LibraryInsights.queuedEstimateBytes(tasks),
+                downloadedBytes = projection.totals.downloadedBytes,
+                queuedEstimateBytes = projection.totals.queuedEstimateBytes,
                 reclaimableBytes = groups.sumOf { it.reclaimableBytes },
-                failedIds = tasks
-                    .filter { it.status == TaskStatus.FAILED || it.status == TaskStatus.CANCELED }
-                    .map { it.id },
-                completedTasks = tasks.filter { it.status == TaskStatus.COMPLETED },
+                failedIds = projection.failedIds,
+                completedTasks = projection.completedRows.map { it.toSummary() },
             )
         }
+
+        private fun StorageCompletedRow.toSummary(): TaskSummary = TaskSummary(
+            id = id,
+            url = url,
+            title = title,
+            extractor = extractor,
+            mediaId = mediaId,
+            status = TaskStatus.COMPLETED,
+            phase = DownloadPhase.COMPLETED,
+            outputSizeBytes = outputSizeBytes,
+            createdAtMillis = completedAtMillis,
+            updatedAtMillis = completedAtMillis,
+            completedAtMillis = completedAtMillis,
+        )
     }
 }

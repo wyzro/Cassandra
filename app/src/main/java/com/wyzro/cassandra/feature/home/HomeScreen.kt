@@ -385,6 +385,7 @@ fun HomeScreen(
         homeActiveTasksSection(
             settings = settings,
             activeTasks = activeTasks,
+            activeCount = activeCount,
             onOpenDownloads = onOpenDownloads,
             onOpenTask = onOpenTask,
         )
@@ -974,6 +975,7 @@ internal fun LazyListScope.homeProbeSection(
 internal fun LazyListScope.homeActiveTasksSection(
     settings: AppSettings,
     activeTasks: List<TaskSummary>,
+    activeCount: Int,
     onOpenDownloads: () -> Unit,
     onOpenTask: (String) -> Unit,
 ) {
@@ -981,7 +983,7 @@ internal fun LazyListScope.homeActiveTasksSection(
         item {
             SectionTitle(
                 stringResource(R.string.active_downloads),
-                subtitle = stringResource(R.string.in_queue, activeTasks.size),
+                subtitle = stringResource(R.string.in_queue, activeCount),
             )
         }
         items(activeTasks.take(3), key = { it.id }) { task ->

@@ -6,6 +6,7 @@ import com.wyzro.cassandra.core.model.scrubbedForIncognito
 import com.wyzro.cassandra.core.data.DownloadTaskEntity
 import com.wyzro.cassandra.core.data.toSummary
 import com.wyzro.cassandra.core.security.SecretVault
+import com.wyzro.cassandra.core.security.hasPlaintextSecretMarkers
 import com.wyzro.cassandra.core.model.hasSecrets
 import com.wyzro.cassandra.core.model.withoutSecrets
 import com.wyzro.cassandra.core.settings.AppSettings
@@ -18,6 +19,7 @@ import com.wyzro.cassandra.core.domain.CassandraBackup
 import com.wyzro.cassandra.core.domain.containsSecrets
 import com.wyzro.cassandra.core.domain.redactedForExport
 import com.wyzro.cassandra.notification.NotificationHelper
+import java.io.File
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import org.junit.Assert.assertEquals
@@ -277,5 +279,29 @@ class PrivacyTest {
         ).forEach { secret ->
             assertFalse("redaction leaked $secret in: $redacted", redacted.contains(secret))
         }
+    }
+
+    @Test
+    fun secretMarkerPreCheckDecodesEscapedKeys() {
+        assertTrue(hasPlaintextSecretMarkers("{\"proxy\":\"x\"}"))
+        assertTrue(hasPlaintextSecretMarkers("{\"pr\\u006fxy\":\"x\"}"))
+        assertTrue(hasPlaintextSecretMarkers("{\"po\\u0054oken\":\"x\"}"))
+        assertFalse(hasPlaintextSecretMarkers("{\"title\":\"x\"}"))
+        assertFalse(hasPlaintextSecretMarkers("{}"))
+    }
+
+    @Test
+    fun migrationQueryMarkersMatchSecretOptionFields() {
+        val roots = listOf(
+            File("src/main/java/com/wyzro/cassandra/core/data/Database.kt"),
+            File("app/src/main/java/com/wyzro/cassandra/core/data/Database.kt"),
+        )
+        val source = roots.firstOrNull { it.isFile }?.readText()
+            ?: error("Database source not found from ${File(".").absolutePath}")
+        val markers = Regex("""LIKE '%\\?"([A-Za-z]+)\\?"%'""")
+            .findAll(source)
+            .map { it.groupValues[1] }
+            .toSet()
+        assertEquals(SecretVault.secretOptionFields, markers)
     }
 }

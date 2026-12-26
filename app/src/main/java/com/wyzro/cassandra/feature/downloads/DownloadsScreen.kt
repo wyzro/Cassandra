@@ -114,6 +114,7 @@ fun DownloadsScreen(
     onOpenSearch: () -> Unit = {},
 ) {
     val queueTasks by viewModel.queueTasks.collectAsStateWithLifecycle()
+    val taskListCounts by viewModel.taskListCounts.collectAsStateWithLifecycle()
     val historyTasks by viewModel.historyTasks.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val historyDerived by viewModel.historyDerived.collectAsStateWithLifecycle()
@@ -197,11 +198,11 @@ fun DownloadsScreen(
                 selectionMode = selectionMode,
                 hasTasks = tabTasks.isNotEmpty(),
                 filterActive = filter.isActive,
-                completedCount = completedTasks.size,
-                failedCount = failedTasks.size,
+                completedCount = taskListCounts.completed,
+                failedCount = taskListCounts.failed,
                 duplicateCount = duplicateRemovable.size,
-                historyCount = historyTasks.size,
-                queueCount = queueTasks.size,
+                historyCount = taskListCounts.history,
+                queueCount = taskListCounts.queue,
                 onToggleSearch = { searchExpanded = !searchExpanded },
                 onOpenFilter = { showFilterSheet = true },
                 onSelect = { selectionMode = true },
@@ -351,7 +352,11 @@ fun DownloadsScreen(
                         DownloadsSummaryStrip(
                             selectedTab = selectedTab,
                             visibleCount = visibleTasks.size,
-                            totalCount = tabTasks.size,
+                            totalCount = if (selectedTab == DownloadTab.QUEUE) {
+                                taskListCounts.queue
+                            } else {
+                                taskListCounts.history
+                            },
                             savedBytes = LibraryInsights.downloadedBytes(historyTasks),
                             duplicateCount = duplicateRemovable.size,
                             filterActive = filter.isActive || search.isNotBlank(),
@@ -405,8 +410,8 @@ fun DownloadsScreen(
     DownloadsConfirmDialog(
         confirm = confirm,
         selectedCount = selectedIds.size,
-        completedCount = completedTasks.size,
-        failedCount = failedTasks.size,
+        completedCount = taskListCounts.completed,
+        failedCount = taskListCounts.failed,
         duplicateCount = duplicateRemovable.size,
         onDismiss = { confirmName = null },
         onConfirm = {

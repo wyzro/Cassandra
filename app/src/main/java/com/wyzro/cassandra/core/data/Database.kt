@@ -20,8 +20,13 @@ import androidx.room.Update
 import androidx.room.Upsert
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.wyzro.cassandra.core.model.ActiveNotificationState
 import com.wyzro.cassandra.core.model.DownloadPhase
 import com.wyzro.cassandra.core.model.ErrorKind
+import com.wyzro.cassandra.core.model.SecretProtection
+import com.wyzro.cassandra.core.model.StorageCompletedRow
+import com.wyzro.cassandra.core.model.StorageTotals
+import com.wyzro.cassandra.core.model.TaskListCounts
 import com.wyzro.cassandra.core.model.TaskStatus
 import com.wyzro.cassandra.core.model.TaskStatuses
 import com.wyzro.cassandra.core.model.TaskSummary
@@ -260,6 +265,66 @@ data class QueueConstraintNeeds(
     val needsCharging: Boolean,
 )
 
+/**
+ * Candidate rows for secret re-encoding: a quoted secret field name, or a
+ * unicode escape that could encode one (`"pr\u006fxy"`). Candidates are
+ * confirmed in code before any row is rewritten. Keep the field names in
+ * sync with the secret option fields checked there.
+ */
+private const val SPEC_SECRET_MARKERS =
+    "specJson LIKE '%\"sponsorBlockApi\"%' OR specJson LIKE '%\"proxy\"%' OR " +
+        "specJson LIKE '%\"customArguments\"%' OR " +
+        "specJson LIKE '%\"customCommand\"%' OR " +
+        "specJson LIKE '%\"extractorArguments\"%' OR " +
+        "specJson LIKE '%\"poToken\"%' OR specJson LIKE '%\"referer\"%' OR " +
+        "specJson LIKE '%\"httpHeaders\"%' OR " +
+        "specJson LIKE '%\"sourceAddress\"%' OR " +
+        "specJson LIKE '%\"automationToken\"%' OR specJson LIKE '%\\u%'"
+
+private const val OPTIONS_SECRET_MARKERS =
+    "optionsJson LIKE '%\"sponsorBlockApi\"%' OR " +
+        "optionsJson LIKE '%\"proxy\"%' OR " +
+        "optionsJson LIKE '%\"customArguments\"%' OR " +
+        "optionsJson LIKE '%\"customCommand\"%' OR " +
+        "optionsJson LIKE '%\"extractorArguments\"%' OR " +
+        "optionsJson LIKE '%\"poToken\"%' OR optionsJson LIKE '%\"referer\"%' OR " +
+        "optionsJson LIKE '%\"httpHeaders\"%' OR " +
+        "optionsJson LIKE '%\"sourceAddress\"%' OR " +
+        "optionsJson LIKE '%\"automationToken\"%' OR optionsJson LIKE '%\\u%'"
+
+private const val NOTIFICATION_STATE_QUERY =
+    "SELECT shownCount, activeCount, queuedCount, pausedCount, " +
+        "speedBytesPerSecond, etaSeconds, runningCount, " +
+        "runningDownloadedBytes, runningTotalBytes, " +
+        "runningUnknownTotalCount, runningProgressPercent, " +
+        "primaryId, primaryTitle, primaryStatus, primaryPhase, " +
+        "primaryIncognito, primaryDownloadedBytes, primaryTotalBytes FROM (" +
+        "SELECT COUNT(*) AS shownCount, " +
+        "COALESCE(SUM(status IN ('QUEUED', 'RUNNING', 'PROBING', 'CANCELING')), 0) AS activeCount, " +
+        "COALESCE(SUM(status = 'QUEUED'), 0) AS queuedCount, " +
+        "COALESCE(SUM(status = 'PAUSED'), 0) AS pausedCount, " +
+        "COALESCE(SUM(speedBytesPerSecond), 0) AS speedBytesPerSecond, " +
+        "COALESCE(MAX(etaSeconds), 0) AS etaSeconds, " +
+        "COALESCE(SUM(status IN ('RUNNING', 'PAUSED')), 0) AS runningCount, " +
+        "COALESCE(SUM(CASE WHEN status IN ('RUNNING', 'PAUSED') " +
+        "THEN MIN(downloadedBytes, totalBytes) ELSE 0 END), 0) AS runningDownloadedBytes, " +
+        "COALESCE(SUM(CASE WHEN status IN ('RUNNING', 'PAUSED') " +
+        "THEN totalBytes ELSE 0 END), 0) AS runningTotalBytes, " +
+        "COALESCE(SUM(status IN ('RUNNING', 'PAUSED') AND totalBytes <= 0), 0) AS runningUnknownTotalCount, " +
+        "COALESCE(MAX(CASE WHEN status IN ('RUNNING', 'PAUSED') " +
+        "THEN progressPercent END), 0) AS runningProgressPercent " +
+        "FROM download_tasks " +
+        "WHERE status IN ('QUEUED', 'RUNNING', 'PROBING', 'CANCELING', 'PAUSED')" +
+        ") LEFT JOIN (" +
+        "SELECT id AS primaryId, title AS primaryTitle, status AS primaryStatus, " +
+        "phase AS primaryPhase, incognito AS primaryIncognito, " +
+        "downloadedBytes AS primaryDownloadedBytes, " +
+        "totalBytes AS primaryTotalBytes FROM download_tasks " +
+        "WHERE status IN ('QUEUED', 'RUNNING', 'PROBING', 'CANCELING', 'PAUSED') " +
+        "ORDER BY CASE status WHEN 'RUNNING' THEN 0 WHEN 'PAUSED' THEN 2 ELSE 1 END, " +
+        "sortOrder ASC, createdAtMillis ASC LIMIT 1" +
+        ") ON 1 = 1"
+
 private const val TASK_SUMMARY_PROJECTION =
     "SELECT id, parentId, url, title, thumbnailUrl, extractor, mediaId, " +
         "status, phase, progressPercent, downloadedBytes, totalBytes, " +
@@ -275,9 +340,41 @@ interface DownloadTaskDao {
     @Query(
         TASK_SUMMARY_PROJECTION +
             "WHERE status IN (:statuses) " +
-            "ORDER BY sortOrder ASC, createdAtMillis ASC",
+            "ORDER BY sortOrder ASC, createdAtMillis ASC LIMIT :limit",
     )
-    fun observeQueueSummaries(statuses: List<String> = TaskStatuses.names(TaskStatuses.queue)): Flow<List<TaskSummary>>
+    fun observeQueueSummaries(
+        limit: Int = 1000,
+        statuses: List<String> = TaskStatuses.names(TaskStatuses.queue),
+    ): Flow<List<TaskSummary>>
+
+    @Query(
+        TASK_SUMMARY_PROJECTION +
+            "WHERE status IN (:statuses) " +
+            "ORDER BY sortOrder ASC, createdAtMillis ASC LIMIT :limit",
+    )
+    fun observeActiveQueueSummaries(
+        limit: Int = 3,
+        statuses: List<String> = TaskStatuses.names(TaskStatuses.active),
+    ): Flow<List<TaskSummary>>
+
+    @Query(
+        """
+        SELECT
+            COALESCE(SUM(status IN (
+                'QUEUED', 'RUNNING', 'PROBING', 'SCHEDULED', 'CANCELING',
+                'PAUSED', 'INTERRUPTED'
+            )), 0) AS queue,
+            COALESCE(SUM(
+                status IN ('COMPLETED', 'CANCELED', 'FAILED') AND incognito = 0
+            ), 0) AS history,
+            COALESCE(SUM(status = 'COMPLETED' AND incognito = 0), 0) AS completed,
+            COALESCE(SUM(
+                status IN ('FAILED', 'CANCELED') AND incognito = 0
+            ), 0) AS failed
+        FROM download_tasks
+        """,
+    )
+    fun observeTaskListCounts(): Flow<TaskListCounts>
 
     @Query(
         TASK_SUMMARY_PROJECTION +
@@ -298,32 +395,64 @@ interface DownloadTaskDao {
         statuses: List<String> = TaskStatuses.names(TaskStatuses.recent),
     ): Flow<List<TaskSummary>>
 
-    @Query(
-        TASK_SUMMARY_PROJECTION +
-            "WHERE status IN (:statuses) " +
-            "ORDER BY sortOrder ASC, createdAtMillis ASC",
-    )
-    fun observeNotificationSummaries(
-        statuses: List<String> = TaskStatuses.names(TaskStatuses.notification),
-    ): Flow<List<TaskSummary>>
+    @Query(NOTIFICATION_STATE_QUERY)
+    fun observeNotificationState(): Flow<ActiveNotificationState>
+
+    @Query(NOTIFICATION_STATE_QUERY)
+    suspend fun getNotificationState(): ActiveNotificationState
 
     @Query(
-        TASK_SUMMARY_PROJECTION +
-            "WHERE status IN (:statuses) " +
-            "ORDER BY sortOrder ASC, createdAtMillis ASC",
+        """
+        SELECT
+            COALESCE(SUM(CASE WHEN status = 'COMPLETED'
+                THEN outputSizeBytes ELSE 0 END), 0) AS downloadedBytes,
+            COALESCE(SUM(CASE WHEN status IN (
+                    'QUEUED', 'RUNNING', 'PROBING', 'SCHEDULED', 'PAUSED'
+                ) THEN MAX(totalBytes - downloadedBytes, 0) ELSE 0 END), 0)
+                AS queuedEstimateBytes
+        FROM download_tasks
+        """,
     )
-    suspend fun getNotificationSummaries(
-        statuses: List<String> = TaskStatuses.names(TaskStatuses.notification),
-    ): List<TaskSummary>
+    fun observeStorageTotals(): Flow<StorageTotals>
+
+    /**
+     * Completed rows that can belong to a duplicate group: identified
+     * rows with a same-identity sibling, plus unidentified rows whose
+     * URL is the only grouping key.
+     */
+    @Query(
+        """
+        SELECT id, title, url, extractor, mediaId, outputSizeBytes,
+            completedAtMillis
+        FROM download_tasks
+        WHERE status = 'COMPLETED' AND (
+            extractor = '' OR mediaId = '' OR EXISTS (
+                SELECT 1 FROM download_tasks AS sibling
+                WHERE sibling.status = 'COMPLETED'
+                AND sibling.extractor = download_tasks.extractor COLLATE NOCASE
+                AND sibling.mediaId = download_tasks.mediaId
+                AND sibling.id <> download_tasks.id
+            )
+        )
+        ORDER BY sortOrder ASC, createdAtMillis ASC
+        """,
+    )
+    fun observeDuplicateCandidates(): Flow<List<StorageCompletedRow>>
 
     @Query(
-        TASK_SUMMARY_PROJECTION +
-            "WHERE status IN (:statuses) " +
+        "SELECT id FROM download_tasks " +
+            "WHERE status IN ('FAILED', 'CANCELED') " +
             "ORDER BY sortOrder ASC, createdAtMillis ASC",
     )
-    fun observeStorageSummaries(
-        statuses: List<String> = TaskStatuses.names(TaskStatuses.storage),
-    ): Flow<List<TaskSummary>>
+    fun observeFailedTaskIds(): Flow<List<String>>
+
+    @Query(
+        "SELECT id, '' AS title, '' AS url, '' AS extractor, " +
+            "'' AS mediaId, 0 AS outputSizeBytes, completedAtMillis " +
+            "FROM download_tasks WHERE status = 'COMPLETED' " +
+            "ORDER BY sortOrder ASC, createdAtMillis ASC",
+    )
+    fun observeCompletedStorageRows(): Flow<List<StorageCompletedRow>>
 
     @Query("SELECT id FROM download_tasks WHERE status IN (:statuses)")
     suspend fun getProtectedTaskIds(
@@ -556,6 +685,21 @@ interface DownloadTaskDao {
     @Query("SELECT * FROM download_tasks")
     suspend fun getAll(): List<DownloadTaskEntity>
 
+    /**
+     * One keyset page of rows that may need privacy re-encoding or
+     * incognito scrubbing, in id order. Pass the last id of the
+     * previous page as [afterId]; an empty page ends the scan.
+     */
+    @Query(
+        "SELECT * FROM download_tasks WHERE id > :afterId AND " +
+            "(incognito = 1 OR " + SPEC_SECRET_MARKERS + ") " +
+            "ORDER BY id ASC LIMIT :limit",
+    )
+    suspend fun getPrivacyMigrationPage(
+        afterId: String,
+        limit: Int,
+    ): List<DownloadTaskEntity>
+
     @Query(
         """
         UPDATE download_tasks
@@ -765,6 +909,18 @@ interface CommandTemplateDao {
     suspend fun getAll(): List<CommandTemplateEntity>
 
     @Query(
+        "SELECT * FROM command_templates WHERE id > :afterId AND (" +
+            "(arguments <> '' AND " +
+            "substr(arguments, 1, length(:protectedPrefix)) <> :protectedPrefix) OR " +
+            OPTIONS_SECRET_MARKERS + ") ORDER BY id ASC LIMIT :limit",
+    )
+    suspend fun getPrivacyMigrationPage(
+        afterId: String,
+        limit: Int,
+        protectedPrefix: String = SecretProtection.PREFIX,
+    ): List<CommandTemplateEntity>
+
+    @Query(
         """
         UPDATE command_templates
         SET arguments = :arguments, optionsJson = :optionsJson
@@ -865,6 +1021,15 @@ interface ObservedSourceDao {
 
     @Query("SELECT * FROM observed_sources")
     suspend fun getAll(): List<ObservedSourceEntity>
+
+    @Query(
+        "SELECT * FROM observed_sources WHERE id > :afterId AND (" +
+            OPTIONS_SECRET_MARKERS + ") ORDER BY id ASC LIMIT :limit",
+    )
+    suspend fun getPrivacyMigrationPage(
+        afterId: String,
+        limit: Int,
+    ): List<ObservedSourceEntity>
 
     @Query(
         """

@@ -24,6 +24,8 @@ import com.wyzro.cassandra.core.model.ObservedSourceUi
 import com.wyzro.cassandra.core.model.PlaylistEntry
 import com.wyzro.cassandra.core.model.TaskDetailUi
 import com.wyzro.cassandra.core.model.TaskLogUi
+import com.wyzro.cassandra.core.model.StorageProjection
+import com.wyzro.cassandra.core.model.TaskListCounts
 import com.wyzro.cassandra.core.model.TaskSummary
 import com.wyzro.cassandra.core.model.TemplateUi
 import com.wyzro.cassandra.core.model.UpdateChannel
@@ -273,7 +275,10 @@ private class EfficiencyTaskRepository : TaskRepository {
     override fun queueSummaries(): Flow<List<TaskSummary>> = flowOf(emptyList())
     override fun historySummaries(): Flow<List<TaskSummary>> = flowOf(emptyList())
     override fun recentSummaries(): Flow<List<TaskSummary>> = flowOf(emptyList())
-    override fun storageSummaries(): Flow<List<TaskSummary>> = flowOf(emptyList())
+    override fun activeQueueSummaries(): Flow<List<TaskSummary>> = flowOf(emptyList())
+    override fun taskListCounts(): Flow<TaskListCounts> = flowOf(TaskListCounts())
+    override fun storageProjection(): Flow<StorageProjection> =
+        flowOf(StorageProjection())
     override fun activeCount(): Flow<Int> = flowOf(0)
     override fun observeTask(taskId: String): Flow<TaskDetailUi?> = flowOf(null)
     override fun observeLogs(taskId: String): Flow<List<TaskLogUi>> = flowOf(emptyList())
