@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.withTransaction
 import com.wyzro.cassandra.core.data.CassandraDatabase
 import com.wyzro.cassandra.core.data.DownloadTaskEntity
+import com.wyzro.cassandra.core.data.TaskLogEntity
 import com.wyzro.cassandra.core.data.withIncognitoScrub
 import com.wyzro.cassandra.core.model.DownloadPhase
 import com.wyzro.cassandra.core.model.DownloadSpec
@@ -11,6 +12,7 @@ import com.wyzro.cassandra.core.model.ErrorKind
 import com.wyzro.cassandra.core.model.TaskStatus
 import com.wyzro.cassandra.core.model.scrubbedForIncognito
 import com.wyzro.cassandra.core.storage.StoragePublisher
+import com.wyzro.cassandra.core.util.Redaction
 import com.wyzro.cassandra.core.util.redactedMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -432,5 +434,22 @@ internal class TaskControlOperations(
             ?: DownloadSpec(url = "", incognito = true))
             .scrubbedForIncognito(terminal = true)
         return task.withIncognitoScrub(json.encodeToString(scrubbedSpec), terminal = true)
+    }
+
+    private suspend fun log(taskId: String, level: String, message: String, incognito: Boolean) {
+        if (incognito) return
+        val clean = Redaction.redact(message.trim()).take(4000)
+        if (clean.isBlank()) return
+        stateStore.insertLogsIfTaskExists(
+            listOf(
+                TaskLogEntity(
+                    taskId = taskId,
+                    level = level,
+                    message = clean,
+                    createdAtMillis = System.currentTimeMillis(),
+                ),
+            ),
+            TaskProgressReporter.LOG_CAP_PER_TASK,
+        )
     }
 }
