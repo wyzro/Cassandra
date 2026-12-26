@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import android.webkit.MimeTypeMap
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.documentfile.provider.DocumentFile
 import kotlinx.coroutines.Dispatchers
@@ -150,7 +151,9 @@ class StoragePublisher(private val context: Context) {
             // Derive the destination from the external files root so it
             // always sits under the FileProvider external-files-path
             // root declared for legacy downloads.
-            val externalFiles = appContext.getExternalFilesDir(null)
+            val externalFiles = ContextCompat
+                .getExternalFilesDirs(appContext, null)
+                .firstOrNull()
                 ?: throw IOException("External storage is unavailable.")
             val destinationRoot = File(
                 externalFiles,

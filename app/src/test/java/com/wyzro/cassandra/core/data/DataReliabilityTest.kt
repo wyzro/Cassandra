@@ -5,6 +5,7 @@ import android.database.sqlite.SQLiteConstraintException
 import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
 import android.os.Environment
+import androidx.core.content.ContextCompat
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -959,7 +960,8 @@ class DataReliabilityTest {
         assertTrue(first.single().uri.toString().contains(".fileprovider"))
         assertTrue(first.single().uri.path!!.contains("legacy_downloads"))
         val published = File(
-            context.getExternalFilesDir(null),
+            ContextCompat.getExternalFilesDirs(context, null)
+                .first(),
             "${Environment.DIRECTORY_DOWNLOADS}/Cassandra/clip.mp4",
         )
         assertEquals("video-bytes", published.readText())
