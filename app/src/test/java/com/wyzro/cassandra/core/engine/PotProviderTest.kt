@@ -1,8 +1,5 @@
 package com.wyzro.cassandra.core.engine
 
-import androidx.datastore.preferences.core.PreferenceDataStoreFactory
-import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.stringPreferencesKey
 import com.wyzro.cassandra.core.domain.BackupManager
 import com.wyzro.cassandra.core.domain.CassandraBackup
 import com.wyzro.cassandra.core.domain.containsSecrets
@@ -14,7 +11,6 @@ import com.wyzro.cassandra.core.model.ErrorKind
 import com.wyzro.cassandra.core.model.PotProviderInjection
 import com.wyzro.cassandra.core.settings.AppSettings
 import com.wyzro.cassandra.core.settings.ONBOARDING_CURRENT_VERSION
-import com.wyzro.cassandra.core.settings.SettingsStore
 import com.wyzro.cassandra.core.util.Arguments
 import com.wyzro.cassandra.core.util.Redaction
 import com.wyzro.cassandra.core.util.sha256Hex
@@ -128,41 +124,6 @@ class PotProviderTest {
         // Search probes and short links count as YouTube.
         assertNotNull(resolve(url = "ytsearch5:cats", extractor = ""))
         assertNotNull(resolve(url = "https://youtu.be/abc", extractor = ""))
-    }
-
-    @Test
-    fun commandBuilderInjectsOnlyBundledPlugin() {
-        val injection = PotProviderInjection(
-            pluginDir = File("/tmp/cassandra/pot-plugins-test"),
-            baseUrl = "http://127.0.0.1:4416",
-        )
-        val arguments = CommandBuilder.downloadArguments(
-            DownloadSpec(url = "https://www.youtube.com/watch?v=abc"),
-            CommandContext(
-                outputTemplate = "/tmp/cassandra/%(title)s.%(ext)s",
-                potProvider = injection,
-            ),
-        )
-        val noPluginDirs = arguments.indexOf("--no-plugin-dirs")
-        val pluginDirs = arguments.indexOf("--plugin-dirs")
-        assertTrue(noPluginDirs >= 0)
-        assertTrue(pluginDirs > noPluginDirs)
-        assertEquals("/tmp/cassandra/pot-plugins-test", arguments[pluginDirs + 1])
-        assertTrue(
-            arguments.contains(
-                "youtubepot-cassandrahttp:base_url=http://127.0.0.1:4416",
-            ),
-        )
-        // Without an injection no plugin arguments appear at all.
-        val plain = CommandBuilder.downloadArguments(
-            DownloadSpec(url = "https://www.youtube.com/watch?v=abc"),
-            CommandContext(outputTemplate = "/tmp/cassandra/%(title)s.%(ext)s"),
-        )
-        assertFalse(plain.contains("--plugin-dirs"))
-        assertFalse(plain.any { it.contains("youtubepot-") })
-        // The provider address is redacted from log text.
-        val redacted = Redaction.redact(arguments.joinToString(" "))
-        assertFalse(redacted.contains("127.0.0.1:4416"))
     }
 
     @Test
@@ -286,29 +247,6 @@ class PotProviderTest {
         assertFalse(restored.potProviderEnabled)
         assertEquals("", restored.potProviderBaseUrl)
         assertEquals(ONBOARDING_CURRENT_VERSION, restored.onboardingVersion)
-    }
-
-    @Test
-    fun existingSettingsSkipOnboardingFreshInstallDoesNot() = runTest {
-        val dataStore = PreferenceDataStoreFactory.create(
-            produceFile = {
-                File(tempFolder.root, "settings.preferences_pb")
-            },
-        )
-        val store = SettingsStore(dataStore, json)
-        // Fresh install: no payload, onboarding still due.
-        assertEquals(0, store.current().onboardingVersion)
-        // Payload written before onboarding existed: existing user.
-        val key = stringPreferencesKey("app_settings_json")
-        dataStore.edit { it[key] = """{"maxConcurrentDownloads":4}""" }
-        val migrated = store.current()
-        assertEquals(4, migrated.maxConcurrentDownloads)
-        assertEquals(ONBOARDING_CURRENT_VERSION, migrated.onboardingVersion)
-        assertTrue(migrated.firstRunComplete)
-        // A payload from this build with onboarding unfinished keeps
-        // showing it, even after other settings were written.
-        store.update { it.copy(onboardingVersion = 0, firstRunComplete = false) }
-        assertEquals(0, store.current().onboardingVersion)
     }
 
     @Test

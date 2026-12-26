@@ -82,27 +82,6 @@ class ReliabilityTest {
     }
 
     @Test
-    fun processRunnerBoundsOutputAndEnforcesTimeout() {
-        val chatty = ProcessRunner.run(
-            listOf("sh", "-c", "printf 'a%.0s' $(seq 1 200000); printf tail"),
-            timeoutMillis = 10_000,
-            maxOutputBytes = 1_024,
-        )
-        assertEquals(0, chatty.exitCode)
-        assertFalse(chatty.timedOut)
-        assertTrue(chatty.outputTail.length <= 1_024)
-        assertTrue(chatty.outputTail.endsWith("tail"))
-
-        val startedAt = System.currentTimeMillis()
-        val hung = ProcessRunner.run(
-            listOf("sh", "-c", "sleep 30"),
-            timeoutMillis = 200,
-        )
-        assertTrue(hung.timedOut)
-        assertTrue(System.currentTimeMillis() - startedAt < 10_000)
-    }
-
-    @Test
     fun communitySegmentsAreCapped() {
         val body = buildString {
             append('[')

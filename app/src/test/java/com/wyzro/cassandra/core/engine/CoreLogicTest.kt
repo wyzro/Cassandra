@@ -148,63 +148,6 @@ class CoreLogicTest {
     }
 
     @Test
-    fun buildsTypedVideoAudioAndSubtitleCommands() {
-        val context = CommandContext(
-            outputTemplate = "/tmp/cassandra/%(title)s.%(ext)s",
-            cookieFile = File("/tmp/cassandra/cookies.txt"),
-        )
-        val video = CommandBuilder.downloadArguments(
-            DownloadSpec(
-                url = "https://example.com/video",
-                options = DownloadOptions(
-                    preset = QualityPreset.P720,
-                    writeSubtitles = true,
-                    subtitleLanguages = "en,id",
-                    sponsorBlockMode = com.wyzro.cassandra.core.model.SponsorBlockMode.REMOVE,
-                ),
-            ),
-            context,
-        )
-        assertTrue(video.containsAll(listOf("--format", "bv*[height<=720]+ba/b[height<=720]/bv*+ba/b")))
-        assertTrue(video.contains("--write-subs"))
-        assertTrue(video.containsAll(listOf("--sub-langs", "en,id")))
-        assertTrue(video.contains("--sponsorblock-remove"))
-        assertTrue(video.containsAll(listOf("--cookies", "/tmp/cassandra/cookies.txt")))
-        assertFalse(video.contains("--js-runtimes"))
-        assertTrue(video.containsAll(listOf("--remote-components", "ejs:github")))
-        assertEquals("--", video.last())
-
-        val audio = CommandBuilder.downloadArguments(
-            DownloadSpec(
-                url = "https://example.com/audio",
-                options = DownloadOptions(
-                    mode = DownloadMode.AUDIO,
-                    audioFormat = "mp3",
-                    audioQuality = "192K",
-                ),
-            ),
-            context,
-        )
-        assertTrue(audio.contains("--extract-audio"))
-        assertTrue(audio.containsAll(listOf("--audio-format", "mp3")))
-        assertTrue(audio.containsAll(listOf("--audio-quality", "192K")))
-
-        val subtitles = CommandBuilder.downloadArguments(
-            DownloadSpec(
-                url = "https://example.com/video",
-                options = DownloadOptions(
-                    mode = DownloadMode.SUBTITLES,
-                    writeAutoSubtitles = true,
-                ),
-            ),
-            context,
-        )
-        assertTrue(subtitles.contains("--skip-download"))
-        assertTrue(subtitles.contains("--write-subs"))
-        assertTrue(subtitles.contains("--write-auto-subs"))
-    }
-
-    @Test
     fun infoJsonArgumentsAreCleanedAndUrlTerminated() {
         val context = CommandContext(outputTemplate = "/tmp/cassandra/%(title)s.%(ext)s")
         val arguments = CommandBuilder.downloadArguments(

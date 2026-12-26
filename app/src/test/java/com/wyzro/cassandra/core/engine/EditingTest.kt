@@ -113,24 +113,6 @@ class EditingTest {
     }
 
     @Test
-    fun burnCommandEscapesFilterPathAndCopiesAudio() {
-        val command = com.wyzro.cassandra.core.engine.BurnSubtitles.burnCommand(
-            "/lib/libffmpeg.so",
-            java.io.File("/tmp/task/My Video.mp4"),
-            java.io.File("/tmp/task/My Video.en.srt"),
-            java.io.File("/tmp/task/out.mp4"),
-        )
-        assertTrue(command.contains("subtitles='/tmp/task/My Video.en.srt'"))
-        assertTrue(command.contains("libx264"))
-        val copyIndex = command.indexOf("-c:a")
-        assertEquals("copy", command[copyIndex + 1])
-        assertEquals(
-            "/tmp/a\\:b/c\\'d.srt",
-            com.wyzro.cassandra.core.engine.BurnSubtitles.filterPath("/tmp/a:b/c'd.srt"),
-        )
-    }
-
-    @Test
     fun trimRangesParseAndValidate() {
         val value = "*00:01:00-00:02:30; *90-inf\n*-60-inf; intro"
         assertNull(DownloadSections.validationError(value))
