@@ -25,6 +25,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.wyzro.cassandra.BuildConfig
 import com.wyzro.cassandra.CassandraApp
 import com.wyzro.cassandra.core.model.DownloadMode
 import com.wyzro.cassandra.core.model.DownloadOptions
@@ -252,7 +253,7 @@ class ShowcaseScreenshotTest {
         waitForText("About")
         composeTestRule.onNodeWithText("About").performClick()
         waitForText("Wyzro")
-        waitForText("Version 1.1.0")
+        waitForText("Version ${BuildConfig.VERSION_NAME}")
         capture("showcase-about")
     }
 

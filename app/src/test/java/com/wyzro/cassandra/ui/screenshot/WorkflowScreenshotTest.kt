@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.wyzro.cassandra.BuildConfig
 import com.wyzro.cassandra.core.model.AppUpdateChannel
 import com.wyzro.cassandra.core.model.DownloadMode
 import com.wyzro.cassandra.core.model.DownloadOptions
@@ -194,7 +195,7 @@ class WorkflowScreenshotTest {
                         AboutSection(
                             engineVersion = settings().engineVersion,
                             appUpdateChannel = AppUpdateChannel.BETA,
-                            appVersion = "1.1.0",
+                            appVersion = BuildConfig.VERSION_NAME,
                             availableBytes = 12_000_000_000,
                             appUpdate = AppUpdateState(),
                             resumeTick = 0,
