@@ -21,6 +21,7 @@ import com.wyzro.cassandra.AppContainer
 import com.wyzro.cassandra.CassandraApplication
 import com.wyzro.cassandra.core.data.DownloadArchiveEntity
 import com.wyzro.cassandra.core.data.ObservedSourceEntity
+import com.wyzro.cassandra.core.engine.LocalThumbnailStore
 import com.wyzro.cassandra.core.engine.QueueOutcome
 import com.wyzro.cassandra.core.engine.YtDlpEngine
 import com.wyzro.cassandra.core.model.ActiveNotificationState
@@ -472,7 +473,9 @@ class CleanupWorker(
             }
             val remainingIds = tasks.getAllTaskIds().toSet()
             withContext(Dispatchers.IO) {
+                val thumbnails = LocalThumbnailStore(applicationContext)
                 removedIds.filter { it !in remainingIds }.forEach { taskId ->
+                    thumbnails.delete(taskId)
                     try {
                         container.storagePublisher.deleteTaskFiles(taskId)
                     } catch (error: CancellationException) {
@@ -482,6 +485,7 @@ class CleanupWorker(
                         // row is gone.
                     }
                 }
+                thumbnails.deleteOrphans(remainingIds)
                 deleteOrphanTaskDirectories(container)
             }
             container.cookieVault.sweepStaleMaterializedFiles()

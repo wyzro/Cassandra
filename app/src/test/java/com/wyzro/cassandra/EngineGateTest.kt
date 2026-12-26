@@ -130,6 +130,12 @@ internal class FakeEngineGateway : EngineGateway {
     @Volatile var createPartialFile = false
     @Volatile var destroyUnblocks = true
     val executeCount = java.util.concurrent.atomic.AtomicInteger(0)
+    /** Probe JSON returned for --dump-single-json; null keeps default. */
+    @Volatile var probeJson: String? = null
+    /** When set, probe executions throw instead of returning JSON. */
+    @Volatile var probeFailure: Throwable? = null
+    /** Finished media file to create in the output directory. */
+    @Volatile var outputFileName: String? = null
 
     override fun initialize() = Unit
     override fun version(): String = currentVersion
@@ -150,9 +156,11 @@ internal class FakeEngineGateway : EngineGateway {
         onProgress: (Float, Long, String) -> Unit,
     ): GatewayResponse {
         if ("--dump-single-json" in arguments) {
+            probeFailure?.let { throw it }
             return GatewayResponse(
                 exitCode = 0,
-                output = "{\"id\":\"1\",\"title\":\"Video\"," +
+                output = probeJson
+                    ?: "{\"id\":\"1\",\"title\":\"Video\"," +
                     "\"extractor\":\"Example\"}",
                 elapsedMillis = 1,
             )
@@ -181,6 +189,14 @@ internal class FakeEngineGateway : EngineGateway {
             }
         }
         executeFailure?.let { throw it }
+        outputFileName?.let { name ->
+            val outputIndex = arguments.indexOf("--output")
+            if (outputIndex >= 0 && outputIndex + 1 < arguments.size) {
+                val parent = java.io.File(arguments[outputIndex + 1]).parentFile
+                parent?.mkdirs()
+                java.io.File(parent, name).writeBytes(ByteArray(2048) { 1 })
+            }
+        }
         executeFinished.set(true)
         return GatewayResponse(exitCode = 0, output = "", elapsedMillis = 1)
     }

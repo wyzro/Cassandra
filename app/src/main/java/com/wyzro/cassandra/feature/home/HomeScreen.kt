@@ -102,6 +102,7 @@ import com.wyzro.cassandra.core.model.DeArrowBranding
 import com.wyzro.cassandra.core.model.PlaylistEntry
 import com.wyzro.cassandra.core.model.SponsorSegment
 import com.wyzro.cassandra.core.util.Formatting
+import com.wyzro.cassandra.core.util.MediaTitles
 import com.wyzro.cassandra.core.util.SearchSource
 import com.wyzro.cassandra.core.util.LinkImportError
 import com.wyzro.cassandra.core.util.LinkImportOutcome
@@ -998,6 +999,7 @@ internal fun LazyListScope.homeActiveTasksSection(
                     if (settings.showThumbnails) {
                         MediaThumbnail(
                             url = task.thumbnailUrl,
+                            localPath = task.localThumbnailPath,
                             contentDescription = null,
                             modifier = Modifier.size(
                                 width = if (settings.compactCards) 64.dp else 88.dp,
@@ -1011,7 +1013,11 @@ internal fun LazyListScope.homeActiveTasksSection(
                             if (task.incognito) {
                                 stringResource(R.string.detail_untitled)
                             } else {
-                                task.title
+                                MediaTitles.resolve(
+                                    task.title,
+                                    task.url,
+                                    MediaTitles.fromOutputName(task.outputName),
+                                )
                             },
                             style = MaterialTheme.typography.titleSmall,
                             maxLines = 2,
@@ -1059,6 +1065,7 @@ internal fun LazyListScope.homeRecentTasksSection(
                     if (settings.showThumbnails) {
                         MediaThumbnail(
                             url = task.thumbnailUrl,
+                            localPath = task.localThumbnailPath,
                             contentDescription = null,
                             modifier = Modifier.size(
                                 width = if (settings.compactCards) 56.dp else 76.dp,
@@ -1072,7 +1079,11 @@ internal fun LazyListScope.homeRecentTasksSection(
                             if (task.incognito) {
                                 stringResource(R.string.detail_untitled)
                             } else {
-                                task.title
+                                MediaTitles.resolve(
+                                    task.title,
+                                    task.url,
+                                    MediaTitles.fromOutputName(task.outputName),
+                                )
                             },
                             style = MaterialTheme.typography.titleSmall,
                             maxLines = 2,

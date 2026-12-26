@@ -8,6 +8,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.wyzro.cassandra.core.data.CassandraDatabase
 import com.wyzro.cassandra.core.data.DownloadTaskEntity
 import com.wyzro.cassandra.core.engine.DownloadManager
+import com.wyzro.cassandra.core.engine.LocalThumbnailStore
 import com.wyzro.cassandra.core.engine.ProbeParser
 import com.wyzro.cassandra.core.engine.YtDlpEngine
 import com.wyzro.cassandra.core.model.DownloadSpec
@@ -190,5 +191,32 @@ class TaskRemovalTest {
                 listOf(TaskStatus.RUNNING.name, TaskStatus.PROBING.name),
             ).sorted(),
         )
+    }
+
+    @Test
+    fun removeDeletesLocalThumbnail() = runBlocking {
+        val thumbnail = LocalThumbnailStore(context).fileFor("thumb-done")
+        thumbnail.parentFile?.mkdirs()
+        thumbnail.writeBytes(ByteArray(16) { 1 })
+        val dao = database.downloadTasks()
+        dao.insert(
+            DownloadTaskEntity(
+                id = "thumb-done",
+                url = "https://www.tiktok.com/@user/video/7300",
+                title = "Dance clip",
+                specJson = json.encodeToString(spec()),
+                specHash = "hash-thumb",
+                status = TaskStatus.COMPLETED.name,
+                phase = "COMPLETED",
+                localThumbnailPath = thumbnail.absolutePath,
+                createdAtMillis = 1,
+                updatedAtMillis = 1,
+            ),
+        )
+
+        manager.removeNow("thumb-done", deleteDownloadedFile = false)
+
+        assertNull(dao.getById("thumb-done"))
+        assertFalse(thumbnail.exists())
     }
 }

@@ -1,5 +1,6 @@
 package com.wyzro.cassandra
 
+import com.wyzro.cassandra.fakes.FakeThumbnailExtractor
 import com.wyzro.cassandra.fakes.testJson
 import com.wyzro.cassandra.fakes.testSecretVault
 import android.content.Context
@@ -9,6 +10,7 @@ import com.wyzro.cassandra.core.data.CassandraDatabase
 import com.wyzro.cassandra.core.data.DownloadArchiveEntity
 import com.wyzro.cassandra.core.data.DownloadTaskEntity
 import com.wyzro.cassandra.core.engine.DownloadManager
+import com.wyzro.cassandra.core.engine.LocalThumbnailStore
 import com.wyzro.cassandra.core.engine.ProbeParser
 import com.wyzro.cassandra.core.engine.QueueOutcome
 import com.wyzro.cassandra.core.engine.YtDlpEngine
@@ -19,8 +21,10 @@ import com.wyzro.cassandra.core.security.CookieVault
 import com.wyzro.cassandra.core.settings.AppSettings
 import com.wyzro.cassandra.core.settings.SettingsStore
 import com.wyzro.cassandra.core.storage.StoragePublisher
+import com.wyzro.cassandra.feature.EnqueueDownloads
 import com.wyzro.cassandra.notification.NotificationHelper
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
@@ -51,6 +55,8 @@ class DownloadManagerLifecycleTest {
     private lateinit var database: CassandraDatabase
     private lateinit var gateway: FakeEngineGateway
     private lateinit var manager: DownloadManager
+    private lateinit var thumbnailExtractor: FakeThumbnailExtractor
+    private lateinit var thumbnailStore: LocalThumbnailStore
     @Volatile private var canRun = true
     @Volatile private var serviceStarts = 0
 
@@ -62,6 +68,8 @@ class DownloadManagerLifecycleTest {
             .build()
         val settingsStore = SettingsStore(context, json)
         gateway = FakeEngineGateway()
+        thumbnailExtractor = FakeThumbnailExtractor()
+        thumbnailStore = LocalThumbnailStore(context, thumbnailExtractor)
         manager = DownloadManager(
             context = context,
             database = database,
@@ -81,6 +89,7 @@ class DownloadManagerLifecycleTest {
                 )
             },
             settingsUpdater = {},
+            localThumbnails = thumbnailStore,
         )
     }
 
@@ -404,5 +413,144 @@ class DownloadManagerLifecycleTest {
             async(Dispatchers.Default) { manager.notifyQueueChanged() }
         }.awaitAll()
         assertEquals(before + 256, manager.queueGeneration.value)
+    }
+
+    // Share/quick enqueue carries only a host name; the probe on
+    // download start must name the task, and the finished social
+    // download must land in history with a local thumbnail.
+    @Test
+    @Config(sdk = [28])
+    fun socialShareDownloadCompletesIntoHistoryWithTitleAndThumbnail() =
+        runBlocking {
+            gateway.probeJson = "{\"id\":\"7300\",\"title\":\"Dance clip\"," +
+                "\"description\":\"Dance clip #fyp\"," +
+                "\"thumbnail\":\"https://example.test/cover.jpg\"," +
+                "\"extractor\":\"TikTok\"}"
+            gateway.outputFileName = "Dance clip [7300].mp4"
+            val spec = EnqueueDownloads.planUrls(
+                settings = AppSettings(),
+                urls = listOf("https://www.tiktok.com/@user/video/7300"),
+                options = DownloadOptions(),
+                meteredNetwork = false,
+            ).specs.single()
+            assertFalse(spec.incognito)
+            assertEquals("tiktok.com", spec.title)
+
+            val id = manager.enqueueNow(listOf(spec)).single()
+            withTimeout(10_000) { manager.processQueue() }
+
+            val completed = task(id)!!
+            assertEquals(TaskStatus.COMPLETED.name, completed.status)
+            assertFalse(completed.incognito)
+            assertEquals("Dance clip", completed.title)
+            assertEquals("TikTok", completed.extractor)
+            assertEquals("7300", completed.mediaId)
+            assertEquals(
+                "https://example.test/cover.jpg",
+                completed.thumbnailUrl,
+            )
+            assertTrue(completed.localThumbnailPath.isNotBlank())
+            assertTrue(File(completed.localThumbnailPath).isFile)
+            assertTrue(
+                database.downloadTasks().observeHistorySummaries().first()
+                    .any { it.id == id },
+            )
+            assertTrue(
+                database.downloadTasks().observeRecentSummaries().first()
+                    .any { it.id == id },
+            )
+            // Refreshed identity reaches the archive, not the bare link.
+            assertTrue(database.downloadArchive().contains("TikTok", "7300"))
+        }
+
+    // When the metadata probe fails, the published file name still
+    // names the task instead of leaving an untitled history entry.
+    @Test
+    @Config(sdk = [28])
+    fun probeFailureFallsBackToOutputFilenameTitle() = runBlocking {
+        gateway.probeFailure = RuntimeException("probe unavailable")
+        gateway.outputFileName = "Instagram reel [abc].mp4"
+        val spec = EnqueueDownloads.planUrls(
+            settings = AppSettings(),
+            urls = listOf("https://www.instagram.com/reel/abc/"),
+            options = DownloadOptions(),
+            meteredNetwork = false,
+        ).specs.single()
+
+        val id = manager.enqueueNow(listOf(spec)).single()
+        withTimeout(10_000) { manager.processQueue() }
+
+        val completed = task(id)!!
+        assertEquals(TaskStatus.COMPLETED.name, completed.status)
+        assertEquals("Instagram reel", completed.title)
+        assertTrue(File(completed.localThumbnailPath).isFile)
+        assertTrue(
+            database.downloadTasks().observeHistorySummaries().first()
+                .any { it.id == id && it.title == "Instagram reel" },
+        )
+    }
+
+    // Incognito social downloads stay out of history and recent, and
+    // store no local thumbnail.
+    @Test
+    @Config(sdk = [28])
+    fun incognitoSocialDownloadStaysOutOfHistory() = runBlocking {
+        gateway.outputFileName = "Private clip [7300].mp4"
+        val id = manager.enqueueNow(
+            listOf(
+                DownloadSpec(
+                    url = "https://www.tiktok.com/@user/video/7300",
+                    title = "tiktok.com",
+                    incognito = true,
+                ),
+            ),
+        ).single()
+        withTimeout(10_000) { manager.processQueue() }
+
+        val completed = task(id)!!
+        assertEquals(TaskStatus.COMPLETED.name, completed.status)
+        assertTrue(completed.incognito)
+        assertEquals("", completed.title)
+        assertEquals("", completed.localThumbnailPath)
+        assertFalse(thumbnailStore.fileFor(id).exists())
+        assertTrue(
+            database.downloadTasks().observeHistorySummaries().first()
+                .none { it.id == id },
+        )
+        assertTrue(
+            database.downloadTasks().observeRecentSummaries().first()
+                .none { it.id == id },
+        )
+    }
+
+    @Test
+    fun backfillFixesUntitledCompletedTaskAndThumbnail() = runBlocking {
+        val media = File(context.cacheDir, "old-clip.mp4")
+            .apply { writeBytes(ByteArray(128) { 1 }) }
+        database.downloadTasks().insert(
+            DownloadTaskEntity(
+                id = "old-social",
+                url = "https://www.tiktok.com/@user/video/7300",
+                title = "Untitled",
+                extractor = "TikTok",
+                mediaId = "7300",
+                specJson = "{}",
+                specHash = "hash-old",
+                status = TaskStatus.COMPLETED.name,
+                phase = "COMPLETED",
+                outputUri = media.toURI().toString(),
+                outputName = "Old clip [7300].mp4",
+                createdAtMillis = 1,
+                updatedAtMillis = 1,
+                completedAtMillis = 2,
+            ),
+        )
+
+        assertEquals(1, manager.backfillCompletedMetadata())
+        val backfilled = task("old-social")!!
+        assertEquals("Old clip", backfilled.title)
+        assertTrue(File(backfilled.localThumbnailPath).isFile)
+        // Bounded and idempotent: nothing left to fix on the next pass.
+        assertEquals(0, manager.backfillCompletedMetadata())
     }
 }

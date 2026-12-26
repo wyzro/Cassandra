@@ -87,6 +87,7 @@ import androidx.compose.ui.unit.dp
 import com.wyzro.cassandra.R
 import com.wyzro.cassandra.core.model.DownloadSpec
 import com.wyzro.cassandra.core.util.Formatting
+import com.wyzro.cassandra.core.util.MediaTitles
 import com.wyzro.cassandra.feature.TaskDetailRoute
 import com.wyzro.cassandra.ui.AdaptivePage
 import com.wyzro.cassandra.ui.EmptyState
@@ -380,6 +381,7 @@ internal fun TaskDetailHeader(
         Row(verticalAlignment = Alignment.Top) {
             MediaThumbnail(
                 url = currentTask.thumbnailUrl,
+                localPath = currentTask.localThumbnailPath,
                 contentDescription = null,
                 modifier = Modifier.size(
                     width = if (layout.width < 380.dp) 84.dp else 112.dp,
@@ -388,7 +390,11 @@ internal fun TaskDetailHeader(
             )
             Spacer(Modifier.width(16.dp))
             Text(
-                text = currentTask.title.ifBlank {
+                text = MediaTitles.resolve(
+                    currentTask.title,
+                    currentTask.url,
+                    MediaTitles.fromOutputName(currentTask.outputName),
+                ).ifBlank {
                     resources.getString(R.string.detail_untitled)
                 },
                 style = MaterialTheme.typography.titleLarge,

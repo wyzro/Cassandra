@@ -15,6 +15,7 @@ import com.wyzro.cassandra.core.data.DownloadArchiveEntity
 import com.wyzro.cassandra.core.data.DownloadTaskEntity
 import com.wyzro.cassandra.core.data.MIGRATION_1_2
 import com.wyzro.cassandra.core.data.MIGRATION_2_3
+import com.wyzro.cassandra.core.data.MIGRATION_3_4
 import com.wyzro.cassandra.core.data.ObservedSourceEntity
 import com.wyzro.cassandra.core.data.TaskLogEntity
 import com.wyzro.cassandra.core.data.cassandraInMemoryDatabase
@@ -246,7 +247,7 @@ class DataReliabilityTest {
             db.version = 1
         }
         val migrated = Room.databaseBuilder(context, CassandraDatabase::class.java, name)
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
             .allowMainThreadQueries()
             .build()
         try {
@@ -254,6 +255,7 @@ class DataReliabilityTest {
             // Earliest duplicate holds the identity; the later row survives.
             assertEquals("yt|m1|h1", dao.getById("a")!!.activeKey)
             assertEquals("", dao.getById("a")!!.publishedUris)
+            assertEquals("", dao.getById("a")!!.localThumbnailPath)
             assertNull(dao.getById("b")!!.activeKey)
             assertEquals(1, migrated.taskLogs().countForTask("a"))
             assertEquals(0, migrated.taskLogs().countForTask("ghost"))

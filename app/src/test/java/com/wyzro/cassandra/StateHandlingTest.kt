@@ -305,6 +305,13 @@ class StateHandlingTest {
         val counts = database.downloadTasks().observeTaskListCounts().first()
         assertEquals(3, counts.history)
         assertEquals(3, counts.completed)
+        // Recent on Home follows the same rule: finished incognito
+        // work does not linger as an untitled placeholder.
+        assertEquals(
+            setOf("tiktok-done", "instagram-done", "unidentified-done"),
+            database.downloadTasks().observeRecentSummaries().first()
+                .map { it.id }.toSet(),
+        )
     }
 
     @Test

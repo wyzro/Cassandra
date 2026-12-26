@@ -7,7 +7,9 @@ import com.wyzro.cassandra.core.domain.SettingsRepository
 import com.wyzro.cassandra.core.settings.AppSettings
 import com.wyzro.cassandra.core.settings.SettingsRecoveryState
 import com.wyzro.cassandra.core.util.BoundedHttp
+import com.wyzro.cassandra.core.engine.primaryMediaFile
 import com.wyzro.cassandra.core.util.KeyedMutex
+import com.wyzro.cassandra.core.util.MediaTitles
 import com.wyzro.cassandra.core.util.sha256Hex
 import java.io.ByteArrayInputStream
 import java.io.IOException
@@ -24,6 +26,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -167,5 +170,71 @@ class CoreUtilitiesTest {
             SettingsRecoveryState.None,
             repository.recoveryState.value,
         )
+    }
+
+    @Test
+    fun mediaTitlesResolvePlaceholderFromFilenameAndDescription() {
+        val url = "https://www.tiktok.com/@user/video/7300"
+        assertTrue(MediaTitles.isPlaceholder("", url))
+        assertTrue(MediaTitles.isPlaceholder("Untitled", url))
+        assertTrue(MediaTitles.isPlaceholder("tiktok.com", url))
+        assertFalse(MediaTitles.isPlaceholder("Dance clip", url))
+
+        assertEquals(
+            "Dance clip",
+            MediaTitles.fromOutputName("Dance clip [7300].mp4"),
+        )
+        assertEquals(
+            "my reel",
+            MediaTitles.fromOutputName("my_reel.mp4"),
+        )
+        assertEquals(
+            "First line",
+            MediaTitles.fromDescription("\n First line \nsecond"),
+        )
+        assertEquals(
+            "Dance clip",
+            MediaTitles.resolve(
+                "tiktok.com",
+                url,
+                "",
+                MediaTitles.fromOutputName("Dance clip [7300].mp4"),
+            ),
+        )
+        // A real title is never replaced by the file name.
+        assertEquals(
+            "Real title",
+            MediaTitles.resolve("Real title", url, "Other name"),
+        )
+    }
+
+    @Test
+    fun primaryMediaFileSkipsSidecars() {
+        val directory = java.nio.file.Files.createTempDirectory("media")
+            .toFile()
+        try {
+            java.io.File(directory, "clip.mp4").writeBytes(ByteArray(10))
+            java.io.File(directory, "clip.en.srt").writeBytes(ByteArray(100))
+            java.io.File(directory, "clip.jpg").writeBytes(ByteArray(100))
+            java.io.File(directory, ".cassandra-cover.jpg")
+                .writeBytes(ByteArray(100))
+            assertEquals(
+                "clip.mp4",
+                primaryMediaFile(directory, emptyList())?.name,
+            )
+            assertEquals(
+                "song.m4a",
+                primaryMediaFile(
+                    directory,
+                    listOf(
+                        java.io.File(directory, "song.m4a")
+                            .apply { writeBytes(ByteArray(5)) }
+                            .absolutePath,
+                    ),
+                )?.name,
+            )
+        } finally {
+            directory.deleteRecursively()
+        }
     }
 }

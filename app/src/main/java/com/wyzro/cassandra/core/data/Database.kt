@@ -86,6 +86,9 @@ data class DownloadTaskEntity(
     /** Newline-separated URIs of every file published for this task,
      * including sidecars, so removal can delete them all. */
     @ColumnInfo(defaultValue = "''") val publishedUris: String = "",
+    /** App-private JPEG frame/cover captured from the finished file,
+     * used when the remote thumbnail is missing or has expired. */
+    @ColumnInfo(defaultValue = "''") val localThumbnailPath: String = "",
 )
 
 @Entity(
@@ -188,6 +191,7 @@ fun DownloadTaskEntity.toSummary(): TaskSummary = TaskSummary(
     url = url,
     title = title,
     thumbnailUrl = thumbnailUrl,
+    localThumbnailPath = localThumbnailPath,
     extractor = extractor,
     mediaId = mediaId,
     status = TaskStatuses.parse(status) ?: TaskStatus.INTERRUPTED,
@@ -326,7 +330,8 @@ private const val NOTIFICATION_STATE_QUERY =
         ") ON 1 = 1"
 
 private const val TASK_SUMMARY_PROJECTION =
-    "SELECT id, parentId, url, title, thumbnailUrl, extractor, mediaId, " +
+    "SELECT id, parentId, url, title, thumbnailUrl, localThumbnailPath, " +
+        "extractor, mediaId, " +
         "status, phase, progressPercent, downloadedBytes, totalBytes, " +
         "speedBytesPerSecond, etaSeconds, outputUri, outputName, " +
         "outputMimeType, outputSizeBytes, errorKind, errorMessage, " +
@@ -389,6 +394,7 @@ interface DownloadTaskDao {
     @Query(
         TASK_SUMMARY_PROJECTION +
             "WHERE status IN (:statuses) " +
+            "AND (incognito = 0 OR status IN ('PAUSED', 'INTERRUPTED')) " +
             "ORDER BY updatedAtMillis DESC LIMIT 3",
     )
     fun observeRecentSummaries(
@@ -554,6 +560,23 @@ interface DownloadTaskDao {
             "WHERE status IN ('COMPLETED', 'CANCELED', 'FAILED') AND incognito = 0",
     )
     suspend fun getHistoryIds(): List<String>
+
+    /**
+     * Completed non-incognito rows that may still need a title or a
+     * local thumbnail backfilled from their published file. Host-only
+     * titles are recognized in code; this query bounds the scan.
+     */
+    @Query(
+        "SELECT * FROM download_tasks WHERE status = 'COMPLETED' " +
+            "AND incognito = 0 AND outputUri <> '' " +
+            "AND (localThumbnailPath = '' OR title = '' " +
+            "OR title = 'Untitled' " +
+            "OR (title LIKE '%.%' AND title NOT LIKE '% %')) " +
+            "ORDER BY updatedAtMillis DESC LIMIT :limit",
+    )
+    suspend fun getMetadataBackfillCandidates(
+        limit: Int,
+    ): List<DownloadTaskEntity>
 
     @Query(
         """
@@ -1072,7 +1095,7 @@ interface DownloadArchiveDao {
         ObservedSourceEntity::class,
         DownloadArchiveEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 @TypeConverters(TaskEnumConverters::class)
@@ -1189,13 +1212,22 @@ val MIGRATION_2_3 = object : Migration(2, 3) {
     }
 }
 
+/** v3 to v4: local thumbnail frame captured from the finished file. */
+val MIGRATION_3_4 = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "ALTER TABLE download_tasks ADD COLUMN localThumbnailPath TEXT NOT NULL DEFAULT ''",
+        )
+    }
+}
+
 /** Production database: migrations registered, no destructive fallback. */
 fun cassandraDatabase(context: Context): CassandraDatabase =
     Room.databaseBuilder(
         context.applicationContext,
         CassandraDatabase::class.java,
         "cassandra.db",
-    ).addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+    ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
         .addCallback(activeKeyCallback)
         .build()
 
@@ -1219,6 +1251,7 @@ fun DownloadTaskEntity.withIncognitoScrub(
         url = if (terminal) "" else url,
         title = "",
         thumbnailUrl = "",
+        localThumbnailPath = "",
         extractor = "",
         mediaId = "",
         parentId = null,

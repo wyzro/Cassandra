@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import com.wyzro.cassandra.R
 import com.wyzro.cassandra.core.model.TaskSummary
 import com.wyzro.cassandra.core.util.Formatting
+import com.wyzro.cassandra.core.util.MediaTitles
 import com.wyzro.cassandra.ui.AdaptiveLayout
 import com.wyzro.cassandra.ui.MediaThumbnail
 import com.wyzro.cassandra.ui.FloatingActionSurface
@@ -277,6 +278,7 @@ internal fun TaskRow(
                 if (showThumbnail) {
                     MediaThumbnail(
                         url = task.thumbnailUrl,
+                        localPath = task.localThumbnailPath,
                         contentDescription = null,
                         modifier = Modifier.size(
                             width = when {
@@ -298,7 +300,11 @@ internal fun TaskRow(
                         text = if (task.incognito) {
                             stringResource(R.string.detail_untitled)
                         } else {
-                            task.title.ifBlank { task.url }
+                            MediaTitles.resolve(
+                                task.title,
+                                task.url,
+                                MediaTitles.fromOutputName(task.outputName),
+                            ).ifBlank { task.url }
                         },
                         style = MaterialTheme.typography.titleSmall,
                         maxLines = 2,

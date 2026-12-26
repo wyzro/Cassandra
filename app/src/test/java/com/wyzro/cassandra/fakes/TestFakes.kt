@@ -1,5 +1,8 @@
 package com.wyzro.cassandra.fakes
 
+import android.content.Context
+import android.graphics.Bitmap
+import android.net.Uri
 import com.wyzro.cassandra.core.domain.AppUpdateGateway
 import com.wyzro.cassandra.core.domain.BackupFileStore
 import com.wyzro.cassandra.core.domain.CookieRepository
@@ -35,6 +38,7 @@ import com.wyzro.cassandra.core.model.TaskSummary
 import com.wyzro.cassandra.core.model.TemplateUi
 import com.wyzro.cassandra.core.model.UpdateChannel
 import com.wyzro.cassandra.core.model.UpdateInfo
+import com.wyzro.cassandra.core.engine.ThumbnailFrameExtractor
 import com.wyzro.cassandra.core.model.secretProtectionModule
 import com.wyzro.cassandra.core.security.AesGcmSecretCipher
 import com.wyzro.cassandra.core.security.SecretVault
@@ -453,5 +457,22 @@ class FakeAppUpdateGateway(
     ): File {
         onProgress(0.5f)
         return File.createTempFile("update", ".apk").apply { writeText("apk") }
+    }
+}
+
+
+/** Frame extractor seam fake: a solid bitmap for any source. */
+class FakeThumbnailExtractor : ThumbnailFrameExtractor {
+    val fileSources = mutableListOf<File>()
+    val uriSources = mutableListOf<Uri>()
+
+    override fun extract(source: File): Bitmap {
+        fileSources += source
+        return Bitmap.createBitmap(64, 36, Bitmap.Config.ARGB_8888)
+    }
+
+    override fun extract(context: Context, source: Uri): Bitmap {
+        uriSources += source
+        return Bitmap.createBitmap(64, 36, Bitmap.Config.ARGB_8888)
     }
 }

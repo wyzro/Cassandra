@@ -17,6 +17,7 @@ import com.wyzro.cassandra.core.domain.TemporaryFileCleaner
 import com.wyzro.cassandra.core.engine.CommandBuilder
 import com.wyzro.cassandra.core.engine.CommunityMetadata
 import com.wyzro.cassandra.core.engine.DownloadManager
+import com.wyzro.cassandra.core.engine.LocalThumbnailStore
 import com.wyzro.cassandra.core.engine.ErrorClassifier
 import com.wyzro.cassandra.core.engine.PotProviderPing
 import com.wyzro.cassandra.core.engine.PotProviderUrl
@@ -164,7 +165,11 @@ class TaskRepositoryAdapter(
     override suspend fun clearHistory() {
         val ids = database.downloadTasks().getHistoryIds()
         database.downloadTasks().clearHistory()
-        ids.forEach { storagePublisher.deleteTaskFiles(it) }
+        val thumbnails = LocalThumbnailStore(appContext)
+        ids.forEach {
+            storagePublisher.deleteTaskFiles(it)
+            thumbnails.delete(it)
+        }
     }
     override suspend fun clearLogs() = database.taskLogs().clearAll()
     override suspend fun clearTaskLogs(taskId: String) =
@@ -182,6 +187,7 @@ fun DownloadTaskEntity.toDetailUi(decodedSpec: DownloadSpec?): TaskDetailUi = Ta
     url = url,
     title = title,
     thumbnailUrl = thumbnailUrl,
+    localThumbnailPath = localThumbnailPath,
     extractor = extractor,
     mediaId = mediaId,
     spec = decodedSpec,

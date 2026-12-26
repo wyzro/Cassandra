@@ -40,6 +40,7 @@ import com.wyzro.cassandra.core.settings.SettingsStore
 import com.wyzro.cassandra.core.storage.StoragePublisher
 import com.wyzro.cassandra.core.util.Arguments
 import com.wyzro.cassandra.core.util.KeyedMutex
+import com.wyzro.cassandra.core.util.MediaTitles
 import com.wyzro.cassandra.core.util.Redaction
 import com.wyzro.cassandra.core.util.isProgrammingError
 import com.wyzro.cassandra.core.util.redactedMessage
@@ -119,6 +120,8 @@ class DownloadManager(
     ) -> Unit)? = null,
     private val wakeupCanceler: (() -> Unit)? = null,
     private val lyricsFetcher: LyricsFetcher = LyricsFetcher(),
+    private val localThumbnails: LocalThumbnailStore =
+        LocalThumbnailStore(context),
 ) {
     private val appContext = context.applicationContext
 
@@ -869,6 +872,7 @@ class DownloadManager(
             }
         }
         storagePublisher.deleteTaskFiles(taskId)
+        localThumbnails.delete(taskId)
         keepPublishedOnRemove -= taskId
         stateStore.deleteTask(taskId)
         desiredTerminalStatus.remove(taskId)
@@ -926,6 +930,70 @@ class DownloadManager(
         }
         database.downloadTasks().clearFinishedIncognito()
         reconcileLegacyArchive()
+    }
+
+    /**
+     * Bounded startup backfill for completed downloads that finished
+     * before local thumbnails and filename titles existed, or whose
+     * probe failed: title from the published file name, thumbnail
+     * frame/cover from the published file itself. Incognito rows are
+     * never touched. Fail-soft per task; returns rows updated.
+     */
+    suspend fun backfillCompletedMetadata(limit: Int = 25): Int {
+        val candidates = database.downloadTasks()
+            .getMetadataBackfillCandidates(limit.coerceIn(1, 100))
+        var updated = 0
+        for (task in candidates) {
+            if (task.incognito) continue
+            val title = MediaTitles.resolve(
+                task.title,
+                task.url,
+                MediaTitles.fromOutputName(task.outputName),
+            )
+            val thumbnailPath = if (task.localThumbnailPath.isNotBlank() &&
+                File(task.localThumbnailPath).isFile
+            ) {
+                task.localThumbnailPath
+            } else {
+                withContext(Dispatchers.IO) {
+                    localThumbnails.capture(
+                        task.id,
+                        android.net.Uri.parse(task.outputUri),
+                    )
+                }
+            }
+            if (title == task.title &&
+                thumbnailPath == task.localThumbnailPath
+            ) {
+                continue
+            }
+            val changed = stateStore.updateIfStatus(
+                task.id,
+                setOf(TaskStatus.COMPLETED),
+            ) { current ->
+                if (current.incognito) {
+                    current
+                } else {
+                    current.copy(
+                        title = MediaTitles.resolve(
+                            current.title,
+                            current.url,
+                            title,
+                        ),
+                        localThumbnailPath = thumbnailPath.ifBlank {
+                            current.localThumbnailPath
+                        },
+                    )
+                }
+            }
+            if (changed != null) updated += 1
+        }
+        withContext(Dispatchers.IO) {
+            localThumbnails.deleteOrphans(
+                database.downloadTasks().getAllTaskIds().toSet(),
+            )
+        }
+        return updated
     }
 
     /**
@@ -1076,7 +1144,7 @@ class DownloadManager(
             val music = postProcessor.prepareMusic(taskId, effectiveSpec, tempDirectory)
             val (result, currentSpec) = downloadWithRetries(
                 taskId = taskId,
-                spec = spec,
+                spec = effectiveSpec,
                 processId = processId,
                 outputTemplate = outputTemplate,
                 cookieFile = cookieFile,
@@ -1143,10 +1211,11 @@ class DownloadManager(
         settings: AppSettings,
     ): DownloadSpec {
         if (spec.incognito) return spec
-        val titleMissing = spec.title.isBlank() ||
-            spec.title == "Untitled" ||
-            spec.title == com.wyzro.cassandra.core.util.Urls.displayHost(spec.url)
-        if (!titleMissing) return spec
+        val metadataMissing = MediaTitles.isPlaceholder(spec.title, spec.url) ||
+            spec.thumbnailUrl.isBlank() ||
+            spec.extractor.isBlank() ||
+            spec.mediaId.isBlank()
+        if (!metadataMissing) return spec
         val fresh = try {
             withActiveProcess(taskId, "$processId-metadata") {
                 engine.probe(
@@ -1172,8 +1241,12 @@ class DownloadManager(
             return spec
         }
         val refreshed = spec.copy(
-            title = fresh.title.takeIf { it.isNotBlank() && it != "Untitled" }
-                ?: spec.title,
+            title = MediaTitles.resolve(
+                spec.title,
+                spec.url,
+                fresh.title,
+                MediaTitles.fromDescription(fresh.description),
+            ),
             thumbnailUrl = fresh.thumbnailUrl.ifBlank { spec.thumbnailUrl },
             extractor = fresh.extractor.ifBlank { spec.extractor },
             mediaId = fresh.id.ifBlank { spec.mediaId },
@@ -1459,8 +1532,50 @@ class DownloadManager(
                 etaSeconds = 0,
             )
         }
-        val publishedFiles = publisher.publish(taskId, currentSpec, result)
+        // Capture a local frame/cover from the finished file before
+        // publishing deletes the task directory. Remote social
+        // thumbnail addresses expire; the local copy keeps queue,
+        // history, and detail recognizable. Incognito tasks store no
+        // image, matching their scrubbed title and thumbnail.
+        val capturedThumbnail = if (currentSpec.incognito) {
+            ""
+        } else {
+            withContext(Dispatchers.IO) {
+                primaryMediaFile(
+                    storagePublisher.taskDirectory(taskId),
+                    result.outputPaths,
+                )?.let { localThumbnails.capture(taskId, it) }.orEmpty()
+            }
+        }
+        val publishedFiles = try {
+            publisher.publish(taskId, currentSpec, result)
+        } catch (error: Exception) {
+            localThumbnails.delete(taskId)
+            throw error
+        }
         val primary = publishedFiles.first()
+        val localThumbnailPath = capturedThumbnail.ifBlank {
+            if (currentSpec.incognito) {
+                ""
+            } else {
+                withContext(Dispatchers.IO) {
+                    localThumbnails.capture(taskId, primary.uri)
+                }
+            }
+        }
+        // A published file always names the task: probe failures and
+        // title-less social metadata fall back to the output file
+        // name instead of leaving an untitled history entry.
+        val resolvedTitle = if (currentSpec.incognito) {
+            ""
+        } else {
+            MediaTitles.resolve(
+                currentSpec.title,
+                currentSpec.url,
+                MediaTitles.fromOutputName(primary.name),
+            )
+        }
+        val completedSpec = currentSpec.copy(title = resolvedTitle)
         val now = System.currentTimeMillis()
         val completed = stateStore.updateIfStatus(
             taskId,
@@ -1484,6 +1599,17 @@ class DownloadManager(
                     outputMimeType = primary.mimeType,
                     outputSizeBytes = primary.sizeBytes,
                     completedAtMillis = now,
+                    title = if (it.incognito) "" else resolvedTitle,
+                    localThumbnailPath = if (it.incognito) {
+                        ""
+                    } else {
+                        localThumbnailPath
+                    },
+                    specJson = if (it.incognito) {
+                        it.specJson
+                    } else {
+                        json.encodeToString(completedSpec)
+                    },
                 ),
             )
         } ?: run {
@@ -1500,6 +1626,7 @@ class DownloadManager(
                 withContext(NonCancellable) {
                     rollbackPublishedQuietly(taskId, publishedFiles)
                 }
+                localThumbnails.delete(taskId)
             }
             return false
         }
@@ -1507,7 +1634,7 @@ class DownloadManager(
         // best-effort: a failure here must not flip the task back to
         // FAILED or trigger a re-publish on retry.
         runCatchingCancellablePostCommit {
-            publisher.recordAndCleanUp(taskId, currentSpec, now)
+            publisher.recordAndCleanUp(taskId, completedSpec, now)
         }
         runCatchingCancellablePostCommit {
             log(
