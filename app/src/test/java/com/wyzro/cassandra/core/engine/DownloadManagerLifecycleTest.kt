@@ -566,12 +566,18 @@ class DownloadManagerLifecycleTest {
         val secondOrder = task(secondId)!!.sortOrder
         assertTrue(firstOrder < secondOrder)
 
+        val generationBefore = manager.queueGeneration.value
         manager.reorder(secondId, -1)
         withTimeout(5_000) {
             database.downloadTasks().observeById(secondId)
                 .first { it?.sortOrder == firstOrder }
         }
         assertEquals(secondOrder, task(firstId)!!.sortOrder)
+        // The queue change notification lands after the row swap;
+        // wait for it before measuring the no-op reorder below.
+        withTimeout(5_000) {
+            manager.queueGeneration.first { it > generationBefore }
+        }
         // Reordering past the head of the queue is a no-op.
         val generation = manager.queueGeneration.value
         manager.reorder(secondId, -1)
