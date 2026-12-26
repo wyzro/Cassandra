@@ -702,6 +702,7 @@ internal fun CookieDialogsHost(
             confirmButton = {
                 TextButton(onClick = {
                         actions.clearCookieProfiles()
+                        actions.clearWebViewData()
                         state.onShowClearAllChange(false)
                     },
                 ) {

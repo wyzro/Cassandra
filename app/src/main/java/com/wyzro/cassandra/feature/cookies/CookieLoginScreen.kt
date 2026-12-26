@@ -6,6 +6,7 @@ import android.webkit.WebChromeClient
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -87,6 +88,7 @@ internal fun CookieLoginScreen(
     }
     // Captured cookie records are credentials: memory only.
     var pendingRecords by remember(request) { mutableStateOf<List<CookieRecord>?>(null) }
+    var showDiscardConfirm by remember(request) { mutableStateOf(false) }
     var saving by rememberSaveable(request.startUrl, request.siteKey) {
         mutableStateOf(false)
     }
@@ -138,13 +140,29 @@ internal fun CookieLoginScreen(
         }
     }
 
+    fun requestExit() {
+        when {
+            webView.canGoBack() -> webView.goBack()
+            currentUrl != request.startUrl -> showDiscardConfirm = true
+            else -> onCancel()
+        }
+    }
+
+    BackHandler(enabled = !saving && !showDiscardConfirm) {
+        if (pendingRecords != null) {
+            pendingRecords = null
+        } else {
+            requestExit()
+        }
+    }
+
     Scaffold(
         topBar = {
             PageTopBar(
                 title = "Sign in: ${request.label}",
                 subtitle = Urls.host(currentUrl).ifBlank { request.siteKey },
                 navigationIcon = {
-                    IconButton(onClick = onCancel) {
+                    IconButton(onClick = { requestExit() }) {
                         Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.ui_cancel_login))
                     }
                 },
@@ -286,11 +304,11 @@ internal fun CookieLoginScreen(
                             if (success) {
                                 pendingRecords = null
                                 if (request.captureMode == "snapshot") {
-                                    CookieCapture.clearSiteData(
-                                        request.siteKey,
-                                        request.startUrl,
-                                        currentUrl,
-                                    )
+                                    // Snapshot mode keeps no session, so
+                                    // clear every site's browser data,
+                                    // including auth subdomains that
+                                    // per-origin clearing cannot reach.
+                                    CookieCapture.clearAllWebViewData(context)
                                     webView.clearHistory()
                                 }
                             }
@@ -304,6 +322,29 @@ internal fun CookieLoginScreen(
                 TextButton(enabled = !saving,
                     onClick = { pendingRecords = null },
                 ) {
+                    Text(stringResource(R.string.ui_keep_signing_in))
+                }
+            },
+        )
+    }
+
+    if (showDiscardConfirm) {
+        AlertDialog(
+            onDismissRequest = { showDiscardConfirm = false },
+            title = { Text(stringResource(R.string.cookie_login_discard_title)) },
+            text = { Text(stringResource(R.string.cookie_login_discard_body)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDiscardConfirm = false
+                        onCancel()
+                    },
+                ) {
+                    Text(stringResource(R.string.cookie_login_discard_action))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDiscardConfirm = false }) {
                     Text(stringResource(R.string.ui_keep_signing_in))
                 }
             },

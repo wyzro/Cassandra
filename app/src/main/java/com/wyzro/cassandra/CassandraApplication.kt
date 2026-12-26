@@ -32,6 +32,11 @@ class CassandraApplication : Application(), Configuration.Provider {
             runCatching {
                 container.downloadManager.backfillCompletedMetadata()
             }
+            // Plaintext cookie files from jobs killed with the process
+            // must not linger until the next boot/daily cleanup.
+            runCatching {
+                container.cookieVault.sweepStaleMaterializedFiles()
+            }
         }
     }
 }

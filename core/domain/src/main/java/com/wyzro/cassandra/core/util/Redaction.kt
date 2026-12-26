@@ -9,8 +9,8 @@ object Redaction {
             """(?i)(--(?:add-header|header|extractor-args|extractor-arguments)(?:\s*=\s*|\s+))(?:"[^"\r\n]*"|'[^'\r\n]*'|[^\r\n]+)""",
         ) to "$1[redacted]",
         Regex(
-            """(?i)(cookie|set-cookie|authorization|proxy-authorization|x-api-key|api-key|x-auth-token)\s*[:=]\s*[^\r\n]+""",
-        ) to "$1: [redacted]",
+            """(?i)(["']?(?:cookie|set-cookie|authorization|proxy-authorization|x-api-key|api-key|x-auth-token)["']?\s*[:=]\s*)[^\r\n]+""",
+        ) to "$1[redacted]",
         Regex(
             """(?im)^(\s*[\w-]+\s*:\s*)(?:bearer|basic|token)\s+(?=[A-Za-z0-9._~+/=-]*[0-9._~+/=-])[A-Za-z0-9._~+/=-]{8,}[^\r\n]*""",
         ) to "$1[redacted]",
@@ -34,9 +34,11 @@ object Redaction {
         ) to "$1 [redacted]",
         Regex("""(?i)(base_url\s*[:=]\s*)\S+""") to "$1[redacted]",
         Regex(
-            """(?i)([?&](?:token|access_token|api_key|signature|sig|key|auth|password|secret|po_token|visitor_data|expires|expire|ip|id)\s*=\s*)[^&\s]+""",
+            """(?i)([?&](?:token|access_token|api_key|auth_key|signature|sig|key|auth|password|secret|po_token|visitor_data|expires|expire|ip|id|session|x-amz-signature|x-amz-credential|x-amz-security-token|x-goog-signature)\s*(?:=|%3d)\s*)[^&\s]+""",
         ) to "$1[redacted]",
-        Regex("""(?i)(https?://)[^/@\s:]+:[^/@\s]+@""") to "$1[redacted]@",
+        Regex(
+            """(?i)((?:https?|socks4a?|socks5h?|ftp)://)[^/@\s:]+(?::[^/@\s]+)?@""",
+        ) to "$1[redacted]@",
     )
 
     fun redact(value: String): String {
