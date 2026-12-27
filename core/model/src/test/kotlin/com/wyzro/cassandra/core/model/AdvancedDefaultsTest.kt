@@ -1,7 +1,7 @@
 package com.wyzro.cassandra.core.model
 
-import kotlin.test.Test
-import kotlin.test.assertEquals
+import org.junit.Assert.assertEquals
+import org.junit.Test
 
 class AdvancedDefaultsTest {
     private val defaults = DownloadOptions(
