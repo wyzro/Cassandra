@@ -7,8 +7,6 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.ManagedActivityResultLauncher
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -48,9 +46,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -119,7 +114,6 @@ import com.wyzro.cassandra.ui.icons.filled.WarningAmber
 import com.wyzro.cassandra.ui.icons.filled.Wifi
 import com.wyzro.cassandra.ui.theme.ThemePreset
 import com.wyzro.cassandra.ui.theme.ThemePresets
-import com.wyzro.cassandra.ui.theme.cassandraColorScheme
 import com.wyzro.cassandra.ui.theme.resolveThemePreset
 import kotlinx.coroutines.delay
 
@@ -709,43 +703,12 @@ private fun themeModeLabel(mode: ThemeMode): String = stringResource(
     },
 )
 
-/** Small circular swatch split into primary, secondary, and tertiary arcs. */
-@Composable
-private fun PaletteSwatch(colors: List<Color>, background: Color) {
-    Box(
-        modifier = Modifier.size(24.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Canvas(modifier = Modifier.matchParentSize()) {
-            val gapDegrees = 6f
-            val sweep = 120f - gapDegrees
-            colors.forEachIndexed { index, color ->
-                drawArc(
-                    color = color,
-                    startAngle = -90f + index * 120f + gapDegrees / 2f,
-                    sweepAngle = sweep,
-                    useCenter = true,
-                    topLeft = Offset.Zero,
-                    size = Size(size.width, size.height),
-                )
-            }
-            drawCircle(
-                color = background,
-                radius = size.minDimension * 0.30f,
-            )
-        }
-    }
-}
-
 private data class PaletteOption(
     val nameRes: Int,
     val preset: ThemePreset?,
 )
 
-/**
- * Palette as a standard settings dropdown: the selected name and a
- * small three-color swatch on the row, every option in the menu.
- */
+/** Palette as a standard settings dropdown. */
 @Composable
 private fun PaletteSelector(
     appearance: AppearanceSettings,
@@ -755,12 +718,6 @@ private fun PaletteSelector(
 ) {
     val selectedPreset = resolveThemePreset(appearance.seedColorArgb)
     val usingDynamicColor = appearance.dynamicColor && dynamicAvailable
-    val systemDark = isSystemInDarkTheme()
-    val darkTheme = when (appearance.themeMode) {
-        ThemeMode.SYSTEM -> systemDark
-        ThemeMode.LIGHT -> false
-        else -> true
-    }
     val options = buildList {
         if (dynamicAvailable) add(PaletteOption(R.string.ui_dynamic_color, null))
         addAll(ThemePresets.map { PaletteOption(it.nameRes, it) })
@@ -769,25 +726,6 @@ private fun PaletteSelector(
         options.first()
     } else {
         options.first { it.preset == selectedPreset }
-    }
-    val context = LocalContext.current
-
-    @Composable
-    fun optionSwatch(option: PaletteOption) {
-        val preset = option.preset
-        val optionScheme = when {
-            preset != null -> cassandraColorScheme(preset, darkTheme = darkTheme)
-            darkTheme -> androidx.compose.material3.dynamicDarkColorScheme(context)
-            else -> androidx.compose.material3.dynamicLightColorScheme(context)
-        }
-        PaletteSwatch(
-            colors = listOf(
-                optionScheme.primary,
-                optionScheme.secondary,
-                optionScheme.tertiary,
-            ),
-            background = optionScheme.background,
-        )
     }
 
     Column {
@@ -804,15 +742,6 @@ private fun PaletteSelector(
                     onSelectPreset(preset)
                 }
             },
-            leading = {
-                Box(
-                    modifier = Modifier.size(40.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    optionSwatch(selected)
-                }
-            },
-            optionLeading = { option -> optionSwatch(option) },
         )
         if (!dynamicAvailable) {
             Text(

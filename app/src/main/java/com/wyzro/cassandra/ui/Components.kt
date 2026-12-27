@@ -284,7 +284,7 @@ fun SettingListRow(
                 }
             }
         },
-        leadingContent = leading ?: { AccentLeadingIcon(checkNotNull(icon), tint = supporting) },
+        leadingContent = leading ?: icon?.let { { AccentLeadingIcon(it, tint = supporting) } },
         trailingContent = trailing,
         colors = ListItemDefaults.colors(
             containerColor = Color.Transparent,
@@ -368,10 +368,9 @@ fun SettingSwitch(
  * Single-choice setting as a list row: the current value is the trailing
  * text and the options open in a menu anchored to the row. Form input
  * keeps [DropdownField]; this is the row form used inside settings groups.
- * [leading] replaces the row icon (for a color swatch) and [optionLeading]
- * replaces the selection check in the menu. [valueLabel] overrides the text
- * shown for the current value and [isSelected] decides which options are
- * marked, for when the setting can be in a state outside [options].
+ * [valueLabel] overrides the text shown for the current value and
+ * [isSelected] decides which options are marked, for when the setting can
+ * be in a state outside [options].
  */
 @Composable
 fun <T> SettingDropdown(
@@ -381,30 +380,31 @@ fun <T> SettingDropdown(
     optionLabel: @Composable (T) -> String,
     onValueChange: (T) -> Unit,
     icon: ImageVector? = null,
-    leading: (@Composable () -> Unit)? = null,
-    optionLeading: (@Composable (T) -> Unit)? = null,
     subtitle: String = "",
     enabled: Boolean = true,
     valueLabel: String? = null,
     isSelected: (T) -> Boolean = { it == value },
 ) {
     var expanded by remember { mutableStateOf(false) }
-    val rowLeading = leading ?: {
-        Box(
-            modifier = Modifier.size(40.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                checkNotNull(icon),
-                contentDescription = null,
-                tint = if (enabled) {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = DISABLED_ALPHA)
-                },
-            )
+    // Rows without an icon keep the same text edge as icon rows.
+    val rowLeading: (@Composable () -> Unit) = icon?.let { rowIcon ->
+        {
+            Box(
+                modifier = Modifier.size(40.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    rowIcon,
+                    contentDescription = null,
+                    tint = if (enabled) {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = DISABLED_ALPHA)
+                    },
+                )
+            }
         }
-    }
+    } ?: { Box(modifier = Modifier.size(40.dp)) }
     val valueColor = if (enabled) {
         MaterialTheme.colorScheme.onSurfaceVariant
     } else {
@@ -456,23 +456,14 @@ fun <T> SettingDropdown(
                     text = { Text(optionLabel(option)) },
                     // A fixed slot keeps every option label on one edge whether or not it is selected.
                     leadingIcon = {
-                        if (optionLeading != null) {
-                            optionLeading(option)
-                        } else {
-                            Box(
-                                modifier = Modifier.size(24.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                if (selected) {
-                                    Icon(Icons.Filled.Check, contentDescription = null)
-                                }
+                        Box(
+                            modifier = Modifier.size(24.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (selected) {
+                                Icon(Icons.Filled.Check, contentDescription = null)
                             }
                         }
-                    },
-                    trailingIcon = if (optionLeading != null && selected) {
-                        { Icon(Icons.Filled.Check, contentDescription = null) }
-                    } else {
-                        null
                     },
                     onClick = {
                         onValueChange(option)
