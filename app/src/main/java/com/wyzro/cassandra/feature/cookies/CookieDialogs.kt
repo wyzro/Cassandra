@@ -25,14 +25,14 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -406,7 +406,14 @@ internal fun LoginSetupDialog(
                 )
                 ListItem(
                     headlineContent = {
-                        Text("Default for ${siteKey.ifBlank { "this site" }}")
+                        Text(
+                            stringResource(
+                                R.string.cookie_default_for,
+                                siteKey.ifBlank {
+                                    stringResource(R.string.cookie_this_site)
+                                },
+                            ),
+                        )
                     },
                     trailingContent = {
                         Switch(checked = isDefault, onCheckedChange = { isDefault = it })

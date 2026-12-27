@@ -296,8 +296,9 @@ class BackupController(
                             joined
                         }
                         add(
-                            platform.string(
-                                R.string.msg_backup_skipped_items,
+                            platform.quantityString(
+                                R.plurals.msg_backup_skipped_items,
+                                result.skipped.size,
                                 result.skipped.size,
                                 names,
                             ),

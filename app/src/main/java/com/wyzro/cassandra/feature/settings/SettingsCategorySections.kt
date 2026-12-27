@@ -33,7 +33,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -49,8 +48,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -61,13 +61,13 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.wyzro.cassandra.R
 import com.wyzro.cassandra.core.model.CookieProfileUi
 import com.wyzro.cassandra.core.model.DownloadOptions
-import com.wyzro.cassandra.core.model.activeAdvancedDefaultCount
 import com.wyzro.cassandra.core.model.EngineState
 import com.wyzro.cassandra.core.model.PotPingResult
 import com.wyzro.cassandra.core.model.QualityPreset
 import com.wyzro.cassandra.core.model.TemplateUi
 import com.wyzro.cassandra.core.model.ThemeMode
 import com.wyzro.cassandra.core.model.UpdateChannel
+import com.wyzro.cassandra.core.model.activeAdvancedDefaultCount
 import com.wyzro.cassandra.core.settings.AppearanceSettings
 import com.wyzro.cassandra.core.settings.DestinationSettings
 import com.wyzro.cassandra.core.settings.EngineSettings
@@ -91,10 +91,10 @@ import com.wyzro.cassandra.ui.SettingRow
 import com.wyzro.cassandra.ui.SettingSlider
 import com.wyzro.cassandra.ui.SettingSwitch
 import com.wyzro.cassandra.ui.StockSearchField
+import com.wyzro.cassandra.ui.icons.filled.Archive
 import com.wyzro.cassandra.ui.icons.filled.BatteryChargingFull
 import com.wyzro.cassandra.ui.icons.filled.Bolt
 import com.wyzro.cassandra.ui.icons.filled.Checklist
-import com.wyzro.cassandra.ui.icons.filled.Archive
 import com.wyzro.cassandra.ui.icons.filled.Cookie
 import com.wyzro.cassandra.ui.icons.filled.DarkMode
 import com.wyzro.cassandra.ui.icons.filled.Download
@@ -473,6 +473,9 @@ internal fun SettingsDownloadsBehaviorSection(
         )
     }
     SectionTitle(stringResource(R.string.settings_section_quick_download))
+    val presetLabels = QualityPreset.entries.associateWith {
+        com.wyzro.cassandra.feature.options.presetLabel(it)
+    }
     Column(modifier = Modifier.fillMaxWidth()) {
         SettingDropdown(
             icon = Icons.Filled.Star,
@@ -482,12 +485,7 @@ internal fun SettingsDownloadsBehaviorSection(
             }.getOrDefault(QualityPreset.BEST),
             options = QualityPreset.entries
                 .filter { it != QualityPreset.CUSTOM_FORMAT },
-            optionLabel = { preset ->
-                preset.name
-                    .replace('_', ' ')
-                    .lowercase()
-                    .replaceFirstChar { it.uppercase() }
-            },
+            optionLabel = { preset -> presetLabels.getValue(preset) },
             onValueChange = { preset ->
                 actions.updateSettings {
                     it.copy(quickDownloadPreset = preset.name)
@@ -748,29 +746,24 @@ private fun AppearancePreview() {
                 )
             }
         }
-        Column(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            // A plain bar: the default indicator adds a track gap and a stop dot.
-            LinearProgressIndicator(
-                progress = { 0.62f },
-                modifier = Modifier.fillMaxWidth(),
-                gapSize = 0.dp,
-                drawStopIndicator = {},
-            )
-            Spacer(Modifier.height(8.dp))
-            Row(modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    stringResource(R.string.appearance_sample_status),
-                    style = MaterialTheme.typography.labelMedium,
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    "5.3 MB / 8.6 MB",
-                    style = MaterialTheme.typography.labelMedium,
-                )
+            Button(
+                onClick = {},
+                modifier = Modifier.clearAndSetSemantics { },
+            ) {
+                Text(stringResource(R.string.download_action))
+            }
+            FilledTonalButton(
+                onClick = {},
+                modifier = Modifier.clearAndSetSemantics { },
+            ) {
+                Text(stringResource(R.string.preview_change))
             }
         }
     }
@@ -941,7 +934,7 @@ internal fun SettingsPrivacySection(
                 value = privacy.historyLimit,
                 options = listOf(100, 250, 500, 1000, 5000),
                 optionLabel = { value ->
-                    stringResource(R.string.settings_option_items, value)
+                    pluralStringResource(R.plurals.settings_option_items, value, value)
                 },
                 onValueChange = { value ->
                     actions.updateSettings {
@@ -986,23 +979,29 @@ internal fun SettingsEngineSection(
             subtitle = buildList {
                 add(
                     engine.engineVersion.ifBlank {
-                        "Bundled version will appear after initialization"
+                        stringResource(R.string.engine_version_pending)
                     },
                 )
                 add(
-                    when (engineState) {
-                        EngineState.NOT_INITIALIZED -> "Not initialized"
-                        EngineState.INITIALIZING -> "Initializing"
-                        EngineState.READY -> "Ready"
-                        EngineState.UPDATING -> "Updating"
-                        EngineState.UPDATE_STUCK -> "Update stuck, restart app"
-                        EngineState.FAILED -> "Initialization failed"
-                    },
+                    stringResource(
+                        when (engineState) {
+                            EngineState.NOT_INITIALIZED ->
+                                R.string.engine_state_not_initialized
+                            EngineState.INITIALIZING ->
+                                R.string.engine_state_initializing
+                            EngineState.READY -> R.string.engine_state_ready
+                            EngineState.UPDATING -> R.string.engine_state_updating
+                            EngineState.UPDATE_STUCK -> R.string.engine_state_stuck
+                            EngineState.FAILED -> R.string.engine_state_failed
+                        },
+                    ),
                 )
                 if (engine.engineLastCheckedMillis > 0) {
                     add(
-                        "checked " +
+                        stringResource(
+                            R.string.engine_checked_at,
                             Formatting.dateTime(engine.engineLastCheckedMillis),
+                        ),
                     )
                 }
             }.joinToString(" · "),
@@ -1014,9 +1013,12 @@ internal fun SettingsEngineSection(
             value = engine.updateChannel,
             options = UpdateChannel.entries,
             optionLabel = { channel ->
-                channel.name
-                    .lowercase()
-                    .replaceFirstChar { it.uppercase() }
+                when (channel) {
+                    UpdateChannel.STABLE ->
+                        stringResource(R.string.update_channel_stable)
+                    UpdateChannel.NIGHTLY ->
+                        stringResource(R.string.update_channel_nightly)
+                }
             },
             onValueChange = { channel ->
                 actions.updateSettings {
@@ -1024,25 +1026,28 @@ internal fun SettingsEngineSection(
                 }
             },
         )
-        SettingSwitch(
-            icon = Icons.Filled.Refresh,
-            title = stringResource(R.string.ui_check_for_engine_updates),
-            subtitle = stringResource(R.string.ui_check_once_per_day_while_connected),
-            checked = engine.autoCheckEngineUpdates,
-            onCheckedChange = { checked ->
-                actions.updateSettings {
-                    it.copy(autoCheckEngineUpdates = checked)
-                }
-            },
+        val engineUpdateLabels = mapOf(
+            "off" to stringResource(R.string.engine_updates_off),
+            "check" to stringResource(R.string.engine_updates_check),
+            "automatic" to stringResource(R.string.engine_updates_automatic),
         )
-        SettingSwitch(
-            icon = Icons.Filled.Bolt,
-            title = stringResource(R.string.ui_update_engine_automatically),
-            subtitle = stringResource(R.string.ui_apply_updates_only_when_no_download_is_active),
-            checked = engine.autoUpdateEngine,
-            onCheckedChange = { checked ->
+        SettingDropdown(
+            icon = Icons.Filled.Refresh,
+            title = stringResource(R.string.engine_updates_title),
+            subtitle = stringResource(R.string.engine_updates_hint),
+            value = when {
+                engine.autoUpdateEngine -> "automatic"
+                engine.autoCheckEngineUpdates -> "check"
+                else -> "off"
+            },
+            options = listOf("off", "check", "automatic"),
+            optionLabel = { engineUpdateLabels.getValue(it) },
+            onValueChange = { mode ->
                 actions.updateSettings {
-                    it.copy(autoUpdateEngine = checked)
+                    it.copy(
+                        autoCheckEngineUpdates = mode != "off",
+                        autoUpdateEngine = mode == "automatic",
+                    )
                 }
             },
         )
@@ -1122,6 +1127,7 @@ internal fun PotProviderSettings(
             }
         },
     )
+    if (engine.potProviderEnabled) {
     SettingField {
         OptionTextField(
             label = stringResource(R.string.pot_provider_url_label),
@@ -1195,4 +1201,5 @@ internal fun PotProviderSettings(
         }
     }
     SettingNote(stringResource(R.string.pot_provider_disclosure))
+    }
 }

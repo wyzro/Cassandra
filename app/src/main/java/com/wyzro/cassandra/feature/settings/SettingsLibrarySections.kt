@@ -331,8 +331,9 @@ internal fun SettingsStorageSection(
         if (duplicateGroups.isNotEmpty()) {
             SectionTitle(
                 stringResource(R.string.duplicates_title),
-                subtitle = stringResource(
-                    R.string.duplicates_body,
+                subtitle = androidx.compose.ui.res.pluralStringResource(
+                    R.plurals.duplicates_body,
+                    duplicateGroups.size,
                     duplicateGroups.size,
                     Formatting.bytes(reclaimable),
                 ),
@@ -347,7 +348,12 @@ internal fun SettingsStorageSection(
                     SettingListRow(
                         icon = Icons.Filled.ContentCopy,
                         title = group.keep.title,
-                        subtitle = "${group.tasks.size} copies · ${Formatting.bytes(group.reclaimableBytes)}",
+                        subtitle = androidx.compose.ui.res.pluralStringResource(
+                            R.plurals.duplicate_copies,
+                            group.tasks.size,
+                            group.tasks.size,
+                            Formatting.bytes(group.reclaimableBytes),
+                        ),
                         trailing = {},
                     )
                 }

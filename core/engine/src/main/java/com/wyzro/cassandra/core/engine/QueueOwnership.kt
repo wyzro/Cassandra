@@ -22,6 +22,8 @@ import com.wyzro.cassandra.core.model.scrubbedForIncognito
 import com.wyzro.cassandra.core.model.withoutSecrets
 import com.wyzro.cassandra.core.settings.AppSettings
 import com.wyzro.cassandra.core.util.Arguments
+import com.wyzro.cassandra.core.util.LibraryInsights
+import com.wyzro.cassandra.core.util.StorageBudgetExceededException
 import com.wyzro.cassandra.core.util.redactedMessage
 import com.wyzro.cassandra.core.util.sha256Hex
 import java.util.UUID
@@ -41,6 +43,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -91,6 +94,7 @@ internal class QueueOwnership(
     private val recordBackgroundError: (String?) -> Unit,
 ) {
     private val queueMutex = Mutex()
+    private val enqueueMutex = Mutex()
     private val queueStateLock = Any()
 
     private companion object {
@@ -122,7 +126,14 @@ internal class QueueOwnership(
         startService: Boolean = true,
     ) {
         scope.launch {
-            enqueueNow(specs, scheduledAtMillis, wifiOnly, chargingOnly)
+            try {
+                enqueueNow(specs, scheduledAtMillis, wifiOnly, chargingOnly)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                recordBackgroundError(error.message)
+                return@launch
+            }
             if (startService && scheduledAtMillis <= System.currentTimeMillis()) {
                 startService()
             }
@@ -140,6 +151,15 @@ internal class QueueOwnership(
         scheduledAtMillis: Long = 0,
         wifiOnly: Boolean? = null,
         chargingOnly: Boolean? = null,
+    ): List<String> = enqueueMutex.withLock {
+        enqueueNowLocked(specs, scheduledAtMillis, wifiOnly, chargingOnly)
+    }
+
+    private suspend fun enqueueNowLocked(
+        specs: List<DownloadSpec>,
+        scheduledAtMillis: Long,
+        wifiOnly: Boolean?,
+        chargingOnly: Boolean?,
     ): List<String> {
         recoveryGate.ensureRecovered()
         specs.forEach { spec ->
@@ -148,6 +168,17 @@ internal class QueueOwnership(
             }
         }
         val settings = currentSettings()
+        if (settings.storageBudgetGb > 0) {
+            val totals = database.downloadTasks().getStorageTotals()
+            if (LibraryInsights.storageBudgetExceeded(
+                    budgetGb = settings.storageBudgetGb,
+                    downloadedBytes = totals.downloadedBytes,
+                    queuedEstimateBytes = totals.queuedEstimateBytes,
+                )
+            ) {
+                throw StorageBudgetExceededException()
+            }
+        }
         val now = System.currentTimeMillis()
         val ids = database.withTransaction {
             var sortOrder = database.downloadTasks().maxSortOrder()

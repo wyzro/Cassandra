@@ -211,6 +211,8 @@ interface DownloadGateway {
 /** Platform operations feature state needs, without an Application cast. */
 interface PlatformActions {
     fun string(resId: Int, vararg args: Any): String
+    fun quantityString(resId: Int, quantity: Int, vararg args: Any): String =
+        string(resId, *args)
     fun isMeteredNetwork(): Boolean
     fun scheduleDownload(scheduledAtMillis: Long, wifiOnly: Boolean, chargingOnly: Boolean)
     fun cancelScheduledDownload() = Unit

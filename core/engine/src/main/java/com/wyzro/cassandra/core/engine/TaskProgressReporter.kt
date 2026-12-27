@@ -36,22 +36,49 @@ class TaskProgressReporter(
 
     fun start(scope: CoroutineScope) {
         progressJob = scope.launch {
-            var lastWrite = 0L
-            for (progress in progressChannel) {
-                val now = clock()
-                if (now - lastWrite >= progressIntervalMillis) {
-                    lastWrite = now
-                    try {
-                        applyProgress(progress)
-                    } catch (error: CancellationException) {
-                        throw error
-                    } catch (error: Exception) {
-                        // Report and keep writing later updates instead
-                        // of crashing or silently stopping progress.
-                        onError(error)
-                    }
+            var lastWrite = clock() - progressIntervalMillis
+            var pending: EngineProgress? = null
+            suspend fun flush(progress: EngineProgress) {
+                lastWrite = clock()
+                try {
+                    applyProgress(progress)
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    // Report and keep writing later updates instead
+                    // of crashing or silently stopping progress.
+                    onError(error)
                 }
             }
+            while (true) {
+                val waitMillis = pending?.let {
+                    progressIntervalMillis - (clock() - lastWrite)
+                }
+                val progress = try {
+                    if (waitMillis == null) {
+                        progressChannel.receive()
+                    } else if (waitMillis <= 0) {
+                        null
+                    } else {
+                        withTimeoutOrNull(waitMillis) { progressChannel.receive() }
+                    }
+                } catch (_: ClosedReceiveChannelException) {
+                    break
+                }
+                if (progress == null) {
+                    // The throttle window elapsed with no newer value:
+                    // write the latest one instead of dropping it, so
+                    // the UI never sits on a stale percent.
+                    pending?.let { flush(it) }
+                    pending = null
+                } else if (clock() - lastWrite >= progressIntervalMillis) {
+                    pending = null
+                    flush(progress)
+                } else {
+                    pending = progress
+                }
+            }
+            pending?.let { flush(it) }
         }
         logJob = scope.launch {
             // Batch log lines: at most one insert per window (or per full

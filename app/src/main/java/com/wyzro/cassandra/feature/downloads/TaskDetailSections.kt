@@ -1,6 +1,5 @@
 package com.wyzro.cassandra.feature.downloads
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -18,6 +17,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -56,7 +56,6 @@ import com.wyzro.cassandra.ui.icons.filled.Download
 import com.wyzro.cassandra.ui.icons.filled.FileDownload
 import com.wyzro.cassandra.ui.icons.filled.FolderOpen
 import com.wyzro.cassandra.ui.icons.filled.Link
-import androidx.compose.material.icons.filled.Refresh
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -273,7 +272,7 @@ internal fun TaskLogPage(
     onShareLog: () -> Unit,
     onSaveLog: () -> Unit,
 ) {
-    BackHandler(onBack = onBack)
+    com.wyzro.cassandra.ui.PredictiveBack(onBack = onBack)
     var filterName by rememberSaveable { mutableStateOf(LogFilter.ALL.name) }
     val filter = LogFilter.entries.firstOrNull { it.name == filterName }
         ?: LogFilter.ALL

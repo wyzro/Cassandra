@@ -22,10 +22,12 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
@@ -169,7 +171,9 @@ fun CassandraApp(
 ) {
     val settingsState by viewModel.settingsState.collectAsStateWithLifecycle()
     val secureScreen by viewModel.secureScreen.collectAsStateWithLifecycle()
-    val reduceMotion by viewModel.reduceMotion.collectAsStateWithLifecycle()
+    val userReduceMotion by viewModel.reduceMotion.collectAsStateWithLifecycle()
+    val reduceMotion = com.wyzro.cassandra.ui
+        .rememberEffectiveReduceMotion(userReduceMotion)
     val notificationsEnabled by viewModel.notificationsEnabled.collectAsStateWithLifecycle()
     val activeCount by viewModel.activeCount.collectAsStateWithLifecycle()
     val backStack = rememberNavBackStack(HomeRoute)
@@ -211,6 +215,12 @@ fun CassandraApp(
                 is com.wyzro.cassandra.feature.UiMessage.Text -> message.text
                 is com.wyzro.cassandra.feature.UiMessage.Resource ->
                     resources.getString(message.resId, *message.args.toTypedArray())
+                is com.wyzro.cassandra.feature.UiMessage.Plural ->
+                    resources.getQuantityString(
+                        message.resId,
+                        message.quantity,
+                        *message.args.toTypedArray(),
+                    )
             }
             snackbarHostState.showSnackbar(text)
         }
@@ -368,7 +378,10 @@ fun CassandraApp(
         snackbarHost = {
             SnackbarHost(
                 hostState = snackbarHostState,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                modifier = Modifier
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
             ) { data ->
                 Snackbar(snackbarData = data)
             }

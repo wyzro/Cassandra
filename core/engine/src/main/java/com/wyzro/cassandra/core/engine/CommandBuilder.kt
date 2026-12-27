@@ -203,7 +203,12 @@ object CommandBuilder {
             DownloadMode.AUDIO -> {
                 arguments += "--extract-audio"
                 if (options.audioFormat.isNotBlank() && options.audioFormat != "best") {
-                    arguments += listOf("--audio-format", options.audioFormat.trim())
+                    // yt-dlp names the Ogg Vorbis target "vorbis".
+                    val format = options.audioFormat.trim().lowercase()
+                    arguments += listOf(
+                        "--audio-format",
+                        if (format == "ogg") "vorbis" else format,
+                    )
                 }
                 if (options.audioQuality.isNotBlank()) {
                     arguments += listOf("--audio-quality", options.audioQuality.trim())
@@ -264,7 +269,21 @@ object CommandBuilder {
     fun formatSelector(options: DownloadOptions): String {
         if (options.formatSelector.isNotBlank()) return options.formatSelector.trim()
         return when (options.mode) {
-            DownloadMode.AUDIO -> "ba/b"
+            DownloadMode.AUDIO -> {
+                // Prefer a stream already in the requested container
+                // so extraction does not re-encode (and inflate) it.
+                val target = options.audioFormat.trim().lowercase()
+                if (target.isBlank() || target == "best" ||
+                    !target.all { it.isLetterOrDigit() }
+                ) {
+                    "ba/b"
+                } else if (target == "opus") {
+                    // Opus streams usually arrive in a WebM container.
+                    "ba[ext=opus]/ba[acodec*=opus]/ba/b"
+                } else {
+                    "ba[ext=$target]/ba/b"
+                }
+            }
             DownloadMode.SUBTITLES -> ""
             DownloadMode.CUSTOM -> ""
             DownloadMode.VIDEO -> when (options.preset) {

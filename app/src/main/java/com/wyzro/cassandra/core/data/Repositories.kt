@@ -489,6 +489,9 @@ class AndroidPlatformActions(context: Context) : PlatformActions {
     override fun string(resId: Int, vararg args: Any): String =
         appContext.getString(resId, *args)
 
+    override fun quantityString(resId: Int, quantity: Int, vararg args: Any): String =
+        appContext.resources.getQuantityString(resId, quantity, *args)
+
     override fun isMeteredNetwork(): Boolean {
         val connectivity = appContext.getSystemService(ConnectivityManager::class.java)
         return connectivity?.isActiveNetworkMetered == true

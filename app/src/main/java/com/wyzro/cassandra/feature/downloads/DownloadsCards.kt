@@ -3,6 +3,7 @@ package com.wyzro.cassandra.feature.downloads
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
@@ -21,11 +22,11 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -58,6 +59,10 @@ import com.wyzro.cassandra.ui.icons.filled.Pause
 @Composable
 internal fun SelectionBar(
     selectedCount: Int,
+    canPause: Boolean,
+    canResume: Boolean,
+    canCancel: Boolean,
+    canRetry: Boolean,
     visibleCount: Int,
     isQueueTab: Boolean,
     singleSelectedId: String?,
@@ -97,19 +102,19 @@ internal fun SelectionBar(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
-        IconButton(onClick = onPause, enabled = selectedCount > 0) {
+        if (canPause) IconButton(onClick = onPause) {
             Icon(
                 Icons.Filled.Pause,
                 contentDescription = stringResource(R.string.ui_pause_selected),
             )
         }
-        IconButton(onClick = onResume, enabled = selectedCount > 0) {
+        if (canResume) IconButton(onClick = onResume) {
             Icon(
                 Icons.Filled.PlayArrow,
                 contentDescription = stringResource(R.string.ui_resume_selected),
             )
         }
-        IconButton(onClick = onCancel, enabled = selectedCount > 0) {
+        if (canCancel) IconButton(onClick = onCancel) {
             Icon(
                 Icons.Filled.Cancel,
                 contentDescription = stringResource(R.string.ui_cancel_selected),
@@ -144,7 +149,7 @@ internal fun SelectionBar(
                 )
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.ui_retry_selected)) },
-                    enabled = selectedCount > 0,
+                    enabled = canRetry,
                     onClick = {
                         menuExpanded = false
                         onRetry()
@@ -229,6 +234,7 @@ internal fun TaskRow(
     onResume: () -> Unit,
     onRetry: () -> Unit,
     meteredAllowed: Boolean = true,
+    reduceMotion: Boolean = false,
     queueEnvironment: com.wyzro.cassandra.ui.QueueEnvironment? = null,
 ) {
     val context = LocalContext.current
@@ -409,21 +415,51 @@ internal fun TaskRow(
                     (task.progressPercent > 0f || task.downloadedBytes > 0))
             ) {
                 Spacer(Modifier.height(12.dp))
+                val effectivePercent = if (task.totalBytes > 0 &&
+                    task.downloadedBytes > 0
+                ) {
+                    maxOf(
+                        task.progressPercent,
+                        task.downloadedBytes.toFloat() / task.totalBytes.toFloat() * 100f,
+                    )
+                } else {
+                    task.progressPercent
+                }.coerceIn(0f, 100f)
+                val knownProgress = task.totalBytes > 0 || effectivePercent > 0f
                 val animatedProgress by animateFloatAsState(
-                    targetValue = task.progressPercent.coerceIn(0f, 100f) / 100f,
-                    animationSpec = tween(durationMillis = 250),
+                    targetValue = effectivePercent / 100f,
+                    animationSpec = if (reduceMotion) {
+                        snap()
+                    } else {
+                        tween(durationMillis = 250)
+                    },
                     label = "downloadProgress",
                 )
-                LinearProgressIndicator(
-                    progress = { animatedProgress },
-                    modifier = Modifier.fillMaxWidth(),
-                    gapSize = 0.dp,
-                    drawStopIndicator = {},
-                )
+                if (knownProgress) {
+                    LinearProgressIndicator(
+                        progress = { animatedProgress },
+                        modifier = Modifier.fillMaxWidth(),
+                        gapSize = 0.dp,
+                        drawStopIndicator = {},
+                    )
+                } else if (task.status == TaskStatus.RUNNING && !reduceMotion) {
+                    LinearProgressIndicator(
+                        modifier = Modifier.fillMaxWidth(),
+                        gapSize = 0.dp,
+                        drawStopIndicator = {},
+                    )
+                } else {
+                    LinearProgressIndicator(
+                        progress = { 0f },
+                        modifier = Modifier.fillMaxWidth(),
+                        gapSize = 0.dp,
+                        drawStopIndicator = {},
+                    )
+                }
                 Spacer(Modifier.height(8.dp))
                 Text(
                     text = buildList {
-                        add(Formatting.percent(task.progressPercent))
+                        if (knownProgress) add(Formatting.percent(effectivePercent))
                         if (task.downloadedBytes > 0) {
                             add(
                                 if (task.totalBytes > 0) {

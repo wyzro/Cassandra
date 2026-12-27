@@ -138,13 +138,8 @@ internal val settingsSearchEntries = listOf(
     ),
     SettingsSearchEntry(
         SettingsCategory.ADVANCED,
-        R.string.ui_check_for_engine_updates,
-        "engine update",
-    ),
-    SettingsSearchEntry(
-        SettingsCategory.ADVANCED,
-        R.string.ui_update_engine_automatically,
-        "engine update automatic",
+        R.string.engine_updates_title,
+        "engine update automatic check",
     ),
     SettingsSearchEntry(
         SettingsCategory.ADVANCED,

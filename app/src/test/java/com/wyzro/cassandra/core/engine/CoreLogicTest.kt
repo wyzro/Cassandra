@@ -14,6 +14,7 @@ import com.wyzro.cassandra.core.model.MediaFormat
 import com.wyzro.cassandra.core.model.QualityPreset
 import com.wyzro.cassandra.core.model.StorageCompletedRow
 import com.wyzro.cassandra.core.model.StorageProjection
+import com.wyzro.cassandra.core.model.TaskStatus
 import com.wyzro.cassandra.core.security.NetscapeCookies
 import com.wyzro.cassandra.core.settings.AppSettings
 import com.wyzro.cassandra.core.util.Arguments
@@ -21,6 +22,7 @@ import com.wyzro.cassandra.core.util.Formatting
 import com.wyzro.cassandra.core.util.LibraryInsights
 import com.wyzro.cassandra.core.util.Redaction
 import com.wyzro.cassandra.core.util.SearchSource
+import com.wyzro.cassandra.core.util.SelectionActions
 import com.wyzro.cassandra.core.util.Urls
 import com.wyzro.cassandra.feature.downloads.StorageInsights
 import java.io.File
@@ -787,5 +789,116 @@ class CoreLogicTest {
         val fallback = AppSettings(destinationUri = "content://default")
         assertEquals("content://default", fallback.destinationFor(DownloadMode.VIDEO))
         assertEquals("content://default", fallback.destinationFor(DownloadMode.AUDIO))
+    }
+    @Test
+    fun audioEstimateMatchesContainerAndConversion() {
+        val formats = listOf(
+            MediaFormat(
+                formatId = "251",
+                extension = "webm",
+                audioCodec = "opus",
+                audioBitrateKbps = 130.0,
+                fileSizeBytes = 3_449_400,
+            ),
+            MediaFormat(
+                formatId = "140",
+                extension = "m4a",
+                audioCodec = "mp4a",
+                audioBitrateKbps = 128.0,
+                fileSizeBytes = 3_400_000,
+            ),
+        )
+        // A matching container stream is preferred, no re-encode.
+        assertEquals(
+            3_400_000L,
+            LibraryInsights.estimateAudioBytes(formats, 213, "m4a", "0"),
+        )
+        // Without a matching stream, conversion quality drives size:
+        // AAC quality 0 over 213s is far above the Opus source.
+        val converted = LibraryInsights.estimateAudioBytes(
+            formats.filter { it.extension != "m4a" },
+            213,
+            "m4a",
+            "0",
+        )
+        assertEquals(213L * 448 * 1000 / 8, converted)
+        assertTrue(converted > 3_449_400L * 3)
+        // Explicit bitrate quality is honored.
+        assertEquals(
+            213L * 128 * 1000 / 8,
+            LibraryInsights.estimateAudioBytes(
+                formats.filter { it.extension != "m4a" },
+                213,
+                "mp3",
+                "128K",
+            ),
+        )
+        val selector = CommandBuilder.downloadArguments(
+            DownloadSpec(
+                url = "https://example.com/video",
+                options = DownloadOptions(mode = DownloadMode.AUDIO),
+            ),
+            CommandContext(outputTemplate = "/tmp/cassandra/%(title)s.%(ext)s"),
+        )
+        assertTrue(selector.contains("ba[ext=m4a]/ba/b"))
+        val ogg = CommandBuilder.downloadArguments(
+            DownloadSpec(
+                url = "https://example.com/video",
+                options = DownloadOptions(
+                    mode = DownloadMode.AUDIO,
+                    audioFormat = "ogg",
+                ),
+            ),
+            CommandContext(outputTemplate = "/tmp/cassandra/%(title)s.%(ext)s"),
+        )
+        assertTrue(ogg.contains("vorbis"))
+        assertFalse(ogg.contains("ogg"))
+    }
+
+    @Test
+    fun storageBudgetAndSelectionAvailability() {
+        val gib = 1024L * 1024 * 1024
+        assertFalse(LibraryInsights.storageBudgetExceeded(0, 100 * gib, 0))
+        assertFalse(LibraryInsights.storageBudgetExceeded(2, gib, gib / 2))
+        assertTrue(LibraryInsights.storageBudgetExceeded(2, gib, gib))
+        val completed = SelectionActions.availability(
+            listOf(TaskStatus.COMPLETED),
+        )
+        assertFalse(completed.canPause)
+        assertFalse(completed.canResume)
+        assertFalse(completed.canCancel)
+        assertFalse(completed.canRetry)
+        val mixed = SelectionActions.availability(
+            listOf(TaskStatus.COMPLETED, TaskStatus.FAILED, TaskStatus.PAUSED),
+        )
+        assertFalse(mixed.canPause)
+        assertTrue(
+            SelectionActions.availability(listOf(TaskStatus.SCHEDULED)).canPause,
+        )
+        assertFalse(
+            SelectionActions.availability(listOf(TaskStatus.CANCELING)).canCancel,
+        )
+        assertTrue(mixed.canResume)
+        assertTrue(mixed.canCancel)
+        assertTrue(mixed.canRetry)
+    }
+
+    @Test
+    fun progressUsesFragmentsAndNeverRewinds() {
+        val first = ProgressParser.parse(
+            "${CommandBuilder.PROGRESS_PREFIX}1000|NA|NA|500.0|3|5|10",
+            EngineProgress(),
+        )
+        assertEquals(50f, first!!.percent, 0.01f)
+        val stale = ProgressParser.parse(
+            "${CommandBuilder.PROGRESS_PREFIX}1200|NA|NA|500.0|3|2|10",
+            first,
+        )
+        assertEquals(50f, stale!!.percent, 0.01f)
+        val switched = ProgressParser.parse(
+            "${CommandBuilder.PROGRESS_PREFIX}10|1000|1000|100.0|9|1|10",
+            first,
+        )
+        assertEquals(1f, switched!!.percent, 0.01f)
     }
 }

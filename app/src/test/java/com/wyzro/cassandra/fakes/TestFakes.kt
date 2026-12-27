@@ -450,6 +450,10 @@ class FakeMessageSink : MessageSink {
     override fun showRes(resId: Int, vararg args: Any) {
         shown += "res-$resId"
     }
+
+    override fun showPlural(resId: Int, quantity: Int, vararg args: Any) {
+        shown += "plural-$resId-$quantity"
+    }
 }
 
 class FakeBackupFileStore(

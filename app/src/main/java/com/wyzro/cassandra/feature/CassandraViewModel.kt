@@ -71,6 +71,10 @@ class CassandraViewModel(
         override fun showRes(resId: Int, vararg args: Any) {
             messageEvents.emit(UiMessage.Resource(resId, args.toList()))
         }
+
+        override fun showPlural(resId: Int, quantity: Int, vararg args: Any) {
+            messageEvents.emit(UiMessage.Plural(resId, quantity, args.toList()))
+        }
     }
 
     val settingsController = SettingsController(

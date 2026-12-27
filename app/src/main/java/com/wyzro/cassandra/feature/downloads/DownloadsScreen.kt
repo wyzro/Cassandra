@@ -1,6 +1,5 @@
 package com.wyzro.cassandra.feature.downloads
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -56,6 +55,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -176,7 +176,9 @@ fun DownloadsScreen(
         selectedIds.clear()
     }
 
-    BackHandler(enabled = selectionMode || searchExpanded) {
+    com.wyzro.cassandra.ui.PredictiveBack(
+        enabled = selectionMode || searchExpanded,
+    ) {
         if (selectionMode) {
             exitSelection()
         } else {
@@ -235,8 +237,17 @@ fun DownloadsScreen(
                         ),
                 ) {
                     if (selectionMode) {
+                        val selectedTasks = tabTasks.filter { it.id in selectedIds }
+                        val availability = com.wyzro.cassandra.core.util
+                            .SelectionActions.availability(
+                                selectedTasks.map { it.status },
+                            )
                         SelectionBar(
                             selectedCount = selectedIds.size,
+                            canPause = availability.canPause,
+                            canResume = availability.canResume,
+                            canCancel = availability.canCancel,
+                            canRetry = availability.canRetry,
                             visibleCount = visibleTasks.size,
                             isQueueTab = selectedTab == DownloadTab.QUEUE,
                             singleSelectedId = selectedIds.singleOrNull(),
@@ -247,19 +258,27 @@ fun DownloadsScreen(
                             },
                             onClearSelection = { selectedIds.clear() },
                             onPause = {
-                                selectedIds.toList().forEach(actions.pause)
+                                selectedTasks.filter {
+                                    com.wyzro.cassandra.core.util.SelectionActions.canPause(it.status)
+                                }.forEach { actions.pause(it.id) }
                                 exitSelection()
                             },
                             onResume = {
-                                selectedIds.toList().forEach(actions.resume)
+                                selectedTasks.filter {
+                                    com.wyzro.cassandra.core.util.SelectionActions.canResume(it.status)
+                                }.forEach { actions.resume(it.id) }
                                 exitSelection()
                             },
                             onCancel = {
-                                selectedIds.toList().forEach(actions.cancel)
+                                selectedTasks.filter {
+                                    com.wyzro.cassandra.core.util.SelectionActions.canCancel(it.status)
+                                }.forEach { actions.cancel(it.id) }
                                 exitSelection()
                             },
                             onRetry = {
-                                selectedIds.toList().forEach(actions.retry)
+                                selectedTasks.filter {
+                                    com.wyzro.cassandra.core.util.SelectionActions.canRetry(it.status)
+                                }.forEach { actions.retry(it.id) }
                                 exitSelection()
                             },
                             onRemove = {
@@ -386,6 +405,8 @@ fun DownloadsScreen(
                         compactCards = settings.compactCards,
                         showThumbnails = settings.showThumbnails,
                         meteredAllowed = settings.meteredAllowed,
+                        reduceMotion = com.wyzro.cassandra.ui
+                            .rememberEffectiveReduceMotion(settings.reduceMotion),
                         queueEnvironment = queueEnvironment,
                         selectedTab = selectedTab,
                         hasAnyTasks = tabTasks.isNotEmpty(),
@@ -649,8 +670,9 @@ private fun DownloadsSummaryStrip(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 if (selectedTab == DownloadTab.HISTORY) {
-                    stringResource(
-                        R.string.downloads_storage_summary,
+                    pluralStringResource(
+                        R.plurals.downloads_storage_summary,
+                        totalCount,
                         totalCount,
                         Formatting.bytes(savedBytes),
                     )
@@ -687,6 +709,7 @@ private fun ColumnScope.DownloadsTaskGrid(
     compactCards: Boolean,
     showThumbnails: Boolean,
     meteredAllowed: Boolean,
+    reduceMotion: Boolean,
     queueEnvironment: com.wyzro.cassandra.ui.QueueEnvironment,
     selectedTab: DownloadTab,
     hasAnyTasks: Boolean,
@@ -763,6 +786,7 @@ private fun ColumnScope.DownloadsTaskGrid(
                     onResume = { actions.resume(task.id) },
                     onRetry = { actions.retry(task.id) },
                     meteredAllowed = meteredAllowed,
+                    reduceMotion = reduceMotion,
                     queueEnvironment = queueEnvironment,
                 )
             }
@@ -942,19 +966,26 @@ private fun DownloadsConfirmDialog(
         DownloadsConfirm.CANCEL_ALL ->
             stringResource(R.string.ui_cancel_all_active_downloads)
         DownloadsConfirm.REMOVE_SELECTED ->
-            stringResource(R.string.confirm_remove_downloads, selectedCount)
+            pluralStringResource(
+                R.plurals.confirm_remove_downloads,
+                selectedCount,
+                selectedCount,
+            )
     }
     val body = when (confirm) {
-        DownloadsConfirm.DELETE_COMPLETED -> stringResource(
-            R.string.downloads_confirm_delete_completed_body,
+        DownloadsConfirm.DELETE_COMPLETED -> pluralStringResource(
+            R.plurals.downloads_confirm_delete_completed_body,
+            completedCount,
             completedCount,
         )
-        DownloadsConfirm.CLEAR_FAILED -> stringResource(
-            R.string.downloads_confirm_clear_failed_body,
+        DownloadsConfirm.CLEAR_FAILED -> pluralStringResource(
+            R.plurals.downloads_confirm_clear_failed_body,
+            failedCount,
             failedCount,
         )
-        DownloadsConfirm.REMOVE_DUPLICATES -> stringResource(
-            R.string.downloads_confirm_duplicates_body,
+        DownloadsConfirm.REMOVE_DUPLICATES -> pluralStringResource(
+            R.plurals.downloads_confirm_duplicates_body,
+            duplicateCount,
             duplicateCount,
         )
         DownloadsConfirm.CLEAR_HISTORY ->

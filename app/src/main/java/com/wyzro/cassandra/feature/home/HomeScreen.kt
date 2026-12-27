@@ -7,7 +7,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -17,6 +16,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -32,10 +33,10 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -305,6 +306,8 @@ fun HomeScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     var dismissedClipboardUrl by rememberSaveable { mutableStateOf<String?>(null) }
+    val effectiveReduceMotion = com.wyzro.cassandra.ui
+        .rememberEffectiveReduceMotion(settings.reduceMotion)
     Scaffold(
         topBar = {
             HomeTopBar(
@@ -356,7 +359,7 @@ fun HomeScreen(
     Box(modifier = Modifier.fillMaxSize().padding(padding)) {
     AdaptivePage { layout ->
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().imePadding(),
         contentPadding = PaddingValues(
             horizontal = layout.pagePadding,
             vertical = if (layout.isLandscape && layout.isCompact) 12.dp else 16.dp,
@@ -387,7 +390,7 @@ fun HomeScreen(
         }
 
         homeProbeSection(
-            reduceMotion = settings.reduceMotion,
+            reduceMotion = effectiveReduceMotion,
             probeState = probeState,
             options = options,
             actions = actions,
@@ -414,6 +417,7 @@ fun HomeScreen(
         hostState = snackbarHostState,
         modifier = Modifier
             .align(Alignment.BottomCenter)
+            .imePadding()
             .padding(horizontal = 16.dp, vertical = 16.dp),
     ) { data ->
         androidx.compose.material3.Snackbar(snackbarData = data)
@@ -423,7 +427,7 @@ fun HomeScreen(
 
     HomePreviewSheet(
         settings = settings,
-        reduceMotion = settings.reduceMotion,
+        reduceMotion = effectiveReduceMotion,
         probeState = probeState,
         cookieProfiles = cookieProfiles,
         templates = templates,

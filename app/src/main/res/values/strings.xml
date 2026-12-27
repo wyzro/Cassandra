@@ -56,7 +56,10 @@
     <string name="download_subtitles">Download subtitles</string>
     <string name="download_custom">Run custom download</string>
     <string name="schedule_download">Schedule download</string>
-    <string name="download_items">Download %1$d items</string>
+    <plurals name="download_items">
+        <item quantity="one">Download 1 item</item>
+        <item quantity="other">Download %1$d items</item>
+    </plurals>
     <string name="next">Next</string>
     <string name="choose_time">Choose time</string>
     <string name="mode_video">Video</string>
@@ -108,7 +111,10 @@
     <string name="storage_cleanup_failed">Clean failed</string>
     <string name="storage_apply_retention">Apply retention</string>
     <string name="duplicates_title">Duplicates</string>
-    <string name="duplicates_body">%1$d groups, %2$s reclaimable; largest copy is kept.</string>
+    <plurals name="duplicates_body">
+        <item quantity="one">1 group, %2$s reclaimable; largest copy is kept.</item>
+        <item quantity="other">%1$d groups, %2$s reclaimable; largest copy is kept.</item>
+    </plurals>
     <string name="duplicates_keep_best">Keep best</string>
     <string name="duplicates_delete_others">Delete other files</string>
     <string name="duplicates_confirm_title">Delete duplicate files?</string>
@@ -129,7 +135,6 @@
     <string name="ui_all_cookie_profiles_deleted">All cookie profiles deleted.</string>
     <string name="ui_allow_metered_networks">Allow metered networks</string>
     <string name="ui_appearance">Appearance</string>
-    <string name="ui_apply_updates_only_when_no_download_is_active">Wait until no download is active.</string>
     <string name="ui_ask_before_quick_download">Ask before quick download</string>
     <string name="ui_attempts">Attempts</string>
     <string name="ui_automatic_retry">Automatic retry</string>
@@ -148,10 +153,8 @@
     <string name="ui_capture_mode">Capture mode</string>
     <string name="ui_cassandra_appends_the_url_when_url_is_omitted">Adds the URL if {url} is omitted.</string>
     <string name="ui_charging_only_by_default">Charging only by default</string>
-    <string name="ui_check_for_engine_updates">Check for engine updates</string>
     <string name="ui_check_interval">Check interval</string>
     <string name="ui_check_observed_sources_now">Check observed sources now</string>
-    <string name="ui_check_once_per_day_while_connected">Check daily while connected.</string>
     <string name="ui_check_the_domain_before_entering_credentials">Check the domain before entering credentials.</string>
     <string name="ui_checking_observed_sources">Checking observed sources.</string>
     <string name="ui_clear_all_task_logs">Clear all task logs</string>
@@ -364,7 +367,6 @@
     <string name="ui_trim_filename_length">Trim filename length</string>
     <string name="ui_turning_this_off_clears_finished_history_now">Turning this off clears finished history.</string>
     <string name="ui_update_channel">Update channel</string>
-    <string name="ui_update_engine_automatically">Update engine automatically</string>
     <string name="ui_update_now">Update now</string>
     <string name="ui_use_download_cassandra">Use Download/Cassandra</string>
     <string name="ui_use_aria2c">Use aria2c</string>
@@ -408,10 +410,16 @@
     <string name="update_error_checksum">Checksum failed. Nothing was installed.</string>
     <string name="update_error_package">The update does not match the installed app.</string>
     <string name="update_error_busy">An update download is already running.</string>
-    <string name="confirm_remove_downloads">Remove %1$d downloads?</string>
+    <plurals name="confirm_remove_downloads">
+        <item quantity="one">Remove 1 download?</item>
+        <item quantity="other">Remove %1$d downloads?</item>
+    </plurals>
     <string name="confirm_delete_profile">Delete %1$s?</string>
     <string name="confirm_delete_profile_text">The session for %1$s will be removed.</string>
-    <string name="cookie_save_summary">%1$d cookies will be saved for %2$s.</string>
+    <plurals name="cookie_save_summary">
+        <item quantity="one">1 cookie will be saved for %2$s.</item>
+        <item quantity="other">%1$d cookies will be saved for %2$s.</item>
+    </plurals>
     <string name="cookie_domains">Domains: %1$s</string>
     <string name="cookie_earliest_expiry">Earliest expiry: %1$s</string>
     <string name="cookie_expiry_unknown">Expiry unknown or session-based.</string>
@@ -487,12 +495,15 @@
     <string name="settings_section_cleanup">Cleanup</string>
     <string name="settings_advanced_sub">Engine, automation, templates, sources</string>
     <string name="settings_storage_budget_title">Storage budget</string>
-    <string name="settings_storage_budget_hint">Warns when downloads pass the limit.</string>
+    <string name="settings_storage_budget_hint">Blocks new downloads once the limit is reached.</string>
     <string name="settings_retention_title">Retention</string>
     <string name="settings_retention_hint">Finished downloads older than this are cleaned up.</string>
     <string name="settings_option_gb">%1$d GB</string>
     <string name="settings_option_days">%1$d days</string>
-    <string name="settings_option_items">%1$d items</string>
+    <plurals name="settings_option_items">
+        <item quantity="one">1 item</item>
+        <item quantity="other">%1$d items</item>
+    </plurals>
     <string name="home_download_all">Download all %1$d</string>
     <string name="home_search_on">Search %1$s</string>
     <string name="home_options">Options</string>
@@ -567,7 +578,10 @@
     <string name="adv_source_address">Source IP address</string>
     <string name="adv_off">Off</string>
     <string name="msg_added_to_queue">Added to download queue.</string>
-    <string name="msg_added_items_to_queue">%1$d items added to the queue.</string>
+    <plurals name="msg_added_items_to_queue">
+        <item quantity="one">1 item added to the queue.</item>
+        <item quantity="other">%1$d items added to the queue.</item>
+    </plurals>
     <string name="msg_options_not_supported">These options aren\'t supported.</string>
     <string name="msg_could_not_queue">Couldn\'t queue the download securely.</string>
     <string name="msg_could_not_save_settings">Couldn\'t save settings securely.</string>
@@ -584,7 +598,10 @@
     <string name="msg_enter_valid_link">Enter a valid link or search.</string>
     <string name="msg_backup_secrets_moved">Sensitive backup options were moved to encrypted storage.</string>
     <string name="msg_backup_defaults_cleared">Unsupported custom arguments in the defaults were cleared.</string>
-    <string name="msg_backup_skipped_items">Skipped %1$d item(s) with unsupported arguments: %2$s.</string>
+    <plurals name="msg_backup_skipped_items">
+        <item quantity="one">Skipped 1 item with unsupported arguments: %2$s.</item>
+        <item quantity="other">Skipped %1$d items with unsupported arguments: %2$s.</item>
+    </plurals>
     <string name="msg_backup_skipped_more">%1$s, and %2$d more</string>
     <string name="msg_could_not_restore_backup">Couldn\'t restore the backup.</string>
     <string name="notif_channel_active">Active downloads</string>
@@ -597,9 +614,18 @@
     <string name="notif_download_failed">Download failed</string>
     <string name="notif_preparing">Preparing downloads</string>
     <string name="notif_downloading_media">Downloading media</string>
-    <string name="notif_downloading_items">Downloading %1$d items</string>
-    <string name="notif_queued_count">%1$d queued</string>
-    <string name="notif_paused_count">%1$d paused</string>
+    <plurals name="notif_downloading_items">
+        <item quantity="one">Downloading 1 item</item>
+        <item quantity="other">Downloading %1$d items</item>
+    </plurals>
+    <plurals name="notif_queued_count">
+        <item quantity="one">1 queued</item>
+        <item quantity="other">%1$d queued</item>
+    </plurals>
+    <plurals name="notif_paused_count">
+        <item quantity="one">1 paused</item>
+        <item quantity="other">%1$d paused</item>
+    </plurals>
     <string name="notif_media_saved">Media saved</string>
     <string name="notif_media_not_saved">Media could not be saved</string>
     <string name="notif_action_pause">Pause</string>
@@ -665,12 +691,24 @@
     <string name="downloads_clear_failed">Clear failed</string>
     <string name="downloads_remove_duplicates">Remove duplicates</string>
     <string name="downloads_queue_summary">%1$d in queue</string>
-    <string name="downloads_storage_summary">%1$d items · %2$s saved</string>
+    <plurals name="downloads_storage_summary">
+        <item quantity="one">1 item · %2$s saved</item>
+        <item quantity="other">%1$d items · %2$s saved</item>
+    </plurals>
     <string name="downloads_confirm_delete_completed_title">Delete completed items?</string>
-    <string name="downloads_confirm_delete_completed_body">%1$d completed items will be removed from History. Files stay on this device.</string>
+    <plurals name="downloads_confirm_delete_completed_body">
+        <item quantity="one">1 completed item will be removed from History. Files stay on this device.</item>
+        <item quantity="other">%1$d completed items will be removed from History. Files stay on this device.</item>
+    </plurals>
     <string name="downloads_confirm_clear_failed_title">Clear failed items?</string>
-    <string name="downloads_confirm_clear_failed_body">%1$d failed or canceled items will be removed from History.</string>
-    <string name="downloads_confirm_duplicates_body">%1$d duplicate files will be deleted; the largest copy of each stays.</string>
+    <plurals name="downloads_confirm_clear_failed_body">
+        <item quantity="one">1 failed or canceled item will be removed from History.</item>
+        <item quantity="other">%1$d failed or canceled items will be removed from History.</item>
+    </plurals>
+    <plurals name="downloads_confirm_duplicates_body">
+        <item quantity="one">1 duplicate file will be deleted; the largest copy of each stays.</item>
+        <item quantity="other">%1$d duplicate files will be deleted; the largest copy of each stays.</item>
+    </plurals>
     <string name="downloads_filtered_empty_title">Nothing matches</string>
     <string name="downloads_filtered_empty_body">Adjust the search or filters to see more.</string>
     <string name="downloads_clear_filters">Clear filters</string>
@@ -687,8 +725,7 @@
     <string name="appearance_theme_mode">Theme mode</string>
     <string name="appearance_display">Display</string>
     <string name="appearance_language">Display language</string>
-    <string name="appearance_sample_meta">Harbor Lights · MP3 · 8.6 MB</string>
-    <string name="appearance_sample_status">Downloading · 62%</string>
+    <string name="appearance_sample_meta">Harbor Lights · MP3</string>
     <string name="about_terms">Terms &amp; Conditions</string>
     <string name="about_terms_sub">Use, copyright, and privacy</string>
     <string name="background_activity">Background activity</string>
@@ -880,5 +917,32 @@
     <string name="info_duplicates_title">Duplicates</string>
     <string name="info_duplicates_body">Cassandra groups downloads that look like the same media. Removing duplicates keeps the largest copy in each group and deletes the other files.</string>
     <string name="info_storage_budget_title">What is a storage budget?</string>
-    <string name="info_storage_budget_body">The budget warns you when downloads use more space than the limit you set. It does not delete files by itself; cleanup and retention handle removal.</string>
+    <string name="info_storage_budget_body">Once finished downloads and the queue reach the limit, new downloads are blocked until you raise or turn off the budget. Downloads already queued keep running. It does not delete files by itself; cleanup and retention handle removal.</string>
+    <string name="engine_updates_title">Engine updates</string>
+    <string name="engine_updates_off">Off</string>
+    <string name="engine_updates_check">Check only</string>
+    <string name="engine_updates_automatic">Automatic</string>
+    <string name="engine_updates_hint">Automatic applies updates only when no download is active.</string>
+    <string name="engine_state_not_initialized">Not initialized</string>
+    <string name="engine_state_initializing">Initializing</string>
+    <string name="engine_state_ready">Ready</string>
+    <string name="engine_state_updating">Updating</string>
+    <string name="engine_state_stuck">Update stuck, restart app</string>
+    <string name="engine_state_failed">Initialization failed</string>
+    <string name="engine_version_pending">Bundled version will appear after initialization</string>
+    <string name="engine_checked_at">checked %1$s</string>
+    <string name="update_channel_stable">Stable</string>
+    <string name="update_channel_nightly">Nightly</string>
+    <string name="msg_storage_budget_reached">Storage budget reached. Raise or turn off the budget in Settings to add more downloads.</string>
+    <string name="advanced_unsaved_title">Unsaved changes</string>
+    <string name="advanced_unsaved_body">Save the advanced defaults before leaving?</string>
+    <string name="advanced_unsaved_discard">Discard</string>
+    <string name="advanced_unsaved_save">Save</string>
+    <string name="cookie_default_for">Default for %1$s</string>
+    <string name="cookie_this_site">this site</string>
+    <string name="cookie_sign_in_title">Sign in: %1$s</string>
+    <plurals name="duplicate_copies">
+        <item quantity="one">1 copy · %2$s</item>
+        <item quantity="other">%1$d copies · %2$s</item>
+    </plurals>
 </resources>

@@ -1,8 +1,6 @@
 package com.wyzro.cassandra.feature.options
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -11,6 +9,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -24,13 +24,13 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.MenuDefaults
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Scaffold
@@ -40,10 +40,10 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
@@ -106,6 +106,19 @@ internal fun bestAudioBytes(metadata: MediaMetadata?): Long =
         ?.maxByOrNull { it.audioBitrateKbps }
         ?.estimatedSizeBytes ?: 0L
 
+/** Audio output estimate for the chosen container and quality. */
+internal fun audioOutputBytes(
+    metadata: MediaMetadata?,
+    options: DownloadOptions,
+): Long = metadata?.let {
+    LibraryInsights.estimateAudioBytes(
+        formats = it.formats,
+        durationSeconds = it.durationSeconds,
+        audioFormat = options.audioFormat,
+        audioQuality = options.audioQuality,
+    )
+} ?: 0L
+
 /** Size a format row represents, including merged audio when needed. */
 internal fun formatRowBytes(format: MediaFormat, metadata: MediaMetadata?): Long {
     val own = format.estimatedSizeBytes
@@ -131,7 +144,7 @@ internal fun summarySizeBytes(
     return when (options.mode) {
         DownloadMode.VIDEO ->
             LibraryInsights.estimatePresetBytes(metadata.formats, options.preset)
-        DownloadMode.AUDIO -> bestAudioBytes(metadata)
+        DownloadMode.AUDIO -> audioOutputBytes(metadata, options)
         else -> 0L
     }
 }
@@ -383,9 +396,12 @@ internal fun FormatSummaryRow(
                             )
                         }
                     } else if (options.mode == DownloadMode.AUDIO) {
-                        val estimate = bestAudioBytes(metadata)
                         listOf("m4a", "mp3", "opus", "ogg", "flac", "wav", "best")
                             .forEach { format ->
+                                val estimate = audioOutputBytes(
+                                    metadata,
+                                    options.copy(audioFormat = format),
+                                )
                                 QualityMenuItem(
                                     label = stringResource(
                                         R.string.format_audio_only,
@@ -628,7 +644,7 @@ internal fun FormatPickerPage(
     onClose: () -> Unit,
     downloadButton: @Composable () -> Unit,
 ) {
-    BackHandler { onBack() }
+    com.wyzro.cassandra.ui.PredictiveBack { onBack() }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
@@ -678,7 +694,7 @@ internal fun FormatPickerPage(
                     .orEmpty()
             }
             LazyColumn(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().imePadding(),
                 contentPadding = PaddingValues(
                     horizontal = layout.pagePadding,
                     vertical = 8.dp,

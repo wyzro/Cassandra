@@ -425,4 +425,25 @@ class UiFlowLogicTest {
         )
         assertTrue(AppSettings().dynamicColor)
     }
+    @Test
+    fun reduceMotionFollowsUserSettingOrSystemAnimator() {
+        assertTrue(
+            com.wyzro.cassandra.ui.effectiveReduceMotion(
+                userSetting = true,
+                animatorDurationScale = 1f,
+            ),
+        )
+        assertTrue(
+            com.wyzro.cassandra.ui.effectiveReduceMotion(
+                userSetting = false,
+                animatorDurationScale = 0f,
+            ),
+        )
+        assertFalse(
+            com.wyzro.cassandra.ui.effectiveReduceMotion(
+                userSetting = false,
+                animatorDurationScale = 1f,
+            ),
+        )
+    }
 }

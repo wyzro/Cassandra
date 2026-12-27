@@ -56,7 +56,10 @@
     <string name="download_subtitles">Unduh subtitle</string>
     <string name="download_custom">Jalankan unduhan kustom</string>
     <string name="schedule_download">Jadwalkan unduhan</string>
-    <string name="download_items">Unduh %1$d item</string>
+    <plurals name="download_items">
+        <item quantity="one">Unduh 1 item</item>
+        <item quantity="other">Unduh %1$d item</item>
+    </plurals>
     <string name="next">Berikutnya</string>
     <string name="choose_time">Pilih waktu</string>
     <string name="mode_video">Video</string>
@@ -108,7 +111,10 @@
     <string name="storage_cleanup_failed">Bersihkan yang gagal</string>
     <string name="storage_apply_retention">Terapkan retensi</string>
     <string name="duplicates_title">Duplikat</string>
-    <string name="duplicates_body">%1$d grup, %2$s bisa dibebaskan; salinan terbesar disimpan.</string>
+    <plurals name="duplicates_body">
+        <item quantity="one">1 grup, %2$s bisa dibebaskan; salinan terbesar disimpan.</item>
+        <item quantity="other">%1$d grup, %2$s bisa dibebaskan; salinan terbesar disimpan.</item>
+    </plurals>
     <string name="duplicates_keep_best">Simpan terbaik</string>
     <string name="duplicates_delete_others">Hapus file lain</string>
     <string name="duplicates_confirm_title">Hapus file duplikat?</string>
@@ -129,7 +135,6 @@
     <string name="ui_all_cookie_profiles_deleted">Semua profil Cookies dihapus.</string>
     <string name="ui_allow_metered_networks">Izinkan jaringan metered</string>
     <string name="ui_appearance">Tampilan</string>
-    <string name="ui_apply_updates_only_when_no_download_is_active">Tunggu sampai tidak ada unduhan aktif.</string>
     <string name="ui_ask_before_quick_download">Tanya sebelum unduhan cepat</string>
     <string name="ui_attempts">Percobaan</string>
     <string name="ui_automatic_retry">Coba lagi otomatis</string>
@@ -148,10 +153,8 @@
     <string name="ui_capture_mode">Mode pengambilan</string>
     <string name="ui_cassandra_appends_the_url_when_url_is_omitted">URL ditambahkan otomatis jika {url} tidak ditulis.</string>
     <string name="ui_charging_only_by_default">Bawaan: hanya saat mengisi daya</string>
-    <string name="ui_check_for_engine_updates">Periksa pembaruan engine</string>
     <string name="ui_check_interval">Interval pemeriksaan</string>
     <string name="ui_check_observed_sources_now">Periksa sumber terpantau sekarang</string>
-    <string name="ui_check_once_per_day_while_connected">Periksa harian saat terhubung.</string>
     <string name="ui_check_the_domain_before_entering_credentials">Periksa domain sebelum memasukkan kredensial.</string>
     <string name="ui_checking_observed_sources">Memeriksa sumber terpantau.</string>
     <string name="ui_clear_all_task_logs">Hapus semua log tugas</string>
@@ -364,7 +367,6 @@
     <string name="ui_trim_filename_length">Pangkas panjang nama file</string>
     <string name="ui_turning_this_off_clears_finished_history_now">Mematikan ini akan menghapus riwayat selesai.</string>
     <string name="ui_update_channel">Kanal pembaruan</string>
-    <string name="ui_update_engine_automatically">Perbarui engine otomatis</string>
     <string name="ui_update_now">Perbarui sekarang</string>
     <string name="ui_use_download_cassandra">Pakai Download/Cassandra</string>
     <string name="ui_use_aria2c">Gunakan aria2c</string>
@@ -408,10 +410,16 @@
     <string name="update_error_checksum">Checksum gagal. Tidak ada yang dipasang.</string>
     <string name="update_error_package">Pembaruan tidak cocok dengan aplikasi terpasang.</string>
     <string name="update_error_busy">Pembaruan sedang diunduh.</string>
-    <string name="confirm_remove_downloads">Hapus %1$d unduhan?</string>
+    <plurals name="confirm_remove_downloads">
+        <item quantity="one">Hapus 1 unduhan?</item>
+        <item quantity="other">Hapus %1$d unduhan?</item>
+    </plurals>
     <string name="confirm_delete_profile">Hapus %1$s?</string>
     <string name="confirm_delete_profile_text">Sesi untuk %1$s akan dihapus.</string>
-    <string name="cookie_save_summary">%1$d Cookies akan disimpan untuk %2$s.</string>
+    <plurals name="cookie_save_summary">
+        <item quantity="one">1 Cookies akan disimpan untuk %2$s.</item>
+        <item quantity="other">%1$d Cookies akan disimpan untuk %2$s.</item>
+    </plurals>
     <string name="cookie_domains">Domain: %1$s</string>
     <string name="cookie_earliest_expiry">Kedaluwarsa terawal: %1$s</string>
     <string name="cookie_expiry_unknown">Kedaluwarsa tidak diketahui / berbasis sesi.</string>
@@ -487,12 +495,15 @@
     <string name="settings_section_cleanup">Pembersihan</string>
     <string name="settings_advanced_sub">Engine, otomasi, templat, sumber</string>
     <string name="settings_storage_budget_title">Anggaran penyimpanan</string>
-    <string name="settings_storage_budget_hint">Memperingatkan saat unduhan melewati batas.</string>
+    <string name="settings_storage_budget_hint">Memblokir unduhan baru saat batas tercapai.</string>
     <string name="settings_retention_title">Retensi</string>
     <string name="settings_retention_hint">Unduhan selesai yang lebih lama dibersihkan.</string>
     <string name="settings_option_gb">%1$d GB</string>
     <string name="settings_option_days">%1$d hari</string>
-    <string name="settings_option_items">%1$d item</string>
+    <plurals name="settings_option_items">
+        <item quantity="one">1 item</item>
+        <item quantity="other">%1$d item</item>
+    </plurals>
     <string name="home_download_all">Unduh semua %1$d</string>
     <string name="home_search_on">Cari di %1$s</string>
     <string name="home_options">Opsi</string>
@@ -567,7 +578,10 @@
     <string name="adv_source_address">Alamat IP sumber</string>
     <string name="adv_off">Mati</string>
     <string name="msg_added_to_queue">Ditambahkan ke antrean unduhan.</string>
-    <string name="msg_added_items_to_queue">%1$d item ditambahkan ke antrean.</string>
+    <plurals name="msg_added_items_to_queue">
+        <item quantity="one">1 item ditambahkan ke antrean.</item>
+        <item quantity="other">%1$d item ditambahkan ke antrean.</item>
+    </plurals>
     <string name="msg_options_not_supported">Opsi ini tidak didukung.</string>
     <string name="msg_could_not_queue">Gagal mengantrekan unduhan dengan aman.</string>
     <string name="msg_could_not_save_settings">Gagal menyimpan pengaturan dengan aman.</string>
@@ -584,7 +598,10 @@
     <string name="msg_enter_valid_link">Masukkan tautan atau pencarian yang valid.</string>
     <string name="msg_backup_secrets_moved">Opsi sensitif cadangan dipindahkan ke penyimpanan terenkripsi.</string>
     <string name="msg_backup_defaults_cleared">Argumen kustom tak didukung pada bawaan telah dihapus.</string>
-    <string name="msg_backup_skipped_items">Melewati %1$d item dengan argumen tak didukung: %2$s.</string>
+    <plurals name="msg_backup_skipped_items">
+        <item quantity="one">Melewati 1 item dengan argumen tak didukung: %2$s.</item>
+        <item quantity="other">Melewati %1$d item dengan argumen tak didukung: %2$s.</item>
+    </plurals>
     <string name="msg_backup_skipped_more">%1$s, dan %2$d lainnya</string>
     <string name="msg_could_not_restore_backup">Gagal memulihkan cadangan.</string>
     <string name="notif_channel_active">Unduhan aktif</string>
@@ -597,9 +614,18 @@
     <string name="notif_download_failed">Unduhan gagal</string>
     <string name="notif_preparing">Menyiapkan unduhan</string>
     <string name="notif_downloading_media">Mengunduh media</string>
-    <string name="notif_downloading_items">Mengunduh %1$d item</string>
-    <string name="notif_queued_count">%1$d dalam antrean</string>
-    <string name="notif_paused_count">%1$d dijeda</string>
+    <plurals name="notif_downloading_items">
+        <item quantity="one">Mengunduh 1 item</item>
+        <item quantity="other">Mengunduh %1$d item</item>
+    </plurals>
+    <plurals name="notif_queued_count">
+        <item quantity="one">1 dalam antrean</item>
+        <item quantity="other">%1$d dalam antrean</item>
+    </plurals>
+    <plurals name="notif_paused_count">
+        <item quantity="one">1 dijeda</item>
+        <item quantity="other">%1$d dijeda</item>
+    </plurals>
     <string name="notif_media_saved">Media tersimpan</string>
     <string name="notif_media_not_saved">Media tidak dapat disimpan</string>
     <string name="notif_action_pause">Jeda</string>
@@ -665,12 +691,24 @@
     <string name="downloads_clear_failed">Bersihkan yang gagal</string>
     <string name="downloads_remove_duplicates">Hapus duplikat</string>
     <string name="downloads_queue_summary">%1$d dalam antrean</string>
-    <string name="downloads_storage_summary">%1$d item · %2$s tersimpan</string>
+    <plurals name="downloads_storage_summary">
+        <item quantity="one">1 item · %2$s tersimpan</item>
+        <item quantity="other">%1$d item · %2$s tersimpan</item>
+    </plurals>
     <string name="downloads_confirm_delete_completed_title">Hapus item selesai?</string>
-    <string name="downloads_confirm_delete_completed_body">%1$d item selesai akan dihapus dari Riwayat. File tetap di perangkat ini.</string>
+    <plurals name="downloads_confirm_delete_completed_body">
+        <item quantity="one">1 item selesai akan dihapus dari Riwayat. File tetap di perangkat ini.</item>
+        <item quantity="other">%1$d item selesai akan dihapus dari Riwayat. File tetap di perangkat ini.</item>
+    </plurals>
     <string name="downloads_confirm_clear_failed_title">Bersihkan item gagal?</string>
-    <string name="downloads_confirm_clear_failed_body">%1$d item gagal atau dibatalkan akan dihapus dari Riwayat.</string>
-    <string name="downloads_confirm_duplicates_body">%1$d file duplikat akan dihapus; salinan terbesar tiap item tetap ada.</string>
+    <plurals name="downloads_confirm_clear_failed_body">
+        <item quantity="one">1 item gagal atau dibatalkan akan dihapus dari Riwayat.</item>
+        <item quantity="other">%1$d item gagal atau dibatalkan akan dihapus dari Riwayat.</item>
+    </plurals>
+    <plurals name="downloads_confirm_duplicates_body">
+        <item quantity="one">1 file duplikat akan dihapus; salinan terbesar tiap item tetap ada.</item>
+        <item quantity="other">%1$d file duplikat akan dihapus; salinan terbesar tiap item tetap ada.</item>
+    </plurals>
     <string name="downloads_filtered_empty_title">Tidak ada yang cocok</string>
     <string name="downloads_filtered_empty_body">Ubah pencarian atau filter untuk melihat lainnya.</string>
     <string name="downloads_clear_filters">Hapus filter</string>
@@ -687,8 +725,7 @@
     <string name="appearance_theme_mode">Mode tema</string>
     <string name="appearance_display">Tampilan</string>
     <string name="appearance_language">Bahasa tampilan</string>
-    <string name="appearance_sample_meta">Harbor Lights · MP3 · 8.6 MB</string>
-    <string name="appearance_sample_status">Mengunduh · 62%</string>
+    <string name="appearance_sample_meta">Harbor Lights · MP3</string>
     <string name="about_terms">Syarat &amp; Ketentuan</string>
     <string name="about_terms_sub">Penggunaan, hak cipta, dan privasi</string>
     <string name="background_activity">Aktivitas latar belakang</string>
@@ -880,5 +917,32 @@
     <string name="info_duplicates_title">Duplikat</string>
     <string name="info_duplicates_body">Cassandra mengelompokkan unduhan yang tampak sebagai media yang sama. Menghapus duplikat menyimpan salinan terbesar di tiap kelompok dan menghapus file lainnya.</string>
     <string name="info_storage_budget_title">Apa itu batas penyimpanan?</string>
-    <string name="info_storage_budget_body">Batas ini memperingatkan saat unduhan memakai ruang melebihi batas yang Anda atur. Batas ini tidak menghapus file sendiri; pembersihan dan retensi yang menangani penghapusan.</string>
+    <string name="info_storage_budget_body">Saat unduhan selesai dan antrean mencapai batas, unduhan baru diblokir sampai batas dinaikkan atau dimatikan. Unduhan yang sudah antre tetap berjalan. Batas ini tidak menghapus file sendiri; pembersihan dan retensi yang menangani penghapusan.</string>
+    <string name="engine_updates_title">Pembaruan engine</string>
+    <string name="engine_updates_off">Mati</string>
+    <string name="engine_updates_check">Cek saja</string>
+    <string name="engine_updates_automatic">Otomatis</string>
+    <string name="engine_updates_hint">Otomatis menerapkan pembaruan hanya saat tidak ada unduhan aktif.</string>
+    <string name="engine_state_not_initialized">Belum diinisialisasi</string>
+    <string name="engine_state_initializing">Menginisialisasi</string>
+    <string name="engine_state_ready">Siap</string>
+    <string name="engine_state_updating">Memperbarui</string>
+    <string name="engine_state_stuck">Pembaruan macet, mulai ulang aplikasi</string>
+    <string name="engine_state_failed">Inisialisasi gagal</string>
+    <string name="engine_version_pending">Versi bawaan muncul setelah inisialisasi</string>
+    <string name="engine_checked_at">dicek %1$s</string>
+    <string name="update_channel_stable">Stabil</string>
+    <string name="update_channel_nightly">Nightly</string>
+    <string name="msg_storage_budget_reached">Batas penyimpanan tercapai. Naikkan atau matikan batas di Pengaturan untuk menambah unduhan.</string>
+    <string name="advanced_unsaved_title">Perubahan belum disimpan</string>
+    <string name="advanced_unsaved_body">Simpan default lanjutan sebelum keluar?</string>
+    <string name="advanced_unsaved_discard">Buang</string>
+    <string name="advanced_unsaved_save">Simpan</string>
+    <string name="cookie_default_for">Default untuk %1$s</string>
+    <string name="cookie_this_site">situs ini</string>
+    <string name="cookie_sign_in_title">Masuk: %1$s</string>
+    <plurals name="duplicate_copies">
+        <item quantity="one">1 salinan · %2$s</item>
+        <item quantity="other">%1$d salinan · %2$s</item>
+    </plurals>
 </resources>

@@ -316,10 +316,22 @@ class NotificationHelper(private val context: Context) : DownloadNotifier {
         preparing = appContext.getString(R.string.notif_preparing),
         downloadingMedia = appContext.getString(R.string.notif_downloading_media),
         downloadingItems = { count ->
-            appContext.getString(R.string.notif_downloading_items, count)
+            appContext.resources.getQuantityString(
+                R.plurals.notif_downloading_items,
+                count,
+                count,
+            )
         },
-        queued = { count -> appContext.getString(R.string.notif_queued_count, count) },
-        paused = { count -> appContext.getString(R.string.notif_paused_count, count) },
+        queued = { count ->
+            appContext.resources.getQuantityString(
+                R.plurals.notif_queued_count, count, count,
+            )
+        },
+        paused = { count ->
+            appContext.resources.getQuantityString(
+                R.plurals.notif_paused_count, count, count,
+            )
+        },
         mediaSaved = appContext.getString(R.string.notif_media_saved),
         mediaNotSaved = appContext.getString(R.string.notif_media_not_saved),
         phase = { phase ->

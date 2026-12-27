@@ -1,5 +1,6 @@
 package com.wyzro.cassandra.feature
 
+import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -13,6 +14,12 @@ import kotlinx.coroutines.flow.receiveAsFlow
 sealed interface UiMessage {
     data class Resource(
         @StringRes val resId: Int,
+        val args: List<Any> = emptyList(),
+    ) : UiMessage
+
+    data class Plural(
+        @PluralsRes val resId: Int,
+        val quantity: Int,
         val args: List<Any> = emptyList(),
     ) : UiMessage
 
@@ -37,4 +44,5 @@ class OneShotEvents<T>(capacity: Int = Channel.BUFFERED) {
 interface MessageSink {
     fun show(message: String)
     fun showRes(@StringRes resId: Int, vararg args: Any)
+    fun showPlural(@PluralsRes resId: Int, quantity: Int, vararg args: Any)
 }

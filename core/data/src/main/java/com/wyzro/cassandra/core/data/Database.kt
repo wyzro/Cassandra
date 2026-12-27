@@ -421,6 +421,20 @@ interface DownloadTaskDao {
     )
     fun observeStorageTotals(): Flow<StorageTotals>
 
+    @Query(
+        """
+        SELECT
+            COALESCE(SUM(CASE WHEN status = 'COMPLETED'
+                THEN outputSizeBytes ELSE 0 END), 0) AS downloadedBytes,
+            COALESCE(SUM(CASE WHEN status IN (
+                    'QUEUED', 'RUNNING', 'PROBING', 'SCHEDULED', 'PAUSED'
+                ) THEN MAX(totalBytes - downloadedBytes, 0) ELSE 0 END), 0)
+                AS queuedEstimateBytes
+        FROM download_tasks
+        """,
+    )
+    suspend fun getStorageTotals(): StorageTotals
+
     /**
      * Completed rows that can belong to a duplicate group: identified
      * rows with a same-identity sibling, plus unidentified rows whose

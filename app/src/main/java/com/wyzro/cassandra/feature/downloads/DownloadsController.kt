@@ -112,8 +112,12 @@ class DownloadsController(
                 messages.showRes(R.string.ui_no_supported_links_were_found)
                 return@launch
             }
-            downloads.enqueueNow(listOf(spec), 0, null, null)
-            messages.showRes(R.string.home_queued)
+            try {
+                downloads.enqueueNow(listOf(spec), 0, null, null)
+                messages.showRes(R.string.home_queued)
+            } catch (_: com.wyzro.cassandra.core.util.StorageBudgetExceededException) {
+                messages.showRes(R.string.msg_storage_budget_reached)
+            }
         }
     }
     fun remove(taskId: String, deleteFile: Boolean) = downloads.remove(taskId, deleteFile)
