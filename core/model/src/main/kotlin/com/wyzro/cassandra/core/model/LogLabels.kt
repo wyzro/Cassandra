@@ -48,11 +48,11 @@ data class LogLabel(
                     "postprocess" in lower || "[ffmpeg]" in lower ||
                     "converting" in lower || "embedding" in lower ||
                     "adding metadata" in lower || "fixup" in lower -> "post"
-                "[download]" in lower || "downloading" in lower ||
-                    "%" in line || "eta" in lower -> "download"
                 "extracting" in lower || "extractor" in lower ||
                     "webpage" in lower || "player" in lower ||
                     "formats" in lower -> "probe"
+                "[download]" in lower || "downloading" in lower ||
+                    "%" in line || "eta" in lower -> "download"
                 "sponsorblock" in lower || "subtitle" in lower ||
                     "thumbnail" in lower || "chapter" in lower -> "post"
                 else -> "download"
