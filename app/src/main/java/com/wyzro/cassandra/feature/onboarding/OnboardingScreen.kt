@@ -133,6 +133,8 @@ fun OnboardingScreen(
             LinearProgressIndicator(
                 progress = { (step + 1).toFloat() / STEP_COUNT },
                 modifier = Modifier.fillMaxWidth(),
+                gapSize = 0.dp,
+                drawStopIndicator = {},
             )
             Column(
                 modifier = Modifier

@@ -35,7 +35,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -82,6 +81,7 @@ import com.wyzro.cassandra.feature.applyTemplate
 import com.wyzro.cassandra.feature.options.DownloadOptionsEditor
 import com.wyzro.cassandra.ui.BackgroundActivity
 import com.wyzro.cassandra.ui.FeatureInfoRow
+import com.wyzro.cassandra.ui.OptionTextField
 import com.wyzro.cassandra.ui.SectionTitle
 import com.wyzro.cassandra.ui.SettingActions
 import com.wyzro.cassandra.ui.SettingDropdown
@@ -1123,28 +1123,24 @@ internal fun PotProviderSettings(
         },
     )
     SettingField {
-        OutlinedTextField(
+        OptionTextField(
+            label = stringResource(R.string.pot_provider_url_label),
             value = baseUrlText,
             onValueChange = {
                 baseUrlText = it
                 baseUrlDirty = true
                 pingState = "idle"
             },
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text(stringResource(R.string.pot_provider_url_label)) },
-            placeholder = { Text("http://127.0.0.1:4416") },
-            supportingText = {
-                Text(
-                    if (urlInvalid) {
-                        stringResource(R.string.pot_provider_url_invalid)
-                    } else {
-                        stringResource(R.string.pot_provider_url_hint)
-                    },
-                )
-            },
+            placeholder = "http://127.0.0.1:4416",
+            supportingText = stringResource(
+                if (urlInvalid) {
+                    R.string.pot_provider_url_invalid
+                } else {
+                    R.string.pot_provider_url_hint
+                },
+            ),
             isError = urlInvalid,
-            singleLine = true,
-            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Uri),
+            keyboardType = KeyboardType.Uri,
         )
     }
     SettingField {

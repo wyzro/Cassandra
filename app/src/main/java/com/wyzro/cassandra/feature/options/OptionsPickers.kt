@@ -15,10 +15,12 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.ElevatedFilterChip
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.InputChip
+import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -79,7 +81,14 @@ internal fun AccountAndTemplates(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 templates.forEach { template ->
-                    ElevatedFilterChip(
+                    FilterChip(
+                        border = null,
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            labelColor = MaterialTheme.colorScheme.onSurface,
+                            selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        ),
                         selected = false,
                         onClick = { onApplyTemplate(template) },
                         label = { Text(template.name) },
@@ -158,6 +167,16 @@ internal fun SubtitleLanguagePicker(
                     val track = tracks.firstOrNull { it.language == language && !it.automatic }
                         ?: tracks.firstOrNull { it.language == language }
                     InputChip(
+                        border = null,
+                        colors = InputChipDefaults.inputChipColors(
+                            containerColor =
+                                MaterialTheme.colorScheme.surfaceContainerHigh,
+                            labelColor = MaterialTheme.colorScheme.onSurface,
+                            selectedContainerColor =
+                                MaterialTheme.colorScheme.secondaryContainer,
+                            selectedLabelColor =
+                                MaterialTheme.colorScheme.onSecondaryContainer,
+                        ),
                         selected = true,
                         onClick = {
                             onOptionsChange(

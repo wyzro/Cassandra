@@ -4,7 +4,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
-import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -169,14 +168,7 @@ fun SearchScreen(
                                 delayMillis = 40,
                                 easing = FastOutSlowInEasing,
                             ),
-                        ) + slideInVertically(
-                            initialOffsetY = { it / 12 },
-                            animationSpec = tween(
-                                durationMillis = 260,
-                                delayMillis = 40,
-                                easing = FastOutSlowInEasing,
-                            ),
-                        )
+)
                     },
                     modifier = Modifier.weight(1f),
                 ) {

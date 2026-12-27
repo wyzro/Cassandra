@@ -534,10 +534,13 @@ internal fun TaskDetailHeader(
                         (currentTask.progressPercent / 100f).coerceIn(0f, 1f)
                     },
                     modifier = Modifier.fillMaxWidth(),
+                    gapSize = 0.dp,
+                    drawStopIndicator = {},
                 )
             } else {
                 LinearProgressIndicator(
                     modifier = Modifier.fillMaxWidth(),
+                    gapSize = 0.dp,
                 )
             }
             Spacer(Modifier.height(8.dp))

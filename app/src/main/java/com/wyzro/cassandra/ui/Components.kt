@@ -22,8 +22,9 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ElevatedCard
-import androidx.compose.material3.ElevatedFilterChip
+import androidx.compose.material3.Card
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -153,9 +154,9 @@ fun SettingsGroup(content: @Composable () -> Unit) {
     // Tonal group: one stock elevated card in the low container tier
     // holds the rows, which stay transparent so the group reads as a
     // single surface against the page background.
-    ElevatedCard(
+    Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.elevatedCardColors(
+        colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
             contentColor = MaterialTheme.colorScheme.onSurface,
         ),
@@ -741,7 +742,14 @@ fun EmptyState(
 
 @Composable
 fun StatusChip(text: String, modifier: Modifier = Modifier) {
-    ElevatedFilterChip(
+    FilterChip(
+        border = null,
+        colors = FilterChipDefaults.filterChipColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            labelColor = MaterialTheme.colorScheme.onSurface,
+            selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+            selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        ),
         selected = true,
         onClick = {},
         label = { Text(text, maxLines = 1) },

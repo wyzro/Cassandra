@@ -20,7 +20,8 @@ import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.SearchBarDefaults
 import androidx.compose.material3.SearchBarValue
 import androidx.compose.material3.Surface
@@ -37,12 +38,14 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.wyzro.cassandra.R
@@ -154,6 +157,18 @@ fun StockSearchField(
 }
 
 @Composable
+private fun flatTextFieldColors() = TextFieldDefaults.colors(
+    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+    disabledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+    errorContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+    focusedIndicatorColor = Color.Transparent,
+    unfocusedIndicatorColor = Color.Transparent,
+    disabledIndicatorColor = Color.Transparent,
+    errorIndicatorColor = MaterialTheme.colorScheme.error,
+)
+
+@Composable
 fun OptionTextField(
     label: String,
     value: String,
@@ -165,11 +180,13 @@ fun OptionTextField(
     placeholder: String = "",
     isError: Boolean = false,
     focusRequester: FocusRequester? = null,
+    visualTransformation: VisualTransformation = VisualTransformation.None,
+    trailingIcon: (@Composable () -> Unit)? = null,
 ) {
-    // Form entry uses the stock outlined text field: label inside the
-    // field, default shape, height, colors, and state layers. SearchBar
+    // Form entry uses the stock filled text field on a tonal container
+    // with no indicator line; focus shifts the container tier. SearchBar
     // is reserved for actual search inputs.
-    OutlinedTextField(
+    TextField(
         value = value,
         onValueChange = onValueChange,
         modifier = if (focusRequester != null) {
@@ -188,7 +205,7 @@ fun OptionTextField(
         } else {
             { Text(supportingText) }
         },
-        trailingIcon = if (singleLine && value.isNotEmpty()) {
+        trailingIcon = trailingIcon ?: if (singleLine && value.isNotEmpty()) {
             {
                 IconButton(onClick = { onValueChange("") }) {
                     Icon(
@@ -208,6 +225,9 @@ fun OptionTextField(
             keyboardType = keyboardType,
             imeAction = if (singleLine) ImeAction.Next else ImeAction.Default,
         ),
+        visualTransformation = visualTransformation,
+        shape = MaterialTheme.shapes.small,
+        colors = flatTextFieldColors(),
     )
 }
 
@@ -224,14 +244,14 @@ fun <T> DropdownField(
     optionSupporting: ((T) -> String?)? = null,
 ) {
     var expanded by remember { mutableStateOf(false) }
-    // Stock exposed dropdown menu: read-only outlined field with the
-    // label inside, anchored menu with check state for the selection.
+    // Stock exposed dropdown menu: read-only filled tonal field with
+    // the label inside, anchored menu with check state for the selection.
     ExposedDropdownMenuBox(
         expanded = expanded,
         onExpandedChange = { expanded = it },
         modifier = modifier,
     ) {
-        OutlinedTextField(
+        TextField(
             value = optionLabel(value),
             onValueChange = {},
             readOnly = true,
@@ -244,6 +264,8 @@ fun <T> DropdownField(
             modifier = Modifier
                 .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
                 .fillMaxWidth(),
+            shape = MaterialTheme.shapes.small,
+            colors = flatTextFieldColors(),
         )
         ExposedDropdownMenu(
             expanded = expanded,

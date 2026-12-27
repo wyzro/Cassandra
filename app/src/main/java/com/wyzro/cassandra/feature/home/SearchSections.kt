@@ -22,7 +22,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
-import androidx.compose.material3.ElevatedFilterChip
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -576,10 +576,11 @@ internal fun ProviderRow(
         modifier = Modifier.fillMaxWidth(),
     ) {
         items(SearchSource.entries, key = { it.name }) { source ->
-            ElevatedFilterChip(
+            FilterChip(
+                border = null,
                 selected = source == selected,
                 onClick = { onSelect(source) },
-                colors = FilterChipDefaults.elevatedFilterChipColors(
+                colors = FilterChipDefaults.filterChipColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     labelColor = MaterialTheme.colorScheme.onSurface,
                     selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,

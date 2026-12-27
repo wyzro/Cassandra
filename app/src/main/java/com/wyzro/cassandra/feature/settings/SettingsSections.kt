@@ -75,7 +75,7 @@ internal val settingsSearchEntries = listOf(
     SettingsSearchEntry(
         SettingsCategory.ADVANCED,
         R.string.preview_advanced,
-        "advanced options defaults yt-dlp flags",
+        "advanced options defaults yt-dlp flags aria2c aria2 sponsorblock subtitles chapters lyrics dearrow po token",
         opensAdvancedDefaults = true,
     ),
     SettingsSearchEntry(

@@ -84,7 +84,8 @@ queue and history state.
 
 - Stock Material 3 components and defaults. Dynamic color on Android 12+
   uses the whole system color scheme; accent color is the fallback.
-- Search inputs use `SearchBar`; form inputs use `OutlinedTextField`.
+- Search inputs use `SearchBar`; form inputs use the stock filled
+  `TextField` on a tonal container with no indicator line.
 - Compact widths use a single-page Home with Settings and Downloads actions
   in the top app bar. Medium and expanded widths use a labeled
   `NavigationRail` and a centered content column.
