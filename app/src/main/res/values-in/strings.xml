@@ -110,6 +110,7 @@
     <string name="storage_title">Penyimpanan</string>
     <string name="storage_limits">Batas</string>
     <string name="storage_usage">Pemakaian</string>
+    <string name="storage_kept">Disimpan</string>
     <string name="storage_downloaded">Terunduh</string>
     <string name="storage_queue_estimate">Perkiraan antrean</string>
     <string name="storage_budget_value">%1$s dari %2$s</string>
@@ -744,16 +745,10 @@
     <string name="accent_violet">Deep Violet</string>
     <string name="accent_indigo">Midnight Blue</string>
     <string name="accent_blue">Blue Sky</string>
-    <string name="accent_cyan">Lagoon</string>
     <string name="accent_teal">Emerald</string>
-    <string name="accent_green">Forest</string>
     <string name="accent_lime">Graphite Lime</string>
-    <string name="accent_amber">Honey</string>
-    <string name="accent_orange">Sunset</string>
     <string name="accent_rose">Ice Cream</string>
-    <string name="accent_red">Ruby</string>
     <string name="accent_coffee">Cappuccino</string>
-    <string name="accent_slate">Graphite</string>
     <string name="pot_provider_title">Penyedia PO token</string>
     <string name="pot_provider_subtitle">Minta PO token YouTube dari server Anda sendiri</string>
     <string name="pot_provider_url_label">Alamat penyedia</string>

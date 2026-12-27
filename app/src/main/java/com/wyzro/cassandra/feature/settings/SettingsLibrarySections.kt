@@ -2,13 +2,16 @@ package com.wyzro.cassandra.feature.settings
 
 import android.net.Uri
 import androidx.activity.compose.ManagedActivityResultLauncher
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -21,11 +24,16 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -279,52 +287,98 @@ internal fun SettingsStorageSection(
     val retention = insights.retentionCandidates
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SectionTitle(stringResource(R.string.storage_usage))
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                StorageStat(
-                    label = stringResource(R.string.storage_downloaded),
-                    value = if (downloaded == 0L) "0 B" else Formatting.bytes(downloaded),
-                    modifier = Modifier.weight(1f),
-                )
-                StorageStat(
-                    label = stringResource(R.string.storage_queue_estimate),
-                    value = if (queueEstimate == 0L) "0 B" else Formatting.bytes(queueEstimate),
-                    modifier = Modifier.weight(1f),
-                )
-                StorageStat(
-                    label = stringResource(R.string.storage_reclaim),
-                    value = if (reclaimable == 0L) "0 B" else Formatting.bytes(reclaimable),
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            if (storageBudgetGb > 0) {
-                val budgetBytes = storageBudgetGb * 1024L * 1024L * 1024L
-                Column(
-                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    Text(
-                        stringResource(
-                            R.string.storage_budget_value,
-                            Formatting.bytes(downloaded),
-                            Formatting.bytes(budgetBytes),
-                        ),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    StorageStat(
+                        label = stringResource(R.string.storage_downloaded),
+                        value = if (downloaded == 0L) "0 B" else Formatting.bytes(downloaded),
+                        modifier = Modifier.weight(1f),
                     )
-                    Spacer(Modifier.height(8.dp))
-                    LinearProgressIndicator(
-                        progress = {
-                            (downloaded.toFloat() / budgetBytes.toFloat()).coerceIn(0f, 1f)
-                        },
+                    StorageStat(
+                        label = stringResource(R.string.storage_queue_estimate),
+                        value = if (queueEstimate == 0L) "0 B" else Formatting.bytes(queueEstimate),
+                        modifier = Modifier.weight(1f),
+                    )
+                    StorageStat(
+                        label = stringResource(R.string.storage_reclaim),
+                        value = if (reclaimable == 0L) "0 B" else Formatting.bytes(reclaimable),
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                val kept = (downloaded - reclaimable).coerceAtLeast(0)
+                val total = downloaded + queueEstimate
+                if (total > 0) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().height(10.dp)
+                            .clip(RoundedCornerShape(5.dp)),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        StorageSegment(kept, total, MaterialTheme.colorScheme.primary)
+                        StorageSegment(reclaimable, total, MaterialTheme.colorScheme.tertiary)
+                        StorageSegment(queueEstimate, total, MaterialTheme.colorScheme.secondary)
+                    }
+                    Row(
                         modifier = Modifier.fillMaxWidth(),
-                        gapSize = 0.dp,
-                        drawStopIndicator = {},
-                    )
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        StorageLegend(
+                            MaterialTheme.colorScheme.primary,
+                            stringResource(R.string.storage_kept),
+                            Modifier.weight(1f),
+                        )
+                        StorageLegend(
+                            MaterialTheme.colorScheme.tertiary,
+                            stringResource(R.string.storage_reclaim),
+                            Modifier.weight(1f),
+                        )
+                        StorageLegend(
+                            MaterialTheme.colorScheme.secondary,
+                            stringResource(R.string.storage_queue_estimate),
+                            Modifier.weight(1f),
+                        )
+                    }
+                }
+                if (storageBudgetGb > 0) {
+                    val budgetBytes = storageBudgetGb * 1024L * 1024L * 1024L
+                    val fraction = (downloaded.toFloat() / budgetBytes.toFloat()).coerceIn(0f, 1f)
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                stringResource(
+                                    R.string.storage_budget_value,
+                                    Formatting.bytes(downloaded),
+                                    Formatting.bytes(budgetBytes),
+                                ),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                "${(fraction * 100).toInt()}%",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                        LinearProgressIndicator(
+                            progress = { fraction },
+                            modifier = Modifier.fillMaxWidth().height(8.dp),
+                            gapSize = 0.dp,
+                            drawStopIndicator = {},
+                        )
+                    }
                 }
             }
         }
@@ -390,9 +444,18 @@ internal fun SettingsStorageSection(
                         onClick = {
                             insights.failedIds.forEach { actions.remove(it, false) }
                         },
+                        enabled = insights.failedIds.isNotEmpty(),
                         modifier = modifier,
                     ) {
-                        Text(stringResource(R.string.storage_cleanup_failed), maxLines = 1)
+                        Text(
+                            stringResource(R.string.storage_cleanup_failed) +
+                                if (insights.failedIds.isNotEmpty()) {
+                                    " (${insights.failedIds.size})"
+                                } else {
+                                    ""
+                                },
+                            maxLines = 1,
+                        )
                     }
                 }
                 action { modifier ->
@@ -412,6 +475,42 @@ internal fun SettingsStorageSection(
                 }
             }
         }
+    }
+}
+
+
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.StorageSegment(
+    bytes: Long,
+    total: Long,
+    color: Color,
+) {
+    if (bytes <= 0) return
+    Box(
+        modifier = Modifier
+            .weight((bytes.toFloat() / total.toFloat()).coerceAtLeast(0.02f))
+            .height(10.dp)
+            .background(color),
+    )
+}
+
+@Composable
+private fun StorageLegend(color: Color, label: String, modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Box(
+            modifier = Modifier.size(8.dp).clip(CircleShape).background(color),
+        )
+        Text(
+            label,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

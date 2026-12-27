@@ -519,6 +519,15 @@ fun SettingsScreen(
             }
 
             if (animatedCategory == SettingsCategory.STORAGE) item {
+                SettingsStorageSection(
+                    storageBudgetGb = settings.storageBudgetGb,
+                    insightsFlow = viewModel.storageInsights,
+                    onShowDeleteDuplicates = { showDeleteDuplicates = true },
+                    actions = actions,
+                )
+            }
+
+            if (animatedCategory == SettingsCategory.STORAGE) item {
                 SettingsDestinationSection(
                     destination = settings.destination,
                     onDestinationTargetChange = { destinationTarget = it },
@@ -531,15 +540,6 @@ fun SettingsScreen(
                 SettingsStorageLimitsSection(
                     queue = settings.queue,
                     privacy = settings.privacy,
-                    actions = actions,
-                )
-            }
-
-            if (animatedCategory == SettingsCategory.STORAGE) item {
-                SettingsStorageSection(
-                    storageBudgetGb = settings.storageBudgetGb,
-                    insightsFlow = viewModel.storageInsights,
-                    onShowDeleteDuplicates = { showDeleteDuplicates = true },
                     actions = actions,
                 )
             }

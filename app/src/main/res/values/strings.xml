@@ -110,6 +110,7 @@
     <string name="storage_title">Storage</string>
     <string name="storage_limits">Limits</string>
     <string name="storage_usage">Usage</string>
+    <string name="storage_kept">Kept</string>
     <string name="storage_downloaded">Downloaded</string>
     <string name="storage_queue_estimate">Queue estimate</string>
     <string name="storage_budget_value">%1$s of %2$s</string>
@@ -744,16 +745,10 @@
     <string name="accent_violet">Deep Violet</string>
     <string name="accent_indigo">Midnight Blue</string>
     <string name="accent_blue">Blue Sky</string>
-    <string name="accent_cyan">Lagoon</string>
     <string name="accent_teal">Emerald</string>
-    <string name="accent_green">Forest</string>
     <string name="accent_lime">Graphite Lime</string>
-    <string name="accent_amber">Honey</string>
-    <string name="accent_orange">Sunset</string>
     <string name="accent_rose">Ice Cream</string>
-    <string name="accent_red">Ruby</string>
     <string name="accent_coffee">Cappuccino</string>
-    <string name="accent_slate">Graphite</string>
     <string name="pot_provider_title">PO token provider</string>
     <string name="pot_provider_subtitle">Ask your own server for YouTube PO tokens</string>
     <string name="pot_provider_url_label">Provider address</string>

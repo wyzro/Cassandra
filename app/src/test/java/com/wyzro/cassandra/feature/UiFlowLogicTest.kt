@@ -400,12 +400,19 @@ class UiFlowLogicTest {
         ThemePresets.forEach { preset ->
             listOf(false, true).forEach { dark ->
                 val scheme = cassandraColorScheme(preset, darkTheme = dark)
-                // Background carries a visible theme tint, not near-white/black.
+                // Background stays neutral Material with a barely
+                // perceptible theme tint, never a color wash.
                 val channels = listOf(scheme.background.red, scheme.background.green, scheme.background.blue)
-                assertTrue(
-                    "tint spread ${channels.max() - channels.min()} dark=$dark",
-                    channels.max() - channels.min() >= if (dark) 0.03f else 0.04f,
-                )
+                val spread = channels.max() - channels.min()
+                assertTrue("tint spread $spread dark=$dark", spread in 0.015f..0.045f)
+                // Stock Material tonal tiers.
+                if (dark) {
+                    assertTrue(scheme.background.red < 0.12f)
+                    assertTrue(scheme.surfaceContainerHighest.red > scheme.background.red)
+                } else {
+                    assertTrue(scheme.background.red > 0.88f)
+                    assertTrue(scheme.surfaceContainerHighest.red < scheme.background.red)
+                }
                 assertTrue(scheme.surfaceContainerHigh != scheme.background)
                 // Three distinct families.
                 assertTrue(scheme.primary != scheme.secondary)
