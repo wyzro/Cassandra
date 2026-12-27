@@ -282,8 +282,18 @@ object LibraryInsights {
 
     private fun audioTargetKbps(audioFormat: String, audioQuality: String): Long {
         val quality = audioQuality.trim().lowercase()
-        quality.removeSuffix("k").toLongOrNull()?.let { return it.coerceIn(8, 1411) }
-        val vbr = quality.toIntOrNull()?.coerceIn(0, 10) ?: 0
+        // yt-dlp audio quality is a VBR level from 0 (best) to 10
+        // (worst), or an explicit bitrate such as 128K. A bare 0-10
+        // value is a VBR level, never a bitrate in kbps.
+        if (quality.endsWith("k")) {
+            quality.removeSuffix("k").toLongOrNull()
+                ?.let { return it.coerceIn(8, 1411) }
+        }
+        val numeric = quality.toLongOrNull()
+        if (numeric != null && numeric > 10) {
+            return numeric.coerceIn(8, 1411)
+        }
+        val vbr = (numeric ?: 0).toInt().coerceIn(0, 10)
         return when (audioFormat) {
             // Native AAC VBR quality 0 is far above typical source
             // bitrates; the estimate must say so instead of quoting

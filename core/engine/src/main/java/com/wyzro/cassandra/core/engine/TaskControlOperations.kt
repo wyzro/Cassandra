@@ -446,7 +446,7 @@ internal class TaskControlOperations(
                 TaskLogEntity(
                     taskId = taskId,
                     level = com.wyzro.cassandra.core.model.LogLabel
-                        .app("download", level).encode(),
+                        .classifyAppLine(clean, level).encode(),
                     message = clean,
                     createdAtMillis = System.currentTimeMillis(),
                 ),

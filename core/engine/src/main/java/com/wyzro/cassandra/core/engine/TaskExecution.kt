@@ -959,20 +959,7 @@ internal class TaskExecution(
                     level = if (level == "engine") {
                         LogLabel.classifyEngineLine(clean).encode()
                     } else {
-                        LogLabel.app(
-                            stage = when {
-                                "engine" in clean.lowercase() &&
-                                    "updat" in clean.lowercase() -> "engine"
-                                "publish" in clean.lowercase() ||
-                                    "saved" in clean.lowercase() ||
-                                    "completed" in clean.lowercase() -> "publish"
-                                "retry" in clean.lowercase() ||
-                                    "retrying" in clean.lowercase() -> "retry"
-                                "metadata" in clean.lowercase() -> "probe"
-                                else -> "download"
-                            },
-                            severity = level,
-                        ).encode()
+                        LogLabel.classifyAppLine(clean, level).encode()
                     },
                     message = clean,
                     createdAtMillis = now,
