@@ -121,6 +121,21 @@ object EnqueueDownloads {
                         settings.destinationFor(itemOptions.mode)
                     },
                     incognito = settings.incognito,
+                    // Entry formats are unknown; audio can still be
+                    // estimated from duration and target quality.
+                    estimatedBytes = if (
+                        itemOptions.mode ==
+                        com.wyzro.cassandra.core.model.DownloadMode.AUDIO
+                    ) {
+                        LibraryInsights.estimateAudioBytes(
+                            emptyList(),
+                            entry.durationSeconds,
+                            itemOptions.audioFormat,
+                            itemOptions.audioQuality,
+                        )
+                    } else {
+                        0L
+                    },
                 )
             }
         } else {
@@ -138,6 +153,10 @@ object EnqueueDownloads {
                         settings.destinationFor(effective.mode)
                     },
                     incognito = settings.incognito,
+                    estimatedBytes = LibraryInsights.estimateDownloadBytes(
+                        metadata,
+                        effective,
+                    ),
                 ),
             )
         }

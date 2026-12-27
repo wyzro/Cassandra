@@ -21,6 +21,7 @@ import com.wyzro.cassandra.AppContainer
 import com.wyzro.cassandra.CassandraApplication
 import com.wyzro.cassandra.core.data.DownloadArchiveEntity
 import com.wyzro.cassandra.core.data.ObservedSourceEntity
+import com.wyzro.cassandra.core.data.verifyStoredOutputs
 import com.wyzro.cassandra.core.engine.LocalThumbnailStore
 import com.wyzro.cassandra.core.engine.QueueOutcome
 import com.wyzro.cassandra.core.engine.YtDlpEngine
@@ -53,6 +54,11 @@ class RecoveryWorker(
         return try {
             container.downloadManager.recoverInterrupted()
             container.cookieVault.sweepStaleMaterializedFiles()
+            // Bounded disk reconciliation for storage accounting.
+            verifyStoredOutputs(
+                container.database.downloadTasks(),
+                container.storagePublisher,
+            )
             container.database.downloadTasks()
                 .releaseDueScheduled(System.currentTimeMillis())
             container.downloadManager.refreshQueueWakeup()
@@ -299,8 +305,11 @@ class ObservedSourcesWorker(
             }
             throw error
         } catch (error: Exception) {
-            val transient = error.errorCategory() == ErrorCategory.TRANSIENT ||
-                error is IllegalStateException
+            val budgetReached = error is
+                com.wyzro.cassandra.core.util.StorageBudgetExceededException
+            val transient = !budgetReached &&
+                (error.errorCategory() == ErrorCategory.TRANSIENT ||
+                    error is IllegalStateException)
             val retryMinutes = if (transient) {
                 minOf(source.intervalMinutes.coerceAtLeast(15), 30)
             } else {
@@ -313,7 +322,13 @@ class ObservedSourcesWorker(
                 runId = runId,
                 finishedAtMillis = finishedAtMillis,
                 nextCheckAtMillis = finishedAtMillis + retryMinutes * 60_000,
-                lastError = error.redactedMessage(500),
+                lastError = if (budgetReached) {
+                    applicationContext.getString(
+                        com.wyzro.cassandra.R.string.msg_storage_budget_reached,
+                    )
+                } else {
+                    error.redactedMessage(500)
+                },
             )
             return CheckOutcome(
                 enqueued = enqueued,

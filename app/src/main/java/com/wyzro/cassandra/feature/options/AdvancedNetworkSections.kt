@@ -6,11 +6,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -236,33 +234,24 @@ internal fun AdvancedExtractorSection(
             isError = extractorArgumentsError != null,
         )
         // Masked by default like other credentials, with a show toggle.
-        // OptionTextField has no visual-transformation support, so this
-        // one field uses the stock OutlinedTextField directly.
         var poTokenVisible by remember { mutableStateOf(false) }
         val poTokenError = Arguments.validatePoToken(options.poToken)
-        OutlinedTextField(
+        OptionTextField(
+            label = stringResource(R.string.ui_po_token),
             value = options.poToken,
             onValueChange = { onOptionsChange(options.copy(poToken = it)) },
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text(stringResource(R.string.ui_po_token)) },
-            placeholder = { Text("mweb.gvs+TOKEN") },
-            supportingText = {
-                Text(
-                    poTokenError ?: stringResource(
-                        R.string.ui_stored_with_this_task_tokens_are_short_lived_and,
-                    ),
-                )
-            },
+            placeholder = "mweb.gvs+TOKEN",
+            supportingText = poTokenError ?: stringResource(
+                R.string.ui_stored_with_this_task_tokens_are_short_lived_and,
+            ),
             isError = poTokenError != null,
             singleLine = false,
-            minLines = 2,
-            maxLines = 5,
+            keyboardType = KeyboardType.Password,
             visualTransformation = if (poTokenVisible) {
                 VisualTransformation.None
             } else {
                 PasswordVisualTransformation()
             },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
             trailingIcon = {
                 IconButton(onClick = { poTokenVisible = !poTokenVisible }) {
                     Icon(

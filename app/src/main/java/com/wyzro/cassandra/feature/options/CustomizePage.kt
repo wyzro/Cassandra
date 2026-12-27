@@ -1,6 +1,5 @@
 package com.wyzro.cassandra.feature.options
 
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -14,6 +13,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -22,13 +23,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ElevatedCard
-import androidx.compose.material3.ElevatedFilterChip
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -140,7 +140,7 @@ internal fun CustomizePage(
     onOpenFormat: () -> Unit,
     downloadButton: @Composable () -> Unit,
 ) {
-    BackHandler { onBack() }
+    com.wyzro.cassandra.ui.PredictiveBack { onBack() }
     val context = LocalContext.current
     val folderLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocumentTree(),
@@ -175,14 +175,6 @@ internal fun CustomizePage(
                         )
                     }
                 },
-                actions = {
-                    IconButton(onClick = onClose) {
-                        Icon(
-                            Icons.Filled.Close,
-                            contentDescription = stringResource(R.string.preview_close),
-                        )
-                    }
-                },
             )
         },
         bottomBar = {
@@ -190,6 +182,8 @@ internal fun CustomizePage(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .imePadding()
                         .padding(horizontal = 20.dp, vertical = 12.dp),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -204,6 +198,7 @@ internal fun CustomizePage(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    .imePadding()
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = layout.pagePadding, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -304,10 +299,10 @@ internal fun CustomizePage(
                     onChange = onOpenFormat,
                 )
 
-                ElevatedCard(
+                Card(
                     onClick = { folderLauncher.launch(null) },
                     modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.elevatedCardColors(
+                    colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainer,
                         contentColor = MaterialTheme.colorScheme.onSurface,
                     ),
@@ -439,9 +434,9 @@ internal fun CustomizePage(
                     }
                 }
 
-                ElevatedCard(
+                Card(
                     modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.elevatedCardColors(
+                    colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainer,
                         contentColor = MaterialTheme.colorScheme.onSurface,
                     ),
@@ -860,15 +855,16 @@ private fun CustomizeChipButton(
         badge = {
             if (activeCount > 0) {
                 Badge(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                 ) {
                     Text(activeCount.toString())
                 }
             }
         },
     ) {
-        ElevatedFilterChip(
+        FilterChip(
+            border = null,
             selected = activeCount > 0,
             onClick = onClick,
             label = { Text(label, maxLines = 1) },
@@ -877,14 +873,14 @@ private fun CustomizeChipButton(
             } else {
                 null
             },
-            colors = FilterChipDefaults.elevatedFilterChipColors(
+            colors = FilterChipDefaults.filterChipColors(
                 selectedContainerColor =
-                    MaterialTheme.colorScheme.primaryContainer,
+                    MaterialTheme.colorScheme.secondaryContainer,
                 selectedLabelColor =
-                    MaterialTheme.colorScheme.onPrimaryContainer,
+                    MaterialTheme.colorScheme.onSecondaryContainer,
                 selectedLeadingIconColor =
-                    MaterialTheme.colorScheme.onPrimaryContainer,
-                containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    MaterialTheme.colorScheme.onSecondaryContainer,
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                 labelColor = MaterialTheme.colorScheme.onSurface,
                 iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
             ),

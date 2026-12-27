@@ -139,6 +139,8 @@ data class DownloadSpec(
     val options: DownloadOptions = DownloadOptions(),
     val destinationUri: String = "",
     val incognito: Boolean = false,
+    /** Preview size estimate at enqueue time; 0 when unknown. */
+    val estimatedBytes: Long = 0,
 )
 
 /**
@@ -158,6 +160,7 @@ fun DownloadSpec.scrubbedForIncognito(terminal: Boolean = false): DownloadSpec {
         playlistId = "",
         playlistTitle = "",
         playlistIndex = 0,
+        estimatedBytes = 0,
     )
 }
 

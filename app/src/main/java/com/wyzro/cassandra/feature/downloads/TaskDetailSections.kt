@@ -1,6 +1,5 @@
 package com.wyzro.cassandra.feature.downloads
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -12,12 +11,16 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -31,6 +34,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,19 +48,22 @@ import androidx.compose.ui.unit.dp
 import com.wyzro.cassandra.R
 import com.wyzro.cassandra.core.model.DownloadSpec
 import com.wyzro.cassandra.core.model.TaskDetailUi
+import com.wyzro.cassandra.core.model.LogLabel
 import com.wyzro.cassandra.core.model.TaskLogUi
 import com.wyzro.cassandra.core.util.Formatting
 import com.wyzro.cassandra.feature.options.exactSizeLabel
 import com.wyzro.cassandra.ui.AdaptivePage
+import com.wyzro.cassandra.ui.EmptyState
+import com.wyzro.cassandra.ui.icons.filled.Terminal
 import com.wyzro.cassandra.ui.FeatureInfoRow
 import com.wyzro.cassandra.ui.PageTopBar
+import com.wyzro.cassandra.ui.OptionTextField
 import com.wyzro.cassandra.ui.SectionTitle
 import com.wyzro.cassandra.ui.icons.filled.Cookie
 import com.wyzro.cassandra.ui.icons.filled.Download
 import com.wyzro.cassandra.ui.icons.filled.FileDownload
 import com.wyzro.cassandra.ui.icons.filled.FolderOpen
 import com.wyzro.cassandra.ui.icons.filled.Link
-import androidx.compose.material.icons.filled.Refresh
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -243,22 +250,27 @@ private fun DetailRow(
 
 internal enum class LogFilter { ALL, ERRORS, PROGRESS }
 
-internal fun logMatchesFilter(log: TaskLogUi, filter: LogFilter): Boolean {
-    val level = log.level.lowercase(Locale.ROOT)
-    val message = log.message.lowercase(Locale.ROOT)
-    val isError = level == "error" || level == "warning" ||
-        "error" in message || "failed" in message
+internal fun logMatchesFilter(
+    log: TaskLogUi,
+    filter: LogFilter,
+    query: String = "",
+    source: String = "",
+): Boolean {
+    val label = LogLabel.parse(log.level, log.message)
+    if (source.isNotBlank() && label.source != source) return false
+    if (query.isNotBlank() &&
+        query.lowercase(Locale.ROOT) !in log.message.lowercase(Locale.ROOT) &&
+        query.lowercase(Locale.ROOT) !in label.source &&
+        query.lowercase(Locale.ROOT) !in label.stage
+    ) {
+        return false
+    }
+    val isError = label.severity == "error" || label.severity == "warning"
     return when (filter) {
         LogFilter.ALL -> true
         LogFilter.ERRORS -> isError
-        LogFilter.PROGRESS -> !isError && (
-            level == "engine" || "%" in message ||
-                listOf(
-                    "download", "progress", "started", "completed",
-                    "queued", "paused", "resumed", "merging",
-                    "extracting", "converting", "speed", "eta",
-                ).any { it in message }
-            )
+        LogFilter.PROGRESS -> !isError && label.stage in
+            setOf("download", "probe", "post", "publish", "retry", "engine")
     }
 }
 
@@ -273,13 +285,23 @@ internal fun TaskLogPage(
     onShareLog: () -> Unit,
     onSaveLog: () -> Unit,
 ) {
-    BackHandler(onBack = onBack)
+    com.wyzro.cassandra.ui.PredictiveBack(onBack = onBack)
     var filterName by rememberSaveable { mutableStateOf(LogFilter.ALL.name) }
     val filter = LogFilter.entries.firstOrNull { it.name == filterName }
         ?: LogFilter.ALL
     var menuExpanded by remember { mutableStateOf(false) }
-    val visible = remember(logs, filter) {
-        logs.filter { logMatchesFilter(it, filter) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var source by rememberSaveable { mutableStateOf("") }
+    var follow by rememberSaveable { mutableStateOf(true) }
+    var wrap by rememberSaveable { mutableStateOf(true) }
+    val visible = remember(logs, filter, query, source) {
+        logs.filter { logMatchesFilter(it, filter, query, source) }
+    }
+    val listState = rememberLazyListState()
+    LaunchedEffect(visible.size, follow) {
+        if (follow && visible.isNotEmpty()) {
+            listState.animateScrollToItem(visible.size)
+        }
     }
     val timeFormat = remember {
         SimpleDateFormat("HH:mm:ss", Locale.getDefault())
@@ -340,6 +362,7 @@ internal fun TaskLogPage(
     ) { padding ->
         AdaptivePage(modifier = Modifier.padding(padding)) { layout ->
             LazyColumn(
+                state = listState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
                     horizontal = layout.pagePadding,
@@ -354,7 +377,13 @@ internal fun TaskLogPage(
                             selected = filter == LogFilter.ALL,
                         ) { filterName = LogFilter.ALL.name }
                         LogFilterChip(
-                            label = stringResource(R.string.log_filter_errors),
+                            label = stringResource(
+                                R.string.log_filter_errors,
+                            ) + logs.count {
+                                LogLabel.parse(it.level, it.message)
+                                    .severity == "error"
+                            }.takeIf { it > 0 }
+                                ?.let { " · $it" }.orEmpty(),
                             selected = filter == LogFilter.ERRORS,
                         ) { filterName = LogFilter.ERRORS.name }
                         LogFilterChip(
@@ -365,25 +394,84 @@ internal fun TaskLogPage(
                         ) { filterName = LogFilter.PROGRESS.name }
                     }
                     Spacer(Modifier.height(8.dp))
-                }
-                if (visible.isEmpty()) {
-                    item {
-                        Text(
-                            text = stringResource(
-                                if (incognito) {
-                                    R.string.detail_log_empty_incognito
+                    OptionTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        label = stringResource(R.string.log_filter_search),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    ) {
+                        listOf("", "app", "yt-dlp", "ffmpeg", "aria2c").forEach { item ->
+                            LogFilterChip(
+                                label = if (item.isBlank()) {
+                                    stringResource(R.string.log_filter_all)
                                 } else {
-                                    R.string.detail_log_empty
+                                    item
                                 },
-                            ),
-                            style = MaterialTheme.typography.bodyMedium,
+                                selected = source == item,
+                            ) { source = item }
+                        }
+                        LogFilterChip(
+                            label = stringResource(R.string.log_follow),
+                            selected = follow,
+                        ) { follow = !follow }
+                        LogFilterChip(
+                            label = stringResource(R.string.log_wrap),
+                            selected = wrap,
+                        ) { wrap = !wrap }
+                    }
+                    if (logs.size >= 5000) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            stringResource(R.string.log_truncated),
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                    Spacer(Modifier.height(8.dp))
+                }
+                if (visible.isEmpty()) {
+                    item {
+                        if (logs.isNotEmpty()) {
+                            EmptyState(
+                                icon = Icons.Filled.Terminal,
+                                title = stringResource(
+                                    R.string.log_filter_empty_title,
+                                ),
+                                message = stringResource(
+                                    R.string.log_filter_empty_message,
+                                ),
+                                primaryActionLabel = stringResource(
+                                    R.string.log_filter_clear,
+                                ),
+                                onPrimaryAction = {
+                                    filterName = LogFilter.ALL.name
+                                    query = ""
+                                    source = ""
+                                },
+                            )
+                        } else {
+                            EmptyState(
+                                icon = Icons.Filled.Terminal,
+                                title = stringResource(
+                                    if (incognito) {
+                                        R.string.detail_log_empty_incognito
+                                    } else {
+                                        R.string.detail_log_empty
+                                    },
+                                ),
+                                message = "",
+                            )
+                        }
+                    }
                 } else {
                     items(visible) { log ->
-                        val level = log.level.lowercase(Locale.ROOT)
-                        val color = when (level) {
+                        val label = LogLabel.parse(log.level, log.message)
+                        val color = when (label.severity) {
                             "error" -> MaterialTheme.colorScheme.error
                             "warning" -> MaterialTheme.colorScheme.tertiary
                             else -> MaterialTheme.colorScheme.onSurface
@@ -400,7 +488,8 @@ internal fun TaskLogPage(
                                         .onSurfaceVariant,
                                 )
                                 Text(
-                                    text = "  ${log.message}",
+                                    text = "  [${label.source}/${label.stage}] ${log.message}",
+                                    softWrap = wrap,
                                     style = MaterialTheme.typography.bodySmall
                                         .copy(fontFamily = FontFamily.Monospace),
                                     color = color,
@@ -422,14 +511,15 @@ private fun LogFilterChip(
     onClick: () -> Unit,
 ) {
     FilterChip(
+        border = null,
         selected = selected,
         onClick = onClick,
         label = { Text(label) },
         colors = FilterChipDefaults.filterChipColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             labelColor = MaterialTheme.colorScheme.onSurface,
-            selectedContainerColor = MaterialTheme.colorScheme.primary,
-            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+            selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+            selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
         ),
     )
 }

@@ -198,4 +198,25 @@ class ReliabilityTest {
         assertEquals(2, logWrites)
         assertEquals(2, errors)
     }
+    @Test
+    fun progressReporterFlushesThrottledLatestValue() = runTest {
+        val writes = mutableListOf<Float>()
+        val reporter = TaskProgressReporter(
+            applyProgress = { writes += it.percent },
+            applyLogs = {},
+            progressIntervalMillis = 500,
+            clock = { testScheduler.currentTime },
+            logBatchWindowMillis = 0,
+        )
+        reporter.start(this)
+        reporter.onProgress(EngineProgress(percent = 10f))
+        runCurrent()
+        reporter.onProgress(EngineProgress(percent = 40f))
+        runCurrent()
+        // No newer value arrives; the throttled one must still land.
+        testScheduler.advanceTimeBy(600)
+        runCurrent()
+        reporter.closeAndJoin()
+        assertEquals(listOf(10f, 40f), writes)
+    }
 }

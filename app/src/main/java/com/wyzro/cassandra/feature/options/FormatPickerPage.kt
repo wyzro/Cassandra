@@ -1,6 +1,5 @@
 package com.wyzro.cassandra.feature.options
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,6 +9,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -20,19 +21,16 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Badge
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.MenuDefaults
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Scaffold
@@ -42,10 +40,10 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
@@ -108,6 +106,19 @@ internal fun bestAudioBytes(metadata: MediaMetadata?): Long =
         ?.maxByOrNull { it.audioBitrateKbps }
         ?.estimatedSizeBytes ?: 0L
 
+/** Audio output estimate for the chosen container and quality. */
+internal fun audioOutputBytes(
+    metadata: MediaMetadata?,
+    options: DownloadOptions,
+): Long = metadata?.let {
+    LibraryInsights.estimateAudioBytes(
+        formats = it.formats,
+        durationSeconds = it.durationSeconds,
+        audioFormat = options.audioFormat,
+        audioQuality = options.audioQuality,
+    )
+} ?: 0L
+
 /** Size a format row represents, including merged audio when needed. */
 internal fun formatRowBytes(format: MediaFormat, metadata: MediaMetadata?): Long {
     val own = format.estimatedSizeBytes
@@ -133,7 +144,7 @@ internal fun summarySizeBytes(
     return when (options.mode) {
         DownloadMode.VIDEO ->
             LibraryInsights.estimatePresetBytes(metadata.formats, options.preset)
-        DownloadMode.AUDIO -> bestAudioBytes(metadata)
+        DownloadMode.AUDIO -> audioOutputBytes(metadata, options)
         else -> 0L
     }
 }
@@ -194,10 +205,6 @@ internal fun downloadSummary(
     val detail = buildList {
         when (options.mode) {
             DownloadMode.VIDEO -> {
-                val resolution = summaryResolution(options, metadata)
-                if (resolution.isNotBlank() && options.formatSelector.isBlank()) {
-                    add(resolution)
-                }
                 if (options.mergeOutputFormat.isNotBlank()) {
                     add(options.mergeOutputFormat.uppercase())
                 }
@@ -214,8 +221,8 @@ internal fun downloadSummary(
 }
 
 /**
- * Video / Audio / Subtitle segmented control. The selected segment is
- * the accent color with a clear outline; the rest stay tonal.
+ * Video / Audio / Subtitle segmented control. Flat tonal segments
+ * with no border; the selected segment carries the accent container.
  */
 @Composable
 internal fun ModeSegmentedControl(
@@ -252,23 +259,15 @@ internal fun ModeSegmentedControl(
                 },
                 selected = options.mode == mode,
                 colors = SegmentedButtonDefaults.colors(
-                    activeContainerColor = MaterialTheme.colorScheme.primary,
-                    activeContentColor = MaterialTheme.colorScheme.onPrimary,
-                    activeBorderColor = MaterialTheme.colorScheme.primary,
+                    activeContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    activeContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    activeBorderColor = androidx.compose.ui.graphics.Color.Transparent,
                     inactiveContainerColor =
-                        MaterialTheme.colorScheme.surfaceContainer,
+                        MaterialTheme.colorScheme.surfaceContainerHigh,
                     inactiveContentColor = MaterialTheme.colorScheme.onSurface,
-                    inactiveBorderColor = MaterialTheme.colorScheme.outline,
+                    inactiveBorderColor = androidx.compose.ui.graphics.Color.Transparent,
                 ),
-                icon = {
-                    if (options.mode == mode) {
-                        Icon(
-                            Icons.Filled.Check,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                },
+                icon = {},
                 label = {
                     Text(modeLabel(mode), maxLines = 1)
                 },
@@ -292,9 +291,9 @@ internal fun FormatSummaryRow(
     var menuExpanded by remember { mutableStateOf(false) }
     val qualityMenu = options.mode == DownloadMode.VIDEO ||
         options.mode == DownloadMode.AUDIO
-    ElevatedCard(
+    Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.elevatedCardColors(
+        colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainer,
             contentColor = MaterialTheme.colorScheme.onSurface,
         ),
@@ -309,16 +308,14 @@ internal fun FormatSummaryRow(
                 Text(
                     title,
                     style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    maxLines = 2,
                 )
                 if (detail.isNotBlank()) {
                     Text(
                         detail,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        maxLines = 2,
                     )
                 }
             }
@@ -328,11 +325,6 @@ internal fun FormatSummaryRow(
                     onClick = {
                         if (qualityMenu) menuExpanded = true else onChange()
                     },
-                    colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor =
-                            MaterialTheme.colorScheme.surfaceContainerHighest,
-                        contentColor = MaterialTheme.colorScheme.onSurface,
-                    ),
                 ) {
                     Text(stringResource(R.string.preview_change))
                 }
@@ -380,7 +372,11 @@ internal fun FormatSummaryRow(
                             QualityMenuItem(
                                 label = buildList {
                                     add(presetLabel(preset))
-                                    if (resolution.isNotBlank()) add(resolution)
+                                    if (resolution.isNotBlank() &&
+                                        resolution != presetLabel(preset)
+                                    ) {
+                                        add(resolution)
+                                    }
                                 }.joinToString(" · "),
                                 detail = if (estimate > 0) {
                                     exactSizeLabel(estimate, approximate = true)
@@ -400,9 +396,12 @@ internal fun FormatSummaryRow(
                             )
                         }
                     } else if (options.mode == DownloadMode.AUDIO) {
-                        val estimate = bestAudioBytes(metadata)
                         listOf("m4a", "mp3", "opus", "ogg", "flac", "wav", "best")
                             .forEach { format ->
+                                val estimate = audioOutputBytes(
+                                    metadata,
+                                    options.copy(audioFormat = format),
+                                )
                                 QualityMenuItem(
                                     label = stringResource(
                                         R.string.format_audio_only,
@@ -496,10 +495,10 @@ internal fun CustomizeRow(
     defaultsActiveCount: Int,
     onClick: () -> Unit,
 ) {
-    ElevatedCard(
+    Card(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.elevatedCardColors(
+        colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainer,
             contentColor = MaterialTheme.colorScheme.onSurface,
         ),
@@ -519,8 +518,8 @@ internal fun CustomizeRow(
                     if (defaultsActiveCount > 0) {
                         Spacer(Modifier.width(8.dp))
                         Badge(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                         ) {
                             Text(
                                 stringResource(
@@ -596,8 +595,7 @@ private fun FormatChoiceRow(
                     title,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = if (selected) FontWeight.SemiBold else null,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    maxLines = 2,
                 )
                 if (detail.isNotBlank()) {
                     Text(
@@ -646,7 +644,7 @@ internal fun FormatPickerPage(
     onClose: () -> Unit,
     downloadButton: @Composable () -> Unit,
 ) {
-    BackHandler { onBack() }
+    com.wyzro.cassandra.ui.PredictiveBack { onBack() }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
@@ -660,14 +658,6 @@ internal fun FormatPickerPage(
                         )
                     }
                 },
-                actions = {
-                    IconButton(onClick = onClose) {
-                        Icon(
-                            Icons.Filled.Close,
-                            contentDescription = stringResource(R.string.preview_close),
-                        )
-                    }
-                },
             )
         },
         bottomBar = {
@@ -675,6 +665,7 @@ internal fun FormatPickerPage(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .navigationBarsPadding()
                         .padding(horizontal = 20.dp, vertical = 12.dp),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -703,7 +694,7 @@ internal fun FormatPickerPage(
                     .orEmpty()
             }
             LazyColumn(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().imePadding(),
                 contentPadding = PaddingValues(
                     horizontal = layout.pagePadding,
                     vertical = 8.dp,
@@ -750,8 +741,7 @@ internal fun FormatPickerPage(
                                     style = MaterialTheme.typography.bodyMedium,
                                     color =
                                         MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
+                                    maxLines = 2,
                                 )
                             }
                         }
@@ -823,10 +813,17 @@ internal fun FormatPickerPage(
                     FormatChoiceRow(
                         title = buildList {
                             add(presetLabel(preset))
-                            if (resolution.isNotBlank()) add(resolution)
-                            if (options.mergeOutputFormat.isNotBlank()) {
-                    add(options.mergeOutputFormat.uppercase())
-                }
+                            if (resolution.isNotBlank() &&
+                                resolution != presetLabel(preset)
+                            ) {
+                                add(resolution)
+                            }
+                            val container = options.mergeOutputFormat.uppercase()
+                            if (container.isNotBlank() &&
+                                !presetLabel(preset).contains(container, ignoreCase = true)
+                            ) {
+                                add(container)
+                            }
                         }.joinToString(" · "),
                         detail = exactSizeLabel(estimate, approximate = true),
                         technicalId = "",
@@ -924,10 +921,7 @@ internal fun FormatPickerPage(
                                     )
                                 }
                             }.joinToString(" · "),
-                            technicalId = stringResource(
-                                R.string.format_id,
-                                format.formatId,
-                            ),
+                            technicalId = "",
                             selected = options.mode == DownloadMode.AUDIO &&
                                 options.formatSelector == format.formatId,
                             onClick = {
@@ -1009,10 +1003,7 @@ internal fun FormatPickerPage(
                                     add(format.dynamicRange)
                                 }
                             }.joinToString(" · "),
-                            technicalId = stringResource(
-                                R.string.format_id,
-                                format.formatId,
-                            ),
+                            technicalId = "",
                             selected = options.mode == DownloadMode.VIDEO &&
                                 options.formatSelector == selector,
                             onClick = {

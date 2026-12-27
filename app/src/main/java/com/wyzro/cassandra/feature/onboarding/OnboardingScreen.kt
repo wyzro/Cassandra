@@ -4,7 +4,6 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -16,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -67,7 +68,7 @@ fun OnboardingScreen(
 ) {
     val context = LocalContext.current
     var step by rememberSaveable { mutableIntStateOf(STEP_DESTINATION) }
-    BackHandler(enabled = step > STEP_DESTINATION) { step -= 1 }
+    com.wyzro.cassandra.ui.PredictiveBack(enabled = step > STEP_DESTINATION) { step -= 1 }
     var enginePrepareRequested by rememberSaveable { mutableStateOf(false) }
     // "granted", "denied", or "" before the user decides. On Android
     // versions without a notification permission it starts granted.
@@ -108,11 +109,13 @@ fun OnboardingScreen(
     }
 
     Scaffold { padding ->
+        com.wyzro.cassandra.ui.AdaptivePage(
+            modifier = Modifier.padding(padding),
+        ) { layout ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
-                .padding(horizontal = 24.dp, vertical = 16.dp),
+                .padding(horizontal = layout.pagePadding, vertical = 16.dp),
         ) {
             Row(modifier = Modifier.fillMaxWidth()) {
                 Text(
@@ -133,6 +136,8 @@ fun OnboardingScreen(
             LinearProgressIndicator(
                 progress = { (step + 1).toFloat() / STEP_COUNT },
                 modifier = Modifier.fillMaxWidth(),
+                gapSize = 0.dp,
+                drawStopIndicator = {},
             )
             Column(
                 modifier = Modifier
@@ -259,6 +264,13 @@ fun OnboardingScreen(
                             },
                             enabled = !enginePrepareRequested,
                         ) {
+                            if (enginePrepareRequested) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp,
+                                )
+                                Spacer(Modifier.width(8.dp))
+                            }
                             Text(
                                 stringResource(
                                     if (enginePrepareRequested) {
@@ -301,6 +313,7 @@ fun OnboardingScreen(
                     )
                 }
             }
+        }
         }
     }
 }

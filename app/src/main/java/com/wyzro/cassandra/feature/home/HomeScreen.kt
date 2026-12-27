@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -31,10 +33,10 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -101,18 +103,18 @@ import com.wyzro.cassandra.feature.options.DownloadOptionsSaver
 import com.wyzro.cassandra.ui.AccentIconButton
 import com.wyzro.cassandra.ui.AdaptivePage
 import com.wyzro.cassandra.ui.DropdownField
+import com.wyzro.cassandra.ui.EmptyState
 import com.wyzro.cassandra.ui.MediaThumbnail
 import com.wyzro.cassandra.ui.OptionTextField
 import com.wyzro.cassandra.ui.PageTopBar
 import com.wyzro.cassandra.ui.SectionTitle
-import com.wyzro.cassandra.ui.SkeletonList
+import com.wyzro.cassandra.ui.LoadingState
 import com.wyzro.cassandra.ui.StockSearchField
 import com.wyzro.cassandra.ui.downloadStatusLabel
 import com.wyzro.cassandra.ui.icons.filled.ContentPaste
 import com.wyzro.cassandra.ui.icons.filled.Download
 import com.wyzro.cassandra.ui.icons.filled.ErrorOutline
 import com.wyzro.cassandra.ui.icons.filled.FileUpload
-import com.wyzro.cassandra.ui.icons.filled.History
 import com.wyzro.cassandra.ui.icons.filled.Link
 import kotlinx.coroutines.launch
 
@@ -305,6 +307,8 @@ fun HomeScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     var dismissedClipboardUrl by rememberSaveable { mutableStateOf<String?>(null) }
+    val effectiveReduceMotion = com.wyzro.cassandra.ui
+        .rememberEffectiveReduceMotion(settings.reduceMotion)
     Scaffold(
         topBar = {
             HomeTopBar(
@@ -322,6 +326,7 @@ fun HomeScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .navigationBarsPadding()
                         .padding(horizontal = 16.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -355,7 +360,7 @@ fun HomeScreen(
     Box(modifier = Modifier.fillMaxSize().padding(padding)) {
     AdaptivePage { layout ->
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().imePadding(),
         contentPadding = PaddingValues(
             horizontal = layout.pagePadding,
             vertical = if (layout.isLandscape && layout.isCompact) 12.dp else 16.dp,
@@ -386,7 +391,7 @@ fun HomeScreen(
         }
 
         homeProbeSection(
-            reduceMotion = settings.reduceMotion,
+            reduceMotion = effectiveReduceMotion,
             probeState = probeState,
             options = options,
             actions = actions,
@@ -413,6 +418,7 @@ fun HomeScreen(
         hostState = snackbarHostState,
         modifier = Modifier
             .align(Alignment.BottomCenter)
+            .imePadding()
             .padding(horizontal = 16.dp, vertical = 16.dp),
     ) { data ->
         androidx.compose.material3.Snackbar(snackbarData = data)
@@ -422,7 +428,7 @@ fun HomeScreen(
 
     HomePreviewSheet(
         settings = settings,
-        reduceMotion = settings.reduceMotion,
+        reduceMotion = effectiveReduceMotion,
         probeState = probeState,
         cookieProfiles = cookieProfiles,
         templates = templates,
@@ -554,35 +560,32 @@ internal fun HomeTopBar(
 ) {
     PageTopBar(
         title = stringResource(R.string.app_name),
-        navigationIcon = {
-            if (showNavigationActions) {
-                AccentIconButton(onClick = onOpenSettings) {
-                    Icon(
-                        Icons.Filled.Settings,
-                        contentDescription = stringResource(R.string.nav_settings),
-                    )
-                }
-            }
-        },
         actions = {
             if (showNavigationActions) {
                 AccentIconButton(onClick = onOpenDownloads) {
                     BadgedBox(
                         badge = {
                             if (activeCount > 0) {
-                                Badge {
+                                Badge(
+                                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                ) {
                                     Text(activeCount.coerceAtMost(99).toString())
                                 }
                             }
                         },
                     ) {
                         Icon(
-                            Icons.Filled.History,
-                            contentDescription = stringResource(
-                                R.string.downloads_tab_history,
-                            ),
+                            Icons.Filled.Download,
+                            contentDescription = stringResource(R.string.nav_downloads),
                         )
                     }
+                }
+                AccentIconButton(onClick = onOpenSettings) {
+                    Icon(
+                        Icons.Filled.Settings,
+                        contentDescription = stringResource(R.string.nav_settings),
+                    )
                 }
             }
         },
@@ -631,13 +634,15 @@ internal fun HomeInputSection(
                         Icon(Icons.Filled.Search, contentDescription = null)
                     },
                     trailingIcon = {
-                        IconButton(onClick = { overflowExpanded = true }) {
-                            Icon(
-                                Icons.Filled.MoreVert,
-                                contentDescription = stringResource(
-                                    R.string.home_more_actions,
-                                ),
-                            )
+                        Row {
+                            IconButton(onClick = { overflowExpanded = true }) {
+                                Icon(
+                                    Icons.Filled.MoreVert,
+                                    contentDescription = stringResource(
+                                        R.string.home_more_actions,
+                                    ),
+                                )
+                            }
                         }
                     },
                 )
@@ -932,33 +937,15 @@ internal fun LazyListScope.homeProbeSection(
 ) {
     when (val state = probeState) {
         is ProbeState.Analyzing -> if (state.previewEntry == null) item {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        stringResource(R.string.analyzing_link),
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.weight(1f),
-                        maxLines = 1,
-                    )
-                    TextButton(onClick = actions.cancelProbe,
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                    ) {
-                        Text(stringResource(R.string.cancel), maxLines = 1)
-                    }
-                }
-                Text(
-                    Urls.displayHost(state.url).ifBlank { state.url },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.height(12.dp))
-                SkeletonList(rows = 1, reduceMotion = reduceMotion)
-            }
+            LoadingState(
+                title = stringResource(R.string.analyzing_link),
+                detail = Urls.displayHost(state.url).ifBlank { state.url } +
+                    " · " + stringResource(R.string.analyzing_detail),
+                rows = 0,
+                reduceMotion = reduceMotion,
+                cancelLabel = stringResource(R.string.cancel),
+                onCancel = actions.cancelProbe,
+            )
         }
         is ProbeState.Failed -> if (state.previewEntry == null) item {
             Column(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
@@ -1048,6 +1035,8 @@ internal fun LazyListScope.homeActiveTasksSection(
                 LinearProgressIndicator(
                     progress = { task.progressPercent.coerceIn(0f, 100f) / 100f },
                     modifier = Modifier.fillMaxWidth(),
+                    gapSize = 0.dp,
+                    drawStopIndicator = {},
                 )
             }
             Spacer(Modifier.height(12.dp))
@@ -1067,6 +1056,15 @@ internal fun LazyListScope.homeRecentTasksSection(
     recentTasks: List<TaskSummary>,
     onOpenTask: (String) -> Unit,
 ) {
+    if (recentTasks.isEmpty()) {
+        item {
+            EmptyState(
+                icon = Icons.Filled.Download,
+                title = stringResource(R.string.home_empty_title),
+                message = stringResource(R.string.home_empty_message),
+            )
+        }
+    }
     if (recentTasks.isNotEmpty()) {
         item { SectionTitle(stringResource(R.string.recent)) }
         items(recentTasks, key = { it.id }) { task ->
@@ -1105,9 +1103,36 @@ internal fun LazyListScope.homeRecentTasksSection(
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            downloadStatusLabel(task.status),
+                            buildList {
+                                add(downloadStatusLabel(task.status))
+                                if (task.outputSizeBytes > 0) {
+                                    add(
+                                        com.wyzro.cassandra.core.util
+                                            .Formatting
+                                            .bytes(task.outputSizeBytes),
+                                    )
+                                }
+                                if (task.extractor.isNotBlank()) {
+                                    add(
+                                        com.wyzro.cassandra.ui
+                                            .extractorDisplayName(
+                                                task.extractor,
+                                            ),
+                                    )
+                                }
+                            }.joinToString(" · "),
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = if (
+                                task.status ==
+                                com.wyzro.cassandra.core.model
+                                    .TaskStatus.FAILED
+                            ) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
@@ -1202,9 +1227,9 @@ internal fun HomePreviewSheet(
                         )
                     }
                 }
-                ElevatedCard(
+                Card(
                     modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.elevatedCardColors(
+                    colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainer,
                         contentColor = MaterialTheme.colorScheme.onSurface,
                     ),
@@ -1216,7 +1241,7 @@ internal fun HomePreviewSheet(
                     if (entry.thumbnailUrl.isNotBlank()) {
                         MediaThumbnail(
                             url = entry.thumbnailUrl,
-                            contentDescription = entry.title,
+                            contentDescription = null,
                             modifier = Modifier.size(width = 128.dp, height = 76.dp),
                         )
                         Spacer(Modifier.width(14.dp))
@@ -1274,23 +1299,14 @@ internal fun HomePreviewSheet(
                         }
                     }
                 } else {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            stringResource(R.string.analyzing_link),
-                            style = MaterialTheme.typography.titleMedium,
-                            modifier = Modifier.weight(1f),
-                            maxLines = 1,
-                        )
-                        TextButton(onClick = actions.cancelProbe,
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                        ) {
-                            Text(stringResource(R.string.cancel), maxLines = 1)
-                        }
-                    }
-                    SkeletonList(rows = 1, reduceMotion = reduceMotion)
+                    LoadingState(
+                        title = stringResource(R.string.analyzing_link),
+                        detail = stringResource(R.string.analyzing_detail),
+                        rows = 0,
+                        reduceMotion = reduceMotion,
+                        cancelLabel = stringResource(R.string.cancel),
+                        onCancel = actions.cancelProbe,
+                    )
                 }
                 Spacer(Modifier.height(12.dp))
             }

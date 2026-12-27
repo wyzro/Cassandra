@@ -289,6 +289,7 @@ class FakeTaskRepository(
         flowOf(logs[taskId].orEmpty())
 
     override suspend fun protectedTaskIds(): Set<String> = emptySet()
+    override suspend fun verifyStoredOutputs() = Unit
 
     override suspend fun provenanceJson(taskId: String): String = "{}"
 
@@ -449,6 +450,10 @@ class FakeMessageSink : MessageSink {
 
     override fun showRes(resId: Int, vararg args: Any) {
         shown += "res-$resId"
+    }
+
+    override fun showPlural(resId: Int, quantity: Int, vararg args: Any) {
+        shown += "plural-$resId-$quantity"
     }
 }
 

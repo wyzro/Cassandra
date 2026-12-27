@@ -68,6 +68,8 @@ interface TaskRepository {
     fun observeTask(taskId: String): Flow<TaskDetailUi?>
     fun observeLogs(taskId: String): Flow<List<TaskLogUi>>
     suspend fun protectedTaskIds(): Set<String>
+    /** Bounded disk reconciliation for storage accounting. */
+    suspend fun verifyStoredOutputs()
     suspend fun provenanceJson(taskId: String): String
     suspend fun clearHistory()
     suspend fun clearLogs()
@@ -211,6 +213,8 @@ interface DownloadGateway {
 /** Platform operations feature state needs, without an Application cast. */
 interface PlatformActions {
     fun string(resId: Int, vararg args: Any): String
+    fun quantityString(resId: Int, quantity: Int, vararg args: Any): String =
+        string(resId, *args)
     fun isMeteredNetwork(): Boolean
     fun scheduleDownload(scheduledAtMillis: Long, wifiOnly: Boolean, chargingOnly: Boolean)
     fun cancelScheduledDownload() = Unit

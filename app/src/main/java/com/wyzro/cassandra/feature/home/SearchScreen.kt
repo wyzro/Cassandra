@@ -4,7 +4,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
-import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -99,10 +98,12 @@ fun SearchScreen(
             providerName = settings.lastSearchSource
         }
     }
+    val effectiveReduceMotion =
+        com.wyzro.cassandra.ui.rememberEffectiveReduceMotion(settings.reduceMotion)
     val focusRequester = remember { FocusRequester() }
-    var contentVisible by remember { mutableStateOf(settings.reduceMotion) }
-    LaunchedEffect(settings.reduceMotion) {
-        if (settings.reduceMotion) {
+    var contentVisible by remember { mutableStateOf(effectiveReduceMotion) }
+    LaunchedEffect(effectiveReduceMotion) {
+        if (effectiveReduceMotion) {
             contentVisible = true
         } else {
             delay(80)
@@ -147,7 +148,7 @@ fun SearchScreen(
                 SearchInputRow(
                     query = query,
                     isBulk = isBulk,
-                    reduceMotion = settings.reduceMotion,
+                    reduceMotion = effectiveReduceMotion,
                     focusRequester = focusRequester,
                     onBack = onBack,
                     onQueryChange = { query = it },
@@ -160,7 +161,7 @@ fun SearchScreen(
                 )
                 AnimatedVisibility(
                     visible = contentVisible,
-                    enter = if (settings.reduceMotion) {
+                    enter = if (effectiveReduceMotion) {
                         fadeIn(animationSpec = tween(durationMillis = 0))
                     } else {
                         fadeIn(
@@ -169,14 +170,7 @@ fun SearchScreen(
                                 delayMillis = 40,
                                 easing = FastOutSlowInEasing,
                             ),
-                        ) + slideInVertically(
-                            initialOffsetY = { it / 12 },
-                            animationSpec = tween(
-                                durationMillis = 260,
-                                delayMillis = 40,
-                                easing = FastOutSlowInEasing,
-                            ),
-                        )
+)
                     },
                     modifier = Modifier.weight(1f),
                 ) {
@@ -233,7 +227,8 @@ fun SearchScreen(
                                 },
                             )
                             is SearchState.Searching -> searchSearchingSection(
-                                reduceMotion = settings.reduceMotion,
+                                state = state,
+                                reduceMotion = effectiveReduceMotion,
                                 onCancelSearch = actions.cancelSearch,
                             )
                             is SearchState.Failed -> searchFailedSection(
@@ -262,7 +257,7 @@ fun SearchScreen(
 
     HomePreviewSheet(
         settings = settings,
-        reduceMotion = settings.reduceMotion,
+        reduceMotion = effectiveReduceMotion,
         probeState = probeState,
         cookieProfiles = cookieProfiles,
         templates = templates,

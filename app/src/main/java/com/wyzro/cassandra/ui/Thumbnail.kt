@@ -48,6 +48,7 @@ fun MediaThumbnail(
                 ?.let { File(it) }
                 ?.takeIf { it.isFile }
         }
+        val reduceMotion = LocalReduceMotion.current
         val useLocal = localFile != null && (url.isBlank() || remoteFailed)
         if (url.isNotBlank() || useLocal) {
             val context = LocalContext.current
@@ -68,6 +69,7 @@ fun MediaThumbnail(
                 displayUrl,
                 localFile,
                 useLocal,
+                reduceMotion,
                 targetWidth,
                 targetHeight,
             ) {
@@ -91,7 +93,7 @@ fun MediaThumbnail(
                         },
                     )
                     .allowRgb565(true)
-                    .crossfade(false)
+                    .crossfade(if (reduceMotion) 0 else 200)
                     .build()
             }
             AsyncImage(

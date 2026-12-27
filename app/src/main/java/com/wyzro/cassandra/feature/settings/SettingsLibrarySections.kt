@@ -3,29 +3,38 @@ package com.wyzro.cassandra.feature.settings
 import android.net.Uri
 import androidx.activity.compose.ManagedActivityResultLauncher
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -37,11 +46,9 @@ import com.wyzro.cassandra.core.util.Formatting
 import com.wyzro.cassandra.ui.EmptyState
 import com.wyzro.cassandra.ui.FeatureInfoRow
 import com.wyzro.cassandra.ui.SectionTitle
-import com.wyzro.cassandra.ui.SettingActions
 import com.wyzro.cassandra.ui.SettingDivider
 import com.wyzro.cassandra.ui.SettingListRow
 import com.wyzro.cassandra.ui.SettingRow
-import com.wyzro.cassandra.ui.StatusChip
 import com.wyzro.cassandra.ui.icons.filled.Archive
 import com.wyzro.cassandra.ui.icons.filled.CleaningServices
 import com.wyzro.cassandra.ui.icons.filled.ContentCopy
@@ -49,6 +56,7 @@ import com.wyzro.cassandra.ui.icons.filled.FileDownload
 import com.wyzro.cassandra.ui.icons.filled.FileUpload
 import com.wyzro.cassandra.ui.icons.filled.History
 import com.wyzro.cassandra.ui.icons.filled.Schedule
+import com.wyzro.cassandra.ui.icons.filled.Storage
 import com.wyzro.cassandra.ui.icons.filled.Terminal
 
 /** 40dp tonal icon button that carries a section header's single action. */
@@ -228,11 +236,9 @@ private fun ObservedSourceEntry(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                StatusChip(
-                    text = if (source.enabled) "Enabled" else "Paused",
-                )
                 Text(
                     buildList {
+                        add(if (source.enabled) "Enabled" else "Paused")
                         add("every ${source.intervalMinutes / 60} hours")
                         if (source.wifiOnly) add("Wi-Fi only")
                         if (source.chargingOnly) add("charging only")
@@ -262,6 +268,23 @@ private fun ObservedSourceEntry(
     }
 }
 
+/** One storage breakdown line: label and value, aligned under the total. */
+@Composable
+private fun StorageStatRow(label: String, value: String) {
+    SettingListRow(
+        title = label,
+        leading = { Box(Modifier.size(40.dp)) },
+        trailing = {
+            Text(
+                value,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+            )
+        },
+    )
+}
+
 @Composable
 internal fun SettingsStorageSection(
     storageBudgetGb: Int,
@@ -276,138 +299,282 @@ internal fun SettingsStorageSection(
     val downloaded = insights.downloadedBytes
     val queueEstimate = insights.queuedEstimateBytes
     val reclaimable = insights.reclaimableBytes
+    val partial = insights.partialBytes
     val retention = insights.retentionCandidates
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        SectionTitle(stringResource(R.string.storage_title))
+    var showRetentionConfirm by remember { mutableStateOf(false) }
+    var showMissingConfirm by remember { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        SectionTitle(stringResource(R.string.storage_usage))
         Column(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                StorageStat(
-                    label = stringResource(R.string.storage_downloaded),
-                    value = if (downloaded == 0L) "0 B" else Formatting.bytes(downloaded),
-                    modifier = Modifier.weight(1f),
-                )
-                StorageStat(
-                    label = stringResource(R.string.storage_queue_estimate),
-                    value = if (queueEstimate == 0L) "0 B" else Formatting.bytes(queueEstimate),
-                    modifier = Modifier.weight(1f),
-                )
-                StorageStat(
-                    label = stringResource(R.string.storage_reclaim),
-                    value = if (reclaimable == 0L) "0 B" else Formatting.bytes(reclaimable),
-                    modifier = Modifier.weight(1f),
+            val kept = (downloaded - reclaimable).coerceAtLeast(0)
+            val total = downloaded + partial + queueEstimate
+            SettingRow(
+                icon = Icons.Filled.Storage,
+                title = stringResource(R.string.storage_total),
+                subtitle = if (total == 0L) {
+                    stringResource(R.string.storage_empty)
+                } else {
+                    ""
+                },
+                value = if (total == 0L) "0 B" else Formatting.bytes(total),
+                chevron = false,
+            )
+            if (kept > 0) {
+                StorageStatRow(
+                    stringResource(R.string.storage_kept),
+                    Formatting.bytes(kept),
                 )
             }
-            if (storageBudgetGb > 0) {
-                val budgetBytes = storageBudgetGb * 1024L * 1024L * 1024L
-                Column(
-                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
-                ) {
+            if (reclaimable > 0) {
+                StorageStatRow(
+                    stringResource(R.string.storage_reclaim) +
+                        if (duplicateGroups.isNotEmpty()) {
+                            " · " + duplicateGroups.size + " " +
+                                stringResource(R.string.storage_groups)
+                        } else {
+                            ""
+                        },
+                    Formatting.bytes(reclaimable),
+                )
+            }
+            if (partial > 0) {
+                StorageStatRow(
+                    stringResource(R.string.storage_partial),
+                    Formatting.bytes(partial),
+                )
+            }
+            if (queueEstimate > 0) {
+                StorageStatRow(
+                    stringResource(R.string.storage_queue_estimate),
+                    "~" + Formatting.bytes(queueEstimate),
+                )
+            }
+        }
+        if (
+            insights.queuedUnknownCount > 0 ||
+            insights.missingIds.isNotEmpty() ||
+            storageBudgetGb > 0
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                if (insights.queuedUnknownCount > 0) {
                     Text(
-                        stringResource(
-                            R.string.storage_budget_value,
-                            Formatting.bytes(downloaded),
-                            Formatting.bytes(budgetBytes),
+                        androidx.compose.ui.res.pluralStringResource(
+                            R.plurals.storage_unknown_sizes,
+                            insights.queuedUnknownCount,
+                            insights.queuedUnknownCount,
                         ),
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Spacer(Modifier.height(8.dp))
-                    LinearProgressIndicator(
-                        progress = {
-                            (downloaded.toFloat() / budgetBytes.toFloat()).coerceIn(0f, 1f)
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        gapSize = 0.dp,
-                        drawStopIndicator = {},
+                }
+                if (insights.missingIds.isNotEmpty()) {
+                    Text(
+                        androidx.compose.ui.res.pluralStringResource(
+                            R.plurals.storage_missing_files,
+                            insights.missingIds.size,
+                            insights.missingIds.size,
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
                     )
+                    FilledTonalButton(
+                        onClick = { showMissingConfirm = true },
+                    ) {
+                        Text(
+                            stringResource(
+                                R.string.storage_remove_missing_history,
+                            ),
+                            maxLines = 1,
+                        )
+                    }
+                }
+                if (storageBudgetGb > 0) {
+                    val budgetBytes =
+                        storageBudgetGb * 1024L * 1024L * 1024L
+                    val usedBytes = downloaded + partial + queueEstimate
+                    val fraction = (
+                        usedBytes.toFloat() / budgetBytes.toFloat()
+                        ).coerceIn(0f, 1f)
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            stringResource(
+                                R.string.storage_budget_value,
+                                Formatting.bytes(usedBytes),
+                                Formatting.bytes(budgetBytes),
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (usedBytes > budgetBytes) {
+                            Text(
+                                stringResource(
+                                    R.string.storage_budget_over,
+                                    Formatting.bytes(usedBytes - budgetBytes),
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                        LinearProgressIndicator(
+                            progress = { fraction },
+                            modifier = Modifier.fillMaxWidth().height(8.dp),
+                            gapSize = 0.dp,
+                            drawStopIndicator = {},
+                        )
+                    }
                 }
             }
         }
         if (duplicateGroups.isNotEmpty()) {
             SectionTitle(
                 stringResource(R.string.duplicates_title),
-                subtitle = stringResource(
-                    R.string.duplicates_body,
+                subtitle = androidx.compose.ui.res.pluralStringResource(
+                    R.plurals.duplicates_body,
+                    duplicateGroups.size,
                     duplicateGroups.size,
                     Formatting.bytes(reclaimable),
                 ),
             )
             Column(modifier = Modifier.fillMaxWidth()) {
-                FeatureInfoRow(
-                    title = stringResource(R.string.info_duplicates_title),
-                    body = stringResource(R.string.info_duplicates_body),
+                SettingRow(
+                    icon = Icons.Filled.History,
+                    title = stringResource(R.string.duplicates_history_only),
+                    chevron = false,
+                    onClick = {
+                        duplicateGroups.forEach { group ->
+                            group.removable.forEach {
+                                actions.remove(it.id, false)
+                            }
+                        }
+                    },
                 )
-                duplicateGroups.take(5).forEachIndexed { index, group ->
-                    if (index > 0) SettingDivider()
-                    SettingListRow(
-                        icon = Icons.Filled.ContentCopy,
-                        title = group.keep.title,
-                        subtitle = "${group.tasks.size} copies · ${Formatting.bytes(group.reclaimableBytes)}",
-                        trailing = {},
-                    )
-                }
-                SettingActions {
-                    action { modifier ->
-                        FilledTonalButton(
-                            onClick = {
-                                duplicateGroups.forEach { group ->
-                                    group.removable.forEach {
-                                        actions.remove(it.id, false)
-                                    }
-                                }
-                            },
-                            modifier = modifier,
-                        ) {
-                            Text(stringResource(R.string.duplicates_keep_best), maxLines = 1)
-                        }
-                    }
-                    action { modifier ->
-                        FilledTonalButton(
-                            onClick = onShowDeleteDuplicates,
-                            modifier = modifier,
-                        ) {
-                            Text(stringResource(R.string.duplicates_delete_others), maxLines = 1)
-                        }
-                    }
-                }
+                SettingRow(
+                    icon = Icons.Filled.Delete,
+                    title = stringResource(R.string.duplicates_delete_others),
+                    chevron = false,
+                    onClick = onShowDeleteDuplicates,
+                )
             }
         }
-        Column(modifier = Modifier.fillMaxWidth()) {
-            SettingActions {
-                action { modifier ->
-                    FilledTonalButton(
+        if (insights.failedIds.isNotEmpty() || retention.isNotEmpty()) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                if (insights.failedIds.isNotEmpty()) {
+                    SettingRow(
+                        icon = Icons.Filled.History,
+                        title = stringResource(R.string.storage_cleanup_failed),
+                        value = insights.failedIds.size.toString(),
+                        chevron = false,
                         onClick = {
-                            insights.failedIds.forEach { actions.remove(it, false) }
+                            insights.failedIds.forEach {
+                                actions.remove(it, false)
+                            }
                         },
-                        modifier = modifier,
-                    ) {
-                        Text(stringResource(R.string.storage_cleanup_failed), maxLines = 1)
-                    }
+                    )
                 }
-                action { modifier ->
-                    FilledTonalButton(
-                        onClick = {
-                            retention.forEach { actions.remove(it.id, false) }
-                        },
-                        enabled = retention.isNotEmpty(),
-                        modifier = modifier,
-                    ) {
-                        Text(
-                            stringResource(R.string.storage_apply_retention) +
-                                if (retention.isNotEmpty()) " (${retention.size})" else "",
-                            maxLines = 1,
-                        )
-                    }
+                if (retention.isNotEmpty()) {
+                    SettingRow(
+                        icon = Icons.Filled.Delete,
+                        title = stringResource(R.string.storage_apply_retention),
+                        value = retention.size.toString() + " · " +
+                            Formatting.bytes(
+                                retention.sumOf {
+                                    it.outputSizeBytes + it.sidecarBytes
+                                },
+                            ),
+                        chevron = false,
+                        onClick = { showRetentionConfirm = true },
+                    )
                 }
             }
         }
     }
+    if (showMissingConfirm) {
+        AlertDialog(
+            onDismissRequest = { showMissingConfirm = false },
+            title = {
+                Text(
+                    stringResource(
+                        R.string.storage_remove_missing_history,
+                    ),
+                )
+            },
+            text = {
+                Text(
+                    androidx.compose.ui.res.pluralStringResource(
+                        R.plurals.storage_missing_files,
+                        insights.missingIds.size,
+                        insights.missingIds.size,
+                    ),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showMissingConfirm = false
+                        insights.missingIds.forEach {
+                            actions.remove(it, true)
+                        }
+                    },
+                ) {
+                    Text(
+                        stringResource(
+                            R.string.storage_remove_missing_history,
+                        ),
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showMissingConfirm = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
+    }
+    if (showRetentionConfirm) {
+        AlertDialog(
+            onDismissRequest = { showRetentionConfirm = false },
+            title = {
+                Text(stringResource(R.string.retention_confirm_title))
+            },
+            text = {
+                Text(
+                    androidx.compose.ui.res.pluralStringResource(
+                        R.plurals.retention_confirm_body,
+                        retention.size,
+                        retention.size,
+                        Formatting.bytes(
+                            retention.sumOf {
+                                it.outputSizeBytes + it.sidecarBytes
+                            },
+                        ),
+                    ),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showRetentionConfirm = false
+                        retention.forEach { actions.remove(it.id, true) }
+                    },
+                ) {
+                    Text(stringResource(R.string.storage_apply_retention))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRetentionConfirm = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
+    }
 }
+
+
 
 @Composable
 internal fun SettingsBackupSection(
@@ -415,12 +582,16 @@ internal fun SettingsBackupSection(
     backupImportLauncher: ManagedActivityResultLauncher<Array<String>, Uri?>,
     actions: SettingsActions,
 ) {
-    SectionTitle(stringResource(R.string.settings_section_backup))
     Column(modifier = Modifier.fillMaxWidth()) {
         SettingRow(
-            icon = Icons.Filled.FileDownload,
+            icon = Icons.Filled.FileUpload,
             title = stringResource(R.string.ui_export_backup),
-            subtitle = stringResource(R.string.ui_settings_templates_and_observed_sources_cookies),
+            subtitle = listOf(
+                stringResource(R.string.backup_includes_settings),
+                stringResource(R.string.backup_includes_templates),
+                stringResource(R.string.backup_includes_sources),
+            ).joinToString(" · "),
+            chevron = false,
             onClick = {
                 actions.prepareBackupExport {
                     backupExportLauncher.launch("cassandra-backup.json")
@@ -428,8 +599,9 @@ internal fun SettingsBackupSection(
             },
         )
         SettingRow(
-            icon = Icons.Filled.FileUpload,
+            icon = Icons.Filled.FileDownload,
             title = stringResource(R.string.ui_restore_backup),
+            chevron = false,
             onClick = {
                 backupImportLauncher.launch(
                     arrayOf("application/json", "text/plain", "text/*"),

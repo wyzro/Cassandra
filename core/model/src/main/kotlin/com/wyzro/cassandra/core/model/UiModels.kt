@@ -28,6 +28,12 @@ data class TaskSummary(
     val outputName: String = "",
     val outputMimeType: String = "",
     val outputSizeBytes: Long = 0,
+    val sidecarBytes: Long = 0,
+    val estimatedBytes: Long = 0,
+    val partialBytes: Long = 0,
+    val outputMissing: Boolean = false,
+    val downloadMode: String = "",
+    val formatKey: String = "",
     val errorKind: ErrorKind = ErrorKind.NONE,
     val errorMessage: String = "",
     val scheduledAtMillis: Long = 0,
@@ -115,12 +121,22 @@ data class TaskListCounts(
     val history: Int = 0,
     val completed: Int = 0,
     val failed: Int = 0,
+    /** Exact saved bytes for visible (non-incognito) history. */
+    val historySavedBytes: Long = 0,
 )
 
 /** Exact storage byte totals over every task. */
 data class StorageTotals(
     val downloadedBytes: Long = 0,
     val queuedEstimateBytes: Long = 0,
+    /** Bytes already on disk for paused or running downloads. */
+    val partialBytes: Long = 0,
+    /** Queued tasks whose size is neither known nor estimated. */
+    val queuedUnknownCount: Int = 0,
+    /** Completed tasks whose published file no longer exists. */
+    val missingCount: Int = 0,
+    /** Sidecars left behind by missing primary files. */
+    val missingSidecarBytes: Long = 0,
 )
 
 /** Completed-task fields storage accounting needs, nothing more. */
@@ -132,6 +148,10 @@ data class StorageCompletedRow(
     val mediaId: String = "",
     val outputSizeBytes: Long = 0,
     val completedAtMillis: Long = 0,
+    val sidecarBytes: Long = 0,
+    val specJson: String = "",
+    val incognito: Boolean = false,
+    val outputMissing: Boolean = false,
 )
 
 /**
@@ -143,6 +163,8 @@ data class StorageProjection(
     val duplicateCandidates: List<StorageCompletedRow> = emptyList(),
     val failedIds: List<String> = emptyList(),
     val completedRows: List<StorageCompletedRow> = emptyList(),
+    val missingIds: List<String> = emptyList(),
+    val visibleFailedIds: List<String> = emptyList(),
 )
 
 /** Task detail for the UI: decoded specification, no storage internals. */

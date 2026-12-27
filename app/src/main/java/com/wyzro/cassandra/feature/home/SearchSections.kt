@@ -22,7 +22,8 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
-import androidx.compose.material3.ElevatedFilterChip
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -55,7 +56,7 @@ import com.wyzro.cassandra.ui.EmptyState
 import com.wyzro.cassandra.ui.MediaThumbnail
 import com.wyzro.cassandra.ui.OptionTextField
 import com.wyzro.cassandra.ui.SectionTitle
-import com.wyzro.cassandra.ui.SkeletonList
+import com.wyzro.cassandra.ui.LoadingState
 import com.wyzro.cassandra.ui.StockSearchField
 import com.wyzro.cassandra.ui.icons.filled.ContentPaste
 import com.wyzro.cassandra.ui.icons.filled.Download
@@ -396,27 +397,19 @@ internal fun LazyListScope.searchIdleSection(
 }
 
 internal fun LazyListScope.searchSearchingSection(
+    state: SearchState.Searching,
     reduceMotion: Boolean,
     onCancelSearch: () -> Unit,
 ) {
     item {
-        Column {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    stringResource(R.string.search_searching),
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.weight(1f),
-                )
-                TextButton(onClick = onCancelSearch) {
-                    Text(stringResource(R.string.cancel))
-                }
-            }
-            Spacer(Modifier.height(12.dp))
-            SkeletonList(rows = 4, reduceMotion = reduceMotion)
-        }
+        LoadingState(
+            title = stringResource(R.string.search_searching),
+            detail = "${state.source.label} · ${state.query}",
+            rows = 4,
+            reduceMotion = reduceMotion,
+            cancelLabel = stringResource(R.string.cancel),
+            onCancel = onCancelSearch,
+        )
     }
 }
 
@@ -518,7 +511,7 @@ internal fun LazyListScope.searchResultsSection(
                     {
                         MediaThumbnail(
                             url = entry.thumbnailUrl,
-                            contentDescription = entry.title,
+                            contentDescription = null,
                             modifier = Modifier.size(
                                 width = 96.dp,
                                 height = 56.dp,
@@ -575,9 +568,16 @@ internal fun ProviderRow(
         modifier = Modifier.fillMaxWidth(),
     ) {
         items(SearchSource.entries, key = { it.name }) { source ->
-            ElevatedFilterChip(
+            FilterChip(
+                border = null,
                 selected = source == selected,
                 onClick = { onSelect(source) },
+                colors = FilterChipDefaults.filterChipColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    labelColor = MaterialTheme.colorScheme.onSurface,
+                    selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                ),
                 label = { Text(source.label, maxLines = 1) },
                 leadingIcon = if (source == selected) {
                     { Icon(Icons.Filled.Check, contentDescription = null) }

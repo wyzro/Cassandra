@@ -22,9 +22,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
@@ -397,16 +397,12 @@ fun TaskDetailScreen(
         }
         val unavailableLabel = stringResource(R.string.detail_unavailable)
         val modeQualityLabel = spec?.let {
-            val mode = it.options.mode.name
-                .lowercase()
-                .replaceFirstChar { char -> char.uppercase() }
+            val mode = com.wyzro.cassandra.feature.options.modeLabel(it.options.mode)
             val quality = when {
                 formatLabel.isNotBlank() -> formatLabel
                 it.options.mode.name == "AUDIO" -> it.options.audioFormat.uppercase()
-                else -> it.options.preset.name
-                    .replace('_', ' ')
-                    .lowercase()
-                    .replaceFirstChar { char -> char.uppercase() }
+                else -> com.wyzro.cassandra.feature.options
+                    .presetLabel(it.options.preset)
             }
             "$mode · $quality"
         } ?: unavailableLabel
@@ -526,7 +522,10 @@ internal fun TaskDetailHeader(
         }
         Spacer(Modifier.height(12.dp))
         if (
-            currentTask.status in setOf(TaskStatus.RUNNING, TaskStatus.QUEUED, TaskStatus.PROBING)
+            currentTask.status in setOf(
+                TaskStatus.RUNNING, TaskStatus.QUEUED, TaskStatus.PROBING,
+                TaskStatus.PAUSED, TaskStatus.INTERRUPTED,
+            )
         ) {
             if (currentTask.progressPercent > 0f) {
                 LinearProgressIndicator(
@@ -534,10 +533,22 @@ internal fun TaskDetailHeader(
                         (currentTask.progressPercent / 100f).coerceIn(0f, 1f)
                     },
                     modifier = Modifier.fillMaxWidth(),
+                    gapSize = 0.dp,
+                    drawStopIndicator = {},
+                )
+            } else if (currentTask.status == TaskStatus.PAUSED ||
+                currentTask.status == TaskStatus.INTERRUPTED
+            ) {
+                LinearProgressIndicator(
+                    progress = { 0f },
+                    modifier = Modifier.fillMaxWidth(),
+                    gapSize = 0.dp,
+                    drawStopIndicator = {},
                 )
             } else {
                 LinearProgressIndicator(
                     modifier = Modifier.fillMaxWidth(),
+                    gapSize = 0.dp,
                 )
             }
             Spacer(Modifier.height(8.dp))

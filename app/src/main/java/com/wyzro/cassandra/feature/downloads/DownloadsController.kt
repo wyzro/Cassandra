@@ -4,6 +4,7 @@ import com.wyzro.cassandra.R
 import com.wyzro.cassandra.core.domain.DownloadGateway
 import com.wyzro.cassandra.core.domain.TaskRepository
 import com.wyzro.cassandra.core.model.DownloadPhase
+import com.wyzro.cassandra.core.model.DownloadSpec
 import com.wyzro.cassandra.core.model.StorageCompletedRow
 import com.wyzro.cassandra.core.model.StorageProjection
 import com.wyzro.cassandra.core.model.TaskDetailUi
@@ -26,6 +27,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.Json
 
 /** Queue/history projections and task actions, behind repository seams. */
 class DownloadsController(
@@ -35,6 +37,19 @@ class DownloadsController(
     private val messages: MessageSink,
     retentionDays: Flow<Int>,
 ) {
+    init {
+        // Reconcile recorded sizes with disk, bounded per pass.
+        scope.launch {
+            try {
+                tasks.verifyStoredOutputs()
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                // Accounting refresh is best-effort.
+            }
+        }
+    }
+
     /** Projection flows: no stored specification reaches list UI. */
     val queueTasks: StateFlow<List<TaskSummary>> = tasks.queueSummaries()
         .distinctUntilChanged()
@@ -69,18 +84,33 @@ class DownloadsController(
             .distinctUntilChanged()
             .stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    val historyDerived: StateFlow<DownloadsDerived> = historyTasks
-        .map { history ->
-            val duplicates = LibraryInsights.duplicateGroups(history)
-            DownloadsDerived(
-                completed = history.filter { it.status == TaskStatus.COMPLETED },
-                failed = history.filter {
-                    it.status == TaskStatus.FAILED || it.status == TaskStatus.CANCELED
-                },
-                duplicateRemovable = duplicates.flatMap { it.removable },
-                savedBytes = LibraryInsights.downloadedBytes(history),
-            )
-        }
+    val historyDerived: StateFlow<DownloadsDerived> = combine(
+        historyTasks,
+        tasks.storageProjection(),
+        tasks.taskListCounts(),
+    ) { history, projection, counts ->
+        // Duplicates and saved bytes come from exact projections,
+        // not the capped history list, so Downloads and Settings
+        // always agree. Saved bytes cover visible history only;
+        // Settings storage also counts incognito files on disk.
+        val duplicates = LibraryInsights.duplicateGroups(
+            projection.duplicateCandidates
+                .filter { !it.incognito }
+                .map { it.toSummary() },
+        )
+        DownloadsDerived(
+            completed = history.filter { it.status == TaskStatus.COMPLETED },
+            failed = history.filter {
+                it.status == TaskStatus.FAILED || it.status == TaskStatus.CANCELED
+            },
+            duplicateRemovable = duplicates.flatMap { it.removable },
+            savedBytes = counts.historySavedBytes,
+            completedIds = projection.completedRows
+                .filter { !it.incognito }
+                .map { it.id },
+            failedIds = projection.visibleFailedIds,
+        )
+    }
         .flowOn(Dispatchers.Default)
         .stateIn(scope, SharingStarted.WhileSubscribed(5_000), DownloadsDerived())
 
@@ -112,8 +142,12 @@ class DownloadsController(
                 messages.showRes(R.string.ui_no_supported_links_were_found)
                 return@launch
             }
-            downloads.enqueueNow(listOf(spec), 0, null, null)
-            messages.showRes(R.string.home_queued)
+            try {
+                downloads.enqueueNow(listOf(spec), 0, null, null)
+                messages.showRes(R.string.home_queued)
+            } catch (_: com.wyzro.cassandra.core.util.StorageBudgetExceededException) {
+                messages.showRes(R.string.msg_storage_budget_reached)
+            }
         }
     }
     fun remove(taskId: String, deleteFile: Boolean) = downloads.remove(taskId, deleteFile)
@@ -153,12 +187,18 @@ data class DownloadsDerived(
     val failed: List<TaskSummary> = emptyList(),
     val duplicateRemovable: List<TaskSummary> = emptyList(),
     val savedBytes: Long = 0,
+    /** Exact bulk-action ids, independent of the capped list. */
+    val completedIds: List<String> = emptyList(),
+    val failedIds: List<String> = emptyList(),
 )
 
 data class StorageInsights(
     val duplicateGroups: List<DuplicateGroup> = emptyList(),
     val downloadedBytes: Long = 0,
     val queuedEstimateBytes: Long = 0,
+    val partialBytes: Long = 0,
+    val queuedUnknownCount: Int = 0,
+    val missingIds: List<String> = emptyList(),
     val reclaimableBytes: Long = 0,
     val failedIds: List<String> = emptyList(),
     val retentionCandidates: List<TaskSummary> = emptyList(),
@@ -176,17 +216,62 @@ data class StorageInsights(
                 duplicateGroups = groups,
                 downloadedBytes = projection.totals.downloadedBytes,
                 queuedEstimateBytes = projection.totals.queuedEstimateBytes,
-                reclaimableBytes = groups.sumOf { it.reclaimableBytes },
+                partialBytes = projection.totals.partialBytes,
+                queuedUnknownCount = projection.totals.queuedUnknownCount,
+                missingIds = projection.missingIds,
+                reclaimableBytes = groups.sumOf { it.reclaimableBytes } +
+                    projection.totals.missingSidecarBytes,
                 failedIds = projection.failedIds,
                 retentionCandidates = LibraryInsights.retentionCandidates(
-                    projection.completedRows.map { it.toSummary() },
+                    projection.completedRows
+                        .filter { !it.outputMissing }
+                        .map { it.toSummary() },
                     retentionDays,
                     nowMillis,
                 ),
             )
         }
 
-        private fun StorageCompletedRow.toSummary(): TaskSummary = TaskSummary(
+    }
+}
+
+private val specJsonParser = Json { ignoreUnknownKeys = true }
+
+// Progress ticks re-emit storage projections; decoding the same spec
+// repeatedly would waste the main savings of the projection design.
+private val optionsCache =
+    object : LinkedHashMap<String, com.wyzro.cassandra.core.model.DownloadOptions?>(
+        64,
+        0.75f,
+        true,
+    ) {
+        override fun removeEldestEntry(
+            eldest: MutableMap.MutableEntry<
+                String,
+                com.wyzro.cassandra.core.model.DownloadOptions?,
+                >?,
+        ): Boolean = size > 256
+    }
+
+@Synchronized
+private fun decodedOptions(
+    specJson: String,
+): com.wyzro.cassandra.core.model.DownloadOptions? {
+    if (optionsCache.containsKey(specJson)) return optionsCache[specJson]
+    val options = runCatching {
+        specJsonParser.decodeFromString<DownloadSpec>(specJson).options
+    }.getOrNull()
+    optionsCache[specJson] = options
+    return options
+}
+
+    internal fun StorageCompletedRow.toSummary(): TaskSummary {
+        val options = specJson.takeIf { it.isNotBlank() }?.let { json ->
+            runCatching {
+                specJsonParser.decodeFromString<DownloadSpec>(json).options
+            }.getOrNull()
+        }
+        return TaskSummary(
             id = id,
             url = url,
             title = title,
@@ -195,9 +280,14 @@ data class StorageInsights(
             status = TaskStatus.COMPLETED,
             phase = DownloadPhase.COMPLETED,
             outputSizeBytes = outputSizeBytes,
+            sidecarBytes = sidecarBytes,
+            outputMissing = outputMissing,
+            downloadMode = options?.mode?.name.orEmpty(),
+            formatKey = options?.let { LibraryInsights.formatKey(it) }
+                .orEmpty(),
+            incognito = incognito,
             createdAtMillis = completedAtMillis,
             updatedAtMillis = completedAtMillis,
             completedAtMillis = completedAtMillis,
         )
     }
-}

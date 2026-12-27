@@ -75,7 +75,7 @@ internal val settingsSearchEntries = listOf(
     SettingsSearchEntry(
         SettingsCategory.ADVANCED,
         R.string.preview_advanced,
-        "advanced options defaults yt-dlp flags",
+        "advanced options defaults yt-dlp flags aria2c aria2 sponsorblock subtitles chapters lyrics dearrow po token",
         opensAdvancedDefaults = true,
     ),
     SettingsSearchEntry(
@@ -138,13 +138,8 @@ internal val settingsSearchEntries = listOf(
     ),
     SettingsSearchEntry(
         SettingsCategory.ADVANCED,
-        R.string.ui_check_for_engine_updates,
-        "engine update",
-    ),
-    SettingsSearchEntry(
-        SettingsCategory.ADVANCED,
-        R.string.ui_update_engine_automatically,
-        "engine update automatic",
+        R.string.engine_updates_title,
+        "engine update automatic check",
     ),
     SettingsSearchEntry(
         SettingsCategory.ADVANCED,
@@ -166,9 +161,9 @@ internal val settingsSearchEntries = listOf(
     SettingsSearchEntry(
         SettingsCategory.APPEARANCE,
         R.string.ui_dynamic_color,
-        "dynamic color wallpaper",
+        "wallpaper theme dynamic",
     ),
-    SettingsSearchEntry(SettingsCategory.APPEARANCE, R.string.ui_seed_color, "seed color"),
+    SettingsSearchEntry(SettingsCategory.APPEARANCE, R.string.appearance_accent, "theme palette cappuccino midnight blue graphite lime deep violet emerald ice cream blue sky lagoon forest honey sunset ruby"),
     SettingsSearchEntry(SettingsCategory.APPEARANCE, R.string.ui_compact_download_cards, "compact cards"),
     SettingsSearchEntry(SettingsCategory.APPEARANCE, R.string.ui_show_thumbnails, "thumbnail artwork"),
     SettingsSearchEntry(
@@ -245,7 +240,7 @@ internal fun StorageStat(label: String, value: String, modifier: Modifier = Modi
         Text(
             value,
             style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.primary,
+            color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
         )
         Text(

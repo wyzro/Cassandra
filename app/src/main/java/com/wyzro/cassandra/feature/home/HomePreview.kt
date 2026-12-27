@@ -21,11 +21,11 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -33,14 +33,14 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -55,6 +55,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
@@ -80,7 +81,6 @@ import com.wyzro.cassandra.feature.options.DownloadOptionsSaver
 import com.wyzro.cassandra.feature.options.FormatPickerPage
 import com.wyzro.cassandra.feature.options.FormatSummaryRow
 import com.wyzro.cassandra.feature.options.ModeSegmentedControl
-import com.wyzro.cassandra.feature.options.downloadSummary
 import com.wyzro.cassandra.ui.DropdownField
 import com.wyzro.cassandra.ui.MediaThumbnail
 import com.wyzro.cassandra.ui.SectionTitle
@@ -627,7 +627,6 @@ internal fun PreviewDownloadButton(
         String,
     ) -> Unit,
 ) {
-    val (summary, _) = downloadSummary(options, metadata)
     Button(
         onClick = {
             onDownload(
@@ -648,8 +647,9 @@ internal fun PreviewDownloadButton(
                     when {
                         scheduledAt > 0 ->
                             stringResource(R.string.schedule_download)
-                        metadata.isPlaylist -> stringResource(
-                            R.string.download_items,
+                        metadata.isPlaylist -> pluralStringResource(
+                            R.plurals.download_items,
+                            selectedEntries.size,
                             selectedEntries.size,
                         )
                         options.mode == DownloadMode.AUDIO ->
@@ -661,12 +661,6 @@ internal fun PreviewDownloadButton(
                         else -> stringResource(R.string.download_action)
                     },
                     style = MaterialTheme.typography.titleMedium,
-                )
-            }
-            if (!metadata.isPlaylist && scheduledAt <= 0) {
-                Text(
-                    summary,
-                    style = MaterialTheme.typography.bodySmall,
                 )
             }
         }
@@ -737,9 +731,9 @@ internal fun PreviewPlaylistSection(
         ) {
             visibleEntries.forEach { entry ->
                 val key = entry.id.ifBlank { entry.url }
-                ElevatedCard(
+                Card(
                     modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.elevatedCardColors(
+                    colors = CardDefaults.cardColors(
                         containerColor = if (selectedIdSet.contains(key)) {
                             MaterialTheme.colorScheme.secondaryContainer
                         } else {

@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Close
@@ -29,12 +28,12 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Surface
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -46,11 +45,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -58,13 +57,13 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.wyzro.cassandra.R
 import com.wyzro.cassandra.core.model.CookieProfileUi
 import com.wyzro.cassandra.core.model.DownloadOptions
-import com.wyzro.cassandra.core.model.activeAdvancedDefaultCount
 import com.wyzro.cassandra.core.model.EngineState
 import com.wyzro.cassandra.core.model.PotPingResult
 import com.wyzro.cassandra.core.model.QualityPreset
 import com.wyzro.cassandra.core.model.TemplateUi
 import com.wyzro.cassandra.core.model.ThemeMode
 import com.wyzro.cassandra.core.model.UpdateChannel
+import com.wyzro.cassandra.core.model.activeAdvancedDefaultCount
 import com.wyzro.cassandra.core.settings.AppearanceSettings
 import com.wyzro.cassandra.core.settings.DestinationSettings
 import com.wyzro.cassandra.core.settings.EngineSettings
@@ -78,7 +77,7 @@ import com.wyzro.cassandra.feature.applyTemplate
 import com.wyzro.cassandra.feature.options.DownloadOptionsEditor
 import com.wyzro.cassandra.ui.BackgroundActivity
 import com.wyzro.cassandra.ui.FeatureInfoRow
-import com.wyzro.cassandra.ui.MediaThumbnail
+import com.wyzro.cassandra.ui.OptionTextField
 import com.wyzro.cassandra.ui.SectionTitle
 import com.wyzro.cassandra.ui.SettingActions
 import com.wyzro.cassandra.ui.SettingDropdown
@@ -88,17 +87,16 @@ import com.wyzro.cassandra.ui.SettingRow
 import com.wyzro.cassandra.ui.SettingSlider
 import com.wyzro.cassandra.ui.SettingSwitch
 import com.wyzro.cassandra.ui.StockSearchField
+import com.wyzro.cassandra.ui.icons.filled.Archive
 import com.wyzro.cassandra.ui.icons.filled.BatteryChargingFull
 import com.wyzro.cassandra.ui.icons.filled.Bolt
 import com.wyzro.cassandra.ui.icons.filled.Checklist
-import com.wyzro.cassandra.ui.icons.filled.Archive
 import com.wyzro.cassandra.ui.icons.filled.Cookie
 import com.wyzro.cassandra.ui.icons.filled.DarkMode
 import com.wyzro.cassandra.ui.icons.filled.Download
 import com.wyzro.cassandra.ui.icons.filled.Engineering
 import com.wyzro.cassandra.ui.icons.filled.FolderOpen
 import com.wyzro.cassandra.ui.icons.filled.History
-import com.wyzro.cassandra.ui.icons.filled.Image
 import com.wyzro.cassandra.ui.icons.filled.Language
 import com.wyzro.cassandra.ui.icons.filled.Link
 import com.wyzro.cassandra.ui.icons.filled.Movie
@@ -112,9 +110,11 @@ import com.wyzro.cassandra.ui.icons.filled.Terminal
 import com.wyzro.cassandra.ui.icons.filled.ViewAgenda
 import com.wyzro.cassandra.ui.icons.filled.Visibility
 import com.wyzro.cassandra.ui.icons.filled.VisibilityOff
+import com.wyzro.cassandra.ui.icons.filled.WarningAmber
 import com.wyzro.cassandra.ui.icons.filled.Wifi
-import com.wyzro.cassandra.ui.theme.AccentChoice
-import com.wyzro.cassandra.ui.theme.AccentChoices
+import com.wyzro.cassandra.ui.theme.ThemePreset
+import com.wyzro.cassandra.ui.theme.ThemePresets
+import com.wyzro.cassandra.ui.theme.resolveThemePreset
 import kotlinx.coroutines.delay
 
 @Composable
@@ -307,7 +307,6 @@ internal fun SettingsAdvancedDefaultsSection(
     defaultOptions: DownloadOptions,
     onOpenAdvancedDefaults: () -> Unit,
 ) {
-    SectionTitle(stringResource(R.string.preview_advanced))
     Column(modifier = Modifier.fillMaxWidth()) {
         SettingRow(
             icon = Icons.Filled.Terminal,
@@ -418,7 +417,11 @@ private fun BackgroundActivityRow() {
     }
     val allowed = remember(resumeTick) { BackgroundActivity.isAllowed(context) }
     SettingRow(
-        icon = Icons.Filled.Bolt,
+        icon = if (allowed) {
+            Icons.Filled.Bolt
+        } else {
+            Icons.Filled.WarningAmber
+        },
         title = stringResource(R.string.background_activity),
         subtitle = stringResource(R.string.background_activity_sub),
         value = stringResource(
@@ -471,6 +474,9 @@ internal fun SettingsDownloadsBehaviorSection(
         )
     }
     SectionTitle(stringResource(R.string.settings_section_quick_download))
+    val presetLabels = QualityPreset.entries.associateWith {
+        com.wyzro.cassandra.feature.options.presetLabel(it)
+    }
     Column(modifier = Modifier.fillMaxWidth()) {
         SettingDropdown(
             icon = Icons.Filled.Star,
@@ -480,12 +486,7 @@ internal fun SettingsDownloadsBehaviorSection(
             }.getOrDefault(QualityPreset.BEST),
             options = QualityPreset.entries
                 .filter { it != QualityPreset.CUSTOM_FORMAT },
-            optionLabel = { preset ->
-                preset.name
-                    .replace('_', ' ')
-                    .lowercase()
-                    .replaceFirstChar { it.uppercase() }
-            },
+            optionLabel = { preset -> presetLabels.getValue(preset) },
             onValueChange = { preset ->
                 actions.updateSettings {
                     it.copy(quickDownloadPreset = preset.name)
@@ -565,7 +566,7 @@ internal fun SettingsStorageLimitsSection(
     privacy: PrivacySettings,
     actions: SettingsActions,
 ) {
-    SectionTitle(stringResource(R.string.storage_title))
+    SectionTitle(stringResource(R.string.storage_limits))
     Column(modifier = Modifier.fillMaxWidth()) {
         FeatureInfoRow(
             title = stringResource(R.string.info_storage_budget_title),
@@ -619,53 +620,25 @@ internal fun SettingsAppearanceSection(
     val systemLabel = stringResource(R.string.language_system)
     val englishLabel = stringResource(R.string.language_english)
     val indonesianLabel = stringResource(R.string.language_indonesian)
-    val darkTheme = appearance.themeMode == ThemeMode.DARK ||
-        appearance.themeMode == ThemeMode.AMOLED
-    // One rhythm for the page: the preview, then each titled group.
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        AppearancePreview()
-
-        SectionTitle(stringResource(R.string.ui_theme))
+    Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            AccentSelectionRow(
+            PaletteSelector(
                 appearance = appearance,
-                onSelect = { choice ->
-                    actions.updateSettings {
-                        it.copy(seedColorArgb = choice.argb, dynamicColor = false)
-                    }
-                },
-            )
-            SettingSwitch(
-                icon = Icons.Filled.Palette,
-                title = stringResource(R.string.ui_dynamic_color),
-                subtitle = stringResource(
-                    R.string.ui_material_you_wallpaper_colors_on_android_12_olde,
-                ),
-                checked = appearance.dynamicColor && dynamicColorAvailable,
-                onCheckedChange = { checked ->
-                    actions.updateSettings { it.copy(dynamicColor = checked) }
-                },
-                enabled = dynamicColorAvailable,
-            )
-            SettingSwitch(
-                icon = Icons.Filled.DarkMode,
-                title = stringResource(R.string.appearance_dark_theme),
-                subtitle = stringResource(if (darkTheme) R.string.state_on else R.string.adv_off),
-                checked = darkTheme,
-                onCheckedChange = { checked ->
+                dynamicAvailable = dynamicColorAvailable,
+                onSelectPreset = { preset ->
                     actions.updateSettings {
                         it.copy(
-                            themeMode = if (checked) {
-                                ThemeMode.DARK
-                            } else {
-                                ThemeMode.LIGHT
-                            },
+                            seedColorArgb = preset.primaryArgb,
+                            dynamicColor = false,
                         )
                     }
                 },
+                onSelectWallpaper = {
+                    actions.updateSettings { it.copy(dynamicColor = true) }
+                },
             )
             SettingDropdown(
-                icon = Icons.Filled.Image,
+                icon = Icons.Filled.DarkMode,
                 title = stringResource(R.string.appearance_theme_mode),
                 value = appearance.themeMode,
                 options = ThemeMode.entries,
@@ -720,122 +693,67 @@ internal fun SettingsAppearanceSection(
     }
 }
 
-/** The enum names read as system, light, dark, and AMOLED. */
-private fun themeModeLabel(mode: ThemeMode): String = when (mode) {
-    ThemeMode.AMOLED -> "AMOLED"
-    else -> mode.name.lowercase().replaceFirstChar { it.uppercase() }
-}
-
-/** Sample of a download row, rendered with the theme that is currently selected. */
 @Composable
-private fun AppearancePreview() {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, top = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            MediaThumbnail(
-                url = "",
-                contentDescription = null,
-                modifier = Modifier.size(width = 96.dp, height = 56.dp),
-            )
-            Spacer(Modifier.width(16.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    "Summer Music",
-                    style = MaterialTheme.typography.bodyLarge,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    stringResource(R.string.appearance_sample_meta),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Icon(
-                Icons.Filled.Download,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp),
-        ) {
-            // A plain bar: the default indicator adds a track gap and a stop dot.
-            LinearProgressIndicator(
-                progress = { 0.62f },
-                modifier = Modifier.fillMaxWidth(),
-                gapSize = 0.dp,
-                drawStopIndicator = {},
-            )
-            Spacer(Modifier.height(8.dp))
-            Row(modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    stringResource(R.string.appearance_sample_status),
-                    style = MaterialTheme.typography.labelMedium,
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    "5.3 MB / 8.6 MB",
-                    style = MaterialTheme.typography.labelMedium,
-                )
-            }
-        }
-    }
-}
+private fun themeModeLabel(mode: ThemeMode): String = stringResource(
+    when (mode) {
+        ThemeMode.SYSTEM -> R.string.theme_system
+        ThemeMode.LIGHT -> R.string.theme_light
+        ThemeMode.DARK -> R.string.theme_dark
+        ThemeMode.AMOLED -> R.string.theme_amoled
+    },
+)
 
-/** Round color sample in the 40dp leading column, the same slot the row icons use. */
-@Composable
-private fun ColorSwatch(color: Color) {
-    Box(
-        modifier = Modifier.size(40.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(20.dp)
-                .background(color, CircleShape),
-        )
-    }
-}
+private data class PaletteOption(
+    val nameRes: Int,
+    val preset: ThemePreset?,
+)
 
+/** Palette as a standard settings dropdown. */
 @Composable
-private fun AccentSelectionRow(
+private fun PaletteSelector(
     appearance: AppearanceSettings,
-    onSelect: (AccentChoice) -> Unit,
+    dynamicAvailable: Boolean,
+    onSelectPreset: (ThemePreset) -> Unit,
+    onSelectWallpaper: () -> Unit,
 ) {
-    val selectedChoice = AccentChoices.firstOrNull { it.argb == appearance.seedColorArgb }
-    val usingDynamicColor = appearance.dynamicColor
-    val currentLabel = if (usingDynamicColor) {
-        stringResource(R.string.ui_dynamic_color)
-    } else {
-        selectedChoice?.let { stringResource(it.nameRes) }
-            ?: stringResource(R.string.appearance_accent)
+    val selectedPreset = resolveThemePreset(appearance.seedColorArgb)
+    val usingDynamicColor = appearance.dynamicColor && dynamicAvailable
+    val options = buildList {
+        if (dynamicAvailable) add(PaletteOption(R.string.ui_dynamic_color, null))
+        addAll(ThemePresets.map { PaletteOption(it.nameRes, it) })
     }
-    val currentSwatch = if (usingDynamicColor) {
-        MaterialTheme.colorScheme.primary
+    val selected = if (usingDynamicColor) {
+        options.first()
     } else {
-        Color(appearance.seedColorArgb)
+        options.first { it.preset == selectedPreset }
     }
-    // Dynamic color is a state outside the accent list: no swatch is marked then.
-    SettingDropdown(
-        title = stringResource(R.string.appearance_accent),
-        value = selectedChoice ?: AccentChoices.first(),
-        valueLabel = currentLabel,
-        isSelected = { choice -> !usingDynamicColor && choice.argb == appearance.seedColorArgb },
-        options = AccentChoices,
-        optionLabel = { choice -> stringResource(choice.nameRes) },
-        onValueChange = onSelect,
-        leading = { ColorSwatch(currentSwatch) },
-        optionLeading = { choice -> ColorSwatch(Color(choice.argb)) },
-    )
+
+    Column {
+        SettingDropdown(
+            title = stringResource(R.string.appearance_accent),
+            value = selected,
+            options = options,
+            optionLabel = { option -> stringResource(option.nameRes) },
+            onValueChange = { option ->
+                val preset = option.preset
+                if (preset == null) {
+                    onSelectWallpaper()
+                } else {
+                    onSelectPreset(preset)
+                }
+            },
+        )
+        if (!dynamicAvailable) {
+            Text(
+                stringResource(
+                    R.string.ui_material_you_wallpaper_colors_on_android_12_olde,
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
+        }
+    }
 }
 
 @Composable
@@ -958,7 +876,7 @@ internal fun SettingsPrivacySection(
                 value = privacy.historyLimit,
                 options = listOf(100, 250, 500, 1000, 5000),
                 optionLabel = { value ->
-                    stringResource(R.string.settings_option_items, value)
+                    pluralStringResource(R.plurals.settings_option_items, value, value)
                 },
                 onValueChange = { value ->
                     actions.updateSettings {
@@ -1003,26 +921,42 @@ internal fun SettingsEngineSection(
             subtitle = buildList {
                 add(
                     engine.engineVersion.ifBlank {
-                        "Bundled version will appear after initialization"
+                        stringResource(R.string.engine_version_pending)
                     },
                 )
                 add(
-                    when (engineState) {
-                        EngineState.NOT_INITIALIZED -> "Not initialized"
-                        EngineState.INITIALIZING -> "Initializing"
-                        EngineState.READY -> "Ready"
-                        EngineState.UPDATING -> "Updating"
-                        EngineState.UPDATE_STUCK -> "Update stuck, restart app"
-                        EngineState.FAILED -> "Initialization failed"
-                    },
+                    stringResource(
+                        when (engineState) {
+                            EngineState.NOT_INITIALIZED ->
+                                R.string.engine_state_not_initialized
+                            EngineState.INITIALIZING ->
+                                R.string.engine_state_initializing
+                            EngineState.READY -> R.string.engine_state_ready
+                            EngineState.UPDATING -> R.string.engine_state_updating
+                            EngineState.UPDATE_STUCK -> R.string.engine_state_stuck
+                            EngineState.FAILED -> R.string.engine_state_failed
+                        },
+                    ),
                 )
                 if (engine.engineLastCheckedMillis > 0) {
                     add(
-                        "checked " +
+                        stringResource(
+                            R.string.engine_checked_at,
                             Formatting.dateTime(engine.engineLastCheckedMillis),
+                        ),
                     )
                 }
             }.joinToString(" · "),
+            trailing = {
+                if (engineState == EngineState.INITIALIZING ||
+                    engineState == EngineState.UPDATING
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp,
+                    )
+                }
+            },
         )
         SettingDropdown(
             icon = Icons.Filled.Schedule,
@@ -1031,9 +965,12 @@ internal fun SettingsEngineSection(
             value = engine.updateChannel,
             options = UpdateChannel.entries,
             optionLabel = { channel ->
-                channel.name
-                    .lowercase()
-                    .replaceFirstChar { it.uppercase() }
+                when (channel) {
+                    UpdateChannel.STABLE ->
+                        stringResource(R.string.update_channel_stable)
+                    UpdateChannel.NIGHTLY ->
+                        stringResource(R.string.update_channel_nightly)
+                }
             },
             onValueChange = { channel ->
                 actions.updateSettings {
@@ -1041,25 +978,28 @@ internal fun SettingsEngineSection(
                 }
             },
         )
-        SettingSwitch(
-            icon = Icons.Filled.Refresh,
-            title = stringResource(R.string.ui_check_for_engine_updates),
-            subtitle = stringResource(R.string.ui_check_once_per_day_while_connected),
-            checked = engine.autoCheckEngineUpdates,
-            onCheckedChange = { checked ->
-                actions.updateSettings {
-                    it.copy(autoCheckEngineUpdates = checked)
-                }
-            },
+        val engineUpdateLabels = mapOf(
+            "off" to stringResource(R.string.engine_updates_off),
+            "check" to stringResource(R.string.engine_updates_check),
+            "automatic" to stringResource(R.string.engine_updates_automatic),
         )
-        SettingSwitch(
-            icon = Icons.Filled.Bolt,
-            title = stringResource(R.string.ui_update_engine_automatically),
-            subtitle = stringResource(R.string.ui_apply_updates_only_when_no_download_is_active),
-            checked = engine.autoUpdateEngine,
-            onCheckedChange = { checked ->
+        SettingDropdown(
+            icon = Icons.Filled.Refresh,
+            title = stringResource(R.string.engine_updates_title),
+            subtitle = stringResource(R.string.engine_updates_hint),
+            value = when {
+                engine.autoUpdateEngine -> "automatic"
+                engine.autoCheckEngineUpdates -> "check"
+                else -> "off"
+            },
+            options = listOf("off", "check", "automatic"),
+            optionLabel = { engineUpdateLabels.getValue(it) },
+            onValueChange = { mode ->
                 actions.updateSettings {
-                    it.copy(autoUpdateEngine = checked)
+                    it.copy(
+                        autoCheckEngineUpdates = mode != "off",
+                        autoUpdateEngine = mode == "automatic",
+                    )
                 }
             },
         )
@@ -1069,7 +1009,16 @@ internal fun SettingsEngineSection(
                 FilledTonalButton(
                     onClick = actions.initializeEngine,
                     modifier = modifier,
+                    enabled = engineState != EngineState.INITIALIZING &&
+                        engineState != EngineState.UPDATING,
                 ) {
+                    if (engineState == EngineState.INITIALIZING) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                        )
+                        Spacer(Modifier.width(8.dp))
+                    }
                     Text(stringResource(R.string.ui_initialize))
                 }
             }
@@ -1077,7 +1026,16 @@ internal fun SettingsEngineSection(
                 Button(
                     onClick = actions.updateEngine,
                     modifier = modifier,
+                    enabled = engineState != EngineState.INITIALIZING &&
+                        engineState != EngineState.UPDATING,
                 ) {
+                    if (engineState == EngineState.UPDATING) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                        )
+                        Spacer(Modifier.width(8.dp))
+                    }
                     Text(stringResource(R.string.ui_update_now))
                 }
             }
@@ -1139,29 +1097,26 @@ internal fun PotProviderSettings(
             }
         },
     )
+    if (engine.potProviderEnabled) {
     SettingField {
-        OutlinedTextField(
+        OptionTextField(
+            label = stringResource(R.string.pot_provider_url_label),
             value = baseUrlText,
             onValueChange = {
                 baseUrlText = it
                 baseUrlDirty = true
                 pingState = "idle"
             },
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text(stringResource(R.string.pot_provider_url_label)) },
-            placeholder = { Text("http://127.0.0.1:4416") },
-            supportingText = {
-                Text(
-                    if (urlInvalid) {
-                        stringResource(R.string.pot_provider_url_invalid)
-                    } else {
-                        stringResource(R.string.pot_provider_url_hint)
-                    },
-                )
-            },
+            placeholder = "http://127.0.0.1:4416",
+            supportingText = stringResource(
+                if (urlInvalid) {
+                    R.string.pot_provider_url_invalid
+                } else {
+                    R.string.pot_provider_url_hint
+                },
+            ),
             isError = urlInvalid,
-            singleLine = true,
-            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Uri),
+            keyboardType = KeyboardType.Uri,
         )
     }
     SettingField {
@@ -1216,4 +1171,5 @@ internal fun PotProviderSettings(
         }
     }
     SettingNote(stringResource(R.string.pot_provider_disclosure))
+    }
 }

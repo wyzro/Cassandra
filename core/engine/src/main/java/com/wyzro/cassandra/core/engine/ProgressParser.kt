@@ -21,10 +21,19 @@ object ProgressParser {
             // the previous stream's values would be stale.
             val speed = values.getOrNull(3)?.toDoubleOrNull()?.toLong() ?: 0
             val eta = values.getOrNull(4)?.toLongOrNull() ?: 0
-            val percent = if (total > 0) {
-                (downloaded.toDouble() / total.toDouble() * 100.0).toFloat()
-            } else {
-                previous.percent
+            val fragmentIndex = values.getOrNull(5)?.toLongOrNull() ?: 0
+            val fragmentCount = values.getOrNull(6)?.toLongOrNull() ?: 0
+            val percent = when {
+                total > 0 ->
+                    (downloaded.toDouble() / total.toDouble() * 100.0).toFloat()
+                fragmentCount > 0 ->
+                    (fragmentIndex.toDouble() / fragmentCount.toDouble() * 100.0).toFloat()
+                streamSwitched -> 0f
+                else -> previous.percent
+            }.let { computed ->
+                // Within one stream progress never moves backwards;
+                // a stale library callback must not rewind the UI.
+                if (streamSwitched) computed else maxOf(computed, previous.percent)
             }
             return previous.copy(
                 phase = DownloadPhase.DOWNLOADING,
@@ -54,7 +63,8 @@ object ProgressParser {
         val percent = percentPattern.find(trimmed)?.groupValues?.getOrNull(1)?.toFloatOrNull()
         return previous.copy(
             phase = phase,
-            percent = percent?.coerceIn(0f, 100f) ?: previous.percent,
+            percent = percent?.coerceIn(0f, 100f)
+                ?.let { maxOf(it, previous.percent) } ?: previous.percent,
             message = when (phase) {
                 DownloadPhase.MERGING -> "Merging streams"
                 DownloadPhase.EXTRACTING_AUDIO -> "Extracting audio"

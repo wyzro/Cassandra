@@ -1,6 +1,7 @@
 package com.wyzro.cassandra.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -22,10 +23,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ElevatedCard
-import androidx.compose.material3.ElevatedFilterChip
+import androidx.compose.material3.Card
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -50,8 +49,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.text
-import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
@@ -154,9 +152,9 @@ fun SettingsGroup(content: @Composable () -> Unit) {
     // Tonal group: one stock elevated card in the low container tier
     // holds the rows, which stay transparent so the group reads as a
     // single surface against the page background.
-    ElevatedCard(
+    Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.elevatedCardColors(
+        colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
             contentColor = MaterialTheme.colorScheme.onSurface,
         ),
@@ -286,7 +284,7 @@ fun SettingListRow(
                 }
             }
         },
-        leadingContent = leading ?: { AccentLeadingIcon(checkNotNull(icon), tint = supporting) },
+        leadingContent = leading ?: icon?.let { { AccentLeadingIcon(it, tint = supporting) } },
         trailingContent = trailing,
         colors = ListItemDefaults.colors(
             containerColor = Color.Transparent,
@@ -370,10 +368,9 @@ fun SettingSwitch(
  * Single-choice setting as a list row: the current value is the trailing
  * text and the options open in a menu anchored to the row. Form input
  * keeps [DropdownField]; this is the row form used inside settings groups.
- * [leading] replaces the row icon (for a color swatch) and [optionLeading]
- * replaces the selection check in the menu. [valueLabel] overrides the text
- * shown for the current value and [isSelected] decides which options are
- * marked, for when the setting can be in a state outside [options].
+ * [valueLabel] overrides the text shown for the current value and
+ * [isSelected] decides which options are marked, for when the setting can
+ * be in a state outside [options].
  */
 @Composable
 fun <T> SettingDropdown(
@@ -383,30 +380,31 @@ fun <T> SettingDropdown(
     optionLabel: @Composable (T) -> String,
     onValueChange: (T) -> Unit,
     icon: ImageVector? = null,
-    leading: (@Composable () -> Unit)? = null,
-    optionLeading: (@Composable (T) -> Unit)? = null,
     subtitle: String = "",
     enabled: Boolean = true,
     valueLabel: String? = null,
     isSelected: (T) -> Boolean = { it == value },
 ) {
     var expanded by remember { mutableStateOf(false) }
-    val rowLeading = leading ?: {
-        Box(
-            modifier = Modifier.size(40.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                checkNotNull(icon),
-                contentDescription = null,
-                tint = if (enabled) {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = DISABLED_ALPHA)
-                },
-            )
+    // Rows without an icon keep the same text edge as icon rows.
+    val rowLeading: (@Composable () -> Unit) = icon?.let { rowIcon ->
+        {
+            Box(
+                modifier = Modifier.size(40.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    rowIcon,
+                    contentDescription = null,
+                    tint = if (enabled) {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = DISABLED_ALPHA)
+                    },
+                )
+            }
         }
-    }
+    } ?: { Box(modifier = Modifier.size(40.dp)) }
     val valueColor = if (enabled) {
         MaterialTheme.colorScheme.onSurfaceVariant
     } else {
@@ -454,26 +452,18 @@ fun <T> SettingDropdown(
             options.forEach { option ->
                 val selected = isSelected(option)
                 DropdownMenuItem(
+                    modifier = Modifier.semantics { this.selected = selected },
                     text = { Text(optionLabel(option)) },
                     // A fixed slot keeps every option label on one edge whether or not it is selected.
                     leadingIcon = {
-                        if (optionLeading != null) {
-                            optionLeading(option)
-                        } else {
-                            Box(
-                                modifier = Modifier.size(24.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                if (selected) {
-                                    Icon(Icons.Filled.Check, contentDescription = null)
-                                }
+                        Box(
+                            modifier = Modifier.size(24.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (selected) {
+                                Icon(Icons.Filled.Check, contentDescription = null)
                             }
                         }
-                    },
-                    trailingIcon = if (optionLeading != null && selected) {
-                        { Icon(Icons.Filled.Check, contentDescription = null) }
-                    } else {
-                        null
                     },
                     onClick = {
                         onValueChange(option)
@@ -677,13 +667,10 @@ fun SettingActions(
     }
 }
 
-/** Separator between multi-line entries that share one group. */
+/** Spacing between multi-line entries that share one group. */
 @Composable
 fun SettingDivider() {
-    HorizontalDivider(
-        modifier = Modifier.padding(start = 16.dp),
-        color = MaterialTheme.colorScheme.outlineVariant,
-    )
+    Spacer(Modifier.height(8.dp))
 }
 
 @Composable
@@ -707,8 +694,8 @@ fun EmptyState(
         Icon(
             icon,
             contentDescription = null,
-            modifier = Modifier.size(32.dp),
-            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(40.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(16.dp))
         Text(
@@ -716,14 +703,16 @@ fun EmptyState(
             style = MaterialTheme.typography.titleMedium,
             textAlign = TextAlign.Center,
         )
-        Spacer(Modifier.height(8.dp))
-        Text(
-            message,
+        if (message.isNotBlank()) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                message,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.widthIn(max = 340.dp),
-        )
+                textAlign = TextAlign.Center,
+                modifier = Modifier.widthIn(max = 340.dp),
+            )
+        }
         if (primaryActionLabel != null && onPrimaryAction != null) {
             Spacer(Modifier.height(24.dp))
             Button(onClick = onPrimaryAction) {
@@ -739,15 +728,4 @@ fun EmptyState(
             }
         }
     }
-}
-
-@Composable
-fun StatusChip(text: String, modifier: Modifier = Modifier) {
-    ElevatedFilterChip(
-        selected = true,
-        onClick = {},
-        label = { Text(text, maxLines = 1) },
-        // A status label is not an action: expose only its text.
-        modifier = modifier.clearAndSetSemantics { this.text = AnnotatedString(text) },
-    )
 }

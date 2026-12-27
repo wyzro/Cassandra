@@ -14,6 +14,7 @@ import com.wyzro.cassandra.core.model.MediaFormat
 import com.wyzro.cassandra.core.model.QualityPreset
 import com.wyzro.cassandra.core.model.StorageCompletedRow
 import com.wyzro.cassandra.core.model.StorageProjection
+import com.wyzro.cassandra.core.model.TaskStatus
 import com.wyzro.cassandra.core.security.NetscapeCookies
 import com.wyzro.cassandra.core.settings.AppSettings
 import com.wyzro.cassandra.core.util.Arguments
@@ -21,6 +22,7 @@ import com.wyzro.cassandra.core.util.Formatting
 import com.wyzro.cassandra.core.util.LibraryInsights
 import com.wyzro.cassandra.core.util.Redaction
 import com.wyzro.cassandra.core.util.SearchSource
+import com.wyzro.cassandra.core.util.SelectionActions
 import com.wyzro.cassandra.core.util.Urls
 import com.wyzro.cassandra.feature.downloads.StorageInsights
 import java.io.File
@@ -69,6 +71,124 @@ class CoreLogicTest {
         assertEquals("bilisearch:music", SearchSource.BILIBILI.query("music", limit = 0))
         assertTrue(SearchSource.isSearchInput("nicosearch:vocaloid"))
         assertFalse(SearchSource.isSearchInput("https://example.com/video"))
+    }
+
+    @Test
+    fun duplicateKeySeparatesVariantsAndNormalizesUrls() {
+        fun summary(
+            id: String,
+            url: String = "https://www.youtube.com/watch?v=abc&si=track",
+            mode: String = "VIDEO",
+            format: String = "video:P720:mp4",
+            size: Long = 100,
+            sidecar: Long = 0,
+        ) = com.wyzro.cassandra.core.model.TaskSummary(
+            id = id,
+            url = url,
+            title = "Video",
+            status = TaskStatus.COMPLETED,
+            phase = DownloadPhase.COMPLETED,
+            outputSizeBytes = size,
+            sidecarBytes = sidecar,
+            downloadMode = mode,
+            formatKey = format,
+            createdAtMillis = 1,
+            updatedAtMillis = 1,
+            completedAtMillis = 1,
+        )
+        // Tracking parameters do not split a group; sidecars reclaim.
+        val same = LibraryInsights.duplicateGroups(
+            listOf(
+                summary("a", sidecar = 10),
+                summary(
+                    "b",
+                    url = "https://youtube.com/watch?feature=share&v=abc",
+                    size = 300,
+                ),
+            ),
+        )
+        assertEquals(1, same.size)
+        assertEquals(110L, same.first().reclaimableBytes)
+        // Different video id, mode, or format is not a duplicate.
+        assertTrue(
+            LibraryInsights.duplicateGroups(
+                listOf(
+                    summary("a"),
+                    summary("b", url = "https://youtube.com/watch?v=xyz"),
+                ),
+            ).isEmpty(),
+        )
+        assertTrue(
+            LibraryInsights.duplicateGroups(
+                listOf(
+                    summary("a"),
+                    summary("b", mode = "AUDIO", format = "audio:m4a:0"),
+                ),
+            ).isEmpty(),
+        )
+        assertTrue(
+            LibraryInsights.duplicateGroups(
+                listOf(
+                    summary("a"),
+                    summary("b", format = "video:P1080:mp4"),
+                ),
+            ).isEmpty(),
+        )
+    }
+
+    @Test
+    fun queueEstimateFallsBackToSpecEstimateAndCountsSidecars() {
+        fun summary(
+            id: String,
+            status: TaskStatus,
+            total: Long = 0,
+            downloaded: Long = 0,
+            estimated: Long = 0,
+            partial: Long = 0,
+            size: Long = 0,
+            sidecar: Long = 0,
+            missing: Boolean = false,
+        ) = com.wyzro.cassandra.core.model.TaskSummary(
+            id = id,
+            url = "https://example.com/$id",
+            title = id,
+            status = status,
+            phase = DownloadPhase.QUEUED,
+            downloadedBytes = downloaded,
+            totalBytes = total,
+            estimatedBytes = estimated,
+            partialBytes = partial,
+            outputSizeBytes = size,
+            sidecarBytes = sidecar,
+            outputMissing = missing,
+            createdAtMillis = 1,
+            updatedAtMillis = 1,
+        )
+        val queued = listOf(
+            // Unknown total: estimate minus partial on disk.
+            summary("a", TaskStatus.PAUSED, estimated = 1000, partial = 400),
+            // Known total wins over the estimate.
+            summary(
+                "b",
+                TaskStatus.RUNNING,
+                total = 500,
+                downloaded = 100,
+                estimated = 900,
+            ),
+            summary("c", TaskStatus.QUEUED),
+        )
+        assertEquals(1000L, LibraryInsights.queuedEstimateBytes(queued))
+        val completed = listOf(
+            summary("d", TaskStatus.COMPLETED, size = 100, sidecar = 25),
+            summary(
+                "e",
+                TaskStatus.COMPLETED,
+                size = 999,
+                sidecar = 1,
+                missing = true,
+            ),
+        )
+        assertEquals(125L, LibraryInsights.downloadedBytes(completed))
     }
 
     @Test
@@ -787,5 +907,116 @@ class CoreLogicTest {
         val fallback = AppSettings(destinationUri = "content://default")
         assertEquals("content://default", fallback.destinationFor(DownloadMode.VIDEO))
         assertEquals("content://default", fallback.destinationFor(DownloadMode.AUDIO))
+    }
+    @Test
+    fun audioEstimateMatchesContainerAndConversion() {
+        val formats = listOf(
+            MediaFormat(
+                formatId = "251",
+                extension = "webm",
+                audioCodec = "opus",
+                audioBitrateKbps = 130.0,
+                fileSizeBytes = 3_449_400,
+            ),
+            MediaFormat(
+                formatId = "140",
+                extension = "m4a",
+                audioCodec = "mp4a",
+                audioBitrateKbps = 128.0,
+                fileSizeBytes = 3_400_000,
+            ),
+        )
+        // A matching container stream is preferred, no re-encode.
+        assertEquals(
+            3_400_000L,
+            LibraryInsights.estimateAudioBytes(formats, 213, "m4a", "0"),
+        )
+        // Without a matching stream, conversion quality drives size:
+        // AAC quality 0 over 213s is far above the Opus source.
+        val converted = LibraryInsights.estimateAudioBytes(
+            formats.filter { it.extension != "m4a" },
+            213,
+            "m4a",
+            "0",
+        )
+        assertEquals(213L * 448 * 1000 / 8, converted)
+        assertTrue(converted > 3_449_400L * 3)
+        // Explicit bitrate quality is honored.
+        assertEquals(
+            213L * 128 * 1000 / 8,
+            LibraryInsights.estimateAudioBytes(
+                formats.filter { it.extension != "m4a" },
+                213,
+                "mp3",
+                "128K",
+            ),
+        )
+        val selector = CommandBuilder.downloadArguments(
+            DownloadSpec(
+                url = "https://example.com/video",
+                options = DownloadOptions(mode = DownloadMode.AUDIO),
+            ),
+            CommandContext(outputTemplate = "/tmp/cassandra/%(title)s.%(ext)s"),
+        )
+        assertTrue(selector.contains("ba[ext=m4a]/ba/b"))
+        val ogg = CommandBuilder.downloadArguments(
+            DownloadSpec(
+                url = "https://example.com/video",
+                options = DownloadOptions(
+                    mode = DownloadMode.AUDIO,
+                    audioFormat = "ogg",
+                ),
+            ),
+            CommandContext(outputTemplate = "/tmp/cassandra/%(title)s.%(ext)s"),
+        )
+        assertTrue(ogg.contains("vorbis"))
+        assertFalse(ogg.contains("ogg"))
+    }
+
+    @Test
+    fun storageBudgetAndSelectionAvailability() {
+        val gib = 1024L * 1024 * 1024
+        assertFalse(LibraryInsights.storageBudgetExceeded(0, 100 * gib, 0))
+        assertFalse(LibraryInsights.storageBudgetExceeded(2, gib, gib / 2))
+        assertTrue(LibraryInsights.storageBudgetExceeded(2, gib, gib))
+        val completed = SelectionActions.availability(
+            listOf(TaskStatus.COMPLETED),
+        )
+        assertFalse(completed.canPause)
+        assertFalse(completed.canResume)
+        assertFalse(completed.canCancel)
+        assertFalse(completed.canRetry)
+        val mixed = SelectionActions.availability(
+            listOf(TaskStatus.COMPLETED, TaskStatus.FAILED, TaskStatus.PAUSED),
+        )
+        assertFalse(mixed.canPause)
+        assertTrue(
+            SelectionActions.availability(listOf(TaskStatus.SCHEDULED)).canPause,
+        )
+        assertFalse(
+            SelectionActions.availability(listOf(TaskStatus.CANCELING)).canCancel,
+        )
+        assertTrue(mixed.canResume)
+        assertTrue(mixed.canCancel)
+        assertTrue(mixed.canRetry)
+    }
+
+    @Test
+    fun progressUsesFragmentsAndNeverRewinds() {
+        val first = ProgressParser.parse(
+            "${CommandBuilder.PROGRESS_PREFIX}1000|NA|NA|500.0|3|5|10",
+            EngineProgress(),
+        )
+        assertEquals(50f, first!!.percent, 0.01f)
+        val stale = ProgressParser.parse(
+            "${CommandBuilder.PROGRESS_PREFIX}1200|NA|NA|500.0|3|2|10",
+            first,
+        )
+        assertEquals(50f, stale!!.percent, 0.01f)
+        val switched = ProgressParser.parse(
+            "${CommandBuilder.PROGRESS_PREFIX}10|1000|1000|100.0|9|1|10",
+            first,
+        )
+        assertEquals(1f, switched!!.percent, 0.01f)
     }
 }

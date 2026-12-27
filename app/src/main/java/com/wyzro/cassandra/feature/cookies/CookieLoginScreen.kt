@@ -6,7 +6,6 @@ import android.webkit.WebChromeClient
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +14,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -148,7 +149,7 @@ internal fun CookieLoginScreen(
         }
     }
 
-    BackHandler(enabled = !saving && !showDiscardConfirm) {
+    com.wyzro.cassandra.ui.PredictiveBack(enabled = !saving && !showDiscardConfirm) {
         if (pendingRecords != null) {
             pendingRecords = null
         } else {
@@ -159,7 +160,7 @@ internal fun CookieLoginScreen(
     Scaffold(
         topBar = {
             PageTopBar(
-                title = "Sign in: ${request.label}",
+                title = stringResource(R.string.cookie_sign_in_title, request.label),
                 subtitle = Urls.host(currentUrl).ifBlank { request.siteKey },
                 navigationIcon = {
                     IconButton(onClick = { requestExit() }) {
@@ -176,6 +177,8 @@ internal fun CookieLoginScreen(
         bottomBar = {
             Column(
                 modifier = Modifier.fillMaxWidth()
+                    .navigationBarsPadding()
+                    .imePadding()
                     .padding(horizontal = 16.dp, vertical = 12.dp),
             ) {
                 Column {
@@ -248,6 +251,8 @@ internal fun CookieLoginScreen(
                 LinearProgressIndicator(
                     progress = { progress / 100f },
                     modifier = Modifier.fillMaxWidth(),
+                    gapSize = 0.dp,
+                    drawStopIndicator = {},
                 )
             }
             Box(modifier = Modifier.fillMaxSize()) {
@@ -272,7 +277,14 @@ internal fun CookieLoginScreen(
             title = { Text(stringResource(R.string.ui_save_cookie_profile)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(stringResource(R.string.cookie_save_summary, records.size, request.label))
+                    Text(
+                        androidx.compose.ui.res.pluralStringResource(
+                            R.plurals.cookie_save_summary,
+                            records.size,
+                            records.size,
+                            request.label,
+                        ),
+                    )
                     Text(
                         stringResource(R.string.cookie_domains, domains.joinToString(", ")),
                         style = MaterialTheme.typography.bodyMedium,

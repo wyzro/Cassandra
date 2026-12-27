@@ -1,6 +1,12 @@
 package com.wyzro.cassandra.feature.settings
 
-import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -8,11 +14,14 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -43,12 +52,12 @@ import com.wyzro.cassandra.R
 import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.model.PotPingResult
 import com.wyzro.cassandra.core.settings.AppSettings
+import com.wyzro.cassandra.core.util.Arguments
 import com.wyzro.cassandra.feature.SettingsRoute
 import com.wyzro.cassandra.feature.SettingsState
-import com.wyzro.cassandra.core.util.Arguments
 import com.wyzro.cassandra.feature.options.AdvancedOptions
-import com.wyzro.cassandra.feature.options.advancedFields
 import com.wyzro.cassandra.feature.options.DownloadOptionsSaver
+import com.wyzro.cassandra.feature.options.advancedFields
 import com.wyzro.cassandra.ui.AdaptivePage
 import com.wyzro.cassandra.ui.PageTopBar
 
@@ -127,12 +136,25 @@ fun SettingsScreen(
     }
     var defaultOptions by defaultOptionsState
     var defaultOptionsLoaded by rememberSaveable { mutableStateOf(false) }
+    val syncedOptionsState = rememberSaveable(stateSaver = DownloadOptionsSaver) {
+        mutableStateOf(DownloadOptions())
+    }
+    var syncedOptions by syncedOptionsState
     LaunchedEffect(settingsState) {
         val loaded = settingsState as? SettingsState.Loaded ?: return@LaunchedEffect
         if (!defaultOptionsLoaded) {
             defaultOptions = loaded.settings.defaultOptions
+            syncedOptions = loaded.settings.defaultOptions
             defaultOptionsLoaded = true
         }
+    }
+    // External changes (backup import, another save) refresh the
+    // editor only while it holds no unsaved edits of its own.
+    LaunchedEffect(settings.defaultOptions) {
+        if (defaultOptionsLoaded && defaultOptions == syncedOptions) {
+            defaultOptions = settings.defaultOptions
+        }
+        if (defaultOptionsLoaded) syncedOptions = settings.defaultOptions
     }
     val showAdvancedDefaultsState = rememberSaveable { mutableStateOf(false) }
     var showAdvancedDefaults by showAdvancedDefaultsState
@@ -173,9 +195,74 @@ fun SettingsScreen(
     var searchQuery by searchQueryState
     val selectedCategory = SettingsCategory.entries.firstOrNull { it.name == selectedCategoryName }
     val showAdvanced = selectedCategory == SettingsCategory.ADVANCED
-    BackHandler(enabled = showAdvancedDefaults) { showAdvancedDefaults = false }
-    BackHandler(enabled = selectedCategory != null && !showAdvancedDefaults) {
-        selectedCategoryName = null
+    val defaultsDirty = defaultOptionsLoaded &&
+        defaultOptions != syncedOptions
+    var pendingExit by rememberSaveable { mutableStateOf<String?>(null) }
+    fun requestExitAdvanced() {
+        if (defaultsDirty) pendingExit = "advanced" else showAdvancedDefaults = false
+    }
+    fun requestExitCategory() {
+        if (defaultsDirty &&
+            selectedCategory in setOf(
+                SettingsCategory.DOWNLOADS,
+                SettingsCategory.ADVANCED,
+            )
+        ) {
+            pendingExit = "category"
+        } else {
+            selectedCategoryName = null
+        }
+    }
+    fun finishPendingExit() {
+        when (pendingExit) {
+            "advanced" -> showAdvancedDefaults = false
+            "category" -> selectedCategoryName = null
+        }
+        pendingExit = null
+    }
+    com.wyzro.cassandra.ui.PredictiveBack(enabled = showAdvancedDefaults) {
+        requestExitAdvanced()
+    }
+    com.wyzro.cassandra.ui.PredictiveBack(
+        enabled = selectedCategory != null && !showAdvancedDefaults,
+    ) {
+        requestExitCategory()
+    }
+    if (pendingExit != null) {
+        AlertDialog(
+            onDismissRequest = { pendingExit = null },
+            title = { Text(stringResource(R.string.advanced_unsaved_title)) },
+            text = { Text(stringResource(R.string.advanced_unsaved_body)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val error = Arguments.validateOptions(defaultOptions)
+                        if (error != null) {
+                            actions.showMessage(error)
+                            pendingExit = null
+                        } else {
+                            actions.updateSettings {
+                                it.copy(defaultOptions = defaultOptions)
+                            }
+                            syncedOptions = defaultOptions
+                            finishPendingExit()
+                        }
+                    },
+                ) {
+                    Text(stringResource(R.string.advanced_unsaved_save))
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        defaultOptions = syncedOptions
+                        finishPendingExit()
+                    },
+                ) {
+                    Text(stringResource(R.string.advanced_unsaved_discard))
+                }
+            },
+        )
     }
 
     val destinationTargetState = rememberSaveable { mutableStateOf("default") }
@@ -203,7 +290,7 @@ fun SettingsScreen(
                         R.string.settings_advanced_defaults_sub,
                     ),
                     navigationIcon = {
-                        IconButton(onClick = { showAdvancedDefaults = false }) {
+                        IconButton(onClick = { requestExitAdvanced() }) {
                             Icon(
                                 Icons.AutoMirrored.Filled.ArrowBack,
                                 contentDescription = stringResource(
@@ -218,6 +305,8 @@ fun SettingsScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .imePadding()
                         .padding(horizontal = 20.dp, vertical = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
@@ -253,6 +342,7 @@ fun SettingsScreen(
                                 actions.updateSettings {
                                     it.copy(defaultOptions = defaultOptions)
                                 }
+                                syncedOptions = defaultOptions
                                 actions.showMessage(
                                     resources.getString(
                                         R.string.ui_default_options_saved,
@@ -269,7 +359,7 @@ fun SettingsScreen(
         ) { padding ->
             AdaptivePage(modifier = Modifier.padding(padding)) { layout ->
                 LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().imePadding(),
                     contentPadding = PaddingValues(
                         horizontal = layout.pagePadding,
                         vertical = 16.dp,
@@ -305,13 +395,36 @@ fun SettingsScreen(
             SettingsTopBar(
                 selectedCategory = selectedCategory,
                 onBack = onBack,
-                onBackToCategories = { selectedCategoryName = null },
+                onBackToCategories = { requestExitCategory() },
             )
         },
     ) { padding ->
         AdaptivePage(modifier = Modifier.padding(padding)) { layout ->
+        val reduceMotion = com.wyzro.cassandra.ui
+            .rememberEffectiveReduceMotion(settings.reduceMotion)
+        AnimatedContent(
+            targetState = selectedCategoryName,
+            transitionSpec = {
+                if (reduceMotion) {
+                    fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                } else {
+                    val forward = targetState != null
+                    (slideInHorizontally(tween(300)) {
+                        if (forward) it / 4 else -it / 4
+                    } + fadeIn(tween(300))) togetherWith
+                        (slideOutHorizontally(tween(300)) {
+                            if (forward) -it / 4 else it / 4
+                        } + fadeOut(tween(300)))
+                }
+            },
+            label = "settingsCategory",
+        ) { categoryName ->
+        val animatedCategory = SettingsCategory.entries
+            .firstOrNull { it.name == categoryName }
+        val animatedShowAdvanced =
+            animatedCategory == SettingsCategory.ADVANCED
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().imePadding(),
             contentPadding = PaddingValues(
                 horizontal = layout.pagePadding,
                 vertical = if (layout.isLandscape && layout.isCompact) 12.dp else 16.dp,
@@ -349,14 +462,14 @@ fun SettingsScreen(
                 }
             }
 
-            if (selectedCategory == null) item {
+            if (animatedCategory == null) item {
                 SettingsSearchField(
                     searchQuery = searchQuery,
                     onSearchQueryChange = { searchQuery = it },
                 )
             }
 
-            if (selectedCategory == null && normalizedQuery.isBlank()) item {
+            if (animatedCategory == null && normalizedQuery.isBlank()) item {
                 SettingsCategoryList(
                     onCategorySelected = { selectedCategoryName = it },
                     cookieCount = cookieProfiles.size,
@@ -364,7 +477,7 @@ fun SettingsScreen(
                 )
             }
 
-            if (selectedCategory == null && normalizedQuery.isNotBlank()) item {
+            if (animatedCategory == null && normalizedQuery.isNotBlank()) item {
                 SettingsSearchResults(
                     searchQuery = searchQuery,
                     onSearchQueryChange = { searchQuery = it },
@@ -376,7 +489,7 @@ fun SettingsScreen(
                 )
             }
 
-            if (selectedCategory == SettingsCategory.DOWNLOADS) item {
+            if (animatedCategory == SettingsCategory.DOWNLOADS) item {
                 SettingsDefaultsSection(
                     cookieProfiles = cookieProfiles,
                     templates = templates,
@@ -389,7 +502,7 @@ fun SettingsScreen(
                 )
             }
 
-            if (selectedCategory == SettingsCategory.DOWNLOADS) item {
+            if (animatedCategory == SettingsCategory.DOWNLOADS) item {
                 SettingsDownloadsBehaviorSection(
                     queue = settings.queue,
                     general = settings.general,
@@ -397,7 +510,7 @@ fun SettingsScreen(
                 )
             }
 
-            if (selectedCategory == SettingsCategory.DOWNLOADS) item {
+            if (animatedCategory == SettingsCategory.DOWNLOADS) item {
                 SettingsNotificationsSection(
                     queue = settings.queue,
                     context = context,
@@ -405,24 +518,7 @@ fun SettingsScreen(
                 )
             }
 
-            if (selectedCategory == SettingsCategory.STORAGE) item {
-                SettingsDestinationSection(
-                    destination = settings.destination,
-                    onDestinationTargetChange = { destinationTarget = it },
-                    destinationLauncher = destinationLauncher,
-                    actions = actions,
-                )
-            }
-
-            if (selectedCategory == SettingsCategory.STORAGE) item {
-                SettingsStorageLimitsSection(
-                    queue = settings.queue,
-                    privacy = settings.privacy,
-                    actions = actions,
-                )
-            }
-
-            if (selectedCategory == SettingsCategory.STORAGE) item {
+            if (animatedCategory == SettingsCategory.STORAGE) item {
                 SettingsStorageSection(
                     storageBudgetGb = settings.storageBudgetGb,
                     insightsFlow = viewModel.storageInsights,
@@ -431,13 +527,30 @@ fun SettingsScreen(
                 )
             }
 
-            if (selectedCategory == SettingsCategory.STORAGE) item {
+            if (animatedCategory == SettingsCategory.STORAGE) item {
+                SettingsDestinationSection(
+                    destination = settings.destination,
+                    onDestinationTargetChange = { destinationTarget = it },
+                    destinationLauncher = destinationLauncher,
+                    actions = actions,
+                )
+            }
+
+            if (animatedCategory == SettingsCategory.STORAGE) item {
+                SettingsStorageLimitsSection(
+                    queue = settings.queue,
+                    privacy = settings.privacy,
+                    actions = actions,
+                )
+            }
+
+            if (animatedCategory == SettingsCategory.STORAGE) item {
                 SettingsCleanupSection(
                     onClearAction = { clearActionName = it.name },
                 )
             }
 
-            if (selectedCategory == SettingsCategory.APPEARANCE) item {
+            if (animatedCategory == SettingsCategory.APPEARANCE) item {
                 SettingsAppearanceSection(
                     appearance = settings.appearance,
                     context = context,
@@ -445,7 +558,7 @@ fun SettingsScreen(
                 )
             }
 
-            if (selectedCategory == SettingsCategory.APPEARANCE) item {
+            if (animatedCategory == SettingsCategory.APPEARANCE) item {
                 SettingsAccessibilitySection(
                     appearance = settings.appearance,
                     general = settings.general,
@@ -453,7 +566,7 @@ fun SettingsScreen(
                 )
             }
 
-            if (selectedCategory == SettingsCategory.PRIVACY) item {
+            if (animatedCategory == SettingsCategory.PRIVACY) item {
                 SettingsPrivacySection(
                     privacy = settings.privacy,
                     queue = settings.queue,
@@ -462,7 +575,7 @@ fun SettingsScreen(
                 )
             }
 
-            if (selectedCategory == SettingsCategory.ADVANCED) item {
+            if (animatedCategory == SettingsCategory.ADVANCED) item {
                 SettingsAdvancedDefaultsSection(
                     defaultOptions = defaultOptions,
                     onOpenAdvancedDefaults = {
@@ -471,7 +584,7 @@ fun SettingsScreen(
                 )
             }
 
-            if (showAdvanced) item {
+            if (animatedShowAdvanced) item {
                 SettingsEngineSection(
                     engine = settings.engine,
                     engineState = engineState,
@@ -479,7 +592,7 @@ fun SettingsScreen(
                 )
             }
 
-            if (showAdvanced) item {
+            if (animatedShowAdvanced) item {
                 SettingsAutomationSection(
                     general = settings.general,
                     actions = actions,
@@ -487,20 +600,20 @@ fun SettingsScreen(
             }
 
             settingsTemplatesSection(
-                showAdvanced = showAdvanced,
+                showAdvanced = animatedShowAdvanced,
                 templates = templates,
                 onEditTemplate = { templateEditorId = it },
                 onCreateTemplate = { creatingTemplate = true },
                 actions = actions,
             )
             settingsObservedSourcesSection(
-                showAdvanced = showAdvanced,
+                showAdvanced = animatedShowAdvanced,
                 observedSources = observedSources,
                 onEditObservedSource = { observedEditorId = it },
                 onCreateObservedSource = { creatingObserved = true },
                 actions = actions,
             )
-            if (selectedCategory == SettingsCategory.ABOUT) item {
+            if (animatedCategory == SettingsCategory.ABOUT) item {
                 AboutSection(
                     engineVersion = settings.engineVersion,
                     appUpdateChannel = settings.appUpdateChannel,
@@ -525,13 +638,14 @@ fun SettingsScreen(
                 )
             }
 
-            if (selectedCategory == SettingsCategory.BACKUP) item {
+            if (animatedCategory == SettingsCategory.BACKUP) item {
                 SettingsBackupSection(
                     backupExportLauncher = backupExportLauncher,
                     backupImportLauncher = backupImportLauncher,
                     actions = actions,
                 )
             }
+        }
         }
         }
     }
@@ -571,11 +685,8 @@ internal fun SettingsTopBar(
     onBack: () -> Unit,
     onBackToCategories: () -> Unit,
 ) {
-    // A category page repeats its one-line summary under the title, so the
-    // user keeps the scope of the page in view while scrolling.
     PageTopBar(
         title = selectedCategory?.let { categoryLabel(it) } ?: stringResource(R.string.cat_settings),
-        subtitle = selectedCategory?.let { categorySubtitle(it) }.orEmpty(),
         navigationIcon = {
             IconButton(
                 onClick = if (selectedCategory != null) onBackToCategories else onBack,

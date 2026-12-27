@@ -50,6 +50,9 @@ enum class SearchSubmitOutcome {
     SEARCH,
 }
 
+private const val GENERIC_ENGINE_MESSAGE =
+    "The download failed. Open the task log for details."
+
 /**
  * Search, probe, and enqueue state for Home and Quick Download. All
  * dependencies are seams; unit tests drive it with fakes.
@@ -78,6 +81,16 @@ class HomeController(
     val downloadStarted = downloadStartedEvents.flow
 
     private var searchJob: Job? = null
+
+    // Repeat searches and provider switches back are instant; the
+    // extractor itself is the slow part, so results are kept briefly.
+    // Incognito searches never read or write this cache.
+    private data class CachedSearch(
+        val results: List<com.wyzro.cassandra.core.model.PlaylistEntry>,
+        val storedAtMillis: Long,
+    )
+
+    private val searchCache = LinkedHashMap<String, CachedSearch>()
     private val searchRegistry = ProcessRegistry("search")
 
     private val probes = ProbeCoordinator(clock)
@@ -93,6 +106,10 @@ class HomeController(
     }
 
     fun isMeteredNetwork(): Boolean = platform.isMeteredNetwork()
+
+    /** Generic engine failures get copy for the action the user took. */
+    private fun contextMessage(message: String, fallbackRes: Int): String =
+        if (message == GENERIC_ENGINE_MESSAGE) platform.string(fallbackRes) else message
 
     suspend fun importLinks(uri: String) = platform.readLinkImport(uri)
 
@@ -114,10 +131,27 @@ class HomeController(
         searchRegistry.cancelAll(engine::cancel)
         val run = searchRegistry.begin(stageCount = 1)
         searchJob = scope.launch {
-            _searchState.value = SearchState.Searching(source, query)
             try {
-                settingsController.ensureEngineFresh()
                 val settings = settingsRepository.current()
+                val effectiveForKey = options ?: settings.defaultOptions
+                val cacheKey = source.name + "\u0000" + query.lowercase() +
+                    "\u0000" + effectiveForKey.cookieProfileId.orEmpty() +
+                    "\u0000" + effectiveForKey.proxy.hashCode() +
+                    "\u0000" + effectiveForKey.customArguments.hashCode()
+                if (!settings.incognito) {
+                    val cached = synchronized(searchCache) {
+                        searchCache[cacheKey]?.takeIf {
+                            clock() - it.storedAtMillis < SEARCH_CACHE_TTL_MILLIS
+                        }
+                    }
+                    if (cached != null && searchRegistry.isCurrent(run)) {
+                        _searchState.value =
+                            SearchState.Results(source, query, cached.results)
+                        return@launch
+                    }
+                }
+                _searchState.value = SearchState.Searching(source, query)
+                settingsController.ensureEngineFresh()
                 val effectiveOptions = options ?: settings.defaultOptions
                 val metadata = engine.probe(
                     url = source.query(query),
@@ -132,13 +166,28 @@ class HomeController(
                         incognito = settings.incognito,
                     ),
                 )
-                val results = engine.enrichSearchResults(
-                    source,
-                    metadata.playlistEntries.filter { entry ->
-                        entry.title.isNotBlank() && entry.title != "NA" &&
-                            !entry.url.contains("/browse/")
-                    },
-                )
+                val rawResults = metadata.playlistEntries.filter { entry ->
+                    entry.title.isNotBlank() && entry.title != "NA" &&
+                        !entry.url.contains("/browse/")
+                }
+                // Show what the extractor returned immediately;
+                // author/thumbnail enrichment updates the same list
+                // instead of holding the whole search hostage.
+                if (searchRegistry.isCurrent(run)) {
+                    _searchState.value =
+                        SearchState.Results(source, query, rawResults)
+                }
+                val results = engine.enrichSearchResults(source, rawResults)
+                if (!settings.incognito &&
+                    !settingsRepository.current().incognito
+                ) {
+                    synchronized(searchCache) {
+                        searchCache[cacheKey] = CachedSearch(results, clock())
+                        while (searchCache.size > SEARCH_CACHE_MAX_ENTRIES) {
+                            searchCache.remove(searchCache.keys.first())
+                        }
+                    }
+                }
                 if (searchRegistry.isCurrent(run)) {
                     _searchState.value = SearchState.Results(source, query, results)
                 }
@@ -156,7 +205,11 @@ class HomeController(
                             engine.classifyError(error.output, error.exitCode)
                         else -> engine.classifyLocalError(error)
                     }
-                    _searchState.value = SearchState.Failed(source, query, classified.message)
+                    _searchState.value = SearchState.Failed(
+                        source,
+                        query,
+                        contextMessage(classified.message, R.string.search_failed_body),
+                    )
                 }
             } finally {
                 searchRegistry.finish(run)
@@ -340,7 +393,10 @@ class HomeController(
                 if (probes.visibleKey == key) {
                     _probeState.value = ProbeState.Failed(
                         url = url,
-                        message = classified.message,
+                        message = contextMessage(
+                            classified.message,
+                            R.string.analyze_failed_body,
+                        ),
                         technicalDetail = classified.technicalDetail,
                         previewEntry = previewEntry,
                     )
@@ -722,7 +778,11 @@ class HomeController(
                 if (plan.specs.size == 1) {
                     messages.showRes(R.string.msg_added_to_queue)
                 } else {
-                    messages.showRes(R.string.msg_added_items_to_queue, plan.specs.size)
+                    messages.showPlural(
+                        R.plurals.msg_added_items_to_queue,
+                        plan.specs.size,
+                        plan.specs.size,
+                    )
                 }
             } else {
                 queuedEvents.emit(event)
@@ -735,9 +795,16 @@ class HomeController(
     private fun reportEnqueueError(error: Throwable) {
         when (error) {
             is kotlinx.coroutines.CancellationException -> throw error
+            is com.wyzro.cassandra.core.util.StorageBudgetExceededException ->
+                messages.showRes(R.string.msg_storage_budget_reached)
             is IllegalArgumentException ->
                 messages.show(error.message ?: platform.string(R.string.msg_options_not_supported))
             else -> messages.showRes(R.string.msg_could_not_queue)
         }
+    }
+
+    private companion object {
+        const val SEARCH_CACHE_TTL_MILLIS = 5 * 60 * 1000L
+        const val SEARCH_CACHE_MAX_ENTRIES = 16
     }
 }
