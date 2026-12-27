@@ -25,6 +25,12 @@
     <string name="search_searching">Searching…</string>
     <string name="search_no_results_title">Nothing found</string>
     <string name="analyzing_link">Analyzing link</string>
+    <string name="analyzing_detail">Fetching formats, sizes, and subtitles. This can take a few seconds.</string>
+    <string name="searching_detail">Asking the provider for results. Slow providers can take a while.</string>
+    <string name="log_filter_search">Search log</string>
+    <string name="log_follow">Follow</string>
+    <string name="log_wrap">Wrap lines</string>
+    <string name="log_truncated">Older log lines were trimmed to keep storage bounded. The newest lines are kept.</string>
     <string name="cancel">Cancel</string>
     <string name="retry">Retry</string>
     <string name="dismiss">Dismiss</string>

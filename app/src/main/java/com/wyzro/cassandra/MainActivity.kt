@@ -129,6 +129,12 @@ class MainActivity : ComponentActivity() {
             )
             val settings by viewModel.settings.collectAsStateWithLifecycle()
             CassandraTheme(appearance = settings.appearance) {
+              androidx.compose.runtime.CompositionLocalProvider(
+                com.wyzro.cassandra.ui.LocalReduceMotion provides
+                    com.wyzro.cassandra.ui.rememberEffectiveReduceMotion(
+                        settings.reduceMotion,
+                    ),
+              ) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background,
@@ -142,6 +148,7 @@ class MainActivity : ComponentActivity() {
                         onExit = ::finish,
                     )
                 }
+              }
             }
         }
     }

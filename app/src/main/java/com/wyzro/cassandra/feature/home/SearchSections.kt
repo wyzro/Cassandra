@@ -56,7 +56,7 @@ import com.wyzro.cassandra.ui.EmptyState
 import com.wyzro.cassandra.ui.MediaThumbnail
 import com.wyzro.cassandra.ui.OptionTextField
 import com.wyzro.cassandra.ui.SectionTitle
-import com.wyzro.cassandra.ui.SkeletonList
+import com.wyzro.cassandra.ui.LoadingState
 import com.wyzro.cassandra.ui.StockSearchField
 import com.wyzro.cassandra.ui.icons.filled.ContentPaste
 import com.wyzro.cassandra.ui.icons.filled.Download
@@ -397,27 +397,19 @@ internal fun LazyListScope.searchIdleSection(
 }
 
 internal fun LazyListScope.searchSearchingSection(
+    state: SearchState.Searching,
     reduceMotion: Boolean,
     onCancelSearch: () -> Unit,
 ) {
     item {
-        Column {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    stringResource(R.string.search_searching),
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.weight(1f),
-                )
-                TextButton(onClick = onCancelSearch) {
-                    Text(stringResource(R.string.cancel))
-                }
-            }
-            Spacer(Modifier.height(12.dp))
-            SkeletonList(rows = 4, reduceMotion = reduceMotion)
-        }
+        LoadingState(
+            title = stringResource(R.string.search_searching),
+            detail = "${state.source.label} · ${state.query}",
+            rows = 4,
+            reduceMotion = reduceMotion,
+            cancelLabel = stringResource(R.string.cancel),
+            onCancel = onCancelSearch,
+        )
     }
 }
 

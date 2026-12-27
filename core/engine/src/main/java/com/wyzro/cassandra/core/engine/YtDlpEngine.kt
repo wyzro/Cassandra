@@ -216,6 +216,7 @@ class YtDlpEngine constructor(
         cookieFile: File? = null,
         processId: String = "probe-${UUID.randomUUID()}",
         potProvider: PotProviderInjection? = null,
+        onLog: ((String) -> Unit)? = null,
     ): MediaMetadata {
         initialize()
         val arguments = CommandBuilder.probeArguments(
@@ -228,7 +229,11 @@ class YtDlpEngine constructor(
             url,
             arguments,
             processId,
-            null,
+            onLog?.let { log ->
+                { line: String ->
+                    if (!line.trimStart().startsWith("{")) log(line)
+                }
+            },
             null,
             retainFullOutput = true,
         )
@@ -525,6 +530,7 @@ class YtDlpEngine constructor(
                 }
                 try {
                     withContext(Dispatchers.IO) {
+                        val seenLines = mutableSetOf<String>()
                         try {
                             val response = gateway.execute(
                                 url,
@@ -532,8 +538,21 @@ class YtDlpEngine constructor(
                                 processId,
                             ) { progress, etaSeconds, rawLine ->
                                 val line = rawLine.take(MAX_CALLBACK_LINE_CHARS)
-                                if (line.isNotBlank()) onLine?.invoke(line)
+                                if (line.isNotBlank() && seenLines.add(line)) {
+                                    onLine?.invoke(line)
+                                }
                                 onLibraryProgress?.invoke(progress, etaSeconds, line)
+                            }
+                            // The library callback only surfaces progress
+                            // lines; the full stdout/stderr arrives with
+                            // the response. Emit every line not already
+                            // streamed so the task log is complete,
+                            // including the tail on failure.
+                            response.output.lineSequence().forEach { raw ->
+                                val line = raw.take(MAX_CALLBACK_LINE_CHARS)
+                                if (line.isNotBlank() && seenLines.add(line)) {
+                                    onLine?.invoke(line)
+                                }
                             }
                             if (!isActive) {
                                 throw CancellationException("Engine execution was canceled.")

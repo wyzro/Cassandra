@@ -25,6 +25,12 @@
     <string name="search_searching">Mencari…</string>
     <string name="search_no_results_title">Tidak ditemukan</string>
     <string name="analyzing_link">Menganalisis tautan</string>
+    <string name="analyzing_detail">Mengambil format, ukuran, dan subtitle. Ini bisa butuh beberapa detik.</string>
+    <string name="searching_detail">Meminta hasil ke penyedia. Penyedia lambat bisa butuh waktu.</string>
+    <string name="log_filter_search">Cari log</string>
+    <string name="log_follow">Ikuti</string>
+    <string name="log_wrap">Bungkus baris</string>
+    <string name="log_truncated">Baris log lama dipangkas agar penyimpanan terbatas. Baris terbaru dipertahankan.</string>
     <string name="cancel">Batal</string>
     <string name="retry">Coba lagi</string>
     <string name="dismiss">Tutup</string>

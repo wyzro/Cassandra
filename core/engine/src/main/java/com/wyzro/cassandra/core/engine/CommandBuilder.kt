@@ -73,6 +73,7 @@ object CommandBuilder {
             val arguments = mutableListOf(
                 "--ignore-config",
                 "--no-colors",
+                "--verbose",
                 "--newline",
                 "--no-playlist",
                 "--progress",
@@ -119,6 +120,7 @@ object CommandBuilder {
         val arguments = mutableListOf(
             "--ignore-config",
             "--no-colors",
+            "--verbose",
             "--newline",
             if (playlistActive) "--yes-playlist" else "--no-playlist",
             "--progress",

@@ -141,6 +141,6 @@ class TaskProgressReporter(
         const val LOG_BUFFER_CAPACITY = 512
         const val LOG_BATCH_SIZE = 50
         const val LOG_BATCH_WINDOW_MILLIS = 250L
-        const val LOG_CAP_PER_TASK = 2000
+        const val LOG_CAP_PER_TASK = 5000
     }
 }

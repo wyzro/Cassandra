@@ -107,7 +107,7 @@ import com.wyzro.cassandra.ui.MediaThumbnail
 import com.wyzro.cassandra.ui.OptionTextField
 import com.wyzro.cassandra.ui.PageTopBar
 import com.wyzro.cassandra.ui.SectionTitle
-import com.wyzro.cassandra.ui.SkeletonList
+import com.wyzro.cassandra.ui.LoadingState
 import com.wyzro.cassandra.ui.StockSearchField
 import com.wyzro.cassandra.ui.downloadStatusLabel
 import com.wyzro.cassandra.ui.icons.filled.ContentPaste
@@ -933,33 +933,15 @@ internal fun LazyListScope.homeProbeSection(
 ) {
     when (val state = probeState) {
         is ProbeState.Analyzing -> if (state.previewEntry == null) item {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        stringResource(R.string.analyzing_link),
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.weight(1f),
-                        maxLines = 1,
-                    )
-                    TextButton(onClick = actions.cancelProbe,
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                    ) {
-                        Text(stringResource(R.string.cancel), maxLines = 1)
-                    }
-                }
-                Text(
-                    Urls.displayHost(state.url).ifBlank { state.url },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.height(12.dp))
-                SkeletonList(rows = 1, reduceMotion = reduceMotion)
-            }
+            LoadingState(
+                title = stringResource(R.string.analyzing_link),
+                detail = Urls.displayHost(state.url).ifBlank { state.url } +
+                    " · " + stringResource(R.string.analyzing_detail),
+                rows = 0,
+                reduceMotion = reduceMotion,
+                cancelLabel = stringResource(R.string.cancel),
+                onCancel = actions.cancelProbe,
+            )
         }
         is ProbeState.Failed -> if (state.previewEntry == null) item {
             Column(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
@@ -1277,23 +1259,14 @@ internal fun HomePreviewSheet(
                         }
                     }
                 } else {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            stringResource(R.string.analyzing_link),
-                            style = MaterialTheme.typography.titleMedium,
-                            modifier = Modifier.weight(1f),
-                            maxLines = 1,
-                        )
-                        TextButton(onClick = actions.cancelProbe,
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                        ) {
-                            Text(stringResource(R.string.cancel), maxLines = 1)
-                        }
-                    }
-                    SkeletonList(rows = 1, reduceMotion = reduceMotion)
+                    LoadingState(
+                        title = stringResource(R.string.analyzing_link),
+                        detail = stringResource(R.string.analyzing_detail),
+                        rows = 0,
+                        reduceMotion = reduceMotion,
+                        cancelLabel = stringResource(R.string.cancel),
+                        onCancel = actions.cancelProbe,
+                    )
                 }
                 Spacer(Modifier.height(12.dp))
             }

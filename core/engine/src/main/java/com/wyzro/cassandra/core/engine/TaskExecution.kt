@@ -14,6 +14,7 @@ import com.wyzro.cassandra.core.model.EngineFreshnessResult
 import com.wyzro.cassandra.core.model.EngineFreshnessStatus
 import com.wyzro.cassandra.core.model.EngineResult
 import com.wyzro.cassandra.core.model.ErrorKind
+import com.wyzro.cassandra.core.model.LogLabel
 import com.wyzro.cassandra.core.model.TaskStatus
 import com.wyzro.cassandra.core.model.scrubbedForIncognito
 import com.wyzro.cassandra.core.security.CookieVault
@@ -141,6 +142,7 @@ internal class TaskExecution(
                 return
             }
             log(taskId, "info", "Download started.", spec.incognito)
+            log(taskId, "info", "Probe stage: checking metadata before download.", spec.incognito)
 
             cookieProfileId = cookieVault.resolveProfileId(spec.options.cookieProfileId, spec.url)
             if (cookieProfileId != null) {
@@ -243,6 +245,7 @@ internal class TaskExecution(
             spec.extractor.isBlank() ||
             spec.mediaId.isBlank()
         if (!metadataMissing) return spec
+        val probeLogLines = mutableListOf<String>()
         val fresh = try {
             registry.withActiveProcess(taskId, "$processId-metadata") {
                 engine.probe(
@@ -258,6 +261,9 @@ internal class TaskExecution(
                         options = spec.options,
                         incognito = spec.incognito,
                     ),
+                    onLog = { line ->
+                        probeLogLines += line
+                    },
                 )
             }
         } catch (error: CancellationException) {
@@ -265,8 +271,10 @@ internal class TaskExecution(
         } catch (error: EngineCanceledException) {
             throw error
         } catch (_: Exception) {
+            logBatch(taskId, "engine", probeLogLines, spec.incognito)
             return spec
         }
+        logBatch(taskId, "engine", probeLogLines, spec.incognito)
         val refreshed = spec.copy(
             title = MediaTitles.resolve(
                 spec.title,
@@ -495,6 +503,7 @@ internal class TaskExecution(
                                     },
                                     spec.incognito,
                                 )
+                                val retryProbeLines = mutableListOf<String>()
                                 val probeProcessId = "$processId-probe${attempt.freshRetries}"
                                 val fresh = registry.withActiveProcess(taskId, probeProcessId) {
                                     engine.probe(
@@ -504,8 +513,15 @@ internal class TaskExecution(
                                         cookieFile = cookieFile,
                                         processId = probeProcessId,
                                         potProvider = potProvider,
+                                        onLog = { line -> retryProbeLines += line },
                                     )
                                 }
+                                logBatch(
+                                    taskId,
+                                    "engine",
+                                    retryProbeLines,
+                                    attempt.currentSpec.incognito,
+                                )
                                 attempt.currentSpec = DownloadRetryPolicy.refreshedSpec(
                                     current = attempt.currentSpec,
                                     fresh = fresh,
@@ -935,7 +951,24 @@ internal class TaskExecution(
             } else {
                 TaskLogEntity(
                     taskId = taskId,
-                    level = level,
+                    level = if (level == "engine") {
+                        LogLabel.classifyEngineLine(clean).encode()
+                    } else {
+                        LogLabel.app(
+                            stage = when {
+                                "engine" in clean.lowercase() &&
+                                    "updat" in clean.lowercase() -> "engine"
+                                "publish" in clean.lowercase() ||
+                                    "saved" in clean.lowercase() ||
+                                    "completed" in clean.lowercase() -> "publish"
+                                "retry" in clean.lowercase() ||
+                                    "retrying" in clean.lowercase() -> "retry"
+                                "metadata" in clean.lowercase() -> "probe"
+                                else -> "download"
+                            },
+                            severity = level,
+                        ).encode()
+                    },
                     message = clean,
                     createdAtMillis = now,
                 )

@@ -442,12 +442,8 @@ internal fun TaskRow(
                         gapSize = 0.dp,
                         drawStopIndicator = {},
                     )
-                } else if (task.status == TaskStatus.RUNNING && !reduceMotion) {
-                    LinearProgressIndicator(
-                        modifier = Modifier.fillMaxWidth(),
-                        gapSize = 0.dp,
-                        drawStopIndicator = {},
-                    )
+                } else if (task.status == TaskStatus.RUNNING) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 } else {
                     LinearProgressIndicator(
                         progress = { 0f },

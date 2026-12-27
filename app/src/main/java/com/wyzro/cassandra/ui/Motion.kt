@@ -3,6 +3,7 @@ package com.wyzro.cassandra.ui
 import android.provider.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
 
 /** Pure decision so motion behavior stays testable. */
@@ -27,6 +28,9 @@ fun rememberEffectiveReduceMotion(userSetting: Boolean): Boolean {
     }
     return effectiveReduceMotion(userSetting, animatorScale)
 }
+
+/** Effective reduced-motion for the whole tree, provided once. */
+val LocalReduceMotion = staticCompositionLocalOf { false }
 
 /**
  * Back handling that participates in the system predictive-back

@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -45,6 +46,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -1057,7 +1059,16 @@ internal fun SettingsEngineSection(
                 FilledTonalButton(
                     onClick = actions.initializeEngine,
                     modifier = modifier,
+                    enabled = engineState != EngineState.INITIALIZING &&
+                        engineState != EngineState.UPDATING,
                 ) {
+                    if (engineState == EngineState.INITIALIZING) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                        )
+                        Spacer(Modifier.width(8.dp))
+                    }
                     Text(stringResource(R.string.ui_initialize))
                 }
             }
@@ -1065,7 +1076,16 @@ internal fun SettingsEngineSection(
                 Button(
                     onClick = actions.updateEngine,
                     modifier = modifier,
+                    enabled = engineState != EngineState.INITIALIZING &&
+                        engineState != EngineState.UPDATING,
                 ) {
+                    if (engineState == EngineState.UPDATING) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                        )
+                        Spacer(Modifier.width(8.dp))
+                    }
                     Text(stringResource(R.string.ui_update_now))
                 }
             }
