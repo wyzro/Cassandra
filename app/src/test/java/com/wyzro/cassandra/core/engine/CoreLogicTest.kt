@@ -74,6 +74,124 @@ class CoreLogicTest {
     }
 
     @Test
+    fun duplicateKeySeparatesVariantsAndNormalizesUrls() {
+        fun summary(
+            id: String,
+            url: String = "https://www.youtube.com/watch?v=abc&si=track",
+            mode: String = "VIDEO",
+            format: String = "video:P720:mp4",
+            size: Long = 100,
+            sidecar: Long = 0,
+        ) = com.wyzro.cassandra.core.model.TaskSummary(
+            id = id,
+            url = url,
+            title = "Video",
+            status = TaskStatus.COMPLETED,
+            phase = DownloadPhase.COMPLETED,
+            outputSizeBytes = size,
+            sidecarBytes = sidecar,
+            downloadMode = mode,
+            formatKey = format,
+            createdAtMillis = 1,
+            updatedAtMillis = 1,
+            completedAtMillis = 1,
+        )
+        // Tracking parameters do not split a group; sidecars reclaim.
+        val same = LibraryInsights.duplicateGroups(
+            listOf(
+                summary("a", sidecar = 10),
+                summary(
+                    "b",
+                    url = "https://youtube.com/watch?feature=share&v=abc",
+                    size = 300,
+                ),
+            ),
+        )
+        assertEquals(1, same.size)
+        assertEquals(110L, same.first().reclaimableBytes)
+        // Different video id, mode, or format is not a duplicate.
+        assertTrue(
+            LibraryInsights.duplicateGroups(
+                listOf(
+                    summary("a"),
+                    summary("b", url = "https://youtube.com/watch?v=xyz"),
+                ),
+            ).isEmpty(),
+        )
+        assertTrue(
+            LibraryInsights.duplicateGroups(
+                listOf(
+                    summary("a"),
+                    summary("b", mode = "AUDIO", format = "audio:m4a:0"),
+                ),
+            ).isEmpty(),
+        )
+        assertTrue(
+            LibraryInsights.duplicateGroups(
+                listOf(
+                    summary("a"),
+                    summary("b", format = "video:P1080:mp4"),
+                ),
+            ).isEmpty(),
+        )
+    }
+
+    @Test
+    fun queueEstimateFallsBackToSpecEstimateAndCountsSidecars() {
+        fun summary(
+            id: String,
+            status: TaskStatus,
+            total: Long = 0,
+            downloaded: Long = 0,
+            estimated: Long = 0,
+            partial: Long = 0,
+            size: Long = 0,
+            sidecar: Long = 0,
+            missing: Boolean = false,
+        ) = com.wyzro.cassandra.core.model.TaskSummary(
+            id = id,
+            url = "https://example.com/$id",
+            title = id,
+            status = status,
+            phase = DownloadPhase.QUEUED,
+            downloadedBytes = downloaded,
+            totalBytes = total,
+            estimatedBytes = estimated,
+            partialBytes = partial,
+            outputSizeBytes = size,
+            sidecarBytes = sidecar,
+            outputMissing = missing,
+            createdAtMillis = 1,
+            updatedAtMillis = 1,
+        )
+        val queued = listOf(
+            // Unknown total: estimate minus partial on disk.
+            summary("a", TaskStatus.PAUSED, estimated = 1000, partial = 400),
+            // Known total wins over the estimate.
+            summary(
+                "b",
+                TaskStatus.RUNNING,
+                total = 500,
+                downloaded = 100,
+                estimated = 900,
+            ),
+            summary("c", TaskStatus.QUEUED),
+        )
+        assertEquals(1000L, LibraryInsights.queuedEstimateBytes(queued))
+        val completed = listOf(
+            summary("d", TaskStatus.COMPLETED, size = 100, sidecar = 25),
+            summary(
+                "e",
+                TaskStatus.COMPLETED,
+                size = 999,
+                sidecar = 1,
+                missing = true,
+            ),
+        )
+        assertEquals(125L, LibraryInsights.downloadedBytes(completed))
+    }
+
+    @Test
     fun detectsDuplicatesRetentionAndPresetEstimates() {
         fun task(id: String, size: Long, completed: Long) = DownloadTaskEntity(
             id = id,

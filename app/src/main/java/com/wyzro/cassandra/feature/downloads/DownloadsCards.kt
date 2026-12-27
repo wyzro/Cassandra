@@ -6,6 +6,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,6 +40,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -55,7 +58,10 @@ import com.wyzro.cassandra.ui.downloadStatusLabel
 import com.wyzro.cassandra.ui.extractorDisplayName
 import com.wyzro.cassandra.ui.icons.filled.Cancel
 import com.wyzro.cassandra.ui.icons.filled.OpenInNew
+import com.wyzro.cassandra.ui.icons.filled.Movie
+import com.wyzro.cassandra.ui.icons.filled.MusicNote
 import com.wyzro.cassandra.ui.icons.filled.Pause
+import com.wyzro.cassandra.ui.icons.filled.Subtitles
 @Composable
 internal fun SelectionBar(
     selectedCount: Int,
@@ -282,6 +288,7 @@ internal fun TaskRow(
                     Checkbox(checked = selected, onCheckedChange = onSelectionChange)
                 }
                 if (showThumbnail) {
+                    Box {
                     MediaThumbnail(
                         url = task.thumbnailUrl,
                         localPath = task.localThumbnailPath,
@@ -299,6 +306,47 @@ internal fun TaskRow(
                             },
                         ),
                     )
+                    // Type badge from the actual output, so audio and
+                    // subtitle downloads read at a glance.
+                    val typeIcon = when {
+                        task.outputMimeType.startsWith("audio/") ||
+                            task.outputName.substringAfterLast('.', "")
+                                .lowercase() in
+                            setOf("mp3", "m4a", "opus", "ogg", "flac", "wav") ->
+                            Icons.Filled.MusicNote
+                        task.outputMimeType.startsWith("text/") ||
+                            task.outputName.substringAfterLast('.', "")
+                                .lowercase() in
+                            setOf("srt", "vtt", "ass", "lrc") ->
+                            Icons.Filled.Subtitles
+                        task.outputMimeType.startsWith("video/") ||
+                            task.outputName.isNotBlank() ->
+                            Icons.Filled.Movie
+                        else -> null
+                    }
+                    if (typeIcon != null) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomStart)
+                                .padding(4.dp)
+                                .size(20.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    MaterialTheme.colorScheme
+                                        .secondaryContainer,
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                typeIcon,
+                                contentDescription = null,
+                                modifier = Modifier.size(12.dp),
+                                tint = MaterialTheme.colorScheme
+                                    .onSecondaryContainer,
+                            )
+                        }
+                    }
+                    }
                     Spacer(Modifier.width(12.dp))
                 }
                 Column(modifier = Modifier.weight(1f)) {

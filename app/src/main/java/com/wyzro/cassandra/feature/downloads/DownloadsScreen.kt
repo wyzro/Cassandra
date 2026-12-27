@@ -166,8 +166,6 @@ fun DownloadsScreen(
         viewModel.visibleTasks(selectedTab == DownloadTab.QUEUE, search, filter)
     }
     val visibleTasks by visibleFlow.collectAsStateWithLifecycle(initialValue = tabTasks)
-    val completedTasks = historyDerived.completed
-    val failedTasks = historyDerived.failed
     val duplicateRemovable = historyDerived.duplicateRemovable
     val queueEnvironment = com.wyzro.cassandra.ui.rememberQueueEnvironment()
 
@@ -349,7 +347,13 @@ fun DownloadsScreen(
                                                 DownloadTab.HISTORY ->
                                                     R.string.downloads_tab_history
                                             },
-                                        ),
+                                        ) + when (tab) {
+                                            DownloadTab.QUEUE ->
+                                                taskListCounts.queue
+                                            DownloadTab.HISTORY ->
+                                                taskListCounts.history
+                                        }.takeIf { it > 0 }
+                                            ?.let { " · $it" }.orEmpty(),
                                         maxLines = 1,
                                     )
                                 },
@@ -456,9 +460,13 @@ fun DownloadsScreen(
         onConfirm = {
             when (confirm) {
                 DownloadsConfirm.DELETE_COMPLETED ->
-                    completedTasks.forEach { actions.remove(it.id, false) }
+                    historyDerived.completedIds.forEach {
+                        actions.remove(it, false)
+                    }
                 DownloadsConfirm.CLEAR_FAILED ->
-                    failedTasks.forEach { actions.remove(it.id, false) }
+                    historyDerived.failedIds.forEach {
+                        actions.remove(it, false)
+                    }
                 DownloadsConfirm.REMOVE_DUPLICATES ->
                     duplicateRemovable.forEach { actions.remove(it.id, true) }
                 DownloadsConfirm.CLEAR_HISTORY -> actions.clearHistory()

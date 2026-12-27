@@ -289,6 +289,7 @@ class FakeTaskRepository(
         flowOf(logs[taskId].orEmpty())
 
     override suspend fun protectedTaskIds(): Set<String> = emptySet()
+    override suspend fun verifyStoredOutputs() = Unit
 
     override suspend fun provenanceJson(taskId: String): String = "{}"
 

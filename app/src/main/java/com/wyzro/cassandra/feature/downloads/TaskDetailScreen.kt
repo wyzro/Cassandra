@@ -522,13 +522,25 @@ internal fun TaskDetailHeader(
         }
         Spacer(Modifier.height(12.dp))
         if (
-            currentTask.status in setOf(TaskStatus.RUNNING, TaskStatus.QUEUED, TaskStatus.PROBING)
+            currentTask.status in setOf(
+                TaskStatus.RUNNING, TaskStatus.QUEUED, TaskStatus.PROBING,
+                TaskStatus.PAUSED, TaskStatus.INTERRUPTED,
+            )
         ) {
             if (currentTask.progressPercent > 0f) {
                 LinearProgressIndicator(
                     progress = {
                         (currentTask.progressPercent / 100f).coerceIn(0f, 1f)
                     },
+                    modifier = Modifier.fillMaxWidth(),
+                    gapSize = 0.dp,
+                    drawStopIndicator = {},
+                )
+            } else if (currentTask.status == TaskStatus.PAUSED ||
+                currentTask.status == TaskStatus.INTERRUPTED
+            ) {
+                LinearProgressIndicator(
+                    progress = { 0f },
                     modifier = Modifier.fillMaxWidth(),
                     gapSize = 0.dp,
                     drawStopIndicator = {},

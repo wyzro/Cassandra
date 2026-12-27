@@ -1100,9 +1100,36 @@ internal fun LazyListScope.homeRecentTasksSection(
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            downloadStatusLabel(task.status),
+                            buildList {
+                                add(downloadStatusLabel(task.status))
+                                if (task.outputSizeBytes > 0) {
+                                    add(
+                                        com.wyzro.cassandra.core.util
+                                            .Formatting
+                                            .bytes(task.outputSizeBytes),
+                                    )
+                                }
+                                if (task.extractor.isNotBlank()) {
+                                    add(
+                                        com.wyzro.cassandra.ui
+                                            .extractorDisplayName(
+                                                task.extractor,
+                                            ),
+                                    )
+                                }
+                            }.joinToString(" · "),
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = if (
+                                task.status ==
+                                com.wyzro.cassandra.core.model
+                                    .TaskStatus.FAILED
+                            ) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }

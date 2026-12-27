@@ -53,6 +53,8 @@ import com.wyzro.cassandra.core.model.TaskLogUi
 import com.wyzro.cassandra.core.util.Formatting
 import com.wyzro.cassandra.feature.options.exactSizeLabel
 import com.wyzro.cassandra.ui.AdaptivePage
+import com.wyzro.cassandra.ui.EmptyState
+import com.wyzro.cassandra.ui.icons.filled.Terminal
 import com.wyzro.cassandra.ui.FeatureInfoRow
 import com.wyzro.cassandra.ui.PageTopBar
 import com.wyzro.cassandra.ui.OptionTextField
@@ -375,7 +377,13 @@ internal fun TaskLogPage(
                             selected = filter == LogFilter.ALL,
                         ) { filterName = LogFilter.ALL.name }
                         LogFilterChip(
-                            label = stringResource(R.string.log_filter_errors),
+                            label = stringResource(
+                                R.string.log_filter_errors,
+                            ) + logs.count {
+                                LogLabel.parse(it.level, it.message)
+                                    .severity == "error"
+                            }.takeIf { it > 0 }
+                                ?.let { " · $it" }.orEmpty(),
                             selected = filter == LogFilter.ERRORS,
                         ) { filterName = LogFilter.ERRORS.name }
                         LogFilterChip(
@@ -428,17 +436,37 @@ internal fun TaskLogPage(
                 }
                 if (visible.isEmpty()) {
                     item {
-                        Text(
-                            text = stringResource(
-                                if (incognito) {
-                                    R.string.detail_log_empty_incognito
-                                } else {
-                                    R.string.detail_log_empty
+                        if (logs.isNotEmpty()) {
+                            EmptyState(
+                                icon = Icons.Filled.Terminal,
+                                title = stringResource(
+                                    R.string.log_filter_empty_title,
+                                ),
+                                message = stringResource(
+                                    R.string.log_filter_empty_message,
+                                ),
+                                primaryActionLabel = stringResource(
+                                    R.string.log_filter_clear,
+                                ),
+                                onPrimaryAction = {
+                                    filterName = LogFilter.ALL.name
+                                    query = ""
+                                    source = ""
                                 },
-                            ),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                            )
+                        } else {
+                            EmptyState(
+                                icon = Icons.Filled.Terminal,
+                                title = stringResource(
+                                    if (incognito) {
+                                        R.string.detail_log_empty_incognito
+                                    } else {
+                                        R.string.detail_log_empty
+                                    },
+                                ),
+                                message = "",
+                            )
+                        }
                     }
                 } else {
                     items(visible) { log ->

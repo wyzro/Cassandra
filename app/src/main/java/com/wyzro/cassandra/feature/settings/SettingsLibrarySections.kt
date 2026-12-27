@@ -2,6 +2,9 @@ package com.wyzro.cassandra.feature.settings
 
 import android.net.Uri
 import androidx.activity.compose.ManagedActivityResultLauncher
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,6 +22,8 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
@@ -26,15 +31,27 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -45,6 +62,7 @@ import com.wyzro.cassandra.core.model.TemplateUi
 import com.wyzro.cassandra.core.util.Formatting
 import com.wyzro.cassandra.ui.EmptyState
 import com.wyzro.cassandra.ui.FeatureInfoRow
+import com.wyzro.cassandra.ui.LocalReduceMotion
 import com.wyzro.cassandra.ui.SectionTitle
 import com.wyzro.cassandra.ui.SettingActions
 import com.wyzro.cassandra.ui.SettingDivider
@@ -52,6 +70,8 @@ import com.wyzro.cassandra.ui.SettingListRow
 import com.wyzro.cassandra.ui.SettingRow
 import com.wyzro.cassandra.ui.StatusChip
 import com.wyzro.cassandra.ui.icons.filled.Archive
+import com.wyzro.cassandra.ui.icons.filled.Link
+import com.wyzro.cassandra.ui.icons.filled.Checklist
 import com.wyzro.cassandra.ui.icons.filled.CleaningServices
 import com.wyzro.cassandra.ui.icons.filled.ContentCopy
 import com.wyzro.cassandra.ui.icons.filled.FileDownload
@@ -285,7 +305,10 @@ internal fun SettingsStorageSection(
     val downloaded = insights.downloadedBytes
     val queueEstimate = insights.queuedEstimateBytes
     val reclaimable = insights.reclaimableBytes
+    val partial = insights.partialBytes
     val retention = insights.retentionCandidates
+    var showRetentionConfirm by remember { mutableStateOf(false) }
+    var showMissingConfirm by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SectionTitle(stringResource(R.string.storage_usage))
         Surface(
@@ -297,69 +320,60 @@ internal fun SettingsStorageSection(
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    StorageStat(
-                        label = stringResource(R.string.storage_downloaded),
-                        value = if (downloaded == 0L) "0 B" else Formatting.bytes(downloaded),
-                        modifier = Modifier.weight(1f),
-                    )
-                    StorageStat(
-                        label = stringResource(R.string.storage_queue_estimate),
-                        value = if (queueEstimate == 0L) "0 B" else Formatting.bytes(queueEstimate),
-                        modifier = Modifier.weight(1f),
-                    )
-                    StorageStat(
-                        label = stringResource(R.string.storage_reclaim),
-                        value = if (reclaimable == 0L) "0 B" else Formatting.bytes(reclaimable),
-                        modifier = Modifier.weight(1f),
-                    )
-                }
                 val kept = (downloaded - reclaimable).coerceAtLeast(0)
-                val total = downloaded + queueEstimate
-                if (total == 0L) {
-                    Box(
-                        modifier = Modifier.fillMaxWidth().height(10.dp)
-                            .clip(RoundedCornerShape(5.dp))
-                            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                val total = downloaded + partial + queueEstimate
+                StorageDonut(
+                    kept = kept,
+                    reclaimable = reclaimable,
+                    partial = partial,
+                    queueEstimate = queueEstimate,
+                    duplicateCount = duplicateGroups.size,
+                    budgetBytes = if (storageBudgetGb > 0) {
+                        storageBudgetGb * 1024L * 1024L * 1024L
+                    } else {
+                        0L
+                    },
+                )
+                Text(
+                    stringResource(R.string.storage_scope_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (insights.queuedUnknownCount > 0) {
+                    Text(
+                        androidx.compose.ui.res.pluralStringResource(
+                            R.plurals.storage_unknown_sizes,
+                            insights.queuedUnknownCount,
+                            insights.queuedUnknownCount,
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                if (total > 0) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().height(10.dp)
-                            .clip(RoundedCornerShape(5.dp)),
-                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                if (insights.missingIds.isNotEmpty()) {
+                    Text(
+                        androidx.compose.ui.res.pluralStringResource(
+                            R.plurals.storage_missing_files,
+                            insights.missingIds.size,
+                            insights.missingIds.size,
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                    FilledTonalButton(
+                        onClick = { showMissingConfirm = true },
                     ) {
-                        StorageSegment(kept, total, MaterialTheme.colorScheme.primary)
-                        StorageSegment(reclaimable, total, MaterialTheme.colorScheme.tertiary)
-                        StorageSegment(queueEstimate, total, MaterialTheme.colorScheme.secondary)
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    ) {
-                        StorageLegend(
-                            MaterialTheme.colorScheme.primary,
-                            stringResource(R.string.storage_kept),
-                            Modifier.weight(1f),
-                        )
-                        StorageLegend(
-                            MaterialTheme.colorScheme.tertiary,
-                            stringResource(R.string.storage_reclaim),
-                            Modifier.weight(1f),
-                        )
-                        StorageLegend(
-                            MaterialTheme.colorScheme.secondary,
-                            stringResource(R.string.storage_queue_estimate),
-                            Modifier.weight(1f),
+                        Text(
+                            stringResource(
+                                R.string.storage_remove_missing_history,
+                            ),
+                            maxLines = 1,
                         )
                     }
                 }
                 if (storageBudgetGb > 0) {
                     val budgetBytes = storageBudgetGb * 1024L * 1024L * 1024L
-                    val usedBytes = downloaded + queueEstimate
+                    val usedBytes = downloaded + partial + queueEstimate
                     val fraction = (usedBytes.toFloat() / budgetBytes.toFloat()).coerceIn(0f, 1f)
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(
@@ -454,7 +468,7 @@ internal fun SettingsStorageSection(
                             },
                             modifier = modifier,
                         ) {
-                            Text(stringResource(R.string.duplicates_keep_best), maxLines = 1)
+                            Text(stringResource(R.string.duplicates_history_only), maxLines = 1)
                         }
                     }
                     action { modifier ->
@@ -492,9 +506,7 @@ internal fun SettingsStorageSection(
                     }
                     action { modifier ->
                         FilledTonalButton(
-                            onClick = {
-                                retention.forEach { actions.remove(it.id, false) }
-                            },
+                            onClick = { showRetentionConfirm = true },
                             enabled = retention.isNotEmpty(),
                             modifier = modifier,
                         ) {
@@ -503,7 +515,10 @@ internal fun SettingsStorageSection(
                                     if (retention.isNotEmpty()) {
                                         " (${retention.size} · " +
                                             Formatting.bytes(
-                                                retention.sumOf { it.outputSizeBytes },
+                                                retention.sumOf {
+                                                    it.outputSizeBytes +
+                                                        it.sidecarBytes
+                                                },
                                             ) + ")"
                                     } else {
                                         ""
@@ -516,41 +531,260 @@ internal fun SettingsStorageSection(
             }
         }
     }
+    if (showMissingConfirm) {
+        AlertDialog(
+            onDismissRequest = { showMissingConfirm = false },
+            title = {
+                Text(
+                    stringResource(
+                        R.string.storage_remove_missing_history,
+                    ),
+                )
+            },
+            text = {
+                Text(
+                    androidx.compose.ui.res.pluralStringResource(
+                        R.plurals.storage_missing_files,
+                        insights.missingIds.size,
+                        insights.missingIds.size,
+                    ),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showMissingConfirm = false
+                        insights.missingIds.forEach {
+                            actions.remove(it, true)
+                        }
+                    },
+                ) {
+                    Text(
+                        stringResource(
+                            R.string.storage_remove_missing_history,
+                        ),
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showMissingConfirm = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
+    }
+    if (showRetentionConfirm) {
+        AlertDialog(
+            onDismissRequest = { showRetentionConfirm = false },
+            title = {
+                Text(stringResource(R.string.retention_confirm_title))
+            },
+            text = {
+                Text(
+                    androidx.compose.ui.res.pluralStringResource(
+                        R.plurals.retention_confirm_body,
+                        retention.size,
+                        retention.size,
+                        Formatting.bytes(
+                            retention.sumOf {
+                                it.outputSizeBytes + it.sidecarBytes
+                            },
+                        ),
+                    ),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showRetentionConfirm = false
+                        retention.forEach { actions.remove(it.id, true) }
+                    },
+                ) {
+                    Text(stringResource(R.string.storage_apply_retention))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRetentionConfirm = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
+    }
 }
 
 
 
+/**
+ * Storage ring: kept, reclaimable, partial, and queue estimate as
+ * restrained theme segments around the total, or the budget share
+ * when a budget is set. The legend carries the same numbers as text.
+ */
 @Composable
-private fun androidx.compose.foundation.layout.RowScope.StorageSegment(
-    bytes: Long,
-    total: Long,
-    color: Color,
+private fun StorageDonut(
+    kept: Long,
+    reclaimable: Long,
+    partial: Long,
+    queueEstimate: Long,
+    duplicateCount: Int,
+    budgetBytes: Long,
 ) {
-    if (bytes <= 0) return
-    Box(
-        modifier = Modifier
-            .weight((bytes.toFloat() / total.toFloat()).coerceAtLeast(0.01f))
-            .height(10.dp)
-            .background(color),
+    val scheme = MaterialTheme.colorScheme
+    val total = kept + reclaimable + partial + queueEstimate
+    val reduceMotion = LocalReduceMotion.current
+    val sweepState = remember { Animatable(0f) }
+    LaunchedEffect(total, reduceMotion) {
+        if (reduceMotion) {
+            sweepState.snapTo(1f)
+        } else {
+            sweepState.snapTo(0f)
+            sweepState.animateTo(1f, tween(600))
+        }
+    }
+    val sweep = sweepState.value
+    val segments = listOf(
+        Triple(kept, scheme.primary, stringResource(R.string.storage_kept)),
+        Triple(
+            reclaimable,
+            scheme.tertiary,
+            stringResource(R.string.storage_reclaim),
+        ),
+        Triple(
+            partial,
+            scheme.secondary,
+            stringResource(R.string.storage_partial),
+        ),
+        Triple(
+            queueEstimate,
+            scheme.outline,
+            stringResource(R.string.storage_queue_estimate),
+        ),
     )
-}
-
-@Composable
-private fun StorageLegend(color: Color, label: String, modifier: Modifier = Modifier) {
     Row(
-        modifier = modifier,
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Box(
-            modifier = Modifier.size(8.dp).clip(CircleShape).background(color),
+            modifier = Modifier
+                .size(128.dp)
+                .clearAndSetSemantics { },
+            contentAlignment = Alignment.Center,
+        ) {
+            Canvas(
+                modifier = Modifier
+                    .matchParentSize()
+                    .clearAndSetSemantics { },
+            ) {
+                val stroke = 16.dp.toPx()
+                val inset = stroke / 2f
+                val arcSize = Size(
+                    size.width - stroke,
+                    size.height - stroke,
+                )
+                drawArc(
+                    color = scheme.surfaceContainerHighest,
+                    startAngle = 0f,
+                    sweepAngle = 360f,
+                    useCenter = false,
+                    topLeft = Offset(inset, inset),
+                    size = arcSize,
+                    style = Stroke(width = stroke),
+                )
+                if (total > 0) {
+                    var startAngle = -90f
+                    segments.forEach { (bytes, color, _) ->
+                        if (bytes <= 0) return@forEach
+                        val segmentSweep =
+                            360f * (bytes.toFloat() / total.toFloat()) * sweep
+                        drawArc(
+                            color = color,
+                            startAngle = startAngle,
+                            sweepAngle = segmentSweep,
+                            useCenter = false,
+                            topLeft = Offset(inset, inset),
+                            size = arcSize,
+                            style = Stroke(
+                                width = stroke,
+                                cap = StrokeCap.Butt,
+                            ),
+                        )
+                        startAngle +=
+                            360f * (bytes.toFloat() / total.toFloat())
+                    }
+                }
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    if (total == 0L) {
+                        "0 B"
+                    } else {
+                        Formatting.bytes(total)
+                    },
+                    style = MaterialTheme.typography.titleLarge,
+                )
+                Text(
+                    if (budgetBytes > 0 && total > 0) {
+                        val percent = total.toFloat() / budgetBytes.toFloat()
+                        val percentText =
+                            if (percent > 0f && percent < 0.01f) {
+                                "<1%"
+                            } else {
+                                "${kotlin.math.round(percent * 100).toInt()}%"
+                            }
+                        percentText + " " +
+                            stringResource(R.string.storage_of_budget)
+                    } else {
+                        stringResource(R.string.storage_total)
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant,
+                )
+            }
+        }
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            segments.forEachIndexed { index, (bytes, color, label) ->
+                StorageLegend(
+                    color = color,
+                    label = if (index == 1 && duplicateCount > 0) {
+                        label + " · " + duplicateCount + " " +
+                            stringResource(R.string.storage_groups)
+                    } else {
+                        label
+                    },
+                    value = when {
+                        bytes == 0L -> "0 B"
+                        index == 3 -> "~" + Formatting.bytes(bytes)
+                        else -> Formatting.bytes(bytes)
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun StorageLegend(color: Color, label: String, value: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Box(
+            modifier = Modifier.size(10.dp).clip(CircleShape).background(color),
         )
         Text(
             label,
-            style = MaterialTheme.typography.bodySmall,
+            style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+            maxLines = 2,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            value,
+            style = MaterialTheme.typography.labelLarge,
         )
     }
 }
@@ -563,12 +797,12 @@ internal fun SettingsBackupSection(
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
         listOf(
-            R.string.backup_includes_settings,
-            R.string.backup_includes_templates,
-            R.string.backup_includes_sources,
-        ).forEach { label ->
+            Icons.Filled.Settings to R.string.backup_includes_settings,
+            Icons.Filled.Checklist to R.string.backup_includes_templates,
+            Icons.Filled.Link to R.string.backup_includes_sources,
+        ).forEach { (icon, label) ->
             SettingListRow(
-                icon = Icons.Filled.Check,
+                icon = icon,
                 title = stringResource(label),
                 trailing = {},
             )
@@ -577,7 +811,6 @@ internal fun SettingsBackupSection(
             icon = Icons.Filled.FileUpload,
             title = stringResource(R.string.ui_export_backup),
             chevron = false,
-            subtitle = stringResource(R.string.ui_settings_templates_and_observed_sources_cookies),
             onClick = {
                 actions.prepareBackupExport {
                     backupExportLauncher.launch("cassandra-backup.json")

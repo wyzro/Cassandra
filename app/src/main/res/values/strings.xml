@@ -114,7 +114,7 @@
     <string name="storage_usage">Usage</string>
     <string name="storage_kept">Kept</string>
     <string name="storage_downloaded">Downloaded</string>
-    <string name="storage_queue_estimate">Queue estimate</string>
+    <string name="storage_queue_estimate">Queue</string>
     <string name="storage_budget_value">%1$s of %2$s</string>
     <string name="storage_budget_left">%1$s left</string>
     <string name="storage_budget_over">%1$s over budget</string>
@@ -122,8 +122,27 @@
     <string name="backup_includes_templates">Templates</string>
     <string name="backup_includes_sources">Observed sources</string>
     <string name="storage_reclaim">Reclaimable</string>
-    <string name="storage_cleanup_failed">Clean failed</string>
-    <string name="storage_apply_retention">Apply retention</string>
+    <string name="storage_cleanup_failed">Remove failed history</string>
+    <string name="storage_apply_retention">Delete old downloads</string>
+    <string name="storage_partial">Partial</string>
+    <string name="storage_total">Total incl. queue</string>
+    <string name="storage_of_budget">of budget</string>
+    <string name="storage_scope_note">Includes incognito files on this device. Verified missing files are not counted; checks run periodically.</string>
+    <plurals name="storage_unknown_sizes">
+        <item quantity="one">1 queued download has no known size yet and is not counted in the estimate.</item>
+        <item quantity="other">%1$d queued downloads have no known size yet and are not counted in the estimate.</item>
+    </plurals>
+    <plurals name="storage_missing_files">
+        <item quantity="one">1 download file is missing from storage.</item>
+        <item quantity="other">%1$d download files are missing from storage.</item>
+    </plurals>
+    <string name="storage_remove_missing_history">Delete remaining files</string>
+    <string name="duplicates_history_only">Keep files, history only</string>
+    <string name="retention_confirm_title">Delete old downloads?</string>
+    <plurals name="retention_confirm_body">
+        <item quantity="one">1 old download and its files (%2$s) will be deleted.</item>
+        <item quantity="other">%1$d old downloads and their files (%2$s) will be deleted.</item>
+    </plurals>
     <string name="duplicates_title">Duplicates</string>
     <plurals name="duplicates_body">
         <item quantity="one">1 group, %2$s reclaimable; largest copy is kept.</item>
@@ -705,8 +724,8 @@
     <string name="downloads_remove_duplicates">Remove duplicates</string>
     <string name="downloads_queue_summary">%1$d in queue</string>
     <plurals name="downloads_storage_summary">
-        <item quantity="one">1 item · %2$s saved</item>
-        <item quantity="other">%1$d items · %2$s saved</item>
+        <item quantity="one">1 in history · %2$s saved</item>
+        <item quantity="other">%1$d in history · %2$s saved</item>
     </plurals>
     <string name="downloads_confirm_delete_completed_title">Delete completed items?</string>
     <plurals name="downloads_confirm_delete_completed_body">
@@ -739,6 +758,7 @@
     <string name="appearance_display">Display</string>
     <string name="appearance_language">Display language</string>
     <string name="appearance_sample_meta">Harbor Lights · MP3</string>
+    <string name="appearance_sample_badge">24.6 MB · 3:42</string>
     <string name="about_terms">Terms &amp; Conditions</string>
     <string name="about_terms_sub">Use, copyright, and privacy</string>
     <string name="background_activity">Background activity</string>
@@ -952,4 +972,8 @@
         <item quantity="one">1 copy · %2$s</item>
         <item quantity="other">%1$d copies · %2$s</item>
     </plurals>
+    <string name="storage_groups">groups</string>
+    <string name="log_filter_empty_title">No matching log lines</string>
+    <string name="log_filter_empty_message">The current filter hides every line.</string>
+    <string name="log_filter_clear">Clear filter</string>
 </resources>

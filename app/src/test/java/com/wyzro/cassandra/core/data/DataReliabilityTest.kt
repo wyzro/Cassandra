@@ -242,7 +242,12 @@ class DataReliabilityTest {
             db.version = 1
         }
         val migrated = Room.databaseBuilder(context, CassandraDatabase::class.java, name)
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+            .addMigrations(
+                MIGRATION_1_2,
+                MIGRATION_2_3,
+                MIGRATION_3_4,
+                MIGRATION_4_5,
+            )
             .allowMainThreadQueries()
             .build()
         try {
@@ -251,6 +256,8 @@ class DataReliabilityTest {
             assertEquals("yt|m1|h1", dao.getById("a")!!.activeKey)
             assertEquals("", dao.getById("a")!!.publishedUris)
             assertEquals("", dao.getById("a")!!.localThumbnailPath)
+            assertEquals(0L, dao.getById("a")!!.estimatedBytes)
+            assertEquals(false, dao.getById("a")!!.outputMissing)
             assertNull(dao.getById("b")!!.activeKey)
             assertEquals(1, migrated.taskLogs().countForTask("a"))
             assertEquals(0, migrated.taskLogs().countForTask("ghost"))

@@ -89,6 +89,15 @@ data class DownloadTaskEntity(
     /** App-private JPEG frame/cover captured from the finished file,
      * used when the remote thumbnail is missing or has expired. */
     @ColumnInfo(defaultValue = "''") val localThumbnailPath: String = "",
+    /** Preview size estimate captured at enqueue; 0 when unknown. */
+    @ColumnInfo(defaultValue = "0") val estimatedBytes: Long = 0,
+    /** Published sidecar bytes (subtitles, thumbnail, lyrics). */
+    @ColumnInfo(defaultValue = "0") val sidecarBytes: Long = 0,
+    /** Partial download bytes last seen in the task directory. */
+    @ColumnInfo(defaultValue = "0") val partialBytes: Long = 0,
+    /** Published primary file verified absent from storage. */
+    @ColumnInfo(defaultValue = "0") val outputMissing: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val outputVerifiedAtMillis: Long = 0,
 )
 
 @Entity(
@@ -205,6 +214,10 @@ fun DownloadTaskEntity.toSummary(): TaskSummary = TaskSummary(
     outputName = outputName,
     outputMimeType = outputMimeType,
     outputSizeBytes = outputSizeBytes,
+    sidecarBytes = sidecarBytes,
+    estimatedBytes = estimatedBytes,
+    partialBytes = partialBytes,
+    outputMissing = outputMissing,
     errorKind = TaskStatuses.parseErrorKind(errorKind),
     errorMessage = errorMessage,
     scheduledAtMillis = scheduledAtMillis,
@@ -334,7 +347,9 @@ private const val TASK_SUMMARY_PROJECTION =
         "extractor, mediaId, " +
         "status, phase, progressPercent, downloadedBytes, totalBytes, " +
         "speedBytesPerSecond, etaSeconds, outputUri, outputName, " +
-        "outputMimeType, outputSizeBytes, errorKind, errorMessage, " +
+        "outputMimeType, outputSizeBytes, sidecarBytes, estimatedBytes, " +
+        "partialBytes, outputMissing, '' AS downloadMode, " +
+        "'' AS formatKey, errorKind, errorMessage, " +
         "scheduledAtMillis, wifiOnly, chargingOnly, incognito, sortOrder, " +
         "createdAtMillis, updatedAtMillis, startedAtMillis, " +
         "completedAtMillis FROM download_tasks "
@@ -375,7 +390,11 @@ interface DownloadTaskDao {
             COALESCE(SUM(status = 'COMPLETED' AND incognito = 0), 0) AS completed,
             COALESCE(SUM(
                 status IN ('FAILED', 'CANCELED') AND incognito = 0
-            ), 0) AS failed
+            ), 0) AS failed,
+            COALESCE(SUM(CASE WHEN status = 'COMPLETED' AND incognito = 0
+                AND outputMissing = 0
+                THEN outputSizeBytes + sidecarBytes ELSE 0 END), 0)
+                AS historySavedBytes
         FROM download_tasks
         """,
     )
@@ -411,11 +430,30 @@ interface DownloadTaskDao {
         """
         SELECT
             COALESCE(SUM(CASE WHEN status = 'COMPLETED'
-                THEN outputSizeBytes ELSE 0 END), 0) AS downloadedBytes,
+                THEN sidecarBytes + CASE WHEN outputMissing = 0
+                    THEN outputSizeBytes ELSE 0 END ELSE 0 END), 0)
+                AS downloadedBytes,
+            COALESCE(SUM(CASE WHEN status = 'COMPLETED'
+                AND outputMissing = 1 THEN sidecarBytes ELSE 0 END), 0)
+                AS missingSidecarBytes,
             COALESCE(SUM(CASE WHEN status IN (
                     'QUEUED', 'RUNNING', 'PROBING', 'SCHEDULED', 'PAUSED', 'INTERRUPTED'
-                ) THEN MAX(totalBytes - downloadedBytes, 0) ELSE 0 END), 0)
-                AS queuedEstimateBytes
+                ) THEN MAX(
+                    CASE WHEN totalBytes > 0 THEN totalBytes
+                        ELSE estimatedBytes END
+                    - MAX(downloadedBytes, partialBytes), 0)
+                ELSE 0 END), 0) AS queuedEstimateBytes,
+            COALESCE(SUM(CASE WHEN status IN (
+                    'QUEUED', 'RUNNING', 'PROBING', 'SCHEDULED', 'PAUSED',
+                    'INTERRUPTED', 'FAILED'
+                ) THEN MAX(downloadedBytes, partialBytes) ELSE 0 END), 0)
+                AS partialBytes,
+            COALESCE(SUM(status IN (
+                'QUEUED', 'RUNNING', 'PROBING', 'SCHEDULED', 'PAUSED', 'INTERRUPTED'
+            ) AND totalBytes <= 0 AND estimatedBytes <= 0), 0)
+                AS queuedUnknownCount,
+            COALESCE(SUM(status = 'COMPLETED' AND outputMissing = 1), 0)
+                AS missingCount
         FROM download_tasks
         """,
     )
@@ -425,11 +463,30 @@ interface DownloadTaskDao {
         """
         SELECT
             COALESCE(SUM(CASE WHEN status = 'COMPLETED'
-                THEN outputSizeBytes ELSE 0 END), 0) AS downloadedBytes,
+                THEN sidecarBytes + CASE WHEN outputMissing = 0
+                    THEN outputSizeBytes ELSE 0 END ELSE 0 END), 0)
+                AS downloadedBytes,
+            COALESCE(SUM(CASE WHEN status = 'COMPLETED'
+                AND outputMissing = 1 THEN sidecarBytes ELSE 0 END), 0)
+                AS missingSidecarBytes,
             COALESCE(SUM(CASE WHEN status IN (
                     'QUEUED', 'RUNNING', 'PROBING', 'SCHEDULED', 'PAUSED', 'INTERRUPTED'
-                ) THEN MAX(totalBytes - downloadedBytes, 0) ELSE 0 END), 0)
-                AS queuedEstimateBytes
+                ) THEN MAX(
+                    CASE WHEN totalBytes > 0 THEN totalBytes
+                        ELSE estimatedBytes END
+                    - MAX(downloadedBytes, partialBytes), 0)
+                ELSE 0 END), 0) AS queuedEstimateBytes,
+            COALESCE(SUM(CASE WHEN status IN (
+                    'QUEUED', 'RUNNING', 'PROBING', 'SCHEDULED', 'PAUSED',
+                    'INTERRUPTED', 'FAILED'
+                ) THEN MAX(downloadedBytes, partialBytes) ELSE 0 END), 0)
+                AS partialBytes,
+            COALESCE(SUM(status IN (
+                'QUEUED', 'RUNNING', 'PROBING', 'SCHEDULED', 'PAUSED', 'INTERRUPTED'
+            ) AND totalBytes <= 0 AND estimatedBytes <= 0), 0)
+                AS queuedUnknownCount,
+            COALESCE(SUM(status = 'COMPLETED' AND outputMissing = 1), 0)
+                AS missingCount
         FROM download_tasks
         """,
     )
@@ -443,12 +500,13 @@ interface DownloadTaskDao {
     @Query(
         """
         SELECT id, title, url, extractor, mediaId, outputSizeBytes,
-            completedAtMillis
+            completedAtMillis, sidecarBytes, specJson, incognito,
+            outputMissing
         FROM download_tasks
-        WHERE status = 'COMPLETED' AND (
+        WHERE status = 'COMPLETED' AND outputMissing = 0 AND (
             extractor = '' OR mediaId = '' OR EXISTS (
                 SELECT 1 FROM download_tasks AS sibling
-                WHERE sibling.status = 'COMPLETED'
+                WHERE sibling.status = 'COMPLETED' AND sibling.outputMissing = 0
                 AND sibling.extractor = download_tasks.extractor COLLATE NOCASE
                 AND sibling.mediaId = download_tasks.mediaId
                 AND sibling.id <> download_tasks.id
@@ -467,12 +525,78 @@ interface DownloadTaskDao {
     fun observeFailedTaskIds(): Flow<List<String>>
 
     @Query(
+        "SELECT id FROM download_tasks " +
+            "WHERE status IN ('FAILED', 'CANCELED') AND incognito = 0 " +
+            "ORDER BY sortOrder ASC, createdAtMillis ASC",
+    )
+    fun observeVisibleFailedTaskIds(): Flow<List<String>>
+
+    @Query(
         "SELECT id, '' AS title, '' AS url, '' AS extractor, " +
-            "'' AS mediaId, outputSizeBytes, completedAtMillis " +
+            "'' AS mediaId, outputSizeBytes, completedAtMillis, " +
+            "sidecarBytes, '' AS specJson, incognito, outputMissing " +
             "FROM download_tasks WHERE status = 'COMPLETED' " +
             "ORDER BY sortOrder ASC, createdAtMillis ASC",
     )
     fun observeCompletedStorageRows(): Flow<List<StorageCompletedRow>>
+
+    @Query(
+        "SELECT id FROM download_tasks WHERE status = 'COMPLETED' " +
+            "AND outputMissing = 1 ORDER BY completedAtMillis ASC",
+    )
+    fun observeMissingTaskIds(): Flow<List<String>>
+
+    /** Oldest-verified completed rows first; bounded by [limit]. */
+    @Query(
+        "SELECT * FROM download_tasks WHERE status = 'COMPLETED' " +
+            "AND (outputUri <> '' OR publishedUris <> '') " +
+            "AND outputVerifiedAtMillis < :beforeMillis " +
+            "ORDER BY outputVerifiedAtMillis ASC, completedAtMillis ASC " +
+            "LIMIT :limit",
+    )
+    suspend fun getCompletedForVerification(
+        beforeMillis: Long,
+        limit: Int,
+    ): List<DownloadTaskEntity>
+
+    @Query(
+        "SELECT * FROM download_tasks WHERE status IN " +
+            "('QUEUED', 'SCHEDULED', 'PAUSED', 'INTERRUPTED', 'FAILED') " +
+            "AND outputVerifiedAtMillis < :beforeMillis " +
+            "ORDER BY outputVerifiedAtMillis ASC LIMIT :limit",
+    )
+    suspend fun getPartialForVerification(
+        beforeMillis: Long,
+        limit: Int,
+    ): List<DownloadTaskEntity>
+
+    @Query(
+        """
+        UPDATE download_tasks
+        SET outputMissing = :missing, outputSizeBytes = :outputSizeBytes,
+            sidecarBytes = :sidecarBytes,
+            outputVerifiedAtMillis = :now
+        WHERE id = :id AND status = 'COMPLETED'
+        """,
+    )
+    suspend fun updateOutputVerification(
+        id: String,
+        missing: Boolean,
+        outputSizeBytes: Long,
+        sidecarBytes: Long,
+        now: Long,
+    ): Int
+
+    @Query(
+        "UPDATE download_tasks SET partialBytes = :partialBytes, " +
+            "outputVerifiedAtMillis = :now WHERE id = :id AND status IN " +
+            "('QUEUED', 'SCHEDULED', 'PAUSED', 'INTERRUPTED', 'FAILED')",
+    )
+    suspend fun updatePartialBytes(
+        id: String,
+        partialBytes: Long,
+        now: Long,
+    ): Int
 
     @Query("SELECT id FROM download_tasks WHERE status IN (:statuses)")
     suspend fun getProtectedTaskIds(
@@ -620,7 +744,8 @@ interface DownloadTaskDao {
         SET phase = :phase, progressPercent = :progressPercent,
             downloadedBytes = :downloadedBytes, totalBytes = :totalBytes,
             speedBytesPerSecond = :speedBytesPerSecond,
-            etaSeconds = :etaSeconds, updatedAtMillis = :now
+            etaSeconds = :etaSeconds, updatedAtMillis = :now,
+            partialBytes = MAX(partialBytes, :downloadedBytes)
         WHERE id = :id AND status = 'RUNNING'
         """,
     )
@@ -1109,7 +1234,7 @@ interface DownloadArchiveDao {
         ObservedSourceEntity::class,
         DownloadArchiveEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
 )
 @TypeConverters(TaskEnumConverters::class)
@@ -1260,13 +1385,43 @@ val MIGRATION_3_4 = object : Migration(3, 4) {
     }
 }
 
+/** v4 to v5: storage accounting columns. */
+val MIGRATION_4_5 = object : Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "ALTER TABLE download_tasks ADD COLUMN " +
+                "estimatedBytes INTEGER NOT NULL DEFAULT 0",
+        )
+        db.execSQL(
+            "ALTER TABLE download_tasks ADD COLUMN " +
+                "sidecarBytes INTEGER NOT NULL DEFAULT 0",
+        )
+        db.execSQL(
+            "ALTER TABLE download_tasks ADD COLUMN " +
+                "partialBytes INTEGER NOT NULL DEFAULT 0",
+        )
+        db.execSQL(
+            "ALTER TABLE download_tasks ADD COLUMN " +
+                "outputMissing INTEGER NOT NULL DEFAULT 0",
+        )
+        db.execSQL(
+            "ALTER TABLE download_tasks ADD COLUMN " +
+                "outputVerifiedAtMillis INTEGER NOT NULL DEFAULT 0",
+        )
+        db.execSQL(
+            "UPDATE download_tasks SET partialBytes = downloadedBytes " +
+                "WHERE status IN ('PAUSED', 'INTERRUPTED', 'RUNNING')",
+        )
+    }
+}
+
 /** Production database: migrations registered, no destructive fallback. */
 fun cassandraDatabase(context: Context): CassandraDatabase =
     Room.databaseBuilder(
         context.applicationContext,
         CassandraDatabase::class.java,
         "cassandra.db",
-    ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+    ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
         .addCallback(activeKeyCallback)
         .build()
 

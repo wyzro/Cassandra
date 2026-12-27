@@ -1,6 +1,9 @@
 package com.wyzro.cassandra.core.util
 
+import com.wyzro.cassandra.core.model.DownloadMode
+import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.model.MediaFormat
+import com.wyzro.cassandra.core.model.MediaMetadata
 import com.wyzro.cassandra.core.model.QualityPreset
 import com.wyzro.cassandra.core.model.TaskStatus
 import com.wyzro.cassandra.core.model.TaskSummary
@@ -12,7 +15,7 @@ data class DuplicateGroup(
 ) {
     val keep: TaskSummary
         get() = tasks.maxWithOrNull(
-            compareBy<TaskSummary> { it.outputSizeBytes }
+            compareBy<TaskSummary> { it.outputSizeBytes + it.sidecarBytes }
                 .thenBy { it.completedAtMillis },
         ) ?: tasks.first()
 
@@ -20,7 +23,7 @@ data class DuplicateGroup(
         get() = tasks.filter { it.id != keep.id }
 
     val reclaimableBytes: Long
-        get() = removable.sumOf { it.outputSizeBytes }
+        get() = removable.sumOf { it.outputSizeBytes + it.sidecarBytes }
 }
 
 /** Thrown when a new enqueue would pass the storage budget. */
@@ -39,24 +42,107 @@ object LibraryInsights {
     }
 
     fun duplicateKey(task: TaskSummary): String {
-        if (task.extractor.isNotBlank() && task.mediaId.isNotBlank()) {
-            return "${task.extractor.lowercase()}:${task.mediaId}"
+        // Same media in a different mode or format is a different
+        // download the user asked for, not a duplicate copy.
+        val variant = listOf(task.downloadMode, task.formatKey)
+            .filter { it.isNotBlank() }
+            .joinToString("|")
+        val identity = if (task.extractor.isNotBlank() && task.mediaId.isNotBlank()) {
+            "${task.extractor.lowercase()}:${task.mediaId}"
+        } else {
+            normalizedUrlKey(task.url)
         }
-        val uri = runCatching { URI(task.url) }.getOrNull() ?: return ""
-        val host = uri.host.orEmpty().lowercase().removePrefix("www.")
-        val path = uri.path.orEmpty().trimEnd('/')
-        if (host.isBlank() || path.isBlank()) return ""
-        return "$host$path"
+        if (identity.isBlank()) return ""
+        return if (variant.isBlank()) identity else "$identity|$variant"
     }
 
+    /** Host, path, and meaningful query; tracking parameters dropped. */
+    fun normalizedUrlKey(url: String): String {
+        val uri = runCatching { URI(url) }.getOrNull() ?: return ""
+        val host = uri.host.orEmpty().lowercase().removePrefix("www.")
+        val path = uri.path.orEmpty().trimEnd('/')
+        if (host.isBlank() || (path.isBlank() && uri.query.isNullOrBlank())) return ""
+        val query = uri.query.orEmpty().split('&')
+            .mapNotNull { part ->
+                val name = part.substringBefore('=').lowercase()
+                if (name.isBlank() || name in TRACKING_PARAMS ||
+                    name.startsWith("utm_")
+                ) {
+                    null
+                } else {
+                    part
+                }
+            }
+            .sorted()
+            .joinToString("&")
+        return if (query.isBlank()) "$host$path" else "$host$path?$query"
+    }
+
+    /**
+     * Stable variant key for duplicate grouping. Every option that
+     * changes the produced files belongs here, so a trimmed or
+     * subtitled variant is never grouped with the plain download.
+     */
+    fun formatKey(options: DownloadOptions): String {
+        val base = when {
+            options.formatSelector.isNotBlank() ->
+                "fmt:${options.formatSelector}"
+            options.mode == DownloadMode.AUDIO ->
+                "audio:${options.audioFormat.lowercase()}:" +
+                    options.audioQuality
+            options.mode == DownloadMode.VIDEO ->
+                "video:${options.preset.name}:" +
+                    options.mergeOutputFormat.lowercase()
+            else -> options.mode.name.lowercase()
+        }
+        val variant = listOf(
+            options.downloadSections,
+            options.splitChapters.toString(),
+            options.sponsorBlockMode.name,
+            if (options.sponsorBlockMode.name == "OFF") {
+                ""
+            } else {
+                options.sponsorBlockCategories
+            },
+            options.writeSubtitles.toString(),
+            options.writeAutoSubtitles.toString(),
+            options.embedSubtitles.toString(),
+            options.burnSubtitles.toString(),
+            if (options.writeSubtitles || options.embedSubtitles ||
+                options.burnSubtitles
+            ) {
+                options.subtitleLanguages + ":" + options.subtitleFormat
+            } else {
+                ""
+            },
+            options.recodeVideo.lowercase(),
+            options.remuxVideo.lowercase(),
+            options.cropAspect.name,
+            options.lyricsMode.name,
+            options.customArguments,
+        ).joinToString("|")
+        return "$base|$variant"
+    }
+
+    private val TRACKING_PARAMS = setOf(
+        "si", "feature", "fbclid", "gclid", "igshid", "ref", "spm",
+    )
+
     fun downloadedBytes(tasks: List<TaskSummary>): Long {
-        return tasks.filter { it.status == TaskStatus.COMPLETED }.sumOf { it.outputSizeBytes }
+        return tasks
+            .filter { it.status == TaskStatus.COMPLETED && !it.outputMissing }
+            .sumOf { it.outputSizeBytes + it.sidecarBytes }
     }
 
     fun queuedEstimateBytes(tasks: List<TaskSummary>): Long {
         return tasks
-            .filter { it.status in setOf(TaskStatus.QUEUED, TaskStatus.RUNNING, TaskStatus.PROBING, TaskStatus.SCHEDULED, TaskStatus.PAUSED) }
-            .sumOf { task -> (task.totalBytes - task.downloadedBytes).coerceAtLeast(0) }
+            .filter { it.status in setOf(TaskStatus.QUEUED, TaskStatus.RUNNING, TaskStatus.PROBING, TaskStatus.SCHEDULED, TaskStatus.PAUSED, TaskStatus.INTERRUPTED) }
+            .sumOf { task ->
+                val expected = task.totalBytes.takeIf { it > 0 }
+                    ?: task.estimatedBytes
+                val onDisk = maxOf(task.downloadedBytes, task.partialBytes)
+                (expected - onDisk).coerceAtLeast(0)
+            }
     }
 
     fun retentionCandidates(
@@ -70,6 +156,44 @@ object LibraryInsights {
             it.status == TaskStatus.COMPLETED &&
                 it.completedAtMillis in 1 until cutoff
         }
+    }
+
+    /** Preview estimate for one download; 0 when it cannot be known. */
+    fun estimateDownloadBytes(
+        metadata: MediaMetadata,
+        options: DownloadOptions,
+    ): Long = when {
+        options.formatSelector.isNotBlank() -> {
+            val selectedId = options.formatSelector
+                .substringBefore('+').substringBefore('/')
+            val selected = metadata.formats
+                .firstOrNull { it.formatId == selectedId }
+            when {
+                selected == null -> 0L
+                selected.isVideo && !selected.isAudio -> {
+                    val audioId = options.formatSelector
+                        .substringAfter('+', "")
+                        .substringBefore('/')
+                    val audio = metadata.formats
+                        .firstOrNull { it.formatId == audioId }
+                        ?: metadata.formats
+                            .filter { it.isAudio && !it.isVideo }
+                            .maxByOrNull { it.audioBitrateKbps }
+                    selected.estimatedSizeBytes +
+                        (audio?.estimatedSizeBytes ?: 0L)
+                }
+                else -> selected.estimatedSizeBytes
+            }
+        }
+        options.mode == DownloadMode.VIDEO ->
+            estimatePresetBytes(metadata.formats, options.preset)
+        options.mode == DownloadMode.AUDIO -> estimateAudioBytes(
+            metadata.formats,
+            metadata.durationSeconds,
+            options.audioFormat,
+            options.audioQuality,
+        )
+        else -> 0L
     }
 
     fun estimatePresetBytes(formats: List<MediaFormat>, preset: QualityPreset): Long {

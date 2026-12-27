@@ -7,7 +7,13 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.ManagedActivityResultLauncher
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -20,9 +26,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
@@ -37,6 +45,8 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Surface
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -49,9 +59,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -121,6 +136,7 @@ import com.wyzro.cassandra.ui.icons.filled.Terminal
 import com.wyzro.cassandra.ui.icons.filled.ViewAgenda
 import com.wyzro.cassandra.ui.icons.filled.Visibility
 import com.wyzro.cassandra.ui.icons.filled.VisibilityOff
+import com.wyzro.cassandra.ui.icons.filled.WarningAmber
 import com.wyzro.cassandra.ui.icons.filled.Wifi
 import com.wyzro.cassandra.ui.icons.filled.Circle
 import com.wyzro.cassandra.ui.theme.ThemePreset
@@ -430,7 +446,11 @@ private fun BackgroundActivityRow() {
     }
     val allowed = remember(resumeTick) { BackgroundActivity.isAllowed(context) }
     SettingRow(
-        icon = Icons.Filled.Bolt,
+        icon = if (allowed) {
+            Icons.Filled.Bolt
+        } else {
+            Icons.Filled.WarningAmber
+        },
         title = stringResource(R.string.background_activity),
         subtitle = stringResource(R.string.background_activity_sub),
         value = stringResource(
@@ -635,26 +655,20 @@ internal fun SettingsAppearanceSection(
 
         SectionTitle(stringResource(R.string.ui_theme))
         Column(modifier = Modifier.fillMaxWidth()) {
-            ThemeSelectionRow(
+            PaletteSelector(
                 appearance = appearance,
                 dynamicAvailable = dynamicColorAvailable,
-                onSelect = { choice ->
+                onSelectPreset = { preset ->
                     actions.updateSettings {
-                        it.copy(seedColorArgb = choice.primaryArgb, dynamicColor = false)
+                        it.copy(
+                            seedColorArgb = preset.primaryArgb,
+                            dynamicColor = false,
+                        )
                     }
                 },
-            )
-            SettingSwitch(
-                icon = Icons.Filled.Palette,
-                title = stringResource(R.string.ui_dynamic_color),
-                subtitle = stringResource(
-                    R.string.ui_material_you_wallpaper_colors_on_android_12_olde,
-                ),
-                checked = appearance.dynamicColor && dynamicColorAvailable,
-                onCheckedChange = { checked ->
-                    actions.updateSettings { it.copy(dynamicColor = checked) }
+                onSelectWallpaper = {
+                    actions.updateSettings { it.copy(dynamicColor = true) }
                 },
-                enabled = dynamicColorAvailable,
             )
             SettingDropdown(
                 icon = Icons.Filled.DarkMode,
@@ -722,136 +736,320 @@ private fun themeModeLabel(mode: ThemeMode): String = stringResource(
     },
 )
 
-/** Sample of a download row, rendered with the theme that is currently selected. */
+/**
+ * Large media preview in the selected theme: artwork, title and
+ * creator, a size and duration badge, and download progress, all in
+ * live theme roles so every palette can be judged at a glance.
+ */
 @Composable
 private fun AppearancePreview() {
+    val scheme = MaterialTheme.colorScheme
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surfaceContainerLow, MaterialTheme.shapes.large),
+            .background(scheme.surfaceContainerLow, MaterialTheme.shapes.large)
+            .clearAndSetSemantics { },
     ) {
-        Row(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, top = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .aspectRatio(16f / 9f)
+                .clip(MaterialTheme.shapes.large),
         ) {
             Image(
                 painter = painterResource(R.drawable.appearance_preview),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .size(width = 96.dp, height = 56.dp)
-                    .clip(MaterialTheme.shapes.medium),
+                modifier = Modifier.matchParentSize(),
             )
-            Spacer(Modifier.width(16.dp))
-            Column(modifier = Modifier.weight(1f)) {
+            Surface(
+                color = scheme.tertiaryContainer,
+                contentColor = scheme.onTertiaryContainer,
+                shape = MaterialTheme.shapes.small,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(12.dp),
+            ) {
                 Text(
-                    "Summer Music",
-                    style = MaterialTheme.typography.bodyLarge,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    stringResource(R.string.appearance_sample_meta),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    stringResource(R.string.appearance_sample_badge),
+                    style = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier.padding(
+                        horizontal = 8.dp,
+                        vertical = 4.dp,
+                    ),
                 )
             }
         }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Button(
-                onClick = {},
-                modifier = Modifier.clearAndSetSemantics { },
-            ) {
-                Text(stringResource(R.string.download_action))
-            }
-            FilledTonalButton(
-                onClick = {},
-                modifier = Modifier.clearAndSetSemantics { },
-            ) {
-                Text(stringResource(R.string.preview_change))
-            }
-            FilterChip(
-                selected = true,
-                onClick = {},
-                label = { Text(stringResource(R.string.mode_video)) },
-                colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                    selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                ),
-                border = null,
-                modifier = Modifier.clearAndSetSemantics { },
+            Text(
+                "Summer Music",
+                style = MaterialTheme.typography.titleLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
+            Text(
+                stringResource(R.string.appearance_sample_meta),
+                style = MaterialTheme.typography.bodyMedium,
+                color = scheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(8.dp))
+            LinearProgressIndicator(
+                progress = { 0.62f },
+                modifier = Modifier.fillMaxWidth().height(6.dp),
+                gapSize = 0.dp,
+                drawStopIndicator = {},
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Button(onClick = {}) {
+                    Text(stringResource(R.string.download_action))
+                }
+                FilledTonalButton(onClick = {}) {
+                    Text(stringResource(R.string.preview_change))
+                }
+                FilterChip(
+                    selected = true,
+                    onClick = {},
+                    label = { Text(stringResource(R.string.mode_video)) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = scheme.secondaryContainer,
+                        selectedLabelColor = scheme.onSecondaryContainer,
+                    ),
+                    border = null,
+                )
+            }
         }
     }
 }
 
-/** Generated primary/secondary/tertiary dots on the theme's tinted background. */
+/** Circular swatch split into primary, secondary, and tertiary arcs. */
 @Composable
-private fun ThemeSwatches(preset: ThemePreset, darkTheme: Boolean, dimmed: Boolean) {
-    val scheme = cassandraColorScheme(preset, darkTheme = darkTheme)
+private fun PaletteSwatch(
+    colors: List<Color>,
+    background: Color,
+    selected: Boolean,
+    dimmed: Boolean,
+) {
+    val scheme = MaterialTheme.colorScheme
     Box(
         modifier = Modifier
-            .size(40.dp)
+            .size(56.dp)
             .alpha(if (dimmed) 0.38f else 1f)
-            .background(scheme.background, CircleShape),
+            .then(
+                if (selected) {
+                    Modifier.border(2.dp, scheme.primary, CircleShape)
+                } else {
+                    Modifier
+                },
+            )
+            .padding(4.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy((-4).dp)) {
-            listOf(scheme.primary, scheme.secondary, scheme.tertiary).forEach { color ->
-                Icon(
-                    Icons.Filled.Circle,
-                    contentDescription = null,
-                    tint = color,
-                    modifier = Modifier.size(15.dp),
+        Canvas(modifier = Modifier.matchParentSize()) {
+            val gapDegrees = 6f
+            val sweep = 120f - gapDegrees
+            colors.forEachIndexed { index, color ->
+                drawArc(
+                    color = color,
+                    startAngle = -90f + index * 120f + gapDegrees / 2f,
+                    sweepAngle = sweep,
+                    useCenter = true,
+                    topLeft = Offset.Zero,
+                    size = Size(size.width, size.height),
                 )
             }
+            drawCircle(
+                color = background,
+                radius = size.minDimension * 0.30f,
+            )
+        }
+        if (selected) {
+            Icon(
+                Icons.Filled.Check,
+                contentDescription = null,
+                tint = scheme.primary,
+                modifier = Modifier.size(20.dp),
+            )
         }
     }
 }
 
+private data class PaletteOption(
+    val nameRes: Int,
+    val preset: ThemePreset?,
+)
+
+/**
+ * Horizontal palette cards, four to a page with page dots. The
+ * wallpaper theme is the first card, so every theme choice lives in
+ * one selector instead of a dropdown plus a separate switch.
+ */
 @Composable
-private fun ThemeSelectionRow(
+private fun PaletteSelector(
     appearance: AppearanceSettings,
     dynamicAvailable: Boolean,
-    onSelect: (ThemePreset) -> Unit,
+    onSelectPreset: (ThemePreset) -> Unit,
+    onSelectWallpaper: () -> Unit,
 ) {
     val selectedPreset = resolveThemePreset(appearance.seedColorArgb)
     val usingDynamicColor = appearance.dynamicColor && dynamicAvailable
     val systemDark = isSystemInDarkTheme()
     val darkTheme = when (appearance.themeMode) {
-        com.wyzro.cassandra.core.model.ThemeMode.SYSTEM -> systemDark
-        com.wyzro.cassandra.core.model.ThemeMode.LIGHT -> false
+        ThemeMode.SYSTEM -> systemDark
+        ThemeMode.LIGHT -> false
         else -> true
     }
-    // The wallpaper theme is a state outside the preset list: no preset
-    // is marked while it is on.
-    SettingDropdown(
-        title = stringResource(R.string.appearance_accent),
-        value = selectedPreset,
-        valueLabel = stringResource(selectedPreset.nameRes),
-        isSelected = { preset -> !usingDynamicColor && preset == selectedPreset },
-        options = ThemePresets,
-        optionLabel = { preset -> stringResource(preset.nameRes) },
-        onValueChange = onSelect,
-        enabled = !usingDynamicColor,
-        subtitle = if (usingDynamicColor) {
-            stringResource(R.string.appearance_accent_dynamic_hint)
-        } else {
-            ""
-        },
-        leading = { ThemeSwatches(selectedPreset, darkTheme, usingDynamicColor) },
-        optionLeading = { preset -> ThemeSwatches(preset, darkTheme, dimmed = false) },
-    )
+    val options = listOf(PaletteOption(R.string.ui_dynamic_color, null)) +
+        ThemePresets.map { PaletteOption(it.nameRes, it) }
+    val perPage = 4
+    val pageCount = (options.size + perPage - 1) / perPage
+    val selectedIndex = if (usingDynamicColor) {
+        0
+    } else {
+        options.indexOfFirst { it.preset == selectedPreset }.coerceAtLeast(0)
+    }
+    val pagerState = rememberPagerState(
+        initialPage = selectedIndex / perPage,
+    ) { pageCount }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            stringResource(R.string.appearance_accent),
+            style = MaterialTheme.typography.titleSmall,
+            modifier = Modifier.padding(horizontal = 16.dp),
+        )
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier.fillMaxWidth().selectableGroup(),
+        ) { page ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                options.drop(page * perPage).take(perPage).forEach { option ->
+                    val preset = option.preset
+                    val selected = if (preset == null) {
+                        usingDynamicColor
+                    } else {
+                        !usingDynamicColor && preset == selectedPreset
+                    }
+                    val enabled = preset != null || dynamicAvailable
+                    val name = stringResource(option.nameRes)
+                    val context = LocalContext.current
+                    val optionScheme = if (preset != null) {
+                        cassandraColorScheme(preset, darkTheme = darkTheme)
+                    } else if (dynamicAvailable) {
+                        if (darkTheme) {
+                            androidx.compose.material3
+                                .dynamicDarkColorScheme(context)
+                        } else {
+                            androidx.compose.material3
+                                .dynamicLightColorScheme(context)
+                        }
+                    } else {
+                        MaterialTheme.colorScheme
+                    }
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(MaterialTheme.shapes.large)
+                            .background(
+                                if (selected) {
+                                    MaterialTheme.colorScheme
+                                        .secondaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme
+                                        .surfaceContainerLow
+                                },
+                            )
+                            .selectable(
+                                selected = selected,
+                                enabled = enabled,
+                                role = Role.RadioButton,
+                            ) {
+                                if (preset == null) {
+                                    onSelectWallpaper()
+                                } else {
+                                    onSelectPreset(preset)
+                                }
+                            }
+                            .padding(vertical = 12.dp, horizontal = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        PaletteSwatch(
+                            colors = listOf(
+                                optionScheme.primary,
+                                optionScheme.secondary,
+                                optionScheme.tertiary,
+                            ),
+                            background = optionScheme.background,
+                            selected = selected,
+                            dimmed = !enabled,
+                        )
+                        Text(
+                            name,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (selected) {
+                                MaterialTheme.colorScheme
+                                    .onSecondaryContainer
+                            } else if (enabled) {
+                                MaterialTheme.colorScheme.onSurface
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = androidx.compose.ui.text.style
+                                .TextAlign.Center,
+                        )
+                    }
+                }
+                repeat(perPage - options.drop(page * perPage).take(perPage).size) {
+                    Spacer(Modifier.weight(1f))
+                }
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            repeat(pageCount) { page ->
+                Box(
+                    modifier = Modifier
+                        .padding(horizontal = 3.dp)
+                        .size(if (page == pagerState.currentPage) 8.dp else 6.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (page == pagerState.currentPage) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.outline
+                            },
+                        ),
+                )
+            }
+        }
+        if (!dynamicAvailable) {
+            Text(
+                stringResource(
+                    R.string.ui_material_you_wallpaper_colors_on_android_12_olde,
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
+        }
+    }
 }
 
 @Composable
@@ -1045,6 +1243,33 @@ internal fun SettingsEngineSection(
                     )
                 }
             }.joinToString(" · "),
+            trailing = {
+                if (engineState == EngineState.INITIALIZING ||
+                    engineState == EngineState.UPDATING
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp,
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(10.dp)
+                            .clip(CircleShape)
+                            .background(
+                                when (engineState) {
+                                    EngineState.READY ->
+                                        MaterialTheme.colorScheme.primary
+                                    EngineState.FAILED,
+                                    EngineState.UPDATE_STUCK,
+                                    -> MaterialTheme.colorScheme.error
+                                    else ->
+                                        MaterialTheme.colorScheme.outline
+                                },
+                            ),
+                    )
+                }
+            },
         )
         SettingDropdown(
             icon = Icons.Filled.Schedule,

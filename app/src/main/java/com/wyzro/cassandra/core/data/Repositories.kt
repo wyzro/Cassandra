@@ -88,9 +88,23 @@ class TaskRepositoryAdapter(
         database.downloadTasks().observeDuplicateCandidates(),
         database.downloadTasks().observeFailedTaskIds(),
         database.downloadTasks().observeCompletedStorageRows(),
-    ) { totals, duplicateCandidates, failedIds, completedRows ->
-        StorageProjection(totals, duplicateCandidates, failedIds, completedRows)
+        database.downloadTasks().observeMissingTaskIds(),
+    ) { totals, duplicateCandidates, failedIds, completedRows, missingIds ->
+        StorageProjection(
+            totals,
+            duplicateCandidates,
+            failedIds,
+            completedRows,
+            missingIds,
+        )
+    }.combine(
+        database.downloadTasks().observeVisibleFailedTaskIds(),
+    ) { projection, visibleFailedIds ->
+        projection.copy(visibleFailedIds = visibleFailedIds)
     }
+
+    override suspend fun verifyStoredOutputs() =
+        verifyStoredOutputs(database.downloadTasks(), storagePublisher)
     override fun activeCount() = database.downloadTasks().observeActiveCount()
 
     override fun observeTask(taskId: String): Flow<TaskDetailUi?> {

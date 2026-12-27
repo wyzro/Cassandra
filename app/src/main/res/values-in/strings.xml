@@ -122,8 +122,27 @@
     <string name="backup_includes_templates">Template</string>
     <string name="backup_includes_sources">Sumber terpantau</string>
     <string name="storage_reclaim">Bisa dibebaskan</string>
-    <string name="storage_cleanup_failed">Bersihkan yang gagal</string>
-    <string name="storage_apply_retention">Terapkan retensi</string>
+    <string name="storage_cleanup_failed">Hapus riwayat gagal</string>
+    <string name="storage_apply_retention">Hapus unduhan lama</string>
+    <string name="storage_partial">Sebagian</string>
+    <string name="storage_total">Total + antrean</string>
+    <string name="storage_of_budget">dari batas</string>
+    <string name="storage_scope_note">Termasuk file incognito di perangkat ini. File hilang yang terverifikasi tidak dihitung; pengecekan berkala.</string>
+    <plurals name="storage_unknown_sizes">
+        <item quantity="one">1 unduhan antre belum diketahui ukurannya dan tidak dihitung dalam perkiraan.</item>
+        <item quantity="other">%1$d unduhan antre belum diketahui ukurannya dan tidak dihitung dalam perkiraan.</item>
+    </plurals>
+    <plurals name="storage_missing_files">
+        <item quantity="one">1 file unduhan hilang dari penyimpanan.</item>
+        <item quantity="other">%1$d file unduhan hilang dari penyimpanan.</item>
+    </plurals>
+    <string name="storage_remove_missing_history">Hapus file tersisa</string>
+    <string name="duplicates_history_only">Simpan file, riwayat saja</string>
+    <string name="retention_confirm_title">Hapus unduhan lama?</string>
+    <plurals name="retention_confirm_body">
+        <item quantity="one">1 unduhan lama dan file-nya (%2$s) akan dihapus.</item>
+        <item quantity="other">%1$d unduhan lama dan file-nya (%2$s) akan dihapus.</item>
+    </plurals>
     <string name="duplicates_title">Duplikat</string>
     <plurals name="duplicates_body">
         <item quantity="one">1 grup, %2$s bisa dibebaskan; salinan terbesar disimpan.</item>
@@ -705,8 +724,8 @@
     <string name="downloads_remove_duplicates">Hapus duplikat</string>
     <string name="downloads_queue_summary">%1$d dalam antrean</string>
     <plurals name="downloads_storage_summary">
-        <item quantity="one">1 item · %2$s tersimpan</item>
-        <item quantity="other">%1$d item · %2$s tersimpan</item>
+        <item quantity="one">1 di riwayat · %2$s tersimpan</item>
+        <item quantity="other">%1$d di riwayat · %2$s tersimpan</item>
     </plurals>
     <string name="downloads_confirm_delete_completed_title">Hapus item selesai?</string>
     <plurals name="downloads_confirm_delete_completed_body">
@@ -739,6 +758,7 @@
     <string name="appearance_display">Tampilan</string>
     <string name="appearance_language">Bahasa tampilan</string>
     <string name="appearance_sample_meta">Harbor Lights · MP3</string>
+    <string name="appearance_sample_badge">24,6 MB · 3:42</string>
     <string name="about_terms">Syarat &amp; Ketentuan</string>
     <string name="about_terms_sub">Penggunaan, hak cipta, dan privasi</string>
     <string name="background_activity">Aktivitas latar belakang</string>
@@ -952,4 +972,8 @@
         <item quantity="one">1 salinan · %2$s</item>
         <item quantity="other">%1$d salinan · %2$s</item>
     </plurals>
+    <string name="storage_groups">grup</string>
+    <string name="log_filter_empty_title">Tidak ada baris log yang cocok</string>
+    <string name="log_filter_empty_message">Filter saat ini menyembunyikan semua baris.</string>
+    <string name="log_filter_clear">Hapus filter</string>
 </resources>

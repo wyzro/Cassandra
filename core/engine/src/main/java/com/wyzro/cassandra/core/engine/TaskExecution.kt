@@ -651,6 +651,11 @@ internal class TaskExecution(
                     outputName = primary.name,
                     outputMimeType = primary.mimeType,
                     outputSizeBytes = primary.sizeBytes,
+                    sidecarBytes = publishedFiles.drop(1)
+                        .sumOf { it.sizeBytes },
+                    partialBytes = 0,
+                    outputMissing = false,
+                    outputVerifiedAtMillis = now,
                     completedAtMillis = now,
                     title = if (it.incognito) "" else resolvedTitle,
                     localThumbnailPath = if (it.incognito) {

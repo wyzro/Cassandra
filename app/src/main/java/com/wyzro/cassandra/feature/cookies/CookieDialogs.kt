@@ -1,6 +1,9 @@
 package com.wyzro.cassandra.feature.cookies
 
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -195,6 +198,26 @@ internal fun CookieProfileRow(
     ) {
         Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                // Site initial in a tonal circle: identity at a glance
+                // without fetching a favicon over the network.
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .background(
+                            MaterialTheme.colorScheme.secondaryContainer,
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        profile.siteKey.removePrefix("www.")
+                            .firstOrNull()?.uppercase() ?: "?",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme
+                            .onSecondaryContainer,
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         profile.label,

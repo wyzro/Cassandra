@@ -172,7 +172,7 @@ internal class QueueOwnership(
             val totals = database.downloadTasks().getStorageTotals()
             if (LibraryInsights.storageBudgetExceeded(
                     budgetGb = settings.storageBudgetGb,
-                    downloadedBytes = totals.downloadedBytes,
+                    downloadedBytes = totals.downloadedBytes + totals.partialBytes,
                     queuedEstimateBytes = totals.queuedEstimateBytes,
                 )
             ) {
@@ -211,6 +211,9 @@ internal class QueueOwnership(
                     json.encodeToString(
                         persistedSpec.copy(
                             options = persistedSpec.options.withoutSecrets(),
+                            // An estimate is accounting, not identity:
+                            // the same download must dedupe regardless.
+                            estimatedBytes = 0,
                         ),
                     ),
                 )
@@ -265,6 +268,7 @@ internal class QueueOwnership(
                     createdAtMillis = now,
                     updatedAtMillis = now,
                     activeKey = identity,
+                    estimatedBytes = persistedSpec.estimatedBytes,
                 )
                 try {
                     database.downloadTasks().insert(entity)

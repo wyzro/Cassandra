@@ -16,6 +16,13 @@ import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+sealed interface PublishedState {
+    /** Present; size is null when the provider cannot report it. */
+    data class Exists(val sizeBytes: Long?) : PublishedState
+    data object Missing : PublishedState
+    data object Unknown : PublishedState
+}
+
 data class PublishedFile(
     val uri: Uri,
     val name: String,
@@ -101,6 +108,72 @@ class StoragePublisher(private val context: Context) {
 
     suspend fun deleteTaskFiles(taskId: String) = withContext(Dispatchers.IO) {
         taskDirectory(taskId).deleteRecursively()
+    }
+
+    /**
+     * State of a published file. Only a proven absence counts as
+     * missing: a revoked permission or a provider that cannot report
+     * a size must never make an existing file vanish from totals.
+     */
+    fun publishedState(uri: Uri): PublishedState = try {
+        when (uri.scheme) {
+            "content" -> {
+                val descriptor = appContext.contentResolver
+                    .openFileDescriptor(uri, "r")
+                if (descriptor == null) {
+                    PublishedState.Unknown
+                } else {
+                    descriptor.use {
+                        PublishedState.Exists(
+                            it.statSize.takeIf { size -> size >= 0 },
+                        )
+                    }
+                }
+            }
+            "file" -> {
+                val file = uri.path?.let { File(it) }
+                when {
+                    file == null -> PublishedState.Unknown
+                    file.exists() -> PublishedState.Exists(file.length())
+                    else -> PublishedState.Missing
+                }
+            }
+            else -> PublishedState.Unknown
+        }
+    } catch (_: java.io.FileNotFoundException) {
+        PublishedState.Missing
+    } catch (_: Exception) {
+        PublishedState.Unknown
+    }
+
+    /**
+     * Bytes held by partial files in the task directory. Bounded:
+     * at most [MAX_PARTIAL_ENTRIES] entries are summed, and the
+     * publish manifest never counts as download data.
+     */
+    fun partialBytes(taskId: String): Long {
+        val root = File(
+            appContext.getExternalFilesDir(null) ?: appContext.filesDir,
+            "downloads/$taskId",
+        )
+        if (!root.isDirectory) return 0
+        var total = 0L
+        var seen = 0
+        val stack = ArrayDeque<File>()
+        stack.add(root)
+        while (stack.isNotEmpty() && seen < MAX_PARTIAL_ENTRIES) {
+            val file = stack.removeLast()
+            val children = file.listFiles() ?: continue
+            for (child in children) {
+                if (seen >= MAX_PARTIAL_ENTRIES) break
+                seen++
+                when {
+                    child.isDirectory -> stack.add(child)
+                    child.name != PUBLISH_MANIFEST_NAME -> total += child.length()
+                }
+            }
+        }
+        return total
     }
 
     /**
@@ -305,6 +378,8 @@ class StoragePublisher(private val context: Context) {
 }
 
 internal const val PUBLISH_MANIFEST_NAME = ".cassandra-publish-manifest"
+
+private const val MAX_PARTIAL_ENTRIES = 256
 
 private val partialSuffixes = listOf(".part", ".aria2", ".ytdl", ".temp")
 
