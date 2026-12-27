@@ -48,6 +48,7 @@ import com.wyzro.cassandra.core.model.TaskLogUi
 import com.wyzro.cassandra.core.util.Formatting
 import com.wyzro.cassandra.feature.options.exactSizeLabel
 import com.wyzro.cassandra.ui.AdaptivePage
+import com.wyzro.cassandra.ui.FeatureInfoRow
 import com.wyzro.cassandra.ui.PageTopBar
 import com.wyzro.cassandra.ui.SectionTitle
 import com.wyzro.cassandra.ui.icons.filled.Cookie
@@ -147,6 +148,10 @@ internal fun TaskDetailFlatSections(
             icon = { Icon(Icons.Filled.Info, contentDescription = null) },
             title = stringResource(R.string.provenance_title),
             subtitle = stringResource(R.string.provenance_body),
+        )
+        FeatureInfoRow(
+            title = stringResource(R.string.info_provenance_title),
+            body = stringResource(R.string.info_provenance_body),
         )
         DetailRow(
             icon = { Icon(Icons.Filled.Cookie, contentDescription = null) },

@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import com.wyzro.cassandra.R
 import com.wyzro.cassandra.automation.AutomationAuth
 import com.wyzro.cassandra.core.settings.GeneralSettings
+import com.wyzro.cassandra.ui.FeatureInfoRow
 import com.wyzro.cassandra.ui.SectionTitle
 import com.wyzro.cassandra.ui.SettingActions
 import com.wyzro.cassandra.ui.SettingDivider
@@ -37,6 +38,10 @@ internal fun SettingsAutomationSection(
     val clipboard = LocalClipboardManager.current
     val copiedMessage = stringResource(R.string.automation_copied)
     SectionTitle(stringResource(R.string.automation_title))
+    FeatureInfoRow(
+        title = stringResource(R.string.info_automation_title),
+        body = stringResource(R.string.info_automation_body),
+    )
     Column(modifier = Modifier.fillMaxWidth()) {
         SettingSwitch(
             icon = Icons.Filled.Bolt,

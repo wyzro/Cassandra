@@ -77,6 +77,7 @@ import com.wyzro.cassandra.core.util.Formatting
 import com.wyzro.cassandra.feature.applyTemplate
 import com.wyzro.cassandra.feature.options.DownloadOptionsEditor
 import com.wyzro.cassandra.ui.BackgroundActivity
+import com.wyzro.cassandra.ui.FeatureInfoRow
 import com.wyzro.cassandra.ui.MediaThumbnail
 import com.wyzro.cassandra.ui.SectionTitle
 import com.wyzro.cassandra.ui.SettingActions
@@ -566,6 +567,10 @@ internal fun SettingsStorageLimitsSection(
 ) {
     SectionTitle(stringResource(R.string.storage_title))
     Column(modifier = Modifier.fillMaxWidth()) {
+        FeatureInfoRow(
+            title = stringResource(R.string.info_storage_budget_title),
+            body = stringResource(R.string.info_storage_budget_body),
+        )
         SettingDropdown(
             icon = Icons.Filled.Storage,
             title = stringResource(R.string.settings_storage_budget_title),
@@ -987,6 +992,11 @@ internal fun SettingsEngineSection(
 ) {
     SectionTitle(stringResource(R.string.ui_download_engine))
     Column(modifier = Modifier.fillMaxWidth()) {
+        FeatureInfoRow(
+            title = stringResource(R.string.info_engine_title),
+            body = stringResource(R.string.info_engine_body),
+            docsUrl = "https://github.com/yt-dlp/yt-dlp",
+        )
         SettingRow(
             icon = Icons.Filled.Engineering,
             title = stringResource(R.string.ui_yt_dlp),
@@ -1109,6 +1119,11 @@ internal fun PotProviderSettings(
     }
     val normalizedUrl = actions.normalizePotProviderUrl(baseUrlText)
     val urlInvalid = baseUrlText.isNotBlank() && normalizedUrl == null
+    FeatureInfoRow(
+        title = stringResource(R.string.info_po_token_title),
+        body = stringResource(R.string.info_po_token_body),
+        docsUrl = "https://github.com/yt-dlp/yt-dlp/wiki/PO-Token-Guide",
+    )
     SettingSwitch(
         icon = Icons.Filled.Link,
         title = stringResource(R.string.pot_provider_title),

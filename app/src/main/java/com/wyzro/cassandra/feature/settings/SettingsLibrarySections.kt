@@ -35,6 +35,7 @@ import com.wyzro.cassandra.core.model.ObservedSourceUi
 import com.wyzro.cassandra.core.model.TemplateUi
 import com.wyzro.cassandra.core.util.Formatting
 import com.wyzro.cassandra.ui.EmptyState
+import com.wyzro.cassandra.ui.FeatureInfoRow
 import com.wyzro.cassandra.ui.SectionTitle
 import com.wyzro.cassandra.ui.SettingActions
 import com.wyzro.cassandra.ui.SettingDivider
@@ -93,6 +94,12 @@ internal fun LazyListScope.settingsTemplatesSection(
                     onClick = onCreateTemplate,
                 )
             },
+        )
+    }
+    item(key = "templates-info") {
+        FeatureInfoRow(
+            title = stringResource(R.string.info_templates_title),
+            body = stringResource(R.string.info_templates_body),
         )
     }
     if (templates.isEmpty()) {
@@ -158,6 +165,12 @@ internal fun LazyListScope.settingsObservedSourcesSection(
                     )
                 }
             },
+        )
+    }
+    item(key = "observed-info") {
+        FeatureInfoRow(
+            title = stringResource(R.string.info_observed_title),
+            body = stringResource(R.string.info_observed_body),
         )
     }
     if (observedSources.isEmpty()) {
@@ -325,6 +338,10 @@ internal fun SettingsStorageSection(
                 ),
             )
             Column(modifier = Modifier.fillMaxWidth()) {
+                FeatureInfoRow(
+                    title = stringResource(R.string.info_duplicates_title),
+                    body = stringResource(R.string.info_duplicates_body),
+                )
                 duplicateGroups.take(5).forEachIndexed { index, group ->
                     if (index > 0) SettingDivider()
                     SettingListRow(

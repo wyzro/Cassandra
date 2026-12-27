@@ -14,6 +14,7 @@ import com.wyzro.cassandra.core.model.SponsorBlockMode
 import com.wyzro.cassandra.core.util.Arguments
 import com.wyzro.cassandra.core.util.DownloadSections
 import com.wyzro.cassandra.ui.DropdownField
+import com.wyzro.cassandra.ui.FeatureInfoRow
 import com.wyzro.cassandra.ui.OptionTextField
 
 @Composable
@@ -80,6 +81,11 @@ internal fun AdvancedEditingSection(
             checked = options.deArrow,
             onCheckedChange = { onOptionsChange(options.copy(deArrow = it)) },
         )
+        FeatureInfoRow(
+            title = stringResource(R.string.info_dearrow_title),
+            body = stringResource(R.string.info_dearrow_body),
+            docsUrl = "https://github.com/ajayyy/SponsorBlock",
+        )
     }
 }
 
@@ -97,6 +103,11 @@ internal fun AdvancedSponsorBlockSection(
         expanded = expanded,
         onToggle = onToggle,
     ) {
+        FeatureInfoRow(
+            title = stringResource(R.string.info_sponsorblock_title),
+            body = stringResource(R.string.info_sponsorblock_body),
+            docsUrl = "https://github.com/ajayyy/SponsorBlock",
+        )
         DropdownField(
             label = stringResource(R.string.ui_sponsorblock),
             value = options.sponsorBlockMode,
@@ -126,6 +137,10 @@ internal fun AdvancedSponsorBlockSection(
             title = stringResource(R.string.ui_split_by_chapters),
             checked = options.splitChapters,
             onCheckedChange = { onOptionsChange(options.copy(splitChapters = it)) },
+        )
+        FeatureInfoRow(
+            title = stringResource(R.string.info_chapters_title),
+            body = stringResource(R.string.info_chapters_body),
         )
         OptionTextField(
             label = stringResource(R.string.ui_remove_chapters),
