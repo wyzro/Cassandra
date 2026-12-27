@@ -413,7 +413,7 @@ interface DownloadTaskDao {
             COALESCE(SUM(CASE WHEN status = 'COMPLETED'
                 THEN outputSizeBytes ELSE 0 END), 0) AS downloadedBytes,
             COALESCE(SUM(CASE WHEN status IN (
-                    'QUEUED', 'RUNNING', 'PROBING', 'SCHEDULED', 'PAUSED'
+                    'QUEUED', 'RUNNING', 'PROBING', 'SCHEDULED', 'PAUSED', 'INTERRUPTED'
                 ) THEN MAX(totalBytes - downloadedBytes, 0) ELSE 0 END), 0)
                 AS queuedEstimateBytes
         FROM download_tasks
@@ -427,7 +427,7 @@ interface DownloadTaskDao {
             COALESCE(SUM(CASE WHEN status = 'COMPLETED'
                 THEN outputSizeBytes ELSE 0 END), 0) AS downloadedBytes,
             COALESCE(SUM(CASE WHEN status IN (
-                    'QUEUED', 'RUNNING', 'PROBING', 'SCHEDULED', 'PAUSED'
+                    'QUEUED', 'RUNNING', 'PROBING', 'SCHEDULED', 'PAUSED', 'INTERRUPTED'
                 ) THEN MAX(totalBytes - downloadedBytes, 0) ELSE 0 END), 0)
                 AS queuedEstimateBytes
         FROM download_tasks
@@ -468,7 +468,7 @@ interface DownloadTaskDao {
 
     @Query(
         "SELECT id, '' AS title, '' AS url, '' AS extractor, " +
-            "'' AS mediaId, 0 AS outputSizeBytes, completedAtMillis " +
+            "'' AS mediaId, outputSizeBytes, completedAtMillis " +
             "FROM download_tasks WHERE status = 'COMPLETED' " +
             "ORDER BY sortOrder ASC, createdAtMillis ASC",
     )
