@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Refresh
@@ -318,6 +319,13 @@ internal fun SettingsStorageSection(
                 }
                 val kept = (downloaded - reclaimable).coerceAtLeast(0)
                 val total = downloaded + queueEstimate
+                if (total == 0L) {
+                    Box(
+                        modifier = Modifier.fillMaxWidth().height(10.dp)
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                    )
+                }
                 if (total > 0) {
                     Row(
                         modifier = Modifier.fillMaxWidth().height(10.dp)
@@ -351,7 +359,8 @@ internal fun SettingsStorageSection(
                 }
                 if (storageBudgetGb > 0) {
                     val budgetBytes = storageBudgetGb * 1024L * 1024L * 1024L
-                    val fraction = (downloaded.toFloat() / budgetBytes.toFloat()).coerceIn(0f, 1f)
+                    val usedBytes = downloaded + queueEstimate
+                    val fraction = (usedBytes.toFloat() / budgetBytes.toFloat()).coerceIn(0f, 1f)
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -360,18 +369,40 @@ internal fun SettingsStorageSection(
                             Text(
                                 stringResource(
                                     R.string.storage_budget_value,
-                                    Formatting.bytes(downloaded),
+                                    Formatting.bytes(usedBytes),
                                     Formatting.bytes(budgetBytes),
                                 ),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             Text(
-                                "${(fraction * 100).toInt()}%",
+                                when {
+                                    fraction > 0f && fraction < 0.01f -> "<1%"
+                                    else -> "${kotlin.math.round(fraction * 100).toInt()}%"
+                                },
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.onSurface,
                             )
                         }
+                        Text(
+                            if (usedBytes <= budgetBytes) {
+                                stringResource(
+                                    R.string.storage_budget_left,
+                                    Formatting.bytes(budgetBytes - usedBytes),
+                                )
+                            } else {
+                                stringResource(
+                                    R.string.storage_budget_over,
+                                    Formatting.bytes(usedBytes - budgetBytes),
+                                )
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (usedBytes > budgetBytes) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                        )
                         LinearProgressIndicator(
                             progress = { fraction },
                             modifier = Modifier.fillMaxWidth().height(8.dp),
@@ -437,46 +468,56 @@ internal fun SettingsStorageSection(
                 }
             }
         }
-        Column(modifier = Modifier.fillMaxWidth()) {
-            SettingActions {
-                action { modifier ->
-                    FilledTonalButton(
-                        onClick = {
-                            insights.failedIds.forEach { actions.remove(it, false) }
-                        },
-                        enabled = insights.failedIds.isNotEmpty(),
-                        modifier = modifier,
-                    ) {
-                        Text(
-                            stringResource(R.string.storage_cleanup_failed) +
-                                if (insights.failedIds.isNotEmpty()) {
-                                    " (${insights.failedIds.size})"
-                                } else {
-                                    ""
-                                },
-                            maxLines = 1,
-                        )
+        if (insights.failedIds.isNotEmpty() || retention.isNotEmpty()) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                SettingActions {
+                    action { modifier ->
+                        FilledTonalButton(
+                            onClick = {
+                                insights.failedIds.forEach { actions.remove(it, false) }
+                            },
+                            enabled = insights.failedIds.isNotEmpty(),
+                            modifier = modifier,
+                        ) {
+                            Text(
+                                stringResource(R.string.storage_cleanup_failed) +
+                                    if (insights.failedIds.isNotEmpty()) {
+                                        " (${insights.failedIds.size})"
+                                    } else {
+                                        ""
+                                    },
+                                maxLines = 1,
+                            )
+                        }
                     }
-                }
-                action { modifier ->
-                    FilledTonalButton(
-                        onClick = {
-                            retention.forEach { actions.remove(it.id, false) }
-                        },
-                        enabled = retention.isNotEmpty(),
-                        modifier = modifier,
-                    ) {
-                        Text(
-                            stringResource(R.string.storage_apply_retention) +
-                                if (retention.isNotEmpty()) " (${retention.size})" else "",
-                            maxLines = 1,
-                        )
+                    action { modifier ->
+                        FilledTonalButton(
+                            onClick = {
+                                retention.forEach { actions.remove(it.id, false) }
+                            },
+                            enabled = retention.isNotEmpty(),
+                            modifier = modifier,
+                        ) {
+                            Text(
+                                stringResource(R.string.storage_apply_retention) +
+                                    if (retention.isNotEmpty()) {
+                                        " (${retention.size} · " +
+                                            Formatting.bytes(
+                                                retention.sumOf { it.outputSizeBytes },
+                                            ) + ")"
+                                    } else {
+                                        ""
+                                    },
+                                maxLines = 1,
+                            )
+                        }
                     }
                 }
             }
         }
     }
 }
+
 
 
 @Composable
@@ -488,7 +529,7 @@ private fun androidx.compose.foundation.layout.RowScope.StorageSegment(
     if (bytes <= 0) return
     Box(
         modifier = Modifier
-            .weight((bytes.toFloat() / total.toFloat()).coerceAtLeast(0.02f))
+            .weight((bytes.toFloat() / total.toFloat()).coerceAtLeast(0.01f))
             .height(10.dp)
             .background(color),
     )
@@ -521,6 +562,17 @@ internal fun SettingsBackupSection(
     actions: SettingsActions,
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
+        listOf(
+            R.string.backup_includes_settings,
+            R.string.backup_includes_templates,
+            R.string.backup_includes_sources,
+        ).forEach { label ->
+            SettingListRow(
+                icon = Icons.Filled.Check,
+                title = stringResource(label),
+                trailing = {},
+            )
+        }
         SettingRow(
             icon = Icons.Filled.FileUpload,
             title = stringResource(R.string.ui_export_backup),

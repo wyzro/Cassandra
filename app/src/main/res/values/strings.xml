@@ -38,6 +38,8 @@
     <string name="active_downloads">Active downloads</string>
     <string name="in_queue">%1$d in queue</string>
     <string name="view_queue">View download queue</string>
+    <string name="home_empty_title">Nothing here yet</string>
+    <string name="home_empty_message">Paste a link or search above to start a download.</string>
     <string name="recent">Recent</string>
     <string name="preview_media">Media preview</string>
     <string name="preview_playlist">Playlist preview</string>
@@ -114,6 +116,11 @@
     <string name="storage_downloaded">Downloaded</string>
     <string name="storage_queue_estimate">Queue estimate</string>
     <string name="storage_budget_value">%1$s of %2$s</string>
+    <string name="storage_budget_left">%1$s left</string>
+    <string name="storage_budget_over">%1$s over budget</string>
+    <string name="backup_includes_settings">Settings</string>
+    <string name="backup_includes_templates">Templates</string>
+    <string name="backup_includes_sources">Observed sources</string>
     <string name="storage_reclaim">Reclaimable</string>
     <string name="storage_cleanup_failed">Clean failed</string>
     <string name="storage_apply_retention">Apply retention</string>

@@ -38,6 +38,8 @@
     <string name="active_downloads">Unduhan aktif</string>
     <string name="in_queue">%1$d dalam antrean</string>
     <string name="view_queue">Lihat antrean unduhan</string>
+    <string name="home_empty_title">Belum ada apa-apa</string>
+    <string name="home_empty_message">Tempel tautan atau cari di atas untuk mulai mengunduh.</string>
     <string name="recent">Terbaru</string>
     <string name="preview_media">Pratinjau media</string>
     <string name="preview_playlist">Pratinjau playlist</string>
@@ -114,6 +116,11 @@
     <string name="storage_downloaded">Terunduh</string>
     <string name="storage_queue_estimate">Perkiraan antrean</string>
     <string name="storage_budget_value">%1$s dari %2$s</string>
+    <string name="storage_budget_left">Sisa %1$s</string>
+    <string name="storage_budget_over">%1$s melebihi batas</string>
+    <string name="backup_includes_settings">Pengaturan</string>
+    <string name="backup_includes_templates">Template</string>
+    <string name="backup_includes_sources">Sumber terpantau</string>
     <string name="storage_reclaim">Bisa dibebaskan</string>
     <string name="storage_cleanup_failed">Bersihkan yang gagal</string>
     <string name="storage_apply_retention">Terapkan retensi</string>

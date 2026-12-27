@@ -103,6 +103,7 @@ import com.wyzro.cassandra.feature.options.DownloadOptionsSaver
 import com.wyzro.cassandra.ui.AccentIconButton
 import com.wyzro.cassandra.ui.AdaptivePage
 import com.wyzro.cassandra.ui.DropdownField
+import com.wyzro.cassandra.ui.EmptyState
 import com.wyzro.cassandra.ui.MediaThumbnail
 import com.wyzro.cassandra.ui.OptionTextField
 import com.wyzro.cassandra.ui.PageTopBar
@@ -1052,6 +1053,15 @@ internal fun LazyListScope.homeRecentTasksSection(
     recentTasks: List<TaskSummary>,
     onOpenTask: (String) -> Unit,
 ) {
+    if (recentTasks.isEmpty()) {
+        item {
+            EmptyState(
+                icon = Icons.Filled.Download,
+                title = stringResource(R.string.home_empty_title),
+                message = stringResource(R.string.home_empty_message),
+            )
+        }
+    }
     if (recentTasks.isNotEmpty()) {
         item { SectionTitle(stringResource(R.string.recent)) }
         items(recentTasks, key = { it.id }) { task ->
