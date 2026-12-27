@@ -8,6 +8,7 @@ import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.ManagedActivityResultLauncher
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,6 +32,8 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -47,6 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -118,8 +122,12 @@ import com.wyzro.cassandra.ui.icons.filled.ViewAgenda
 import com.wyzro.cassandra.ui.icons.filled.Visibility
 import com.wyzro.cassandra.ui.icons.filled.VisibilityOff
 import com.wyzro.cassandra.ui.icons.filled.Wifi
-import com.wyzro.cassandra.ui.theme.AccentChoice
-import com.wyzro.cassandra.ui.theme.AccentChoices
+import com.wyzro.cassandra.ui.icons.filled.Circle
+import com.wyzro.cassandra.ui.theme.ThemePreset
+import com.wyzro.cassandra.ui.icons.filled.Circle
+import com.wyzro.cassandra.ui.theme.ThemePresets
+import com.wyzro.cassandra.ui.theme.cassandraColorScheme
+import com.wyzro.cassandra.ui.theme.resolveThemePreset
 import kotlinx.coroutines.delay
 
 @Composable
@@ -627,11 +635,12 @@ internal fun SettingsAppearanceSection(
 
         SectionTitle(stringResource(R.string.ui_theme))
         Column(modifier = Modifier.fillMaxWidth()) {
-            AccentSelectionRow(
+            ThemeSelectionRow(
                 appearance = appearance,
+                dynamicAvailable = dynamicColorAvailable,
                 onSelect = { choice ->
                     actions.updateSettings {
-                        it.copy(seedColorArgb = choice.argb, dynamicColor = false)
+                        it.copy(seedColorArgb = choice.primaryArgb, dynamicColor = false)
                     }
                 },
             )
@@ -716,7 +725,11 @@ private fun themeModeLabel(mode: ThemeMode): String = stringResource(
 /** Sample of a download row, rendered with the theme that is currently selected. */
 @Composable
 private fun AppearancePreview() {
-    Column(modifier = Modifier.fillMaxWidth()) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surfaceContainerLow, MaterialTheme.shapes.large),
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -767,43 +780,68 @@ private fun AppearancePreview() {
             ) {
                 Text(stringResource(R.string.preview_change))
             }
+            FilterChip(
+                selected = true,
+                onClick = {},
+                label = { Text(stringResource(R.string.mode_video)) },
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                ),
+                border = null,
+                modifier = Modifier.clearAndSetSemantics { },
+            )
         }
     }
 }
 
-/** Round color sample in the 40dp leading column, the same slot the row icons use. */
+/** Generated primary/secondary/tertiary dots on the theme's tinted background. */
 @Composable
-private fun ColorSwatch(color: Color) {
+private fun ThemeSwatches(preset: ThemePreset, darkTheme: Boolean, dimmed: Boolean) {
+    val scheme = cassandraColorScheme(preset, darkTheme = darkTheme)
     Box(
-        modifier = Modifier.size(40.dp),
+        modifier = Modifier
+            .size(40.dp)
+            .alpha(if (dimmed) 0.38f else 1f)
+            .background(scheme.background, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
-        Box(
-            modifier = Modifier
-                .size(20.dp)
-                .background(color, CircleShape),
-        )
+        Row(horizontalArrangement = Arrangement.spacedBy((-4).dp)) {
+            listOf(scheme.primary, scheme.secondary, scheme.tertiary).forEach { color ->
+                Icon(
+                    Icons.Filled.Circle,
+                    contentDescription = null,
+                    tint = color,
+                    modifier = Modifier.size(15.dp),
+                )
+            }
+        }
     }
 }
 
 @Composable
-private fun AccentSelectionRow(
+private fun ThemeSelectionRow(
     appearance: AppearanceSettings,
-    onSelect: (AccentChoice) -> Unit,
+    dynamicAvailable: Boolean,
+    onSelect: (ThemePreset) -> Unit,
 ) {
-    val selectedChoice = AccentChoices.firstOrNull { it.argb == appearance.seedColorArgb }
-    val usingDynamicColor = appearance.dynamicColor
-    val currentLabel = selectedChoice?.let { stringResource(it.nameRes) }
-        ?: stringResource(R.string.appearance_accent)
-    val currentSwatch = Color(appearance.seedColorArgb)
-    // Dynamic color is a state outside the accent list: no swatch is marked then.
+    val selectedPreset = resolveThemePreset(appearance.seedColorArgb)
+    val usingDynamicColor = appearance.dynamicColor && dynamicAvailable
+    val systemDark = isSystemInDarkTheme()
+    val darkTheme = when (appearance.themeMode) {
+        com.wyzro.cassandra.core.model.ThemeMode.SYSTEM -> systemDark
+        com.wyzro.cassandra.core.model.ThemeMode.LIGHT -> false
+        else -> true
+    }
+    // The wallpaper theme is a state outside the preset list: no preset
+    // is marked while it is on.
     SettingDropdown(
         title = stringResource(R.string.appearance_accent),
-        value = selectedChoice ?: AccentChoices.first(),
-        valueLabel = currentLabel,
-        isSelected = { choice -> !usingDynamicColor && choice.argb == appearance.seedColorArgb },
-        options = AccentChoices,
-        optionLabel = { choice -> stringResource(choice.nameRes) },
+        value = selectedPreset,
+        valueLabel = stringResource(selectedPreset.nameRes),
+        isSelected = { preset -> !usingDynamicColor && preset == selectedPreset },
+        options = ThemePresets,
+        optionLabel = { preset -> stringResource(preset.nameRes) },
         onValueChange = onSelect,
         enabled = !usingDynamicColor,
         subtitle = if (usingDynamicColor) {
@@ -811,8 +849,8 @@ private fun AccentSelectionRow(
         } else {
             ""
         },
-        leading = { ColorSwatch(currentSwatch) },
-        optionLeading = { choice -> ColorSwatch(Color(choice.argb)) },
+        leading = { ThemeSwatches(selectedPreset, darkTheme, usingDynamicColor) },
+        optionLeading = { preset -> ThemeSwatches(preset, darkTheme, dimmed = false) },
     )
 }
 

@@ -565,7 +565,7 @@ internal fun HomeTopBar(
                     BadgedBox(
                         badge = {
                             if (activeCount > 0) {
-                                Badge {
+                                Badge(containerColor = MaterialTheme.colorScheme.tertiary, contentColor = MaterialTheme.colorScheme.onTertiary) {
                                     Text(activeCount.coerceAtMost(99).toString())
                                 }
                             }

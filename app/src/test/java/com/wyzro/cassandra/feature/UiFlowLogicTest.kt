@@ -35,7 +35,8 @@ import com.wyzro.cassandra.feature.home.SearchHistory
 import com.wyzro.cassandra.feature.home.SearchSubmitOutcome
 import com.wyzro.cassandra.feature.settings.SettingsController
 import com.wyzro.cassandra.ui.BackgroundActivity
-import com.wyzro.cassandra.ui.theme.AccentChoices
+import com.wyzro.cassandra.ui.theme.ThemePresets
+import com.wyzro.cassandra.ui.theme.resolveThemePreset
 import com.wyzro.cassandra.ui.theme.cassandraColorScheme
 import com.wyzro.cassandra.ui.theme.selectColorScheme
 import com.wyzro.cassandra.ui.thumbnailBucket
@@ -367,10 +368,10 @@ class UiFlowLogicTest {
     }
 
     @Test
-    fun everyAccentKeepsReadableTextAndProgress() {
-        AccentChoices.forEach { accent ->
+    fun everyThemeKeepsReadableTextAndProgress() {
+        ThemePresets.forEach { accent ->
             listOf(false, true).forEach { dark ->
-                val scheme = cassandraColorScheme(Color(accent.argb), darkTheme = dark)
+                val scheme = cassandraColorScheme(accent, darkTheme = dark)
                 val textPairs = listOf(
                     scheme.onPrimary to scheme.primary,
                     scheme.onPrimaryContainer to scheme.primaryContainer,
@@ -382,16 +383,40 @@ class UiFlowLogicTest {
                 )
                 textPairs.forEach { (foreground, background) ->
                     assertTrue(
-                        "${accent.argb} dark=$dark contrast ${contrast(foreground, background)}",
+                        "${accent.primaryArgb} dark=$dark contrast ${contrast(foreground, background)}",
                         contrast(foreground, background) >= 4.5,
                     )
                 }
                 assertTrue(
-                    "${accent.argb} dark=$dark progress contrast",
+                    "${accent.primaryArgb} dark=$dark progress contrast",
                     contrast(scheme.primary, scheme.surfaceContainerHighest) >= 3.0,
                 )
             }
         }
+    }
+
+    @Test
+    fun themesAreTintedThreeColorAndLegacySeedsResolve() {
+        ThemePresets.forEach { preset ->
+            listOf(false, true).forEach { dark ->
+                val scheme = cassandraColorScheme(preset, darkTheme = dark)
+                // Background carries a visible theme tint, not near-white/black.
+                val channels = listOf(scheme.background.red, scheme.background.green, scheme.background.blue)
+                assertTrue(
+                    "tint spread ${channels.max() - channels.min()} dark=$dark",
+                    channels.max() - channels.min() >= if (dark) 0.03f else 0.04f,
+                )
+                assertTrue(scheme.surfaceContainerHigh != scheme.background)
+                // Three distinct families.
+                assertTrue(scheme.primary != scheme.secondary)
+                assertTrue(scheme.secondary != scheme.tertiary)
+                assertTrue(scheme.primary != scheme.tertiary)
+            }
+            // Stored seeds from before presets resolve back to the preset.
+            assertEquals(preset, resolveThemePreset(preset.primaryArgb))
+        }
+        // Unknown seed takes the nearest hue instead of crashing.
+        assertEquals(ThemePresets.first(), resolveThemePreset(0xFF6750A4))
     }
 
     @Test

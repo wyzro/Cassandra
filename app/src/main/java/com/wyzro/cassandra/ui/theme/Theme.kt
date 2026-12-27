@@ -14,6 +14,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.wyzro.cassandra.R
@@ -23,23 +24,45 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
-data class AccentChoice(val nameRes: Int, val argb: Long)
-
-val AccentChoices = listOf(
-    AccentChoice(R.string.accent_violet, 0xFF6750A4),
-    AccentChoice(R.string.accent_indigo, 0xFF3F51B5),
-    AccentChoice(R.string.accent_blue, 0xFF0B57D0),
-    AccentChoice(R.string.accent_cyan, 0xFF006B7A),
-    AccentChoice(R.string.accent_teal, 0xFF006A63),
-    AccentChoice(R.string.accent_green, 0xFF146C2E),
-    AccentChoice(R.string.accent_lime, 0xFF4A6B00),
-    AccentChoice(R.string.accent_amber, 0xFF8A5A00),
-    AccentChoice(R.string.accent_orange, 0xFF9A4600),
-    AccentChoice(R.string.accent_rose, 0xFF9C4368),
-    AccentChoice(R.string.accent_red, 0xFFB3261E),
-    AccentChoice(R.string.accent_coffee, 0xFF6D4C41),
-    AccentChoice(R.string.accent_slate, 0xFF4A5A6A),
+/**
+ * A curated theme: three seed colors that become the primary,
+ * secondary, and tertiary families, with surfaces tinted toward the
+ * primary hue. The primary seed doubles as the stored preference, so
+ * themes chosen before presets existed resolve to the matching preset
+ * without a settings migration.
+ */
+data class ThemePreset(
+    val nameRes: Int,
+    val primaryArgb: Long,
+    val secondaryArgb: Long,
+    val tertiaryArgb: Long,
 )
+
+val ThemePresets = listOf(
+    ThemePreset(R.string.accent_violet, 0xFF6750A4, 0xFF9C4368, 0xFF0B57D0),
+    ThemePreset(R.string.accent_indigo, 0xFF3F51B5, 0xFF5E35B1, 0xFF00ACC1),
+    ThemePreset(R.string.accent_blue, 0xFF0B57D0, 0xFF039BE5, 0xFFFB8C00),
+    ThemePreset(R.string.accent_cyan, 0xFF006B7A, 0xFFD7A94A, 0xFF7CB342),
+    ThemePreset(R.string.accent_teal, 0xFF006A63, 0xFFC9A227, 0xFF7CB342),
+    ThemePreset(R.string.accent_green, 0xFF146C2E, 0xFF558B2F, 0xFF8D6E63),
+    ThemePreset(R.string.accent_lime, 0xFF4A6B00, 0xFF37474F, 0xFF9E9D24),
+    ThemePreset(R.string.accent_amber, 0xFF8A5A00, 0xFFD84315, 0xFF8D6E63),
+    ThemePreset(R.string.accent_orange, 0xFF9A4600, 0xFFD81B60, 0xFF5E35B1),
+    ThemePreset(R.string.accent_rose, 0xFF9C4368, 0xFF26A69A, 0xFF6D4C41),
+    ThemePreset(R.string.accent_red, 0xFFB3261E, 0xFF6A1B4D, 0xFFD4A017),
+    ThemePreset(R.string.accent_coffee, 0xFF6D4C41, 0xFF7D8C5C, 0xFFC68642),
+    ThemePreset(R.string.accent_slate, 0xFF4A5A6A, 0xFF26A69A, 0xFFD7A94A),
+)
+
+/** The preset a stored seed belongs to; unknown seeds take the nearest hue. */
+internal fun resolveThemePreset(seedArgb: Long): ThemePreset {
+    ThemePresets.firstOrNull { it.primaryArgb == seedArgb }?.let { return it }
+    val seedHue = Color(seedArgb).toHsl().hue
+    return ThemePresets.minBy { preset ->
+        val delta = abs(Color(preset.primaryArgb).toHsl().hue - seedHue)
+        min(delta, 360f - delta)
+    }
+}
 
 private data class Hsl(val hue: Float, val saturation: Float, val lightness: Float)
 
@@ -80,10 +103,28 @@ private fun hslColor(hue: Float, saturation: Float, tone: Float): Color {
     return Color(r + m, g + m, b + m)
 }
 
-internal fun cassandraColorScheme(seed: Color, darkTheme: Boolean, highContrast: Boolean = false): ColorScheme {
-    val base = seed.toHsl()
-    val hue = base.hue
-    val chroma = max(base.saturation, 0.42f)
+internal fun cassandraColorScheme(seed: Color, darkTheme: Boolean, highContrast: Boolean = false): ColorScheme =
+    cassandraColorScheme(resolveThemePreset(seed.toArgb().toLong() and 0xFFFFFFFFL), darkTheme, highContrast)
+
+/** Scheme from an arbitrary seed (wallpaper high contrast), never snapped to a preset. */
+internal fun cassandraSeedColorScheme(seed: Color, darkTheme: Boolean, highContrast: Boolean): ColorScheme {
+    val hsl = seed.toHsl()
+    fun argb(hue: Float, saturation: Float, tone: Float): Long =
+        hslColor(hue, saturation, tone).toArgb().toLong() and 0xFFFFFFFFL
+    return cassandraColorScheme(
+        ThemePreset(
+            nameRes = 0,
+            primaryArgb = seed.toArgb().toLong() and 0xFFFFFFFFL,
+            secondaryArgb = argb(hsl.hue + 40f, hsl.saturation * 0.6f, 40f),
+            tertiaryArgb = argb(hsl.hue + 80f, hsl.saturation * 0.7f, 40f),
+        ),
+        darkTheme,
+        highContrast,
+    )
+}
+
+internal fun cassandraColorScheme(preset: ThemePreset, darkTheme: Boolean, highContrast: Boolean = false): ColorScheme {
+    val hue = Color(preset.primaryArgb).toHsl().hue
     // HSL lightness is not perceptual: yellow, green, and cyan hues need a
     // lower lightness to keep white text and progress indicators readable.
     fun readableTone(colorHue: Float, tone: Float): Float {
@@ -96,23 +137,24 @@ internal fun cassandraColorScheme(seed: Color, darkTheme: Boolean, highContrast:
             else -> tone
         }
     }
-    fun primary(tone: Float) = hslColor(
-        hue,
-        chroma,
-        if (tone in 25f..45f) readableTone(hue, tone) else tone,
-    )
-    fun secondary(tone: Float) = hslColor(
-        hue,
-        chroma * 0.55f,
-        if (tone in 25f..45f) readableTone(hue, tone) else tone,
-    )
-    fun tertiary(tone: Float) = hslColor(
-        hue + 60f,
-        chroma * 0.70f,
-        if (tone in 25f..45f) readableTone(hue + 60f, tone) else tone,
-    )
-    fun neutral(tone: Float) = hslColor(hue, if (highContrast) 0.01f else if (darkTheme) 0.055f else 0.075f, tone)
-    fun neutralVariant(tone: Float) = hslColor(hue, if (highContrast) 0.02f else if (darkTheme) 0.09f else 0.11f, tone)
+    fun family(seedArgb: Long, minSaturation: Float, maxSaturation: Float): (Float) -> Color {
+        val seedHsl = Color(seedArgb).toHsl()
+        val saturation = seedHsl.saturation.coerceIn(minSaturation, maxSaturation)
+        return { tone ->
+            hslColor(
+                seedHsl.hue,
+                saturation,
+                if (tone in 25f..45f) readableTone(seedHsl.hue, tone) else tone,
+            )
+        }
+    }
+    val primary = family(preset.primaryArgb, 0.18f, 0.55f)
+    val secondary = family(preset.secondaryArgb, 0.10f, 0.35f)
+    val tertiary = family(preset.tertiaryArgb, 0.15f, 0.50f)
+    // Surfaces carry the theme hue at a visible tint instead of plain
+    // white or black; high contrast keeps them near-neutral.
+    fun neutral(tone: Float) = hslColor(hue, if (highContrast) 0.01f else if (darkTheme) 0.30f else 0.38f, tone)
+    fun neutralVariant(tone: Float) = hslColor(hue, if (highContrast) 0.02f else if (darkTheme) 0.34f else 0.42f, tone)
     fun error(tone: Float) = hslColor(4f, 0.72f, tone)
 
     return if (!darkTheme) {
@@ -130,11 +172,11 @@ internal fun cassandraColorScheme(seed: Color, darkTheme: Boolean, highContrast:
             onTertiary = neutral(100f),
             tertiaryContainer = tertiary(if (highContrast) 88f else 92f),
             onTertiaryContainer = tertiary(10f),
-            background = neutral(99f),
+            background = neutral(94f),
             onBackground = neutral(if (highContrast) 4f else 10f),
-            surface = neutral(99f),
+            surface = neutral(95f),
             onSurface = neutral(if (highContrast) 4f else 10f),
-            surfaceVariant = neutralVariant(92f),
+            surfaceVariant = neutralVariant(89f),
             onSurfaceVariant = neutralVariant(if (highContrast) 16f else 28f),
             surfaceTint = primary(40f),
             inverseSurface = neutral(20f),
@@ -146,13 +188,13 @@ internal fun cassandraColorScheme(seed: Color, darkTheme: Boolean, highContrast:
             outline = neutralVariant(if (highContrast) 28f else 50f),
             outlineVariant = neutralVariant(if (highContrast) 62f else 76f),
             scrim = neutral(0f),
-            surfaceBright = neutral(99f),
-            surfaceDim = neutral(88f),
-            surfaceContainerLowest = neutral(100f),
-            surfaceContainerLow = neutral(95f),
-            surfaceContainer = neutral(92f),
-            surfaceContainerHigh = neutral(90f),
-            surfaceContainerHighest = neutral(86f),
+            surfaceBright = neutral(97f),
+            surfaceDim = neutral(85f),
+            surfaceContainerLowest = neutral(99f),
+            surfaceContainerLow = neutral(91f),
+            surfaceContainer = neutral(89f),
+            surfaceContainerHigh = neutral(86f),
+            surfaceContainerHighest = neutral(83f),
             primaryFixed = primary(90f),
             primaryFixedDim = primary(80f),
             onPrimaryFixed = primary(10f),
@@ -181,11 +223,11 @@ internal fun cassandraColorScheme(seed: Color, darkTheme: Boolean, highContrast:
             onTertiary = tertiary(18f),
             tertiaryContainer = tertiary(if (highContrast) 34f else 28f),
             onTertiaryContainer = tertiary(96f),
-            background = neutral(if (highContrast) 0f else 6f),
+            background = neutral(if (highContrast) 0f else 9f),
             onBackground = neutral(if (highContrast) 100f else 92f),
-            surface = neutral(if (highContrast) 0f else 6f),
+            surface = neutral(if (highContrast) 0f else 10f),
             onSurface = neutral(if (highContrast) 100f else 92f),
-            surfaceVariant = neutralVariant(26f),
+            surfaceVariant = neutralVariant(24f),
             onSurfaceVariant = neutralVariant(if (highContrast) 94f else 82f),
             surfaceTint = primary(80f),
             inverseSurface = neutral(90f),
@@ -197,12 +239,12 @@ internal fun cassandraColorScheme(seed: Color, darkTheme: Boolean, highContrast:
             outline = neutralVariant(if (highContrast) 86f else 58f),
             outlineVariant = neutralVariant(if (highContrast) 48f else 34f),
             scrim = neutral(0f),
-            surfaceBright = neutral(28f),
-            surfaceDim = neutral(6f),
+            surfaceBright = neutral(26f),
+            surfaceDim = neutral(9f),
             surfaceContainerLowest = neutral(4f),
-            surfaceContainerLow = neutral(10f),
-            surfaceContainer = neutral(14f),
-            surfaceContainerHigh = neutral(18f),
+            surfaceContainerLow = neutral(13f),
+            surfaceContainer = neutral(16f),
+            surfaceContainerHigh = neutral(20f),
             surfaceContainerHighest = neutral(24f),
             primaryFixed = primary(90f),
             primaryFixedDim = primary(80f),
@@ -222,7 +264,7 @@ internal fun cassandraColorScheme(seed: Color, darkTheme: Boolean, highContrast:
 
 private fun ColorScheme.withAmoledSurfaces(seed: Color): ColorScheme {
     val hue = seed.toHsl().hue
-    fun neutral(tone: Float) = hslColor(hue, 0.03f, tone)
+    fun neutral(tone: Float) = hslColor(hue, 0.10f, tone)
     return copy(
         background = Color.Black,
         surface = Color.Black,
@@ -250,8 +292,8 @@ object CassandraSpacing {
 /**
  * Dynamic color follows the official Material 3 guidance: the whole
  * system scheme is used unchanged, preserving every primary,
- * secondary, tertiary, container, and surface-tier role. The accent
- * seed scheme is only the fallback when dynamic color is off or the
+ * secondary, tertiary, container, and surface-tier role. The curated
+ * theme scheme is only the fallback when dynamic color is off or the
  * platform predates it. High contrast and AMOLED are explicit user
  * modes: high contrast derives a contrast-raised scheme from the
  * dynamic primary, and AMOLED moves only the surface tiers to black.
@@ -265,7 +307,7 @@ internal fun selectColorScheme(
 ): ColorScheme {
     val baseScheme = when {
         dynamicScheme != null && !highContrast -> dynamicScheme
-        dynamicScheme != null -> cassandraColorScheme(
+        dynamicScheme != null -> cassandraSeedColorScheme(
             seed = dynamicScheme.primary,
             darkTheme = darkTheme,
             highContrast = true,
@@ -334,7 +376,7 @@ fun CassandraTheme(
         }
     }
     // Stock Material 3 typography, shapes, and component defaults.
-    // The selected accent/dynamic color scheme is the theme customization.
+    // The selected theme scheme is the customization.
     MaterialTheme(
         colorScheme = colorScheme,
         content = content,

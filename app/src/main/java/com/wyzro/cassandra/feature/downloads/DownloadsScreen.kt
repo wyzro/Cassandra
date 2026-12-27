@@ -515,7 +515,7 @@ private fun DownloadsTopBar(
                     BadgedBox(
                         badge = {
                             if (filterActive) {
-                                Badge()
+                                Badge(containerColor = MaterialTheme.colorScheme.tertiary)
                             }
                         },
                     ) {

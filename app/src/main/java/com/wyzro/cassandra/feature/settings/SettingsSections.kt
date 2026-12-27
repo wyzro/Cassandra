@@ -161,9 +161,9 @@ internal val settingsSearchEntries = listOf(
     SettingsSearchEntry(
         SettingsCategory.APPEARANCE,
         R.string.ui_dynamic_color,
-        "dynamic color wallpaper",
+        "wallpaper theme dynamic",
     ),
-    SettingsSearchEntry(SettingsCategory.APPEARANCE, R.string.ui_seed_color, "seed color"),
+    SettingsSearchEntry(SettingsCategory.APPEARANCE, R.string.appearance_accent, "theme palette cappuccino midnight blue graphite lime deep violet emerald ice cream blue sky lagoon forest honey sunset ruby"),
     SettingsSearchEntry(SettingsCategory.APPEARANCE, R.string.ui_compact_download_cards, "compact cards"),
     SettingsSearchEntry(SettingsCategory.APPEARANCE, R.string.ui_show_thumbnails, "thumbnail artwork"),
     SettingsSearchEntry(
