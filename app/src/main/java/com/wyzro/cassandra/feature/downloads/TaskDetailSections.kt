@@ -1,6 +1,7 @@
 package com.wyzro.cassandra.feature.downloads
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -54,7 +55,7 @@ import com.wyzro.cassandra.ui.icons.filled.Download
 import com.wyzro.cassandra.ui.icons.filled.FileDownload
 import com.wyzro.cassandra.ui.icons.filled.FolderOpen
 import com.wyzro.cassandra.ui.icons.filled.Link
-import com.wyzro.cassandra.ui.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Refresh
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -218,8 +219,7 @@ private fun DetailRow(
             },
             leadingContent = icon,
             colors = colors,
-            modifier = Modifier.fillMaxWidth(),
-            onClick = onClick,
+            modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
         )
     } else {
         ListItem(

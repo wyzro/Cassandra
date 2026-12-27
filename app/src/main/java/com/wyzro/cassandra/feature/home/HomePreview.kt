@@ -33,6 +33,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Switch
@@ -671,6 +672,7 @@ internal fun PreviewDownloadButton(
     }
 }
 
+@Composable
 internal fun PreviewPlaylistSection(
     metadata: MediaMetadata,
     selectedIds: MutableList<String>,
@@ -817,6 +819,7 @@ internal fun PreviewPlaylistSection(
     }
 }
 
+@Composable
 internal fun PreviewSchedulePickers(
     state: PreviewScheduleState,
 ) {
