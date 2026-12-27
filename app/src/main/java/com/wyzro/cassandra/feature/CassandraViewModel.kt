@@ -214,9 +214,10 @@ class CassandraViewModel(
         wifiOnly: Boolean?,
         chargingOnly: Boolean?,
         perItemOptions: Map<String, DownloadOptions>,
+        destinationUriOverride: String,
     ) = homeController.enqueueMetadata(
         url, metadata, selectedEntries, options, scheduledAtMillis, wifiOnly,
-        chargingOnly, perItemOptions,
+        chargingOnly, perItemOptions, destinationUriOverride,
     )
     suspend fun enqueueMetadataNow(
         url: String,
@@ -240,9 +241,10 @@ class CassandraViewModel(
         notify: Boolean,
         orderedUrls: List<String>?,
         perItemOptions: Map<String, DownloadOptions>,
+        destinationUriOverride: String,
     ) = homeController.enqueueUrls(
         rawInput, options, scheduledAtMillis, rememberChoices, notify,
-        orderedUrls, perItemOptions,
+        orderedUrls, perItemOptions, destinationUriOverride,
     )
     override suspend fun enqueueUrlsNow(
         rawInput: String,
@@ -253,9 +255,11 @@ class CassandraViewModel(
         notify: Boolean,
         titleFallback: (String) -> String,
         rememberQuickPreset: Boolean,
+        destinationUriOverride: String,
     ): QueuedEvent? = homeController.enqueueUrlsNow(
         rawInput, urls, options, scheduledAtMillis,
         rememberChoices, notify, titleFallback, rememberQuickPreset,
+        destinationUriOverride = destinationUriOverride,
     )
     fun enqueueSpecs(
         specs: List<DownloadSpec>,
@@ -304,6 +308,8 @@ class CassandraViewModel(
     override fun resume(taskId: String) = downloadsController.resume(taskId)
     override fun cancel(taskId: String) = downloadsController.cancel(taskId)
     override fun retry(taskId: String) = downloadsController.retry(taskId)
+    override fun downloadAgain(taskId: String) =
+        downloadsController.downloadAgain(taskId)
     override fun remove(taskId: String, deleteFile: Boolean) =
         downloadsController.remove(taskId, deleteFile)
     override fun reorder(taskId: String, direction: Int) =

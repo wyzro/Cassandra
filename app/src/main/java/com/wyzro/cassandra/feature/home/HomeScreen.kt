@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.activity.compose.ManagedActivityResultLauncher
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -95,6 +96,7 @@ import com.wyzro.cassandra.feature.ProbeState
 import com.wyzro.cassandra.feature.SearchState
 import com.wyzro.cassandra.feature.SettingsState
 import com.wyzro.cassandra.feature.options.CommonOptions
+import com.wyzro.cassandra.feature.options.DownloadFlowPage
 import com.wyzro.cassandra.feature.options.DownloadOptionsSaver
 import com.wyzro.cassandra.ui.AccentIconButton
 import com.wyzro.cassandra.ui.AdaptivePage
@@ -123,11 +125,11 @@ internal class HomeActions(
     val cancelSearch: () -> Unit,
     val enqueueUrls: (
         String, DownloadOptions?, Long, Boolean, Boolean,
-        List<String>?, Map<String, DownloadOptions>,
+        List<String>?, Map<String, DownloadOptions>, String,
     ) -> Unit,
     val enqueueMetadata: (
         String, MediaMetadata, List<PlaylistEntry>, DownloadOptions,
-        Long, Boolean?, Boolean?, Map<String, DownloadOptions>,
+        Long, Boolean?, Boolean?, Map<String, DownloadOptions>, String,
     ) -> Unit,
     val initializeEngine: () -> Unit,
     val updateSettings: ((AppSettings) -> AppSettings) -> Unit,
@@ -147,11 +149,16 @@ internal fun rememberHomeActions(viewModel: HomeRoute): HomeActions = remember(v
         clearProbe = viewModel::clearProbe,
         cancelProbe = viewModel::cancelProbe,
         cancelSearch = viewModel::cancelSearch,
-        enqueueUrls = { raw, opts, at, remember, notify, ordered, perItem ->
-            viewModel.enqueueUrls(raw, opts, at, remember, notify, ordered, perItem)
+        enqueueUrls = { raw, opts, at, remember, notify, ordered, perItem, destination ->
+            viewModel.enqueueUrls(
+                raw, opts, at, remember, notify, ordered, perItem, destination,
+            )
         },
-        enqueueMetadata = { url, metadata, entries, opts, at, wifi, charging, perItem ->
-            viewModel.enqueueMetadata(url, metadata, entries, opts, at, wifi, charging, perItem)
+        enqueueMetadata = { url, metadata, entries, opts, at, wifi, charging, perItem, destination ->
+            viewModel.enqueueMetadata(
+                url, metadata, entries, opts, at, wifi, charging, perItem,
+                destination,
+            )
         },
         initializeEngine = viewModel::initializeEngine,
         updateSettings = viewModel::updateSettings,
@@ -414,6 +421,7 @@ fun HomeScreen(
     }
 
     HomePreviewSheet(
+        settings = settings,
         reduceMotion = settings.reduceMotion,
         probeState = probeState,
         cookieProfiles = cookieProfiles,
@@ -828,6 +836,7 @@ internal fun HomeInputSection(
                                             bulkOverrides,
                                         ),
                                     ),
+                                    "",
                                 )
                                 onInputChange("")
                                 onBulkOverridesChange(emptyList())
@@ -841,6 +850,7 @@ internal fun HomeInputSection(
                                     false,
                                     null,
                                     emptyMap(),
+                                    "",
                                 )
                                 onInputChange("")
                             }
@@ -1107,6 +1117,7 @@ internal fun LazyListScope.homeRecentTasksSection(
 
 @Composable
 internal fun HomePreviewSheet(
+    settings: AppSettings,
     reduceMotion: Boolean,
     probeState: ProbeState,
     cookieProfiles: List<CookieProfileUi>,
@@ -1119,12 +1130,55 @@ internal fun HomePreviewSheet(
     val readyState = probeState as? ProbeState.Ready
     val analyzingEntry = (probeState as? ProbeState.Analyzing)?.previewEntry
     val failedEntryState = (probeState as? ProbeState.Failed)?.takeIf { it.previewEntry != null }
-    if (readyState != null || analyzingEntry != null || failedEntryState != null) {
+    var pageName by rememberSaveable(readyState?.url) {
+        mutableStateOf(DownloadFlowPage.PREVIEW.name)
+    }
+    val page = DownloadFlowPage.entries.firstOrNull { it.name == pageName }
+        ?: DownloadFlowPage.PREVIEW
+    if (readyState != null) {
+        // PreviewContent owns the sheet for the preview step and
+        // renders Format/Customize as full pages, so its state
+        // survives moving between the steps.
+        PreviewContent(
+            url = readyState.url,
+            metadata = readyState.metadata,
+            initialOptions = options,
+            defaultOptions = settings.defaultOptions,
+            destinationLabels = destinationLabels(settings),
+            cookieProfiles = cookieProfiles,
+            templates = templates,
+            page = page,
+            onPageChange = { pageName = it.name },
+            reduceMotion = reduceMotion,
+            onDismiss = actions.clearProbe,
+            onMessage = actions.showMessage,
+            communityVideoId = actions.communityVideoId,
+            communitySegments = actions.communitySegments,
+            communityBranding = actions.communityBranding,
+            onDownload = { selectedEntries, selectedOptions, scheduledAt, wifiOnly, chargingOnly, effectiveMetadata, perItem, destination ->
+                onOptionsChange(selectedOptions)
+                actions.enqueueMetadata(
+                    readyState.url,
+                    effectiveMetadata,
+                    selectedEntries,
+                    selectedOptions,
+                    scheduledAt,
+                    wifiOnly,
+                    chargingOnly,
+                    perItem,
+                    destination,
+                )
+                onOpenDownloads()
+            },
+        )
+        return
+    }
+    if (analyzingEntry != null || failedEntryState != null) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ModalBottomSheet(
             onDismissRequest = actions.clearProbe,
             sheetState = sheetState,
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            containerColor = MaterialTheme.colorScheme.background,
             contentColor = MaterialTheme.colorScheme.onSurface,
         ) {
           if (readyState == null) {
@@ -1240,35 +1294,19 @@ internal fun HomePreviewSheet(
                 }
                 Spacer(Modifier.height(12.dp))
             }
-          } else {
-            PreviewContent(
-                url = readyState.url,
-                metadata = readyState.metadata,
-                initialOptions = options,
-                cookieProfiles = cookieProfiles,
-                templates = templates,
-                reduceMotion = reduceMotion,
-                onDismiss = actions.clearProbe,
-                onMessage = actions.showMessage,
-                communityVideoId = actions.communityVideoId,
-                communitySegments = actions.communitySegments,
-                communityBranding = actions.communityBranding,
-                onDownload = { selectedEntries, selectedOptions, scheduledAt, wifiOnly, chargingOnly, effectiveMetadata, perItem ->
-                    onOptionsChange(selectedOptions)
-                    actions.enqueueMetadata(
-                        readyState.url,
-                        effectiveMetadata,
-                        selectedEntries,
-                        selectedOptions,
-                        scheduledAt,
-                        wifiOnly,
-                        chargingOnly,
-                        perItem,
-                    )
-                    onOpenDownloads()
-                },
-            )
           }
         }
     }
 }
+
+
+internal fun destinationLabels(
+    settings: AppSettings,
+): Map<DownloadMode, String> = mapOf(
+    DownloadMode.VIDEO to settings.videoDestinationLabel
+        .ifBlank { settings.destinationLabel },
+    DownloadMode.AUDIO to settings.audioDestinationLabel
+        .ifBlank { settings.destinationLabel },
+    DownloadMode.SUBTITLES to settings.destinationLabel,
+    DownloadMode.CUSTOM to settings.destinationLabel,
+)

@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -44,6 +45,9 @@ import com.wyzro.cassandra.core.model.PotPingResult
 import com.wyzro.cassandra.core.settings.AppSettings
 import com.wyzro.cassandra.feature.SettingsRoute
 import com.wyzro.cassandra.feature.SettingsState
+import com.wyzro.cassandra.core.util.Arguments
+import com.wyzro.cassandra.feature.options.AdvancedOptions
+import com.wyzro.cassandra.feature.options.advancedFields
 import com.wyzro.cassandra.feature.options.DownloadOptionsSaver
 import com.wyzro.cassandra.ui.AdaptivePage
 import com.wyzro.cassandra.ui.PageTopBar
@@ -130,6 +134,8 @@ fun SettingsScreen(
             defaultOptionsLoaded = true
         }
     }
+    val showAdvancedDefaultsState = rememberSaveable { mutableStateOf(false) }
+    var showAdvancedDefaults by showAdvancedDefaultsState
     val showDefaultOptionsState = rememberSaveable { mutableStateOf(false) }
     var showDefaultOptions by showDefaultOptionsState
     val templateEditorIdState = rememberSaveable { mutableStateOf<String?>(null) }
@@ -170,7 +176,10 @@ fun SettingsScreen(
     val selectedCategory = SettingsCategory.entries.firstOrNull { it.name == selectedCategoryName }
     val showDownloadsAdvanced =
         selectedCategory == SettingsCategory.DOWNLOADS && advancedExpanded
-    BackHandler(enabled = selectedCategory != null) { selectedCategoryName = null }
+    BackHandler(enabled = showAdvancedDefaults) { showAdvancedDefaults = false }
+    BackHandler(enabled = selectedCategory != null && !showAdvancedDefaults) {
+        selectedCategoryName = null
+    }
 
     val destinationTargetState = rememberSaveable { mutableStateOf("default") }
 
@@ -191,6 +200,110 @@ fun SettingsScreen(
     }
 
     val normalizedQuery = searchQuery.trim().lowercase()
+
+    if (showAdvancedDefaults) {
+        Scaffold(
+            topBar = {
+                PageTopBar(
+                    title = stringResource(R.string.preview_advanced),
+                    subtitle = stringResource(
+                        R.string.settings_advanced_defaults_sub,
+                    ),
+                    navigationIcon = {
+                        IconButton(onClick = { showAdvancedDefaults = false }) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = stringResource(
+                                    R.string.ui_back,
+                                ),
+                            )
+                        }
+                    },
+                )
+            },
+            bottomBar = {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    FilledTonalButton(
+                        onClick = {
+                            // Reset only advanced fields; common mode,
+                            // quality, and container choices stay.
+                            val stock = DownloadOptions()
+                            defaultOptions = defaultOptions.copy(
+                                filenameTemplate = stock.filenameTemplate,
+                                customArguments = stock.customArguments,
+                                formatSelector = stock.formatSelector,
+                            ).let { kept ->
+                                var reset = kept
+                                advancedFields.forEach { field ->
+                                    reset = field.reset(reset)
+                                }
+                                reset
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text(stringResource(R.string.ui_reset))
+                    }
+                    Button(
+                        onClick = {
+                            val error = Arguments.validateOptions(
+                                defaultOptions,
+                            )
+                            if (error != null) {
+                                actions.showMessage(error)
+                            } else {
+                                actions.updateSettings {
+                                    it.copy(defaultOptions = defaultOptions)
+                                }
+                                actions.showMessage(
+                                    resources.getString(
+                                        R.string.ui_default_options_saved,
+                                    ),
+                                )
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text(stringResource(R.string.ui_save_defaults))
+                    }
+                }
+            },
+        ) { padding ->
+            AdaptivePage(modifier = Modifier.padding(padding)) { layout ->
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(
+                        horizontal = layout.pagePadding,
+                        vertical = 16.dp,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    item {
+                        Text(
+                            stringResource(
+                                R.string.settings_advanced_defaults_note,
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme
+                                .onSurfaceVariant,
+                        )
+                    }
+                    item {
+                        AdvancedOptions(
+                            options = defaultOptions,
+                            onOptionsChange = { defaultOptions = it },
+                        )
+                    }
+                }
+            }
+        }
+        return
+    }
 
     // Every Settings page uses the regular top bar, like the rest of the
     // app: a large title only pushed the content down on these short pages.
@@ -266,6 +379,9 @@ fun SettingsScreen(
                     onCategorySelected = { selectedCategoryName = it },
                     onAdvancedExpandedChange = { advancedExpanded = it },
                     onOpenCookieProfiles = onOpenCookieProfiles,
+                    onOpenAdvancedDefaults = {
+                        showAdvancedDefaults = true
+                    },
                 )
             }
 
@@ -282,6 +398,9 @@ fun SettingsScreen(
                     onDestinationTargetChange = { destinationTarget = it },
                     destinationLauncher = destinationLauncher,
                     actions = actions,
+                    onOpenAdvancedDefaults = {
+                        showAdvancedDefaults = true
+                    },
                 )
             }
 

@@ -1,68 +1,430 @@
 package com.wyzro.cassandra.feature.downloads
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.clickable
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
-import androidx.compose.material3.Button
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.wyzro.cassandra.R
-import com.wyzro.cassandra.ui.icons.filled.ExpandMore
+import com.wyzro.cassandra.core.model.DownloadSpec
+import com.wyzro.cassandra.core.model.TaskDetailUi
+import com.wyzro.cassandra.core.model.TaskLogUi
+import com.wyzro.cassandra.core.util.Formatting
+import com.wyzro.cassandra.feature.options.exactSizeLabel
+import com.wyzro.cassandra.ui.AdaptivePage
+import com.wyzro.cassandra.ui.PageTopBar
+import com.wyzro.cassandra.ui.SectionTitle
+import com.wyzro.cassandra.ui.icons.filled.Cookie
+import com.wyzro.cassandra.ui.icons.filled.Download
+import com.wyzro.cassandra.ui.icons.filled.FileDownload
+import com.wyzro.cassandra.ui.icons.filled.FolderOpen
+import com.wyzro.cassandra.ui.icons.filled.Link
+import com.wyzro.cassandra.ui.icons.filled.Refresh
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/** Flat source and file rows; no card wraps the information. */
 @Composable
-internal fun CollapsibleHeader(
-    title: String,
-    expanded: Boolean,
-    reduceMotion: Boolean,
-    onToggle: () -> Unit,
-    trailing: @Composable () -> Unit = {},
+internal fun TaskDetailFlatSections(
+    currentTask: TaskDetailUi,
+    spec: DownloadSpec?,
+    cookieProfileName: String?,
+    modeQualityLabel: String,
+    playlistItemLabel: String,
+    onCopyLink: () -> Unit,
+    onOpenCookieProfiles: () -> Unit,
 ) {
-    val rotation by animateFloatAsState(
-        targetValue = if (expanded) 180f else 0f,
-        animationSpec = tween(if (reduceMotion) 0 else 200),
-        label = "collapsibleChevron",
-    )
-    val stateLabel = stringResource(
-        if (expanded) R.string.detail_expanded else R.string.detail_collapsed,
-    )
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Row(
-            modifier = Modifier
-                .weight(1f)
-                .heightIn(min = 56.dp)
-                .semantics { stateDescription = stateLabel }
-                .clickable(role = Role.Button, onClick = onToggle),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.weight(1f),
-            )
-            Icon(
-                Icons.Filled.ExpandMore,
-                contentDescription = null,
-                modifier = Modifier.rotate(rotation),
+    Column {
+        SectionTitle(stringResource(R.string.search_source))
+        if (!currentTask.incognito && currentTask.url.isNotBlank()) {
+            DetailRow(
+                icon = { Icon(Icons.Filled.Link, contentDescription = null) },
+                title = stringResource(R.string.ui_original_link),
+                subtitle = currentTask.url,
+                onClick = onCopyLink,
             )
         }
-        trailing()
+        if (!spec?.uploader.isNullOrBlank() ||
+            currentTask.extractor.isNotBlank()
+        ) {
+            DetailRow(
+                icon = { Icon(Icons.Filled.Info, contentDescription = null) },
+                title = stringResource(R.string.ui_creator),
+                subtitle = listOf(
+                    spec?.uploader.orEmpty(),
+                    currentTask.extractor,
+                ).filter { it.isNotBlank() }.joinToString(" · "),
+            )
+        }
+        if ((spec?.durationSeconds ?: 0) > 0) {
+            DetailRow(
+                icon = { Icon(Icons.Filled.Info, contentDescription = null) },
+                title = stringResource(R.string.ui_duration),
+                subtitle = Formatting.duration(spec?.durationSeconds ?: 0),
+            )
+        }
+        if (!spec?.playlistTitle.isNullOrBlank()) {
+            DetailRow(
+                icon = {
+                    Icon(Icons.Filled.Download, contentDescription = null)
+                },
+                title = stringResource(R.string.ui_playlist),
+                subtitle = buildString {
+                    append(spec?.playlistTitle.orEmpty())
+                    if (playlistItemLabel.isNotBlank()) {
+                        append(" · ")
+                        append(playlistItemLabel)
+                    }
+                },
+            )
+        }
+
+        SectionTitle(stringResource(R.string.detail_file))
+        DetailRow(
+            icon = {
+                Icon(Icons.Filled.FileDownload, contentDescription = null)
+            },
+            title = stringResource(R.string.detail_format),
+            subtitle = modeQualityLabel,
+        )
+        if (currentTask.outputSizeBytes > 0) {
+            DetailRow(
+                icon = { Icon(Icons.Filled.Info, contentDescription = null) },
+                title = stringResource(R.string.detail_size),
+                subtitle = exactSizeLabel(currentTask.outputSizeBytes),
+            )
+        }
+        DetailRow(
+            icon = {
+                Icon(Icons.Filled.FolderOpen, contentDescription = null)
+            },
+            title = stringResource(R.string.detail_location),
+            subtitle = when {
+                currentTask.outputName.isNotBlank() -> currentTask.outputName
+                !spec?.destinationUri.isNullOrBlank() ->
+                    stringResource(R.string.detail_selected_folder)
+                else -> "Download/Cassandra"
+            },
+        )
+        DetailRow(
+            icon = { Icon(Icons.Filled.Info, contentDescription = null) },
+            title = stringResource(R.string.provenance_title),
+            subtitle = stringResource(R.string.provenance_body),
+        )
+        DetailRow(
+            icon = { Icon(Icons.Filled.Cookie, contentDescription = null) },
+            title = stringResource(R.string.cookie_profile),
+            subtitle = cookieProfileName
+                ?: if (spec?.options?.cookieProfileId.isNullOrBlank()) {
+                    stringResource(R.string.detail_cookie_default)
+                } else {
+                    stringResource(R.string.detail_cookie_missing)
+                },
+            onClick = onOpenCookieProfiles,
+        )
+        DetailRow(
+            icon = { Icon(Icons.Filled.Refresh, contentDescription = null) },
+            title = stringResource(R.string.ui_attempts),
+            subtitle = currentTask.attemptCount.toString(),
+        )
+        if (currentTask.scheduledAtMillis > System.currentTimeMillis()) {
+            DetailRow(
+                icon = { Icon(Icons.Filled.Info, contentDescription = null) },
+                title = stringResource(R.string.ui_scheduled_for),
+                subtitle = Formatting.dateTime(currentTask.scheduledAtMillis),
+            )
+        }
+        DetailRow(
+            icon = { Icon(Icons.Filled.Info, contentDescription = null) },
+            title = stringResource(R.string.ui_created),
+            subtitle = Formatting.dateTime(currentTask.createdAtMillis),
+        )
+        if (currentTask.completedAtMillis > 0) {
+            DetailRow(
+                icon = { Icon(Icons.Filled.Info, contentDescription = null) },
+                title = stringResource(R.string.ui_finished),
+                subtitle = Formatting.dateTime(currentTask.completedAtMillis),
+            )
+        }
+        if (currentTask.incognito) {
+            DetailRow(
+                icon = { Icon(Icons.Filled.Info, contentDescription = null) },
+                title = stringResource(R.string.ui_incognito),
+                subtitle = stringResource(
+                    R.string.ui_logs_and_history_details_are_suppressed,
+                ),
+            )
+        }
     }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DetailRow(
+    icon: @Composable () -> Unit,
+    title: String,
+    subtitle: String,
+    onClick: (() -> Unit)? = null,
+) {
+    val colors = ListItemDefaults.colors(
+        containerColor = Color.Transparent,
+        headlineColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        supportingColor = MaterialTheme.colorScheme.onSurface,
+        leadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    if (onClick != null) {
+        ListItem(
+            headlineContent = {
+                Text(title, style = MaterialTheme.typography.bodyMedium)
+            },
+            supportingContent = {
+                Text(subtitle, style = MaterialTheme.typography.bodyLarge)
+            },
+            leadingContent = icon,
+            colors = colors,
+            modifier = Modifier.fillMaxWidth(),
+            onClick = onClick,
+        )
+    } else {
+        ListItem(
+            headlineContent = {
+                Text(title, style = MaterialTheme.typography.bodyMedium)
+            },
+            supportingContent = {
+                Text(subtitle, style = MaterialTheme.typography.bodyLarge)
+            },
+            leadingContent = icon,
+            colors = colors,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+internal enum class LogFilter { ALL, ERRORS, PROGRESS }
+
+internal fun logMatchesFilter(log: TaskLogUi, filter: LogFilter): Boolean {
+    val level = log.level.lowercase(Locale.ROOT)
+    val message = log.message.lowercase(Locale.ROOT)
+    val isError = level == "error" || level == "warning" ||
+        "error" in message || "failed" in message
+    return when (filter) {
+        LogFilter.ALL -> true
+        LogFilter.ERRORS -> isError
+        LogFilter.PROGRESS -> !isError && (
+            level == "engine" || "%" in message ||
+                listOf(
+                    "download", "progress", "started", "completed",
+                    "queued", "paused", "resumed", "merging",
+                    "extracting", "converting", "speed", "eta",
+                ).any { it in message }
+            )
+    }
+}
+
+/** Full log page with its own back arrow and overflow actions. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun TaskLogPage(
+    logs: List<TaskLogUi>,
+    incognito: Boolean,
+    onBack: () -> Unit,
+    onCopyLog: () -> Unit,
+    onShareLog: () -> Unit,
+    onSaveLog: () -> Unit,
+) {
+    BackHandler(onBack = onBack)
+    var filterName by rememberSaveable { mutableStateOf(LogFilter.ALL.name) }
+    val filter = LogFilter.entries.firstOrNull { it.name == filterName }
+        ?: LogFilter.ALL
+    var menuExpanded by remember { mutableStateOf(false) }
+    val visible = remember(logs, filter) {
+        logs.filter { logMatchesFilter(it, filter) }
+    }
+    val timeFormat = remember {
+        SimpleDateFormat("HH:mm:ss", Locale.getDefault())
+    }
+    Scaffold(
+        topBar = {
+            PageTopBar(
+                title = stringResource(R.string.log_title),
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = stringResource(R.string.ui_back),
+                        )
+                    }
+                },
+                actions = {
+                    IconButton(
+                        onClick = { menuExpanded = true },
+                        enabled = logs.isNotEmpty(),
+                    ) {
+                        Icon(
+                            Icons.Filled.MoreVert,
+                            contentDescription = stringResource(
+                                R.string.downloads_more_actions,
+                            ),
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = menuExpanded,
+                        onDismissRequest = { menuExpanded = false },
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.ui_copy_log)) },
+                            onClick = {
+                                menuExpanded = false
+                                onCopyLog()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.log_share)) },
+                            onClick = {
+                                menuExpanded = false
+                                onShareLog()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.log_save)) },
+                            onClick = {
+                                menuExpanded = false
+                                onSaveLog()
+                            },
+                        )
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        AdaptivePage(modifier = Modifier.padding(padding)) { layout ->
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    horizontal = layout.pagePadding,
+                    vertical = 12.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                item {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        LogFilterChip(
+                            label = stringResource(R.string.log_filter_all),
+                            selected = filter == LogFilter.ALL,
+                        ) { filterName = LogFilter.ALL.name }
+                        LogFilterChip(
+                            label = stringResource(R.string.log_filter_errors),
+                            selected = filter == LogFilter.ERRORS,
+                        ) { filterName = LogFilter.ERRORS.name }
+                        LogFilterChip(
+                            label = stringResource(
+                                R.string.log_filter_progress,
+                            ),
+                            selected = filter == LogFilter.PROGRESS,
+                        ) { filterName = LogFilter.PROGRESS.name }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                }
+                if (visible.isEmpty()) {
+                    item {
+                        Text(
+                            text = stringResource(
+                                if (incognito) {
+                                    R.string.detail_log_empty_incognito
+                                } else {
+                                    R.string.detail_log_empty
+                                },
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                } else {
+                    items(visible) { log ->
+                        val level = log.level.lowercase(Locale.ROOT)
+                        val color = when (level) {
+                            "error" -> MaterialTheme.colorScheme.error
+                            "warning" -> MaterialTheme.colorScheme.tertiary
+                            else -> MaterialTheme.colorScheme.onSurface
+                        }
+                        SelectionContainer {
+                            Row(modifier = Modifier.fillMaxWidth()) {
+                                Text(
+                                    text = timeFormat.format(
+                                        Date(log.createdAtMillis),
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall
+                                        .copy(fontFamily = FontFamily.Monospace),
+                                    color = MaterialTheme.colorScheme
+                                        .onSurfaceVariant,
+                                )
+                                Text(
+                                    text = "  ${log.message}",
+                                    style = MaterialTheme.typography.bodySmall
+                                        .copy(fontFamily = FontFamily.Monospace),
+                                    color = color,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LogFilterChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = { Text(label) },
+        colors = FilterChipDefaults.filterChipColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            labelColor = MaterialTheme.colorScheme.onSurface,
+            selectedContainerColor = MaterialTheme.colorScheme.primary,
+            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+        ),
+    )
 }

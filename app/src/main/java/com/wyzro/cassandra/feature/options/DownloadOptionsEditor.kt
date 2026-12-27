@@ -2,24 +2,7 @@ package com.wyzro.cassandra.feature.options
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ElevatedCard
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.wyzro.cassandra.R
@@ -32,10 +15,13 @@ import com.wyzro.cassandra.core.model.QualityPreset
 import com.wyzro.cassandra.core.model.SubtitleTrack
 import com.wyzro.cassandra.core.model.TemplateUi
 import com.wyzro.cassandra.core.util.Formatting
-import com.wyzro.cassandra.ui.icons.filled.ExpandLess
-import com.wyzro.cassandra.ui.icons.filled.ExpandMore
 
-@OptIn(ExperimentalLayoutApi::class)
+/**
+ * Full options editor for Settings defaults, templates, and observed
+ * sources. The download flow does not use this editor: it shows a
+ * minimal preview, a format page, and a customize page, while
+ * advanced values come from Settings defaults.
+ */
 @Composable
 fun DownloadOptionsEditor(
     options: DownloadOptions,
@@ -45,132 +31,27 @@ fun DownloadOptionsEditor(
     templates: List<TemplateUi> = emptyList(),
     onApplyTemplate: (TemplateUi) -> Unit = {},
     showModeAndPreset: Boolean = true,
-    summaryFirst: Boolean = false,
-    reduceMotion: Boolean = false,
-    advancedContent: (@Composable () -> Unit)? = null,
+    showAdvanced: Boolean = true,
 ) {
-    var changeExpanded by rememberSaveable(metadata?.id) { mutableStateOf(false) }
-    var advancedExpanded by rememberSaveable { mutableStateOf(false) }
-
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (summaryFirst) {
-            SummaryRow(
-                options = options,
-                metadata = metadata,
-                expanded = changeExpanded,
-                onToggle = { changeExpanded = !changeExpanded },
-            )
-            if (changeExpanded) {
-                CommonOptions(
-                    options = options,
-                    onOptionsChange = onOptionsChange,
-                    metadata = metadata,
-                    showModeAndPreset = showModeAndPreset,
-                    showEstimate = false,
-                )
-            }
-        } else {
-            CommonOptions(
-                options = options,
-                onOptionsChange = onOptionsChange,
-                metadata = metadata,
-                showModeAndPreset = showModeAndPreset,
-                showEstimate = true,
-            )
-            AccountAndTemplates(
-                options = options,
-                onOptionsChange = onOptionsChange,
-                cookieProfiles = cookieProfiles,
-                templates = templates,
-                onApplyTemplate = onApplyTemplate,
-            )
-        }
-
-        ElevatedCard(
-            onClick = { advancedExpanded = !advancedExpanded },
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.elevatedCardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                contentColor = MaterialTheme.colorScheme.onSurface,
-            ),
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    if (advancedExpanded) {
-                        stringResource(R.string.preview_hide_advanced)
-                    } else {
-                        stringResource(R.string.preview_advanced)
-                    },
-                    style = MaterialTheme.typography.titleSmall,
-                    modifier = Modifier.weight(1f),
-                )
-                Icon(
-                    if (advancedExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                    contentDescription = null,
-                )
-            }
-        }
-
-        if (advancedExpanded) {
+        CommonOptions(
+            options = options,
+            onOptionsChange = onOptionsChange,
+            metadata = metadata,
+            showModeAndPreset = showModeAndPreset,
+            showEstimate = true,
+        )
+        AccountAndTemplates(
+            options = options,
+            onOptionsChange = onOptionsChange,
+            cookieProfiles = cookieProfiles,
+            templates = templates,
+            onApplyTemplate = onApplyTemplate,
+        )
+        if (showAdvanced) {
             AdvancedOptions(
                 options = options,
                 onOptionsChange = onOptionsChange,
-                whenContent = advancedContent,
-                accountContent = if (summaryFirst) {
-                    {
-                        AccountAndTemplates(
-                            options = options,
-                            onOptionsChange = onOptionsChange,
-                            cookieProfiles = cookieProfiles,
-                            templates = templates,
-                            onApplyTemplate = onApplyTemplate,
-                        )
-                    }
-                } else {
-                    null
-                },
-                exactFormatContent = if (
-                    metadata != null && metadata.formats.isNotEmpty() &&
-                    options.mode != DownloadMode.SUBTITLES
-                ) {
-                    {
-                        ExactFormatDropdown(
-                            formats = metadata.formats.filter { format ->
-                                when (options.mode) {
-                                    DownloadMode.AUDIO -> format.isAudio && !format.isVideo
-                                    else -> format.isVideo || format.isAudio
-                                }
-                            },
-                            formatSelector = options.formatSelector,
-                            onFormatSelectorChange = { selector ->
-                                onOptionsChange(
-                                    if (selector.isBlank()) {
-                                        options.copy(
-                                            preset = if (options.preset == QualityPreset.CUSTOM_FORMAT) {
-                                                QualityPreset.BEST
-                                            } else {
-                                                options.preset
-                                            },
-                                            formatSelector = "",
-                                        )
-                                    } else {
-                                        options.copy(
-                                            preset = QualityPreset.CUSTOM_FORMAT,
-                                            formatSelector = selector,
-                                        )
-                                    },
-                                )
-                            },
-                        )
-                    }
-                } else {
-                    null
-                },
             )
         }
     }

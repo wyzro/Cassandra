@@ -1,10 +1,8 @@
 package com.wyzro.cassandra.feature.downloads
 
-import android.content.Context
 import android.content.Intent
 import android.content.res.Resources
 import android.net.Uri
-import androidx.activity.compose.ManagedActivityResultLauncher
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -21,19 +19,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -52,23 +47,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.ClipboardManager
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wyzro.cassandra.R
-import com.wyzro.cassandra.core.model.DownloadSpec
 import com.wyzro.cassandra.core.model.TaskDetailUi
-import com.wyzro.cassandra.core.model.TaskLogUi
 import com.wyzro.cassandra.core.model.TaskStatus
 import com.wyzro.cassandra.core.util.Formatting
 import com.wyzro.cassandra.core.util.MediaTitles
@@ -78,23 +66,12 @@ import com.wyzro.cassandra.ui.AdaptivePage
 import com.wyzro.cassandra.ui.EmptyState
 import com.wyzro.cassandra.ui.MediaThumbnail
 import com.wyzro.cassandra.ui.PageTopBar
-import com.wyzro.cassandra.ui.SectionTitle
-import com.wyzro.cassandra.ui.SettingRow
-import com.wyzro.cassandra.ui.SettingsGroup
 import com.wyzro.cassandra.ui.downloadStatusLabel
-import com.wyzro.cassandra.ui.icons.filled.ContentCopy
 import com.wyzro.cassandra.ui.icons.filled.Cookie
 import com.wyzro.cassandra.ui.icons.filled.Download
 import com.wyzro.cassandra.ui.icons.filled.ErrorOutline
-import com.wyzro.cassandra.ui.icons.filled.FileDownload
-import com.wyzro.cassandra.ui.icons.filled.FolderOpen
-import com.wyzro.cassandra.ui.icons.filled.Link
 import com.wyzro.cassandra.ui.icons.filled.OpenInNew
 import com.wyzro.cassandra.ui.icons.filled.Pause
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 internal class TaskDetailActions(
@@ -102,6 +79,7 @@ internal class TaskDetailActions(
     val resume: (String) -> Unit,
     val cancel: (String) -> Unit,
     val retry: (String) -> Unit,
+    val downloadAgain: (String) -> Unit,
     val remove: (String, Boolean) -> Unit,
     val showMessage: (String) -> Unit,
     val provenanceJson: suspend (String) -> String,
@@ -131,6 +109,7 @@ fun TaskDetailScreen(
             resume = viewModel::resume,
             cancel = viewModel::cancel,
             retry = viewModel::retry,
+            downloadAgain = viewModel::downloadAgain,
             remove = viewModel::remove,
             showMessage = viewModel::showMessage,
             provenanceJson = viewModel::provenanceJson,
@@ -138,10 +117,8 @@ fun TaskDetailScreen(
     }
     val showRemoveDialogState = rememberSaveable { mutableStateOf(false) }
     var showRemoveDialog by showRemoveDialogState
-    val detailsExpandedState = rememberSaveable { mutableStateOf(false) }
-    var detailsExpanded by detailsExpandedState
-    val logExpandedState = rememberSaveable { mutableStateOf(false) }
-    var logExpanded by logExpandedState
+    var showLogPage by rememberSaveable { mutableStateOf(false) }
+    var removeModeName by rememberSaveable { mutableStateOf("") }
 
     val exportLogLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("text/plain"),
@@ -193,6 +170,77 @@ fun TaskDetailScreen(
         }
     }
 
+    fun copyLink() {
+        val currentTask = task ?: return
+        if (currentTask.incognito || currentTask.url.isBlank()) return
+        clipboard.setText(AnnotatedString(currentTask.url))
+        viewModel.showMessage(resources.getString(R.string.ui_link_copied))
+    }
+
+    fun exportProvenance() {
+        val currentTask = task ?: return
+        scope.launch {
+            val json = actions.provenanceJson(currentTask.id)
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "application/json"
+                putExtra(
+                    Intent.EXTRA_SUBJECT,
+                    currentTask.title.ifBlank { "media" } + ".info.json",
+                )
+                putExtra(Intent.EXTRA_TEXT, json)
+            }
+            context.startActivity(
+                Intent.createChooser(
+                    intent,
+                    resources.getString(R.string.provenance_export),
+                ),
+            )
+        }
+    }
+
+    fun logText(): String = logs.joinToString("\n") { log ->
+        "${Formatting.dateTime(log.createdAtMillis)} " +
+            "[${log.level}] ${log.message}"
+    }
+
+    fun copyLog() {
+        clipboard.setText(AnnotatedString(logText()))
+        viewModel.showMessage(
+            resources.getString(R.string.ui_task_log_copied),
+        )
+    }
+
+    fun shareLog() {
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, logText())
+        }
+        runCatching {
+            context.startActivity(
+                Intent.createChooser(
+                    intent,
+                    resources.getString(R.string.log_share),
+                ),
+            )
+        }
+    }
+
+    if (showLogPage && task != null) {
+        TaskLogPage(
+            logs = logs,
+            incognito = task?.incognito == true,
+            onBack = { showLogPage = false },
+            onCopyLog = ::copyLog,
+            onShareLog = ::shareLog,
+            onSaveLog = {
+                exportLogLauncher.launch(
+                    "cassandra-${taskId.take(8)}-log.txt",
+                )
+            },
+        )
+        return
+    }
+
     Scaffold(
         topBar = {
             PageTopBar(
@@ -207,11 +255,112 @@ fun TaskDetailScreen(
                 },
                 actions = {
                     val currentTask = task
-                    if (currentTask?.status == TaskStatus.COMPLETED && currentTask.outputUri.isNotBlank()) {
-                        IconButton(onClick = ::shareDownload) {
+                    if (currentTask != null) {
+                        var menuExpanded by remember {
+                            mutableStateOf(false)
+                        }
+                        IconButton(onClick = { menuExpanded = true }) {
                             Icon(
-                                Icons.Filled.Share,
-                                contentDescription = stringResource(R.string.ui_share),
+                                Icons.Filled.MoreVert,
+                                contentDescription = stringResource(
+                                    R.string.downloads_more_actions,
+                                ),
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = menuExpanded,
+                            onDismissRequest = { menuExpanded = false },
+                        ) {
+                            DropdownMenuItem(
+                                text = {
+                                    Text(stringResource(R.string.ui_share))
+                                },
+                                enabled = currentTask.outputUri.isNotBlank(),
+                                onClick = {
+                                    menuExpanded = false
+                                    shareDownload()
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        stringResource(
+                                            R.string.detail_copy_link,
+                                        ),
+                                    )
+                                },
+                                enabled = !currentTask.incognito &&
+                                    currentTask.url.isNotBlank(),
+                                onClick = {
+                                    menuExpanded = false
+                                    copyLink()
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        stringResource(
+                                            R.string.provenance_export,
+                                        ),
+                                    )
+                                },
+                                onClick = {
+                                    menuExpanded = false
+                                    exportProvenance()
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        stringResource(R.string.detail_log),
+                                    )
+                                },
+                                onClick = {
+                                    menuExpanded = false
+                                    showLogPage = true
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        stringResource(
+                                            R.string.detail_redownload,
+                                        ),
+                                    )
+                                },
+                                enabled = !currentTask.incognito &&
+                                    currentTask.url.isNotBlank(),
+                                onClick = {
+                                    menuExpanded = false
+                                    actions.downloadAgain(currentTask.id)
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        stringResource(R.string.ui_delete_file),
+                                    )
+                                },
+                                enabled = currentTask.outputUri.isNotBlank(),
+                                onClick = {
+                                    menuExpanded = false
+                                    removeModeName = "delete"
+                                    showRemoveDialog = true
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        stringResource(
+                                            R.string.detail_delete_history,
+                                        ),
+                                    )
+                                },
+                                onClick = {
+                                    menuExpanded = false
+                                    removeModeName = "history"
+                                    showRemoveDialog = true
+                                },
                             )
                         }
                     }
@@ -291,7 +440,10 @@ fun TaskDetailScreen(
                     item {
                         TaskDetailActionsRow(
                             currentTask = currentTask,
-                            onShowRemoveDialog = { showRemoveDialog = true },
+                            onShowRemoveDialog = {
+                                removeModeName = ""
+                                showRemoveDialog = true
+                            },
                             onOpenDownload = ::openDownload,
                             actions = actions,
                         )
@@ -314,48 +466,22 @@ fun TaskDetailScreen(
                 }
 
                 item {
-                    TaskDetailDetailsSection(
-                        reduceMotion = settings.reduceMotion,
-                        context = context,
-                        resources = resources,
-                        clipboard = clipboard,
-                        scope = scope,
-                        detailsExpanded = detailsExpanded,
-                        onDetailsExpandedChange = { detailsExpanded = it },
+                    TaskDetailFlatSections(
                         currentTask = currentTask,
                         spec = spec,
                         cookieProfileName = cookieProfileName,
                         modeQualityLabel = modeQualityLabel,
                         playlistItemLabel = playlistItemLabel,
-                        actions = actions,
+                        onCopyLink = ::copyLink,
                         onOpenCookieProfiles = onOpenCookieProfiles,
                     )
                 }
-
-                item {
-                    TaskDetailLogHeader(
-                        logs = logs,
-                        reduceMotion = settings.reduceMotion,
-                        resources = resources,
-                        clipboard = clipboard,
-                        logExpanded = logExpanded,
-                        onLogExpandedChange = { logExpanded = it },
-                        exportLogLauncher = exportLogLauncher,
-                        currentTask = currentTask,
-                        actions = actions,
-                    )
-                }
-
-                taskDetailLogSection(
-                    logs = logs,
-                    currentTask = currentTask,
-                    logExpanded = logExpanded,
-                )
             }
         }
 
         TaskDetailRemoveDialog(
             currentTask = currentTask,
+            removeMode = removeModeName,
             showRemoveDialog = showRemoveDialog,
             onShowRemoveDialogChange = { showRemoveDialog = it },
             actions = actions,
@@ -581,359 +707,9 @@ internal fun TaskDetailCookieButton(
 }
 
 @Composable
-internal fun TaskDetailDetailsSection(
-    reduceMotion: Boolean,
-    context: Context,
-    resources: Resources,
-    clipboard: ClipboardManager,
-    scope: CoroutineScope,
-    detailsExpanded: Boolean,
-    onDetailsExpandedChange: (Boolean) -> Unit,
-    currentTask: TaskDetailUi,
-    spec: DownloadSpec?,
-    cookieProfileName: String?,
-    modeQualityLabel: String,
-    playlistItemLabel: String,
-    actions: TaskDetailActions,
-    onOpenCookieProfiles: () -> Unit,
-) {
-    Column {
-        CollapsibleHeader(
-            title = stringResource(R.string.detail_details),
-            expanded = detailsExpanded,
-            reduceMotion = reduceMotion,
-            onToggle = { onDetailsExpandedChange(!detailsExpanded) },
-        )
-        if (detailsExpanded) {
-            Column {
-                SectionTitle(stringResource(R.string.provenance_title))
-                Text(
-                    text = stringResource(R.string.provenance_body),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(8.dp))
-                val provenanceExportLabel =
-                    stringResource(R.string.provenance_export)
-                FilledTonalButton(onClick = {
-                        scope.launch {
-                            val json = actions.provenanceJson(currentTask.id)
-                            val intent = Intent(Intent.ACTION_SEND).apply {
-                                type = "application/json"
-                                putExtra(
-                                    Intent.EXTRA_SUBJECT,
-                                    currentTask.title.ifBlank {
-                                        "media"
-                                    } + ".info.json",
-                                )
-                                putExtra(Intent.EXTRA_TEXT, json)
-                            }
-                            context.startActivity(
-                                Intent.createChooser(
-                                    intent,
-                                    provenanceExportLabel,
-                                ),
-                            )
-                        }
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp),
-                ) {
-                    Icon(Icons.Filled.Share, contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.provenance_export))
-                }
-
-                SectionTitle(stringResource(R.string.search_source))
-                SettingsGroup {
-                    if (!currentTask.incognito) {
-                        SettingRow(
-                            icon = Icons.Filled.Link,
-                            title = stringResource(R.string.ui_original_link),
-                            subtitle = currentTask.url,
-                            onClick = {
-                                clipboard.setText(AnnotatedString(currentTask.url))
-                                actions.showMessage(
-                                    resources.getString(R.string.ui_link_copied),
-                                )
-                            },
-                        )
-                    }
-                    if (currentTask.extractor.isNotBlank()) {
-                        SettingRow(
-                            icon = Icons.Filled.Info,
-                            title = stringResource(R.string.ui_extractor),
-                            subtitle = listOf(
-                                currentTask.extractor,
-                                currentTask.mediaId,
-                            ).filter { it.isNotBlank() }
-                                .joinToString(" · "),
-                        )
-                    }
-                    if (!spec?.playlistTitle.isNullOrBlank()) {
-                        SettingRow(
-                            icon = Icons.Filled.Download,
-                            title = stringResource(R.string.ui_playlist),
-                            subtitle = buildString {
-                                append(spec?.playlistTitle.orEmpty())
-                                if (playlistItemLabel.isNotBlank()) {
-                                    append(" · ")
-                                    append(playlistItemLabel)
-                                }
-                            },
-                        )
-                    }
-                    if (!spec?.uploader.isNullOrBlank()) {
-                        SettingRow(
-                            icon = Icons.Filled.Info,
-                            title = stringResource(R.string.ui_creator),
-                            subtitle = spec?.uploader.orEmpty(),
-                        )
-                    }
-                    if ((spec?.durationSeconds ?: 0) > 0) {
-                        SettingRow(
-                            icon = Icons.Filled.Info,
-                            title = stringResource(R.string.ui_duration),
-                            subtitle = Formatting.duration(
-                                spec?.durationSeconds ?: 0,
-                            ),
-                        )
-                    }
-                }
-
-                SectionTitle(stringResource(R.string.download_action))
-                SettingsGroup {
-                    SettingRow(
-                        icon = Icons.Filled.FileDownload,
-                        title = stringResource(R.string.ui_mode_and_quality),
-                        subtitle = modeQualityLabel,
-                    )
-                    SettingRow(
-                        icon = Icons.Filled.FolderOpen,
-                        title = stringResource(R.string.ui_destination),
-                        subtitle = when {
-                            currentTask.outputName.isNotBlank() ->
-                                currentTask.outputName
-                            !spec?.destinationUri.isNullOrBlank() ->
-                                stringResource(R.string.detail_selected_folder)
-                            else -> "Download/Cassandra"
-                        },
-                        value = if (currentTask.outputSizeBytes > 0) {
-                            Formatting.bytes(currentTask.outputSizeBytes)
-                        } else {
-                            ""
-                        },
-                    )
-                    SettingRow(
-                        icon = Icons.Filled.Cookie,
-                        title = stringResource(R.string.cookie_profile),
-                        subtitle = cookieProfileName
-                            ?: if (spec?.options?.cookieProfileId.isNullOrBlank()) {
-                                stringResource(R.string.detail_cookie_default)
-                            } else {
-                                stringResource(R.string.detail_cookie_missing)
-                            },
-                        onClick = onOpenCookieProfiles,
-                    )
-                    SettingRow(
-                        icon = Icons.Filled.Refresh,
-                        title = stringResource(R.string.ui_attempts),
-                        subtitle = currentTask.attemptCount.toString(),
-                    )
-                    if (
-                        currentTask.scheduledAtMillis >
-                        System.currentTimeMillis()
-                    ) {
-                        SettingRow(
-                            icon = Icons.Filled.Info,
-                            title = stringResource(R.string.ui_scheduled_for),
-                            subtitle = Formatting.dateTime(
-                                currentTask.scheduledAtMillis,
-                            ),
-                        )
-                    }
-                    SettingRow(
-                        icon = Icons.Filled.Info,
-                        title = stringResource(R.string.ui_created),
-                        subtitle = Formatting.dateTime(
-                            currentTask.createdAtMillis,
-                        ),
-                    )
-                    if (currentTask.completedAtMillis > 0) {
-                        SettingRow(
-                            icon = Icons.Filled.Info,
-                            title = stringResource(R.string.ui_finished),
-                            subtitle = Formatting.dateTime(
-                                currentTask.completedAtMillis,
-                            ),
-                        )
-                    }
-                    if (currentTask.incognito) {
-                        SettingRow(
-                            icon = Icons.Filled.Info,
-                            title = stringResource(R.string.ui_incognito),
-                            subtitle = stringResource(
-                                R.string.ui_logs_and_history_details_are_suppressed,
-                            ),
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-internal fun TaskDetailLogHeader(
-    logs: List<TaskLogUi>,
-    reduceMotion: Boolean,
-    resources: Resources,
-    clipboard: ClipboardManager,
-    logExpanded: Boolean,
-    onLogExpandedChange: (Boolean) -> Unit,
-    exportLogLauncher: ManagedActivityResultLauncher<String, Uri?>,
-    currentTask: TaskDetailUi,
-    actions: TaskDetailActions,
-) {
-    CollapsibleHeader(
-        title = stringResource(R.string.detail_log),
-        expanded = logExpanded,
-        reduceMotion = reduceMotion,
-        onToggle = { onLogExpandedChange(!logExpanded) },
-        trailing = {
-            if (logExpanded) {
-                IconButton(
-                    onClick = {
-                        val text = logs.joinToString("\n") { log ->
-                            "${Formatting.dateTime(log.createdAtMillis)} " +
-                                "[${log.level}] ${log.message}"
-                        }
-                        clipboard.setText(AnnotatedString(text))
-                        actions.showMessage(
-                            resources.getString(R.string.ui_task_log_copied),
-                        )
-                    },
-                    enabled = logs.isNotEmpty(),
-                ) {
-                    Icon(
-                        Icons.Filled.ContentCopy,
-                        contentDescription = stringResource(R.string.ui_copy_log),
-                    )
-                }
-                IconButton(
-                    onClick = {
-                        exportLogLauncher.launch(
-                            "cassandra-${currentTask.id.take(8)}-log.txt",
-                        )
-                    },
-                    enabled = logs.isNotEmpty(),
-                ) {
-                    Icon(
-                        Icons.Filled.FileDownload,
-                        contentDescription = stringResource(
-                            R.string.ui_export_log,
-                        ),
-                    )
-                }
-            }
-        },
-    )
-}
-
-internal fun LazyListScope.taskDetailLogSection(
-    logs: List<TaskLogUi>,
-    currentTask: TaskDetailUi,
-    logExpanded: Boolean,
-) {
-    if (logExpanded) {
-        if (logs.isEmpty()) {
-            item {
-                Text(
-                    text = stringResource(
-                        if (currentTask.incognito) {
-                            R.string.detail_log_empty_incognito
-                        } else {
-                            R.string.detail_log_empty
-                        },
-                    ),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        } else {
-            item {
-                val colorScheme = MaterialTheme.colorScheme
-                val timeFormat = remember {
-                    SimpleDateFormat("HH:mm:ss", Locale.getDefault())
-                }
-                // One card holds the whole log: each entry is a single
-                // line (time, level, message) with no divider rules,
-                // so the list reads as one contained log block. Full
-                // untruncated text stays available via copy/export.
-                ElevatedCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.elevatedCardColors(
-                        containerColor = colorScheme.surfaceContainerLow,
-                        contentColor = colorScheme.onSurface,
-                    ),
-                ) {
-                    SelectionContainer {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                        ) {
-                            logs.forEachIndexed { index, log ->
-                                val levelColor = when (log.level.lowercase(Locale.ROOT)) {
-                                    "error" -> colorScheme.error
-                                    "warning" -> colorScheme.tertiary
-                                    "engine" -> colorScheme.primary
-                                    else -> colorScheme.onSurfaceVariant
-                                }
-                                Text(
-                                    text = buildAnnotatedString {
-                                        withStyle(
-                                            SpanStyle(color = colorScheme.onSurfaceVariant),
-                                        ) {
-                                            append(
-                                                timeFormat.format(
-                                                    Date(log.createdAtMillis),
-                                                ),
-                                            )
-                                        }
-                                        append("  ")
-                                        withStyle(
-                                            SpanStyle(
-                                                color = levelColor,
-                                                fontWeight = FontWeight.SemiBold,
-                                            ),
-                                        ) {
-                                            append("● ${log.level.uppercase(Locale.ROOT)}")
-                                        }
-                                        append("  ")
-                                        append(log.message)
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                if (index < logs.lastIndex) {
-                                    Spacer(Modifier.height(6.dp))
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
 internal fun TaskDetailRemoveDialog(
     currentTask: TaskDetailUi,
+    removeMode: String = "",
     showRemoveDialog: Boolean,
     onShowRemoveDialogChange: (Boolean) -> Unit,
     actions: TaskDetailActions,
@@ -945,13 +721,15 @@ internal fun TaskDetailRemoveDialog(
             title = { Text(stringResource(R.string.ui_remove_download)) },
             text = { Text(stringResource(R.string.detail_remove_body)) },
             confirmButton = {
-                TextButton(onClick = {
-                        actions.remove(currentTask.id, false)
-                        onShowRemoveDialogChange(false)
-                        onBack()
-                    },
-                ) {
-                    Text(stringResource(R.string.ui_remove_history))
+                if (removeMode != "delete") {
+                    TextButton(onClick = {
+                            actions.remove(currentTask.id, false)
+                            onShowRemoveDialogChange(false)
+                            onBack()
+                        },
+                    ) {
+                        Text(stringResource(R.string.ui_remove_history))
+                    }
                 }
             },
             dismissButton = {
@@ -959,13 +737,15 @@ internal fun TaskDetailRemoveDialog(
                     TextButton(onClick = { onShowRemoveDialogChange(false) }) {
                         Text(stringResource(R.string.cancel))
                     }
-                    TextButton(onClick = {
-                            actions.remove(currentTask.id, true)
-                            onShowRemoveDialogChange(false)
-                            onBack()
-                        },
-                    ) {
-                        Text(stringResource(R.string.ui_delete_file))
+                    if (removeMode != "history") {
+                        TextButton(onClick = {
+                                actions.remove(currentTask.id, true)
+                                onShowRemoveDialogChange(false)
+                                onBack()
+                            },
+                        ) {
+                            Text(stringResource(R.string.ui_delete_file))
+                        }
                     }
                 }
             },

@@ -66,6 +66,7 @@ interface HomeRoute : SettingsRouteState {
         notify: Boolean = true,
         orderedUrls: List<String>? = null,
         perItemOptions: Map<String, DownloadOptions> = emptyMap(),
+        destinationUriOverride: String = "",
     )
     fun enqueueMetadata(
         url: String,
@@ -76,6 +77,7 @@ interface HomeRoute : SettingsRouteState {
         wifiOnly: Boolean? = null,
         chargingOnly: Boolean? = null,
         perItemOptions: Map<String, DownloadOptions> = emptyMap(),
+        destinationUriOverride: String = "",
     )
 }
 
@@ -118,6 +120,7 @@ interface TaskDetailRoute {
     fun resume(taskId: String)
     fun cancel(taskId: String)
     fun retry(taskId: String)
+    fun downloadAgain(taskId: String)
     fun remove(taskId: String, deleteFile: Boolean)
     fun showMessage(message: String)
     suspend fun provenanceJson(taskId: String): String
@@ -212,5 +215,6 @@ interface QuickRoute : SettingsRouteState {
         notify: Boolean = true,
         titleFallback: (String) -> String = { it },
         rememberQuickPreset: Boolean = false,
+        destinationUriOverride: String = "",
     ): QueuedEvent?
 }

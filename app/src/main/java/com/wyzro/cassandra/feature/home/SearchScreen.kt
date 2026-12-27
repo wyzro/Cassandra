@@ -183,7 +183,7 @@ fun SearchScreen(
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(top = 12.dp, bottom = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         item {
                             ProviderRow(
@@ -227,10 +227,6 @@ fun SearchScreen(
                                     submit(rawQuery = url)
                                 },
                                 onClearHistory = viewModel::clearSearchHistory,
-                                onFillHistory = { entry ->
-                                    query = entry.query
-                                    providerName = entry.source.name
-                                },
                                 onRemoveHistory = viewModel::removeSearchHistory,
                                 onHistoryClick = { entry ->
                                     submit(entry.source, entry.query)
@@ -265,6 +261,7 @@ fun SearchScreen(
     }
 
     HomePreviewSheet(
+        settings = settings,
         reduceMotion = settings.reduceMotion,
         probeState = probeState,
         cookieProfiles = cookieProfiles,

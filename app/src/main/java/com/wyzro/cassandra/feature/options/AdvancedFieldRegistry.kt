@@ -1,0 +1,172 @@
+package com.wyzro.cassandra.feature.options
+
+import com.wyzro.cassandra.R
+import com.wyzro.cassandra.core.model.DownloadOptions
+
+/** Groups shown as filter chips on the advanced defaults page. */
+internal enum class AdvancedCategory(val labelRes: Int) {
+    FORMAT(R.string.ui_format_and_processing),
+    PLAYLIST(R.string.adv_playlist_and_selection),
+    METADATA(R.string.ui_subtitles_and_metadata),
+    EDITING(R.string.edit_section),
+    SPONSORBLOCK(R.string.ui_sponsorblock_clips_and_chapters),
+    FILE(R.string.ui_files),
+    NETWORK(R.string.ui_network_and_downloader),
+    EXTRACTOR(R.string.ui_extractor_and_request),
+    CUSTOM(R.string.ui_custom_arguments),
+}
+
+/**
+ * One advanced option as the defaults page presents it: a plain label
+ * first, the technical flag underneath, and a reset back to the stock
+ * value. Secret values are never shown in summaries.
+ */
+internal class AdvancedField(
+    val labelRes: Int,
+    val flag: String,
+    val category: AdvancedCategory,
+    val isActive: (DownloadOptions) -> Boolean,
+    val reset: (DownloadOptions) -> DownloadOptions,
+    val summary: (DownloadOptions) -> String,
+)
+
+private val stockOptions = DownloadOptions()
+
+private fun advancedField(
+    labelRes: Int,
+    flag: String,
+    category: AdvancedCategory,
+    secret: Boolean = false,
+    value: (DownloadOptions) -> Any?,
+    reset: (DownloadOptions) -> DownloadOptions,
+): AdvancedField = AdvancedField(
+    labelRes = labelRes,
+    flag = flag,
+    category = category,
+    isActive = { value(it) != value(stockOptions) },
+    reset = reset,
+    summary = { options ->
+        val current = value(options)
+        when {
+            secret -> flag
+            current is Boolean -> if (current) flag else "$flag: off"
+            current == null || current.toString().isBlank() -> flag
+            else -> "$flag ${current.toString().take(48)}"
+        }
+    },
+)
+
+internal val advancedFields: List<AdvancedField> = listOf(
+    advancedField(R.string.ui_format_selector, "--format", AdvancedCategory.FORMAT, value = { it.formatSelector }, reset = { it.copy(formatSelector = stockOptions.formatSelector) }),
+    advancedField(R.string.ui_format_sort, "--format-sort", AdvancedCategory.FORMAT, value = { it.formatSort }, reset = { it.copy(formatSort = stockOptions.formatSort) }),
+    advancedField(R.string.ui_merge_container, "--merge-output-format", AdvancedCategory.FORMAT, value = { it.mergeOutputFormat }, reset = { it.copy(mergeOutputFormat = stockOptions.mergeOutputFormat) }),
+    advancedField(R.string.ui_remux_to, "--remux-video", AdvancedCategory.FORMAT, value = { it.remuxVideo }, reset = { it.copy(remuxVideo = stockOptions.remuxVideo) }),
+    advancedField(R.string.ui_recode_video_to, "--recode-video", AdvancedCategory.FORMAT, value = { it.recodeVideo }, reset = { it.copy(recodeVideo = stockOptions.recodeVideo) }),
+    advancedField(R.string.ui_multiple_audio_streams, "--audio-multistreams", AdvancedCategory.FORMAT, value = { it.audioMultistreams }, reset = { it.copy(audioMultistreams = stockOptions.audioMultistreams) }),
+    advancedField(R.string.adv_video_multistreams, "--video-multistreams", AdvancedCategory.FORMAT, value = { it.videoMultistreams }, reset = { it.copy(videoMultistreams = stockOptions.videoMultistreams) }),
+    advancedField(R.string.adv_prefer_free, "--prefer-free-formats", AdvancedCategory.FORMAT, value = { it.preferFreeFormats }, reset = { it.copy(preferFreeFormats = stockOptions.preferFreeFormats) }),
+    advancedField(R.string.adv_format_sort_force, "--format-sort-force", AdvancedCategory.FORMAT, value = { it.formatSortForce }, reset = { it.copy(formatSortForce = stockOptions.formatSortForce) }),
+    advancedField(R.string.adv_check_formats, "--check-formats", AdvancedCategory.FORMAT, value = { it.checkFormatsMode }, reset = { it.copy(checkFormatsMode = stockOptions.checkFormatsMode) }),
+    advancedField(R.string.adv_keep_video, "--keep-video", AdvancedCategory.FORMAT, value = { it.keepVideo }, reset = { it.copy(keepVideo = stockOptions.keepVideo) }),
+    advancedField(R.string.adv_hls_mpegts, "--hls-use-mpegts", AdvancedCategory.FORMAT, value = { it.hlsUseMpegts }, reset = { it.copy(hlsUseMpegts = stockOptions.hlsUseMpegts) }),
+    advancedField(R.string.adv_playlist_reverse, "--playlist-reverse", AdvancedCategory.PLAYLIST, value = { it.playlistReverse }, reset = { it.copy(playlistReverse = stockOptions.playlistReverse) }),
+    advancedField(R.string.adv_playlist_random, "--playlist-random", AdvancedCategory.PLAYLIST, value = { it.playlistRandom }, reset = { it.copy(playlistRandom = stockOptions.playlistRandom) }),
+    advancedField(R.string.adv_playlist_items, "--playlist-items", AdvancedCategory.PLAYLIST, value = { it.playlistItems }, reset = { it.copy(playlistItems = stockOptions.playlistItems) }),
+    advancedField(R.string.adv_max_downloads, "--max-downloads", AdvancedCategory.PLAYLIST, value = { it.maxDownloads }, reset = { it.copy(maxDownloads = stockOptions.maxDownloads) }),
+    advancedField(R.string.adv_skip_after_errors, "--skip-playlist-after-errors", AdvancedCategory.PLAYLIST, value = { it.skipPlaylistAfterErrors }, reset = { it.copy(skipPlaylistAfterErrors = stockOptions.skipPlaylistAfterErrors) }),
+    advancedField(R.string.adv_date_after, "--dateafter", AdvancedCategory.PLAYLIST, value = { it.dateAfter }, reset = { it.copy(dateAfter = stockOptions.dateAfter) }),
+    advancedField(R.string.adv_date_before, "--datebefore", AdvancedCategory.PLAYLIST, value = { it.dateBefore }, reset = { it.copy(dateBefore = stockOptions.dateBefore) }),
+    advancedField(R.string.adv_min_views, "--min-views", AdvancedCategory.PLAYLIST, value = { it.minViews }, reset = { it.copy(minViews = stockOptions.minViews) }),
+    advancedField(R.string.adv_max_views, "--max-views", AdvancedCategory.PLAYLIST, value = { it.maxViews }, reset = { it.copy(maxViews = stockOptions.maxViews) }),
+    advancedField(R.string.adv_match_title, "--match-title", AdvancedCategory.PLAYLIST, value = { it.matchTitle }, reset = { it.copy(matchTitle = stockOptions.matchTitle) }),
+    advancedField(R.string.adv_reject_title, "--reject-title", AdvancedCategory.PLAYLIST, value = { it.rejectTitle }, reset = { it.copy(rejectTitle = stockOptions.rejectTitle) }),
+    advancedField(R.string.adv_break_on_filter, "--break-on-filter", AdvancedCategory.PLAYLIST, value = { it.breakOnFilter }, reset = { it.copy(breakOnFilter = stockOptions.breakOnFilter) }),
+    advancedField(R.string.adv_lazy_playlist, "--lazy-playlist", AdvancedCategory.PLAYLIST, value = { it.lazyPlaylist }, reset = { it.copy(lazyPlaylist = stockOptions.lazyPlaylist) }),
+    advancedField(R.string.adv_break_on_existing, "--break-on-existing", AdvancedCategory.PLAYLIST, value = { it.breakOnExisting }, reset = { it.copy(breakOnExisting = stockOptions.breakOnExisting) }),
+    advancedField(R.string.download_subtitles, "--write-subs", AdvancedCategory.METADATA, value = { it.writeSubtitles }, reset = { it.copy(writeSubtitles = stockOptions.writeSubtitles) }),
+    advancedField(R.string.ui_download_automatic_captions, "--write-auto-subs", AdvancedCategory.METADATA, value = { it.writeAutoSubtitles }, reset = { it.copy(writeAutoSubtitles = stockOptions.writeAutoSubtitles) }),
+    advancedField(R.string.ui_embed_subtitles, "--embed-subs", AdvancedCategory.METADATA, value = { it.embedSubtitles }, reset = { it.copy(embedSubtitles = stockOptions.embedSubtitles) }),
+    advancedField(R.string.ui_subtitle_languages, "--sub-langs", AdvancedCategory.METADATA, value = { it.subtitleLanguages }, reset = { it.copy(subtitleLanguages = stockOptions.subtitleLanguages) }),
+    advancedField(R.string.ui_subtitle_format, "--sub-format", AdvancedCategory.METADATA, value = { it.subtitleFormat }, reset = { it.copy(subtitleFormat = stockOptions.subtitleFormat) }),
+    advancedField(R.string.ui_convert_subtitles, "--convert-subs", AdvancedCategory.METADATA, value = { it.convertSubtitles }, reset = { it.copy(convertSubtitles = stockOptions.convertSubtitles) }),
+    advancedField(R.string.ui_embed_metadata, "--embed-metadata", AdvancedCategory.METADATA, value = { it.embedMetadata }, reset = { it.copy(embedMetadata = stockOptions.embedMetadata) }),
+    advancedField(R.string.ui_embed_thumbnail, "--embed-thumbnail", AdvancedCategory.METADATA, value = { it.embedThumbnail }, reset = { it.copy(embedThumbnail = stockOptions.embedThumbnail) }),
+    advancedField(R.string.ui_embed_chapters, "--embed-chapters", AdvancedCategory.METADATA, value = { it.embedChapters }, reset = { it.copy(embedChapters = stockOptions.embedChapters) }),
+    advancedField(R.string.ui_save_thumbnail_file, "--write-thumbnail", AdvancedCategory.METADATA, value = { it.writeThumbnail }, reset = { it.copy(writeThumbnail = stockOptions.writeThumbnail) }),
+    advancedField(R.string.ui_save_description, "--write-description", AdvancedCategory.METADATA, value = { it.writeDescription }, reset = { it.copy(writeDescription = stockOptions.writeDescription) }),
+    advancedField(R.string.ui_save_info_json, "--write-info-json", AdvancedCategory.METADATA, value = { it.writeInfoJson }, reset = { it.copy(writeInfoJson = stockOptions.writeInfoJson) }),
+    advancedField(R.string.adv_write_comments, "--write-comments", AdvancedCategory.METADATA, value = { it.writeComments }, reset = { it.copy(writeComments = stockOptions.writeComments) }),
+    advancedField(R.string.adv_embed_info_json, "--embed-info-json", AdvancedCategory.METADATA, value = { it.embedInfoJson }, reset = { it.copy(embedInfoJson = stockOptions.embedInfoJson) }),
+    advancedField(R.string.adv_write_playlist_metafiles, "--write-playlist-metafiles", AdvancedCategory.METADATA, value = { it.writePlaylistMetafiles }, reset = { it.copy(writePlaylistMetafiles = stockOptions.writePlaylistMetafiles) }),
+    advancedField(R.string.adv_link_file, "--write-link", AdvancedCategory.METADATA, value = { it.writeLinkFormat }, reset = { it.copy(writeLinkFormat = stockOptions.writeLinkFormat) }),
+    advancedField(R.string.adv_convert_thumbnails, "--convert-thumbnails", AdvancedCategory.METADATA, value = { it.convertThumbnails }, reset = { it.copy(convertThumbnails = stockOptions.convertThumbnails) }),
+    advancedField(R.string.adv_fixup, "--fixup", AdvancedCategory.METADATA, value = { it.fixupPolicy }, reset = { it.copy(fixupPolicy = stockOptions.fixupPolicy) }),
+    advancedField(R.string.adv_mark_watched, "--mark-watched", AdvancedCategory.METADATA, value = { it.markWatchedMode }, reset = { it.copy(markWatchedMode = stockOptions.markWatchedMode) }),
+    advancedField(R.string.adv_parse_metadata, "--parse-metadata", AdvancedCategory.METADATA, value = { it.parseMetadata }, reset = { it.copy(parseMetadata = stockOptions.parseMetadata) }),
+    advancedField(R.string.adv_replace_metadata_fields, "--replace-in-metadata", AdvancedCategory.METADATA, value = { it.replaceMetadataFields }, reset = { it.copy(replaceMetadataFields = stockOptions.replaceMetadataFields) }),
+    advancedField(R.string.adv_replace_metadata_regex, "--replace-in-metadata", AdvancedCategory.METADATA, value = { it.replaceMetadataRegex }, reset = { it.copy(replaceMetadataRegex = stockOptions.replaceMetadataRegex) }),
+    advancedField(R.string.adv_replace_metadata_with, "--replace-in-metadata", AdvancedCategory.METADATA, value = { it.replaceMetadataReplacement }, reset = { it.copy(replaceMetadataReplacement = stockOptions.replaceMetadataReplacement) }),
+    advancedField(R.string.music_lyrics, "lyrics", AdvancedCategory.METADATA, value = { it.lyricsMode }, reset = { it.copy(lyricsMode = stockOptions.lyricsMode) }),
+    advancedField(R.string.music_album, "album", AdvancedCategory.METADATA, value = { it.metadataAlbum }, reset = { it.copy(metadataAlbum = stockOptions.metadataAlbum) }),
+    advancedField(R.string.music_cover_url, "cover art", AdvancedCategory.METADATA, value = { it.coverArtUrl }, reset = { it.copy(coverArtUrl = stockOptions.coverArtUrl) }),
+    advancedField(R.string.edit_crop, "crop", AdvancedCategory.EDITING, value = { it.cropAspect }, reset = { it.copy(cropAspect = stockOptions.cropAspect) }),
+    advancedField(R.string.edit_trim_ranges, "--download-sections", AdvancedCategory.EDITING, value = { it.downloadSections }, reset = { it.copy(downloadSections = stockOptions.downloadSections) }),
+    advancedField(R.string.ui_force_keyframes_at_cuts, "--force-keyframes-at-cuts", AdvancedCategory.EDITING, value = { it.forceKeyframesAtCuts }, reset = { it.copy(forceKeyframesAtCuts = stockOptions.forceKeyframesAtCuts) }),
+    advancedField(R.string.edit_burn_subtitles, "burn subtitles", AdvancedCategory.EDITING, value = { it.burnSubtitles }, reset = { it.copy(burnSubtitles = stockOptions.burnSubtitles) }),
+    advancedField(R.string.edit_preview_segments, "segment preview", AdvancedCategory.EDITING, value = { it.previewSegments }, reset = { it.copy(previewSegments = stockOptions.previewSegments) }),
+    advancedField(R.string.edit_dearrow, "community title", AdvancedCategory.EDITING, value = { it.deArrow }, reset = { it.copy(deArrow = stockOptions.deArrow) }),
+    advancedField(R.string.ui_sponsorblock, "--sponsorblock-remove", AdvancedCategory.SPONSORBLOCK, value = { it.sponsorBlockMode }, reset = { it.copy(sponsorBlockMode = stockOptions.sponsorBlockMode) }),
+    advancedField(R.string.ui_sponsorblock_categories, "--sponsorblock-remove", AdvancedCategory.SPONSORBLOCK, value = { it.sponsorBlockCategories }, reset = { it.copy(sponsorBlockCategories = stockOptions.sponsorBlockCategories) }),
+    advancedField(R.string.ui_sponsorblock_api, "--sponsorblock-api", AdvancedCategory.SPONSORBLOCK, secret = true, value = { it.sponsorBlockApi }, reset = { it.copy(sponsorBlockApi = stockOptions.sponsorBlockApi) }),
+    advancedField(R.string.adv_sponsorblock_chapter_title, "--sponsorblock-chapter-title", AdvancedCategory.SPONSORBLOCK, value = { it.sponsorBlockChapterTitle }, reset = { it.copy(sponsorBlockChapterTitle = stockOptions.sponsorBlockChapterTitle) }),
+    advancedField(R.string.ui_split_by_chapters, "--split-chapters", AdvancedCategory.SPONSORBLOCK, value = { it.splitChapters }, reset = { it.copy(splitChapters = stockOptions.splitChapters) }),
+    advancedField(R.string.ui_remove_chapters, "--remove-chapters", AdvancedCategory.SPONSORBLOCK, value = { it.removeChapters }, reset = { it.copy(removeChapters = stockOptions.removeChapters) }),
+    advancedField(R.string.ui_filename_template, "--output", AdvancedCategory.FILE, value = { it.filenameTemplate }, reset = { it.copy(filenameTemplate = stockOptions.filenameTemplate) }),
+    advancedField(R.string.ui_restrict_filenames_to_ascii, "--restrict-filenames", AdvancedCategory.FILE, value = { it.restrictFilenames }, reset = { it.copy(restrictFilenames = stockOptions.restrictFilenames) }),
+    advancedField(R.string.ui_trim_filename_length, "--trim-filenames", AdvancedCategory.FILE, value = { it.trimFilenames }, reset = { it.copy(trimFilenames = stockOptions.trimFilenames) }),
+    advancedField(R.string.ui_use_download_archive, "--download-archive", AdvancedCategory.FILE, value = { it.downloadArchive }, reset = { it.copy(downloadArchive = stockOptions.downloadArchive) }),
+    advancedField(R.string.ui_do_not_overwrite_files, "--no-overwrites", AdvancedCategory.FILE, value = { it.noOverwrites }, reset = { it.copy(noOverwrites = stockOptions.noOverwrites) }),
+    advancedField(R.string.ui_resume_partial_files, "--continue", AdvancedCategory.FILE, value = { it.continueDownload }, reset = { it.copy(continueDownload = stockOptions.continueDownload) }),
+    advancedField(R.string.adv_force_overwrites, "--force-overwrites", AdvancedCategory.FILE, value = { it.forceOverwrites }, reset = { it.copy(forceOverwrites = stockOptions.forceOverwrites) }),
+    advancedField(R.string.adv_windows_filenames, "--windows-filenames", AdvancedCategory.FILE, value = { it.windowsFilenames }, reset = { it.copy(windowsFilenames = stockOptions.windowsFilenames) }),
+    advancedField(R.string.adv_no_mtime, "--no-mtime", AdvancedCategory.FILE, value = { it.noMtime }, reset = { it.copy(noMtime = stockOptions.noMtime) }),
+    advancedField(R.string.adv_keep_fragments, "--keep-fragments", AdvancedCategory.FILE, value = { it.keepFragments }, reset = { it.copy(keepFragments = stockOptions.keepFragments) }),
+    advancedField(R.string.adv_min_file_size, "--min-filesize", AdvancedCategory.FILE, value = { it.minFileSize }, reset = { it.copy(minFileSize = stockOptions.minFileSize) }),
+    advancedField(R.string.adv_max_file_size, "--max-filesize", AdvancedCategory.FILE, value = { it.maxFileSize }, reset = { it.copy(maxFileSize = stockOptions.maxFileSize) }),
+    advancedField(R.string.ui_use_aria2c, "--downloader aria2c", AdvancedCategory.NETWORK, value = { it.useAria2c }, reset = { it.copy(useAria2c = stockOptions.useAria2c) }),
+    advancedField(R.string.ui_aria2c_connections, "--downloader-args", AdvancedCategory.NETWORK, value = { it.aria2cConnections }, reset = { it.copy(aria2cConnections = stockOptions.aria2cConnections) }),
+    advancedField(R.string.ui_concurrent_fragments, "--concurrent-fragments", AdvancedCategory.NETWORK, value = { it.concurrentFragments }, reset = { it.copy(concurrentFragments = stockOptions.concurrentFragments) }),
+    advancedField(R.string.ui_rate_limit, "--limit-rate", AdvancedCategory.NETWORK, value = { it.rateLimit }, reset = { it.copy(rateLimit = stockOptions.rateLimit) }),
+    advancedField(R.string.ui_throttled_rate, "--throttled-rate", AdvancedCategory.NETWORK, value = { it.throttledRate }, reset = { it.copy(throttledRate = stockOptions.throttledRate) }),
+    advancedField(R.string.ui_proxy, "--proxy", AdvancedCategory.NETWORK, secret = true, value = { it.proxy }, reset = { it.copy(proxy = stockOptions.proxy) }),
+    advancedField(R.string.ui_force_ipv4, "--force-ipv4", AdvancedCategory.NETWORK, value = { it.forceIpv4 }, reset = { it.copy(forceIpv4 = stockOptions.forceIpv4) }),
+    advancedField(R.string.ui_force_ipv6, "--force-ipv6", AdvancedCategory.NETWORK, value = { it.forceIpv6 }, reset = { it.copy(forceIpv6 = stockOptions.forceIpv6) }),
+    advancedField(R.string.ui_socket_timeout, "--socket-timeout", AdvancedCategory.NETWORK, value = { it.socketTimeoutSeconds }, reset = { it.copy(socketTimeoutSeconds = stockOptions.socketTimeoutSeconds) }),
+    advancedField(R.string.ui_retries, "--retries", AdvancedCategory.NETWORK, value = { it.retries }, reset = { it.copy(retries = stockOptions.retries) }),
+    advancedField(R.string.ui_fragment_retries, "--fragment-retries", AdvancedCategory.NETWORK, value = { it.fragmentRetries }, reset = { it.copy(fragmentRetries = stockOptions.fragmentRetries) }),
+    advancedField(R.string.ui_sleep_requests, "--sleep-requests", AdvancedCategory.NETWORK, value = { it.sleepRequestsSeconds }, reset = { it.copy(sleepRequestsSeconds = stockOptions.sleepRequestsSeconds) }),
+    advancedField(R.string.ui_sleep_interval, "--sleep-interval", AdvancedCategory.NETWORK, value = { it.sleepIntervalSeconds }, reset = { it.copy(sleepIntervalSeconds = stockOptions.sleepIntervalSeconds) }),
+    advancedField(R.string.ui_max_sleep, "--max-sleep-interval", AdvancedCategory.NETWORK, value = { it.maxSleepIntervalSeconds }, reset = { it.copy(maxSleepIntervalSeconds = stockOptions.maxSleepIntervalSeconds) }),
+    advancedField(R.string.adv_extractor_retries, "--extractor-retries", AdvancedCategory.NETWORK, value = { it.extractorRetries }, reset = { it.copy(extractorRetries = stockOptions.extractorRetries) }),
+    advancedField(R.string.adv_file_access_retries, "--file-access-retries", AdvancedCategory.NETWORK, value = { it.fileAccessRetries }, reset = { it.copy(fileAccessRetries = stockOptions.fileAccessRetries) }),
+    advancedField(R.string.adv_retry_sleep, "--retry-sleep", AdvancedCategory.NETWORK, value = { it.retrySleep }, reset = { it.copy(retrySleep = stockOptions.retrySleep) }),
+    advancedField(R.string.adv_http_chunk_size, "--http-chunk-size", AdvancedCategory.NETWORK, value = { it.httpChunkSize }, reset = { it.copy(httpChunkSize = stockOptions.httpChunkSize) }),
+    advancedField(R.string.adv_source_address, "--source-address", AdvancedCategory.NETWORK, value = { it.sourceAddress }, reset = { it.copy(sourceAddress = stockOptions.sourceAddress) }),
+    advancedField(R.string.adv_abort_unavailable_fragments, "--abort-on-unavailable-fragments", AdvancedCategory.NETWORK, value = { it.abortOnUnavailableFragments }, reset = { it.copy(abortOnUnavailableFragments = stockOptions.abortOnUnavailableFragments) }),
+    advancedField(R.string.adv_no_check_certificates, "--no-check-certificates", AdvancedCategory.NETWORK, value = { it.noCheckCertificates }, reset = { it.copy(noCheckCertificates = stockOptions.noCheckCertificates) }),
+    advancedField(R.string.ui_match_filters, "--match-filters", AdvancedCategory.EXTRACTOR, value = { it.matchFilters }, reset = { it.copy(matchFilters = stockOptions.matchFilters) }),
+    advancedField(R.string.ui_break_match_filters, "--break-match-filters", AdvancedCategory.EXTRACTOR, value = { it.breakMatchFilters }, reset = { it.copy(breakMatchFilters = stockOptions.breakMatchFilters) }),
+    advancedField(R.string.ui_extractor_arguments, "--extractor-args", AdvancedCategory.EXTRACTOR, value = { it.extractorArguments }, reset = { it.copy(extractorArguments = stockOptions.extractorArguments) }),
+    advancedField(R.string.ui_po_token, "po_token", AdvancedCategory.EXTRACTOR, secret = true, value = { it.poToken }, reset = { it.copy(poToken = stockOptions.poToken) }),
+    advancedField(R.string.ui_javascript_runtime, "--js-runtimes", AdvancedCategory.EXTRACTOR, value = { it.jsRuntime }, reset = { it.copy(jsRuntime = stockOptions.jsRuntime) }),
+    advancedField(R.string.ui_tls_impersonation_target, "--impersonate", AdvancedCategory.EXTRACTOR, value = { it.impersonate }, reset = { it.copy(impersonate = stockOptions.impersonate) }),
+    advancedField(R.string.ui_user_agent, "--user-agent", AdvancedCategory.EXTRACTOR, value = { it.userAgent }, reset = { it.copy(userAgent = stockOptions.userAgent) }),
+    advancedField(R.string.ui_referer, "--referer", AdvancedCategory.EXTRACTOR, value = { it.referer }, reset = { it.copy(referer = stockOptions.referer) }),
+    advancedField(R.string.ui_http_headers, "--add-header", AdvancedCategory.EXTRACTOR, secret = true, value = { it.httpHeaders }, reset = { it.copy(httpHeaders = stockOptions.httpHeaders) }),
+    advancedField(R.string.ui_geo_bypass_country, "--geo-bypass-country", AdvancedCategory.EXTRACTOR, value = { it.geoBypassCountry }, reset = { it.copy(geoBypassCountry = stockOptions.geoBypassCountry) }),
+    advancedField(R.string.ui_age_limit, "--age-limit", AdvancedCategory.EXTRACTOR, value = { it.ageLimit }, reset = { it.copy(ageLimit = stockOptions.ageLimit) }),
+    advancedField(R.string.ui_live_from_start, "--live-from-start", AdvancedCategory.EXTRACTOR, value = { it.liveFromStart }, reset = { it.copy(liveFromStart = stockOptions.liveFromStart) }),
+    advancedField(R.string.ui_wait_for_video_seconds, "--wait-for-video", AdvancedCategory.EXTRACTOR, value = { it.waitForVideoSeconds }, reset = { it.copy(waitForVideoSeconds = stockOptions.waitForVideoSeconds) }),
+    advancedField(R.string.ui_additional_yt_dlp_arguments, "yt-dlp arguments", AdvancedCategory.CUSTOM, value = { it.customArguments }, reset = { it.copy(customArguments = stockOptions.customArguments) }),
+    advancedField(R.string.ui_custom_command_arguments, "custom command", AdvancedCategory.CUSTOM, value = { it.customCommand }, reset = { it.copy(customCommand = stockOptions.customCommand) }),
+)

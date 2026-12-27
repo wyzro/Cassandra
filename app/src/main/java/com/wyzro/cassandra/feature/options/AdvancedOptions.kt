@@ -3,37 +3,44 @@ package com.wyzro.cassandra.feature.options
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.ElevatedFilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.wyzro.cassandra.R
 import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.ui.OptionTextField
+import com.wyzro.cassandra.ui.SectionTitle
 import com.wyzro.cassandra.ui.StockSearchField
-import com.wyzro.cassandra.ui.icons.filled.ExpandLess
-import com.wyzro.cassandra.ui.icons.filled.ExpandMore
 
+/**
+ * Flat section header for a group of advanced fields. Groups are shown
+ * directly; the category chips and search above them do the narrowing,
+ * so there is no accordion to open first.
+ */
 @Composable
 internal fun AdvancedGroup(
     title: String,
@@ -44,34 +51,21 @@ internal fun AdvancedGroup(
 ) {
     if (!visible) return
     Column {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable { onToggle() }
-                .padding(horizontal = 0.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        SectionTitle(title)
+        Column(
+            modifier = Modifier.padding(bottom = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(
-                title,
-                style = MaterialTheme.typography.titleSmall,
-                modifier = Modifier.weight(1f),
-            )
-            Icon(
-                if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                contentDescription = null,
-            )
-        }
-        if (expanded) {
-            Column(
-                modifier = Modifier.padding(bottom = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                content()
-            }
+            content()
         }
     }
 }
 
+/**
+ * Search-first advanced options: options changed from their stock
+ * value are listed first with a reset, category chips narrow the flat
+ * field list, and search matches plain labels and technical flags.
+ */
 @Composable
 internal fun AdvancedOptions(
     options: DownloadOptions,
@@ -80,12 +74,20 @@ internal fun AdvancedOptions(
     accountContent: (@Composable () -> Unit)? = null,
     exactFormatContent: (@Composable () -> Unit)? = null,
 ) {
-    var openGroup by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
-    fun matches(keywords: String): Boolean {
-        val needle = query.trim().lowercase()
-        return needle.isBlank() || keywords.lowercase().contains(needle)
+    var category by remember { mutableStateOf<AdvancedCategory?>(null) }
+    val labels = advancedFields.associateWith { stringResource(it.labelRes) }
+    val needle = query.trim().lowercase()
+    val activeFields = advancedFields.filter { it.isActive(options) }
+    val matchingFields = if (needle.isBlank()) {
+        emptyList()
+    } else {
+        advancedFields.filter { field ->
+            labels.getValue(field).lowercase().contains(needle) ||
+                field.flag.lowercase().contains(needle)
+        }
     }
+
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         StockSearchField(
             value = query,
@@ -99,128 +101,195 @@ internal fun AdvancedOptions(
                 )
             },
         )
-        if (whenContent != null) {
-            AdvancedGroup(
-                title = stringResource(R.string.preview_when),
-                expanded = query.isNotBlank() || openGroup == "preview_when",
-                onToggle = {
-                openGroup = if (openGroup == "preview_when") null else "preview_when"
-            },
-            ) {
+
+        if (needle.isNotBlank()) {
+            if (matchingFields.isEmpty()) {
+                Text(
+                    stringResource(R.string.settings_no_results, query.trim()),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 16.dp),
+                )
+            }
+            matchingFields.forEach { field ->
+                AdvancedFieldRow(
+                    field = field,
+                    label = labels.getValue(field),
+                    options = options,
+                    onOptionsChange = onOptionsChange,
+                    onOpenCategory = {
+                        category = field.category
+                        query = ""
+                    },
+                )
+            }
+            return@Column
+        }
+
+        if (activeFields.isNotEmpty() && category == null) {
+            SectionTitle(
+                stringResource(R.string.adv_active_count, activeFields.size),
+            )
+            activeFields.forEach { field ->
+                AdvancedFieldRow(
+                    field = field,
+                    label = labels.getValue(field),
+                    options = options,
+                    onOptionsChange = onOptionsChange,
+                    onOpenCategory = { category = field.category },
+                )
+            }
+        }
+
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 8.dp),
+        ) {
+            item {
+                AdvancedCategoryChip(
+                    label = stringResource(R.string.adv_category_all),
+                    selected = category == null,
+                    onClick = { category = null },
+                )
+            }
+            items(AdvancedCategory.entries) { entry ->
+                AdvancedCategoryChip(
+                    label = stringResource(entry.labelRes),
+                    selected = category == entry,
+                    onClick = { category = entry },
+                )
+            }
+        }
+
+        if (whenContent != null && category == null) {
+            SectionTitle(stringResource(R.string.preview_when))
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 whenContent()
             }
         }
-        if (accountContent != null) {
+        if (accountContent != null && category == null) {
             accountContent()
         }
+
         AdvancedFormatSection(
             options = options,
             onOptionsChange = onOptionsChange,
-            visible = matches(
-                "format sort merge remux recode audio streams video streams free check hls keep video",
-            ),
-            expanded = query.isNotBlank() || openGroup == "ui_format_and_processing",
-            onToggle = {
-                openGroup = if (openGroup == "ui_format_and_processing") null else "ui_format_and_processing"
-            },
+            visible = category == null || category == AdvancedCategory.FORMAT,
+            expanded = true,
+            onToggle = {},
             exactFormatContent = exactFormatContent,
         )
         AdvancedPlaylistSection(
             options = options,
             onOptionsChange = onOptionsChange,
-            visible = matches(
-                "playlist reverse random items max date views title filter break errors lazy archive selection",
-            ),
-            expanded = query.isNotBlank() || openGroup == "adv_playlist",
-            onToggle = {
-                openGroup = if (openGroup == "adv_playlist") null else "adv_playlist"
-            },
+            visible = category == null || category == AdvancedCategory.PLAYLIST,
+            expanded = true,
+            onToggle = {},
         )
         AdvancedSubtitlesSection(
             options = options,
             onOptionsChange = onOptionsChange,
-            visible = matches(
-                "subtitle caption metadata thumbnail description info json comments link convert " +
-                    "fixup watched parse replace embed music lyrics artist album cover title",
-            ),
-            expanded = query.isNotBlank() || openGroup == "ui_subtitles_and_metadata",
-            onToggle = {
-                openGroup = if (openGroup == "ui_subtitles_and_metadata") null else "ui_subtitles_and_metadata"
-            },
+            visible = category == null || category == AdvancedCategory.METADATA,
+            expanded = true,
+            onToggle = {},
         )
         AdvancedEditingSection(
             options = options,
             onOptionsChange = onOptionsChange,
-            visible = matches(
-                "editing crop aspect trim range cut burn subtitle dearrow sponsorblock preview segment keyframe",
-            ),
-            expanded = query.isNotBlank() || openGroup == "edit_section",
-            onToggle = {
-                openGroup = if (openGroup == "edit_section") null else "edit_section"
-            },
+            visible = category == null || category == AdvancedCategory.EDITING,
+            expanded = true,
+            onToggle = {},
         )
         AdvancedSponsorBlockSection(
             options = options,
             onOptionsChange = onOptionsChange,
-            visible = matches(
-                "sponsorblock chapter split remove",
-            ),
-            expanded = query.isNotBlank() || openGroup == "ui_sponsorblock_clips_and_chapters",
-            onToggle = {
-                openGroup = if (openGroup == "ui_sponsorblock_clips_and_chapters") {
-                    null
-                } else {
-                    "ui_sponsorblock_clips_and_chapters"
-                }
-            },
+            visible = category == null || category == AdvancedCategory.SPONSORBLOCK,
+            expanded = true,
+            onToggle = {},
         )
         AdvancedFilesSection(
             options = options,
             onOptionsChange = onOptionsChange,
-            visible = matches(
-                "file filename template restrict trim archive overwrite " +
-                    "resume windows mtime fragments size playlist metafiles",
-            ),
-            expanded = query.isNotBlank() || openGroup == "ui_files",
-            onToggle = {
-                openGroup = if (openGroup == "ui_files") null else "ui_files"
-            },
+            visible = category == null || category == AdvancedCategory.FILE,
+            expanded = true,
+            onToggle = {},
         )
         AdvancedNetworkSection(
             options = options,
             onOptionsChange = onOptionsChange,
-            visible = matches(
-                "network aria2c fragment rate proxy ipv4 ipv6 timeout " +
-                    "retries sleep chunk certificate source address extractor file access",
-            ),
-            expanded = query.isNotBlank() || openGroup == "ui_network_and_downloader",
-            onToggle = {
-                openGroup = if (openGroup == "ui_network_and_downloader") null else "ui_network_and_downloader"
-            },
+            visible = category == null || category == AdvancedCategory.NETWORK,
+            expanded = true,
+            onToggle = {},
         )
         AdvancedExtractorSection(
             options = options,
             onOptionsChange = onOptionsChange,
-            visible = matches(
-                "extractor match filter po token javascript impersonate user agent referer header geo age live wait",
-            ),
-            expanded = query.isNotBlank() || openGroup == "ui_extractor_and_request",
-            onToggle = {
-                openGroup = if (openGroup == "ui_extractor_and_request") null else "ui_extractor_and_request"
-            },
+            visible = category == null || category == AdvancedCategory.EXTRACTOR,
+            expanded = true,
+            onToggle = {},
         )
         AdvancedCustomSection(
             options = options,
             onOptionsChange = onOptionsChange,
-            visible = matches(
-                "custom arguments command yt-dlp",
-            ),
-            expanded = query.isNotBlank() || openGroup == "ui_custom_arguments",
-            onToggle = {
-                openGroup = if (openGroup == "ui_custom_arguments") null else "ui_custom_arguments"
-            },
+            visible = category == null || category == AdvancedCategory.CUSTOM,
+            expanded = true,
+            onToggle = {},
         )
     }
+}
+
+@Composable
+private fun AdvancedCategoryChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    ElevatedFilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = { Text(label, maxLines = 1) },
+        colors = FilterChipDefaults.elevatedFilterChipColors(
+            selectedContainerColor = MaterialTheme.colorScheme.primary,
+            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            labelColor = MaterialTheme.colorScheme.onSurface,
+        ),
+    )
+}
+
+@Composable
+private fun AdvancedFieldRow(
+    field: AdvancedField,
+    label: String,
+    options: DownloadOptions,
+    onOptionsChange: (DownloadOptions) -> Unit,
+    onOpenCategory: () -> Unit,
+) {
+    ListItem(
+        headlineContent = { Text(label) },
+        supportingContent = {
+            Text(
+                field.summary(options),
+                style = MaterialTheme.typography.bodySmall.copy(
+                    fontFamily = FontFamily.Monospace,
+                ),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        },
+        trailingContent = {
+            if (field.isActive(options)) {
+                TextButton(
+                    onClick = { onOptionsChange(field.reset(options)) },
+                ) {
+                    Text(stringResource(R.string.ui_reset))
+                }
+            }
+        },
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        modifier = Modifier.clickable { onOpenCategory() },
+    )
 }
 
 @Composable

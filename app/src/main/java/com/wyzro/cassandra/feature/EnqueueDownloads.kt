@@ -4,6 +4,7 @@ import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.model.DownloadSpec
 import com.wyzro.cassandra.core.model.MediaMetadata
 import com.wyzro.cassandra.core.model.PlaylistEntry
+import com.wyzro.cassandra.core.model.withAdvancedDefaults
 import com.wyzro.cassandra.core.settings.AppSettings
 import com.wyzro.cassandra.core.util.LibraryInsights
 import com.wyzro.cassandra.core.util.Urls
@@ -25,14 +26,20 @@ object EnqueueDownloads {
     )
 
     fun effectiveOptions(settings: AppSettings, options: DownloadOptions): DownloadOptions {
+        // Advanced options live in Settings defaults and apply to every
+        // download; values set explicitly for this download are kept.
+        val merged = options.withAdvancedDefaults(
+            settings.defaultOptions,
+            defaultsWin = false,
+        )
         return if (settings.captionFirst) {
-            options.copy(
+            merged.copy(
                 writeSubtitles = true,
                 writeAutoSubtitles = true,
                 embedSubtitles = true,
             )
         } else {
-            options
+            merged
         }
     }
 
@@ -43,6 +50,7 @@ object EnqueueDownloads {
         meteredNetwork: Boolean,
         titleFallback: (String) -> String = { it },
         perItemOptions: Map<String, DownloadOptions> = emptyMap(),
+        destinationUriOverride: String = "",
     ): Plan {
         val effective = effectiveOptions(settings, options)
         val specs = urls.map { url ->
@@ -56,7 +64,9 @@ object EnqueueDownloads {
                 url = url,
                 title = Urls.displayHost(url).ifBlank { titleFallback(url) },
                 options = itemOptions,
-                destinationUri = settings.destinationFor(itemOptions.mode),
+                destinationUri = destinationUriOverride.ifBlank {
+                    settings.destinationFor(itemOptions.mode)
+                },
                 incognito = settings.incognito,
             )
         }
@@ -75,6 +85,7 @@ object EnqueueDownloads {
         options: DownloadOptions,
         wifiOnlyOverride: Boolean? = null,
         perItemOptions: Map<String, DownloadOptions> = emptyMap(),
+        destinationUriOverride: String = "",
     ): Plan {
         val effective = effectiveOptions(settings, options)
         val wifiOnly = wifiOnlyOverride ?: if (
@@ -106,7 +117,9 @@ object EnqueueDownloads {
                     playlistTitle = metadata.playlistTitle,
                     playlistIndex = entry.index,
                     options = itemOptions,
-                    destinationUri = settings.destinationFor(itemOptions.mode),
+                    destinationUri = destinationUriOverride.ifBlank {
+                        settings.destinationFor(itemOptions.mode)
+                    },
                     incognito = settings.incognito,
                 )
             }
@@ -121,7 +134,9 @@ object EnqueueDownloads {
                     uploader = metadata.uploader.ifBlank { metadata.channel },
                     durationSeconds = metadata.durationSeconds,
                     options = effective,
-                    destinationUri = settings.destinationFor(effective.mode),
+                    destinationUri = destinationUriOverride.ifBlank {
+                        settings.destinationFor(effective.mode)
+                    },
                     incognito = settings.incognito,
                 ),
             )

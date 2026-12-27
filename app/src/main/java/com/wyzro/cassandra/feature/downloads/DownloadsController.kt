@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -102,6 +103,19 @@ class DownloadsController(
     fun resume(taskId: String) = downloads.resume(taskId)
     fun cancel(taskId: String) = downloads.cancel(taskId)
     fun retry(taskId: String) = downloads.retry(taskId)
+
+    /** Queues a fresh copy of a finished download with the same spec. */
+    fun downloadAgain(taskId: String) {
+        scope.launch {
+            val spec = tasks.observeTask(taskId).first()?.spec
+            if (spec == null || spec.url.isBlank()) {
+                messages.showRes(R.string.ui_no_supported_links_were_found)
+                return@launch
+            }
+            downloads.enqueueNow(listOf(spec), 0, null, null)
+            messages.showRes(R.string.home_queued)
+        }
+    }
     fun remove(taskId: String, deleteFile: Boolean) = downloads.remove(taskId, deleteFile)
     fun reorder(taskId: String, direction: Int) = downloads.reorder(taskId, direction)
     fun pauseAll() = downloads.pauseAll()

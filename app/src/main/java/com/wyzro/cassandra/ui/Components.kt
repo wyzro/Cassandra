@@ -111,7 +111,7 @@ fun SectionTitle(
         Text(
             text = title,
             style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.primary,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         if (subtitle.isNotBlank()) {
             Spacer(Modifier.height(2.dp))

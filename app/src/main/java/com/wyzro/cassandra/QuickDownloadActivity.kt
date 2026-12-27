@@ -58,8 +58,15 @@ import com.wyzro.cassandra.core.util.Urls
 import com.wyzro.cassandra.feature.CassandraViewModel
 import com.wyzro.cassandra.feature.QuickRoute
 import com.wyzro.cassandra.feature.SettingsState
+import com.wyzro.cassandra.core.model.activeAdvancedDefaultCount
 import com.wyzro.cassandra.feature.applyTemplate
-import com.wyzro.cassandra.feature.options.DownloadOptionsEditor
+import com.wyzro.cassandra.feature.home.destinationLabels
+import com.wyzro.cassandra.feature.options.CustomizePage
+import com.wyzro.cassandra.feature.options.CustomizeRow
+import com.wyzro.cassandra.feature.options.DownloadFlowPage
+import com.wyzro.cassandra.feature.options.FormatPickerPage
+import com.wyzro.cassandra.feature.options.FormatSummaryRow
+import com.wyzro.cassandra.feature.options.ModeSegmentedControl
 import com.wyzro.cassandra.feature.options.DownloadOptionsSaver
 import com.wyzro.cassandra.ui.icons.filled.Download
 import com.wyzro.cassandra.ui.icons.filled.OpenInNew
@@ -213,6 +220,13 @@ private fun QuickDownloadSheet(
     var askBeforeDownload by rememberSaveable { mutableStateOf(true) }
     var submitting by rememberSaveable { mutableStateOf(false) }
     var autoSubmitted by rememberSaveable(sharedText) { mutableStateOf(false) }
+    var pageName by rememberSaveable(sharedText) {
+        mutableStateOf(DownloadFlowPage.PREVIEW.name)
+    }
+    val page = DownloadFlowPage.entries.firstOrNull { it.name == pageName }
+        ?: DownloadFlowPage.PREVIEW
+    var destinationUri by rememberSaveable(sharedText) { mutableStateOf("") }
+    var destinationLabel by rememberSaveable(sharedText) { mutableStateOf("") }
     val submitKey = remember(sharedText) { sharedText.hashCode().toString() }
 
     val urls = remember(sharedText) { quickDownloadUrls(sharedText) }
@@ -239,6 +253,7 @@ private fun QuickDownloadSheet(
                     notify = false,
                     titleFallback = { sharedText.take(120) },
                     rememberQuickPreset = true,
+                    destinationUriOverride = destinationUri,
                 )
                 val count = event?.count ?: urls.size
                 Toast.makeText(
@@ -293,10 +308,66 @@ private fun QuickDownloadSheet(
         }
     }
 
+    val quickDownloadButton: @Composable () -> Unit = {
+        Button(
+            onClick = ::submit,
+            enabled = loaded && urls.isNotEmpty() && !submitting,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+        ) {
+            Icon(Icons.Filled.Download, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.download_action))
+        }
+    }
+
+    if (loaded && page == DownloadFlowPage.FORMAT) {
+        FormatPickerPage(
+            metadata = null,
+            options = options,
+            onOptionsChange = { options = it },
+            onBack = { pageName = DownloadFlowPage.PREVIEW.name },
+            onClose = onDismiss,
+            downloadButton = quickDownloadButton,
+        )
+        return
+    }
+    if (loaded && page == DownloadFlowPage.CUSTOMIZE) {
+        CustomizePage(
+            metadata = null,
+            options = options,
+            defaultOptions = settings.defaultOptions,
+            onOptionsChange = { options = it },
+            cookieProfiles = cookieProfiles,
+            templates = templates,
+            folderLabel = destinationLabel.ifBlank {
+                destinationLabels(settings)[options.mode].orEmpty()
+            },
+            onFolderPicked = { uri, label ->
+                destinationUri = uri
+                destinationLabel = label
+            },
+            onApplyTemplate = { template ->
+                val candidate = options.applyTemplate(template)
+                val error = Arguments.validateOptions(candidate)
+                if (error != null) {
+                    Toast.makeText(context, error, Toast.LENGTH_LONG).show()
+                } else {
+                    options = candidate
+                }
+            },
+            whenContent = null,
+            onBack = { pageName = DownloadFlowPage.PREVIEW.name },
+            onClose = onDismiss,
+            onOpenFormat = { pageName = DownloadFlowPage.FORMAT.name },
+            downloadButton = quickDownloadButton,
+        )
+        return
+    }
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        containerColor = MaterialTheme.colorScheme.background,
         contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
             Column(modifier = Modifier.heightIn(max = 900.dp)) {
@@ -347,21 +418,23 @@ private fun QuickDownloadSheet(
                         CircularProgressIndicator(modifier = Modifier.size(28.dp))
                     }
                 } else {
-                    DownloadOptionsEditor(
+                    ModeSegmentedControl(
                         options = options,
                         onOptionsChange = { options = it },
-                        cookieProfiles = cookieProfiles,
-                        templates = templates,
-                        summaryFirst = true,
-                        reduceMotion = settings.reduceMotion,
-                        onApplyTemplate = { template ->
-                            val candidate = options.applyTemplate(template)
-                            val error = Arguments.validateOptions(candidate)
-                            if (error != null) {
-                                Toast.makeText(context, error, Toast.LENGTH_LONG).show()
-                            } else {
-                                options = candidate
-                            }
+                    )
+                    FormatSummaryRow(
+                        metadata = null,
+                        options = options,
+                        onChange = {
+                            pageName = DownloadFlowPage.FORMAT.name
+                        },
+                    )
+                    CustomizeRow(
+                        defaultsActiveCount =
+                            settings.defaultOptions
+                                .activeAdvancedDefaultCount(),
+                        onClick = {
+                            pageName = DownloadFlowPage.CUSTOMIZE.name
                         },
                     )
                 }

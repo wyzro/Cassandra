@@ -34,6 +34,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
@@ -60,7 +61,6 @@ import com.wyzro.cassandra.ui.icons.filled.ContentPaste
 import com.wyzro.cassandra.ui.icons.filled.Download
 import com.wyzro.cassandra.ui.icons.filled.ErrorOutline
 import com.wyzro.cassandra.ui.icons.filled.History
-import com.wyzro.cassandra.ui.icons.filled.NorthWest
 import com.wyzro.cassandra.ui.icons.filled.SearchOff
 
 @Composable
@@ -256,6 +256,7 @@ internal fun LazyListScope.searchBulkSection(
                                 bulkOverridesEncoded,
                             ),
                         ),
+                        "",
                     )
                     onEnqueued()
                 },
@@ -284,7 +285,6 @@ internal fun LazyListScope.searchIdleSection(
     history: List<SearchHistoryEntry>,
     onClipboardClick: (String) -> Unit,
     onClearHistory: () -> Unit,
-    onFillHistory: (SearchHistoryEntry) -> Unit,
     onRemoveHistory: (SearchHistoryEntry) -> Unit,
     onHistoryClick: (SearchHistoryEntry) -> Unit,
 ) {
@@ -331,11 +331,15 @@ internal fun LazyListScope.searchIdleSection(
     } else {
         item {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 4.dp, top = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                SectionTitle(
+                Text(
                     stringResource(R.string.search_recent),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f),
                 )
                 TextButton(onClick = onClearHistory) {
@@ -347,52 +351,46 @@ internal fun LazyListScope.searchIdleSection(
             history,
             key = { "${it.source.name}:${it.query.lowercase()}" },
         ) { entry ->
-            Column {
             ListItem(
                 headlineContent = {
                     Text(
                         entry.query,
-                        style = MaterialTheme.typography.titleSmall,
+                        style = MaterialTheme.typography.bodyLarge,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 },
-                supportingContent = { Text(entry.source.label, style = MaterialTheme.typography.bodySmall) },
+                supportingContent = {
+                    Text(
+                        entry.source.label,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                },
                 leadingContent = {
-                    AccentLeadingIcon(
+                    Icon(
                         Icons.Filled.History,
-                        toneSeed = entry.query,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 },
                 trailingContent = {
-                    Row {
-                        IconButton(onClick = {
-                                                onFillHistory(entry)
-                                            }) {
-                            Icon(
-                                Icons.Filled.NorthWest,
-                                contentDescription = stringResource(
-                                    R.string.search_title,
-                                ),
-                            )
-                        }
-                        IconButton(
-                            onClick = { onRemoveHistory(entry) },
-                        ) {
-                            Icon(
-                                Icons.Filled.Close,
-                                contentDescription = stringResource(
-                                    R.string.search_remove_history,
-                                ),
-                            )
-                        }
+                    IconButton(onClick = { onRemoveHistory(entry) }) {
+                        Icon(
+                            Icons.Filled.Close,
+                            contentDescription = stringResource(
+                                R.string.search_remove_history,
+                            ),
+                        )
                     }
                 },
+                colors = ListItemDefaults.colors(
+                    containerColor = Color.Transparent,
+                ),
                 modifier = Modifier.clickable {
-                                        onHistoryClick(entry)
-                                    },
+                    onHistoryClick(entry)
+                },
             )
-            }
         }
     }
 }

@@ -486,6 +486,7 @@ class HomeController(
         wifiOnly: Boolean? = null,
         chargingOnly: Boolean? = null,
         perItemOptions: Map<String, DownloadOptions> = emptyMap(),
+        destinationUriOverride: String = "",
     ) {
         scope.launch {
             runCatching {
@@ -499,6 +500,7 @@ class HomeController(
                     chargingOnly = chargingOnly,
                     notify = true,
                     perItemOptions = perItemOptions,
+                    destinationUriOverride = destinationUriOverride,
                 )
             }.onFailure { error -> reportEnqueueError(error) }
         }
@@ -514,6 +516,7 @@ class HomeController(
         chargingOnly: Boolean? = null,
         notify: Boolean = true,
         perItemOptions: Map<String, DownloadOptions> = emptyMap(),
+        destinationUriOverride: String = "",
     ): QueuedEvent? {
         val settings = settingsRepository.current()
         val plan = EnqueueDownloads.planMetadata(
@@ -524,6 +527,7 @@ class HomeController(
             options = options,
             wifiOnlyOverride = wifiOnly,
             perItemOptions = perItemOptions,
+            destinationUriOverride = destinationUriOverride,
         )
         rememberLastChoices(options)
         return enqueuePlanNow(
@@ -544,6 +548,7 @@ class HomeController(
         notify: Boolean = true,
         orderedUrls: List<String>? = null,
         perItemOptions: Map<String, DownloadOptions> = emptyMap(),
+        destinationUriOverride: String = "",
     ) {
         scope.launch {
             runCatching {
@@ -555,6 +560,7 @@ class HomeController(
                     rememberChoices = rememberChoices,
                     notify = notify,
                     perItemOptions = perItemOptions,
+                    destinationUriOverride = destinationUriOverride,
                 )
             }.onFailure { error -> reportEnqueueError(error) }
         }
@@ -575,6 +581,7 @@ class HomeController(
         titleFallback: (String) -> String = { it },
         rememberQuickPreset: Boolean = false,
         perItemOptions: Map<String, DownloadOptions> = emptyMap(),
+        destinationUriOverride: String = "",
     ): QueuedEvent? {
         val resolvedUrls = urls ?: Urls.extract(rawInput)
             .ifEmpty { listOf(rawInput.trim()) }
@@ -592,6 +599,7 @@ class HomeController(
             meteredNetwork = isMeteredNetwork(),
             titleFallback = titleFallback,
             perItemOptions = perItemOptions,
+            destinationUriOverride = destinationUriOverride,
         )
         if (rememberChoices) rememberLastChoices(effectiveInputOptions)
         val event = enqueuePlanNow(

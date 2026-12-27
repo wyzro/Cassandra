@@ -58,6 +58,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.wyzro.cassandra.R
 import com.wyzro.cassandra.core.model.CookieProfileUi
 import com.wyzro.cassandra.core.model.DownloadOptions
+import com.wyzro.cassandra.core.model.activeAdvancedDefaultCount
 import com.wyzro.cassandra.core.model.EngineState
 import com.wyzro.cassandra.core.model.PotPingResult
 import com.wyzro.cassandra.core.model.QualityPreset
@@ -189,6 +190,7 @@ internal fun SettingsSearchResults(
     onCategorySelected: (String) -> Unit,
     onAdvancedExpandedChange: (Boolean) -> Unit,
     onOpenCookieProfiles: () -> Unit,
+    onOpenAdvancedDefaults: () -> Unit = {},
 ) {
     val searchEntries = settingsSearchEntries.map { it to stringResource(it.titleRes) }
     val normalizedQuery = searchQuery.trim().lowercase()
@@ -216,6 +218,9 @@ internal fun SettingsSearchResults(
                         onSearchQueryChange("")
                         if (entry.opensCookieProfiles) {
                             onOpenCookieProfiles()
+                        } else if (entry.opensAdvancedDefaults) {
+                            onCategorySelected(entry.category.name)
+                            onOpenAdvancedDefaults()
                         } else {
                             if (entry.advanced) onAdvancedExpandedChange(true)
                             onCategorySelected(entry.category.name)
@@ -240,6 +245,7 @@ internal fun SettingsDownloadsSection(
     onDestinationTargetChange: (String) -> Unit,
     destinationLauncher: ManagedActivityResultLauncher<Uri?, Uri?>,
     actions: SettingsActions,
+    onOpenAdvancedDefaults: () -> Unit = {},
 ) {
     SectionTitle(stringResource(R.string.settings_section_destination))
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -311,6 +317,18 @@ internal fun SettingsDownloadsSection(
     SectionTitle(stringResource(R.string.settings_section_defaults))
     Column(modifier = Modifier.fillMaxWidth()) {
         SettingRow(
+            icon = Icons.Filled.Terminal,
+            title = stringResource(R.string.preview_advanced),
+            subtitle = stringResource(
+                R.string.settings_advanced_defaults_sub,
+            ),
+            value = defaultOptions.activeAdvancedDefaultCount()
+                .takeIf { it > 0 }
+                ?.let { stringResource(R.string.adv_active_count, it) }
+                .orEmpty(),
+            onClick = onOpenAdvancedDefaults,
+        )
+        SettingRow(
             icon = Icons.Filled.Download,
             title = stringResource(R.string.ui_default_download_options),
             value = if (showDefaultOptions) {
@@ -330,6 +348,7 @@ internal fun SettingsDownloadsSection(
                 onOptionsChange = onDefaultOptionsChange,
                 cookieProfiles = cookieProfiles,
                 templates = templates,
+                showAdvanced = false,
                 onApplyTemplate = { template ->
                     val candidate = defaultOptions.applyTemplate(template)
                     val error = Arguments.validateOptions(candidate)

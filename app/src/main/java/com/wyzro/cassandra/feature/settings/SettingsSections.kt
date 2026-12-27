@@ -21,6 +21,7 @@ internal data class SettingsSearchEntry(
     val keywords: String,
     val advanced: Boolean = false,
     val opensCookieProfiles: Boolean = false,
+    val opensAdvancedDefaults: Boolean = false,
 )
 
 internal enum class ClearAction {
@@ -62,6 +63,12 @@ internal val settingsSearchEntries = listOf(
         SettingsCategory.DOWNLOADS,
         R.string.ui_default_download_options,
         "defaults quality mode subtitles metadata",
+    ),
+    SettingsSearchEntry(
+        SettingsCategory.DOWNLOADS,
+        R.string.preview_advanced,
+        "advanced options defaults yt-dlp flags",
+        opensAdvancedDefaults = true,
     ),
     SettingsSearchEntry(
         SettingsCategory.DOWNLOADS,

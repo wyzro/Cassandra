@@ -2,6 +2,7 @@ package com.wyzro.cassandra.feature.home
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -32,6 +33,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -48,6 +51,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -63,11 +67,19 @@ import com.wyzro.cassandra.core.model.MediaMetadata
 import com.wyzro.cassandra.core.model.PlaylistEntry
 import com.wyzro.cassandra.core.model.SponsorSegment
 import com.wyzro.cassandra.core.model.TemplateUi
+import com.wyzro.cassandra.core.model.activeAdvancedDefaultCount
+import com.wyzro.cassandra.core.model.withAdvancedDefaults
 import com.wyzro.cassandra.core.util.Arguments
 import com.wyzro.cassandra.core.util.Formatting
 import com.wyzro.cassandra.feature.applyTemplate
-import com.wyzro.cassandra.feature.options.DownloadOptionsEditor
+import com.wyzro.cassandra.feature.options.CustomizePage
+import com.wyzro.cassandra.feature.options.CustomizeRow
+import com.wyzro.cassandra.feature.options.DownloadFlowPage
 import com.wyzro.cassandra.feature.options.DownloadOptionsSaver
+import com.wyzro.cassandra.feature.options.FormatPickerPage
+import com.wyzro.cassandra.feature.options.FormatSummaryRow
+import com.wyzro.cassandra.feature.options.ModeSegmentedControl
+import com.wyzro.cassandra.feature.options.downloadSummary
 import com.wyzro.cassandra.ui.DropdownField
 import com.wyzro.cassandra.ui.MediaThumbnail
 import com.wyzro.cassandra.ui.SectionTitle
@@ -75,14 +87,26 @@ import com.wyzro.cassandra.ui.StockSearchField
 import com.wyzro.cassandra.ui.icons.filled.Download
 import java.util.Calendar
 import kotlinx.coroutines.delay
+
+/**
+ * Media preview and its two full-page steps. The preview itself only
+ * asks for the decisions that matter now: mode, format summary, and
+ * download. Format choices and per-download customization are their
+ * own pages with a back arrow; advanced options live in Settings
+ * defaults and are only counted here as a badge.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun PreviewContent(
     url: String,
     metadata: MediaMetadata,
     initialOptions: DownloadOptions,
-    cookieProfiles: List<com.wyzro.cassandra.core.model.CookieProfileUi>,
-    templates: List<com.wyzro.cassandra.core.model.TemplateUi>,
+    defaultOptions: DownloadOptions,
+    destinationLabels: Map<DownloadMode, String>,
+    cookieProfiles: List<CookieProfileUi>,
+    templates: List<TemplateUi>,
+    page: DownloadFlowPage,
+    onPageChange: (DownloadFlowPage) -> Unit,
     reduceMotion: Boolean = false,
     onDismiss: () -> Unit,
     onMessage: (String) -> Unit,
@@ -98,10 +122,13 @@ internal fun PreviewContent(
         Boolean?,
         MediaMetadata,
         Map<String, DownloadOptions>,
+        String,
     ) -> Unit,
 ) {
     val optionsState = rememberSaveable(metadata.id, url, stateSaver = DownloadOptionsSaver) {
-        mutableStateOf(initialOptions)
+        mutableStateOf(
+            initialOptions.withAdvancedDefaults(defaultOptions, defaultsWin = true),
+        )
     }
     var options by optionsState
     val selectedIds = rememberSaveable(
@@ -142,6 +169,12 @@ internal fun PreviewContent(
     }
     var editingKey by rememberSaveable(metadata.id, url) {
         mutableStateOf<String?>(null)
+    }
+    var destinationOverride by rememberSaveable(metadata.id, url) {
+        mutableStateOf("")
+    }
+    var destinationLabel by rememberSaveable(metadata.id, url) {
+        mutableStateOf("")
     }
     val itemOverrides = PerItemOverride.decodeAll(overridesEncoded)
 
@@ -201,88 +234,154 @@ internal fun PreviewContent(
         metadata.playlistEntries.associateBy { it.id.ifBlank { it.url } }
     }
     val selectedEntries = selectedIds.mapNotNull { entriesByKey[it] }
+    val folderLabel = destinationLabel.ifBlank {
+        destinationLabels[options.mode]
+            ?: destinationLabels[DownloadMode.VIDEO]
+            ?: "Download/Cassandra"
+    }
 
-    Column(
-        modifier = Modifier
-            .widthIn(max = 720.dp)
-            .fillMaxWidth()
-            .heightIn(max = 780.dp),
-    ) {
-    Column(
-        modifier = Modifier
-            .weight(1f, fill = false)
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        PreviewHeader(
+    val downloadButton: @Composable () -> Unit = {
+        PreviewDownloadButton(
             metadata = effectiveMetadata,
-            onDismiss = onDismiss,
-        )
-
-        if (options.previewSegments) {
-            SponsorSegmentPreview(
-                segments = sponsorSegments,
-                durationSeconds = metadata.durationSeconds,
-            )
-        }
-
-        PreviewPlaylistSection(
-            metadata = metadata,
-            selectedIds = selectedIds,
-            playlistSearch = playlistSearch,
-            onPlaylistSearchChange = { playlistSearch = it },
-            visibleEntries = visibleEntries,
-            selectedIdSet = selectedIdSet,
-            selectedEntries = selectedEntries,
-            overrides = itemOverrides,
-            sort = PlaylistSort.entries.firstOrNull {
-                it.name == playlistSortName
-            } ?: PlaylistSort.INDEX_ASC,
-            onSortChange = { sort ->
-                playlistSortName = sort.name
-                // Sorting reorders the selection itself, which is the
-                // order downloads are enqueued in.
-                val sorted = sortPlaylistEntries(selectedEntries, sort)
-                selectedIds.clear()
-                selectedIds.addAll(sorted.map { it.id.ifBlank { it.url } })
-            },
-            onEditItem = { entry -> editingKey = entry.id.ifBlank { entry.url } },
-        )
-
-        PreviewOptionsSection(
-            metadata = metadata,
-            cookieProfiles = cookieProfiles,
-            templates = templates,
-            reduceMotion = reduceMotion,
-            onMessage = onMessage,
-            state = PreviewOptionsState(
-                options = options,
-                onOptionsChange = { options = it },
-                scheduledAt = scheduledAt,
-                onScheduledAtChange = { scheduledAt = it },
-                onWifiChoiceChange = { wifiChoice = it },
-                onChargingChoiceChange = { chargingChoice = it },
-                onShowDatePickerChange = { showDatePicker = it },
-                scheduleChoice = scheduleChoice,
-                onScheduleChoiceChange = { scheduleChoice = it },
-            ),
+            options = options,
+            scheduledAt = scheduledAt,
             wifiOnly = wifiOnly,
             chargingOnly = chargingOnly,
+            selectedEntries = selectedEntries,
+            perItemOptions = perItemOptions(options, itemOverrides),
+            destinationUri = destinationOverride,
+            onDownload = onDownload,
         )
-        Spacer(Modifier.height(8.dp))
     }
-    PreviewDownloadButton(
-        metadata = effectiveMetadata,
-        options = options,
-        scheduledAt = scheduledAt,
-        wifiOnly = wifiOnly,
-        chargingOnly = chargingOnly,
-        selectedEntries = selectedEntries,
-        perItemOptions = perItemOptions(options, itemOverrides),
-        onDownload = onDownload,
-    )
-    Spacer(Modifier.height(12.dp))
+
+    when (page) {
+        DownloadFlowPage.FORMAT -> FormatPickerPage(
+            metadata = effectiveMetadata,
+            options = options,
+            onOptionsChange = { options = it },
+            onBack = { onPageChange(DownloadFlowPage.PREVIEW) },
+            onClose = onDismiss,
+            downloadButton = downloadButton,
+        )
+        DownloadFlowPage.CUSTOMIZE -> CustomizePage(
+            metadata = effectiveMetadata,
+            options = options,
+            onOptionsChange = { options = it },
+            defaultOptions = defaultOptions,
+            folderLabel = folderLabel,
+            onFolderPicked = { uri, label ->
+                destinationOverride = uri
+                destinationLabel = label
+            },
+            cookieProfiles = cookieProfiles,
+            templates = templates,
+            onApplyTemplate = { template ->
+                val candidate = options.applyTemplate(template)
+                val error = Arguments.validateOptions(candidate)
+                if (error != null) {
+                    onMessage(error)
+                } else {
+                    options = candidate
+                }
+            },
+            whenContent = {
+                PreviewWhenContent(
+                    scheduledAt = scheduledAt,
+                    scheduleChoice = scheduleChoice,
+                    wifiOnly = wifiOnly,
+                    chargingOnly = chargingOnly,
+                    onScheduledAtChange = { scheduledAt = it },
+                    onScheduleChoiceChange = { scheduleChoice = it },
+                    onWifiChoiceChange = { wifiChoice = it },
+                    onChargingChoiceChange = { chargingChoice = it },
+                    onShowDatePickerChange = { showDatePicker = it },
+                )
+            },
+            onBack = { onPageChange(DownloadFlowPage.PREVIEW) },
+            onClose = onDismiss,
+            onOpenFormat = { onPageChange(DownloadFlowPage.FORMAT) },
+            downloadButton = downloadButton,
+        )
+        DownloadFlowPage.PREVIEW -> ModalBottomSheet(
+            onDismissRequest = onDismiss,
+            sheetState = rememberModalBottomSheetState(
+                skipPartiallyExpanded = true,
+            ),
+            containerColor = MaterialTheme.colorScheme.background,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+        ) {
+        Column(
+            modifier = Modifier
+                .widthIn(max = 720.dp)
+                .fillMaxWidth()
+                .heightIn(max = 780.dp),
+        ) {
+            Column(
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                PreviewHeader(
+                    metadata = effectiveMetadata,
+                    onDismiss = onDismiss,
+                )
+
+                if (options.previewSegments) {
+                    SponsorSegmentPreview(
+                        segments = sponsorSegments,
+                        durationSeconds = metadata.durationSeconds,
+                    )
+                }
+
+                ModeSegmentedControl(
+                    options = options,
+                    onOptionsChange = { options = it },
+                )
+
+                FormatSummaryRow(
+                    options = options,
+                    metadata = effectiveMetadata,
+                    onChange = { onPageChange(DownloadFlowPage.FORMAT) },
+                )
+
+                CustomizeRow(
+                    defaultsActiveCount =
+                        defaultOptions.activeAdvancedDefaultCount(),
+                    onClick = { onPageChange(DownloadFlowPage.CUSTOMIZE) },
+                )
+
+                PreviewPlaylistSection(
+                    metadata = metadata,
+                    selectedIds = selectedIds,
+                    playlistSearch = playlistSearch,
+                    onPlaylistSearchChange = { playlistSearch = it },
+                    visibleEntries = visibleEntries,
+                    selectedIdSet = selectedIdSet,
+                    selectedEntries = selectedEntries,
+                    overrides = itemOverrides,
+                    sort = PlaylistSort.entries.firstOrNull {
+                        it.name == playlistSortName
+                    } ?: PlaylistSort.INDEX_ASC,
+                    onSortChange = { sort ->
+                        playlistSortName = sort.name
+                        // Sorting reorders the selection itself, which is
+                        // the order downloads are enqueued in.
+                        val sorted = sortPlaylistEntries(selectedEntries, sort)
+                        selectedIds.clear()
+                        selectedIds.addAll(sorted.map { it.id.ifBlank { it.url } })
+                    },
+                    onEditItem = { entry -> editingKey = entry.id.ifBlank { entry.url } },
+                )
+                Spacer(Modifier.height(8.dp))
+            }
+            Box(modifier = Modifier.padding(horizontal = 20.dp)) {
+                downloadButton()
+            }
+            Spacer(Modifier.height(12.dp))
+        }
+        }
     }
 
     editingKey?.let { key ->
@@ -324,77 +423,254 @@ internal fun PreviewHeader(
 ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
-            if (metadata.isPlaylist) stringResource(R.string.preview_playlist) else stringResource(R.string.preview_media),
+            if (metadata.isPlaylist) {
+                stringResource(R.string.preview_playlist)
+            } else {
+                stringResource(R.string.preview_media)
+            },
             style = MaterialTheme.typography.titleLarge,
             modifier = Modifier.weight(1f),
         )
         IconButton(onClick = onDismiss) {
-            Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.preview_close))
+            Icon(
+                Icons.Filled.Close,
+                contentDescription = stringResource(R.string.preview_close),
+            )
         }
     }
 
-    // Prominent tonal header: the thumbnail leads at full card width,
-    // title and metadata sit on the container tier above the sheet.
-    ElevatedCard(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.elevatedCardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainer,
-            contentColor = MaterialTheme.colorScheme.onSurface,
-        ),
-    ) {
-        Column {
-            if (metadata.thumbnailUrl.isNotBlank()) {
-                MediaThumbnail(
-                    url = metadata.thumbnailUrl,
-                    contentDescription = metadata.title,
+    if (metadata.thumbnailUrl.isNotBlank()) {
+        Box {
+            MediaThumbnail(
+                url = metadata.thumbnailUrl,
+                contentDescription = metadata.title,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(196.dp)
+                    .clip(MaterialTheme.shapes.large),
+            )
+            if (metadata.durationSeconds > 0) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    shape = MaterialTheme.shapes.small,
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .height(176.dp)
-                        .padding(start = 12.dp, end = 12.dp, top = 12.dp),
-                )
-            }
-            Column(
-                modifier = Modifier.padding(
-                    start = 16.dp,
-                    end = 16.dp,
-                    top = 14.dp,
-                    bottom = 16.dp,
-                ),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Text(
-                    metadata.title,
-                    style = MaterialTheme.typography.titleLarge,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    buildList {
-                        if (metadata.uploader.isNotBlank()) add(metadata.uploader)
-                        if (metadata.channel.isNotBlank() && metadata.channel != metadata.uploader) add(metadata.channel)
-                        if (metadata.durationSeconds > 0) add(Formatting.duration(metadata.durationSeconds))
-                        if (metadata.viewCount > 0) add(stringResource(R.string.views_count, Formatting.compactCount(metadata.viewCount)))
-                        if (metadata.isLive) add(stringResource(R.string.live))
-                        if (metadata.extractor.isNotBlank()) add(metadata.extractor)
-                    }.joinToString(" \u00b7 "),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                if (metadata.description.isNotBlank()) {
+                        .align(Alignment.BottomEnd)
+                        .padding(10.dp),
+                ) {
                     Text(
-                        metadata.description,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis,
+                        Formatting.duration(metadata.durationSeconds),
+                        style = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier.padding(
+                            horizontal = 8.dp,
+                            vertical = 4.dp,
+                        ),
                     )
                 }
             }
         }
     }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            metadata.title,
+            style = MaterialTheme.typography.titleLarge,
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            buildList {
+                if (metadata.uploader.isNotBlank()) add(metadata.uploader)
+                if (
+                    metadata.channel.isNotBlank() &&
+                    metadata.channel != metadata.uploader
+                ) {
+                    add(metadata.channel)
+                }
+                if (metadata.durationSeconds > 0) {
+                    add(Formatting.duration(metadata.durationSeconds))
+                }
+                if (metadata.viewCount > 0) {
+                    add(
+                        stringResource(
+                            R.string.views_count,
+                            Formatting.compactCount(metadata.viewCount),
+                        ),
+                    )
+                }
+                if (metadata.isLive) add(stringResource(R.string.live))
+                if (metadata.extractor.isNotBlank()) add(metadata.extractor)
+            }.joinToString(" · "),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
 }
 
 @Composable
+internal fun PreviewWhenContent(
+    scheduledAt: Long,
+    scheduleChoice: String,
+    wifiOnly: Boolean?,
+    chargingOnly: Boolean?,
+    onScheduledAtChange: (Long) -> Unit,
+    onScheduleChoiceChange: (String) -> Unit,
+    onWifiChoiceChange: (String) -> Unit,
+    onChargingChoiceChange: (String) -> Unit,
+    onShowDatePickerChange: (Boolean) -> Unit,
+) {
+    val context = LocalContext.current
+    val metered = remember {
+        context.getSystemService(android.net.ConnectivityManager::class.java)
+            ?.isActiveNetworkMetered == true
+    }
+    if (metered) {
+        Text(
+            stringResource(R.string.metered_warning),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error,
+        )
+    }
+    val scheduleLabels = mapOf(
+        "now" to stringResource(R.string.schedule_now),
+        "hour" to stringResource(R.string.schedule_in_hour),
+        "pick" to stringResource(R.string.schedule_pick),
+    )
+    DropdownField(
+        label = stringResource(R.string.schedule),
+        value = scheduleChoice,
+        options = scheduleLabels.keys.toList(),
+        optionLabel = { scheduleLabels.getValue(it) },
+        onValueChange = { choice ->
+            onScheduleChoiceChange(choice)
+            when (choice) {
+                "now" -> onScheduledAtChange(0)
+                "hour" -> onScheduledAtChange(
+                    System.currentTimeMillis() + 60 * 60 * 1000,
+                )
+                "pick" -> onShowDatePickerChange(true)
+            }
+        },
+    )
+    if (scheduledAt > 0) {
+        Text(
+            stringResource(
+                R.string.scheduled_for,
+                Formatting.dateTime(scheduledAt),
+            ),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+    ListItem(
+        headlineContent = { Text(stringResource(R.string.wifi_only)) },
+        supportingContent = { Text(stringResource(R.string.wifi_only_sub)) },
+        trailingContent = {
+            Switch(
+                checked = wifiOnly == true,
+                onCheckedChange = { onWifiChoiceChange(it.toString()) },
+            )
+        },
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        modifier = Modifier.clickable(role = Role.Switch) {
+            onWifiChoiceChange((wifiOnly != true).toString())
+        },
+    )
+    ListItem(
+        headlineContent = { Text(stringResource(R.string.charging_only)) },
+        supportingContent = {
+            Text(stringResource(R.string.charging_only_sub))
+        },
+        trailingContent = {
+            Switch(
+                checked = chargingOnly == true,
+                onCheckedChange = { onChargingChoiceChange(it.toString()) },
+            )
+        },
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        modifier = Modifier.clickable(role = Role.Switch) {
+            onChargingChoiceChange((chargingOnly != true).toString())
+        },
+    )
+}
+
+internal class PreviewScheduleState(
+    val scheduledAt: Long,
+    val onScheduledAtChange: (Long) -> Unit,
+    val showDatePicker: Boolean,
+    val onShowDatePickerChange: (Boolean) -> Unit,
+    val showTimePicker: Boolean,
+    val onShowTimePickerChange: (Boolean) -> Unit,
+    val pendingDateMillis: Long,
+    val onPendingDateMillisChange: (Long) -> Unit,
+)
+
+@Composable
+internal fun PreviewDownloadButton(
+    metadata: MediaMetadata,
+    options: DownloadOptions,
+    scheduledAt: Long,
+    wifiOnly: Boolean?,
+    chargingOnly: Boolean?,
+    selectedEntries: List<PlaylistEntry>,
+    perItemOptions: Map<String, DownloadOptions> = emptyMap(),
+    destinationUri: String = "",
+    onDownload: (
+        List<PlaylistEntry>,
+        DownloadOptions,
+        Long,
+        Boolean?,
+        Boolean?,
+        MediaMetadata,
+        Map<String, DownloadOptions>,
+        String,
+    ) -> Unit,
+) {
+    val (summary, _) = downloadSummary(options, metadata)
+    Button(
+        onClick = {
+            onDownload(
+                selectedEntries, options, scheduledAt, wifiOnly, chargingOnly,
+                metadata, perItemOptions, destinationUri,
+            )
+        },
+        enabled = !metadata.isPlaylist || selectedEntries.isNotEmpty(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp),
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.Download, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    when {
+                        scheduledAt > 0 ->
+                            stringResource(R.string.schedule_download)
+                        metadata.isPlaylist -> stringResource(
+                            R.string.download_items,
+                            selectedEntries.size,
+                        )
+                        options.mode == DownloadMode.AUDIO ->
+                            stringResource(R.string.download_audio)
+                        options.mode == DownloadMode.SUBTITLES ->
+                            stringResource(R.string.download_subtitles)
+                        options.mode == DownloadMode.CUSTOM ->
+                            stringResource(R.string.download_custom)
+                        else -> stringResource(R.string.download_action)
+                    },
+                    style = MaterialTheme.typography.titleMedium,
+                )
+            }
+            if (!metadata.isPlaylist && scheduledAt <= 0) {
+                Text(
+                    summary,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
+    }
+}
+
 internal fun PreviewPlaylistSection(
     metadata: MediaMetadata,
     selectedIds: MutableList<String>,
@@ -541,182 +817,6 @@ internal fun PreviewPlaylistSection(
     }
 }
 
-internal class PreviewOptionsState(
-    val options: DownloadOptions,
-    val onOptionsChange: (DownloadOptions) -> Unit,
-    val scheduledAt: Long,
-    val onScheduledAtChange: (Long) -> Unit,
-    val onWifiChoiceChange: (String) -> Unit,
-    val onChargingChoiceChange: (String) -> Unit,
-    val onShowDatePickerChange: (Boolean) -> Unit,
-    val scheduleChoice: String,
-    val onScheduleChoiceChange: (String) -> Unit,
-)
-
-internal class PreviewScheduleState(
-    val scheduledAt: Long,
-    val onScheduledAtChange: (Long) -> Unit,
-    val showDatePicker: Boolean,
-    val onShowDatePickerChange: (Boolean) -> Unit,
-    val showTimePicker: Boolean,
-    val onShowTimePickerChange: (Boolean) -> Unit,
-    val pendingDateMillis: Long,
-    val onPendingDateMillisChange: (Long) -> Unit,
-)
-
-@Composable
-internal fun PreviewOptionsSection(
-    metadata: MediaMetadata,
-    cookieProfiles: List<CookieProfileUi>,
-    templates: List<TemplateUi>,
-    reduceMotion: Boolean,
-    onMessage: (String) -> Unit,
-    state: PreviewOptionsState,
-    wifiOnly: Boolean?,
-    chargingOnly: Boolean?,
-) {
-    val options = state.options
-    val scheduledAt = state.scheduledAt
-    val scheduleChoice = state.scheduleChoice
-    val previewContext = LocalContext.current
-    val metered = remember {
-        previewContext.getSystemService(android.net.ConnectivityManager::class.java)
-            ?.isActiveNetworkMetered == true
-    }
-    if (metered) {
-        Text(
-            stringResource(R.string.metered_warning),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.error,
-        )
-    }
-
-    DownloadOptionsEditor(
-        options = options,
-        onOptionsChange = state.onOptionsChange,
-        metadata = metadata,
-        cookieProfiles = cookieProfiles,
-        templates = templates,
-        summaryFirst = true,
-        reduceMotion = reduceMotion,
-        onApplyTemplate = { template ->
-            val candidate = options.applyTemplate(template)
-            val error = Arguments.validateOptions(candidate)
-            if (error != null) {
-                onMessage(error)
-            } else {
-                state.onOptionsChange(candidate)
-            }
-        },
-        advancedContent = {
-            val scheduleLabels = mapOf(
-                "now" to stringResource(R.string.schedule_now),
-                "hour" to stringResource(R.string.schedule_in_hour),
-                "pick" to stringResource(R.string.schedule_pick),
-            )
-            DropdownField(
-                label = stringResource(R.string.schedule),
-                value = scheduleChoice,
-                options = scheduleLabels.keys.toList(),
-                optionLabel = { scheduleLabels.getValue(it) },
-                onValueChange = { choice ->
-                    state.onScheduleChoiceChange(choice)
-                    when (choice) {
-                        "now" -> state.onScheduledAtChange(0)
-                        "hour" -> state.onScheduledAtChange(
-                            System.currentTimeMillis() + 60 * 60 * 1000,
-                        )
-                        "pick" -> state.onShowDatePickerChange(true)
-                    }
-                },
-            )
-            if (scheduledAt > 0) {
-                Text(
-                    stringResource(R.string.scheduled_for, Formatting.dateTime(scheduledAt)),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            }
-            ListItem(
-                headlineContent = { Text(stringResource(R.string.wifi_only)) },
-                supportingContent = { Text(stringResource(R.string.wifi_only_sub)) },
-                trailingContent = {
-                    Switch(
-                        checked = wifiOnly == true,
-                        onCheckedChange = { state.onWifiChoiceChange(it.toString()) },
-                    )
-                },
-                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                modifier = Modifier.clickable(role = Role.Switch) {
-                    state.onWifiChoiceChange((wifiOnly != true).toString())
-                },
-            )
-            ListItem(
-                headlineContent = { Text(stringResource(R.string.charging_only)) },
-                supportingContent = { Text(stringResource(R.string.charging_only_sub)) },
-                trailingContent = {
-                    Switch(
-                        checked = chargingOnly == true,
-                        onCheckedChange = { state.onChargingChoiceChange(it.toString()) },
-                    )
-                },
-                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                modifier = Modifier.clickable(role = Role.Switch) {
-                    state.onChargingChoiceChange((chargingOnly != true).toString())
-                },
-            )
-        },
-    )
-}
-
-@Composable
-internal fun PreviewDownloadButton(
-    metadata: MediaMetadata,
-    options: DownloadOptions,
-    scheduledAt: Long,
-    wifiOnly: Boolean?,
-    chargingOnly: Boolean?,
-    selectedEntries: List<PlaylistEntry>,
-    perItemOptions: Map<String, DownloadOptions> = emptyMap(),
-    onDownload: (
-        List<PlaylistEntry>,
-        DownloadOptions,
-        Long,
-        Boolean?,
-        Boolean?,
-        MediaMetadata,
-        Map<String, DownloadOptions>,
-    ) -> Unit,
-) {
-    Button(
-        onClick = {
-            onDownload(
-                selectedEntries, options, scheduledAt, wifiOnly, chargingOnly,
-                metadata, perItemOptions,
-            )
-        },
-        enabled = !metadata.isPlaylist || selectedEntries.isNotEmpty(),
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 8.dp)
-            .heightIn(min = 52.dp),
-    ) {
-        Icon(Icons.Filled.Download, contentDescription = null)
-        Spacer(Modifier.width(8.dp))
-        Text(
-            when {
-                scheduledAt > 0 -> stringResource(R.string.schedule_download)
-                metadata.isPlaylist -> stringResource(R.string.download_items, selectedEntries.size)
-                options.mode == DownloadMode.AUDIO -> stringResource(R.string.download_audio)
-                options.mode == DownloadMode.SUBTITLES -> stringResource(R.string.download_subtitles)
-                options.mode == DownloadMode.CUSTOM -> stringResource(R.string.download_custom)
-                else -> stringResource(R.string.download_action)
-            },
-        )
-    }
-}
-
-@Composable
 internal fun PreviewSchedulePickers(
     state: PreviewScheduleState,
 ) {
