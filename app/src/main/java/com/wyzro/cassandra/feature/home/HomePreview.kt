@@ -344,6 +344,7 @@ internal fun PreviewContent(
                 FormatSummaryRow(
                     options = options,
                     metadata = effectiveMetadata,
+                    onOptionsChange = { options = it },
                     onChange = { onPageChange(DownloadFlowPage.FORMAT) },
                 )
 

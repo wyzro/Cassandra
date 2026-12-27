@@ -425,6 +425,7 @@ private fun QuickDownloadSheet(
                     FormatSummaryRow(
                         metadata = null,
                         options = options,
+                        onOptionsChange = { options = it },
                         onChange = {
                             pageName = DownloadFlowPage.FORMAT.name
                         },

@@ -299,6 +299,7 @@ internal fun CustomizePage(
                 FormatSummaryRow(
                     options = options,
                     metadata = metadata,
+                    onOptionsChange = onOptionsChange,
                     onChange = onOpenFormat,
                 )
 

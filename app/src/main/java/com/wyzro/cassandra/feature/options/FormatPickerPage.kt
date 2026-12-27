@@ -25,6 +25,9 @@ import androidx.compose.material3.Badge
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.MenuDefaults
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -39,6 +42,9 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -270,14 +276,21 @@ internal fun ModeSegmentedControl(
     }
 }
 
-/** Summary row with the Change action that opens the format page. */
+/**
+ * Summary row. Change opens a stock dropdown for the common quality
+ * choices; the last item opens the full format page for exact formats.
+ */
 @Composable
 internal fun FormatSummaryRow(
     options: DownloadOptions,
     metadata: MediaMetadata?,
+    onOptionsChange: (DownloadOptions) -> Unit,
     onChange: () -> Unit,
 ) {
     val (title, detail) = downloadSummary(options, metadata)
+    var menuExpanded by remember { mutableStateOf(false) }
+    val qualityMenu = options.mode == DownloadMode.VIDEO ||
+        options.mode == DownloadMode.AUDIO
     ElevatedCard(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.elevatedCardColors(
@@ -309,18 +322,171 @@ internal fun FormatSummaryRow(
                 }
             }
             Spacer(Modifier.width(12.dp))
-            FilledTonalButton(
-                onClick = onChange,
-                colors = ButtonDefaults.filledTonalButtonColors(
-                    containerColor =
-                        MaterialTheme.colorScheme.surfaceContainerHighest,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                ),
-            ) {
-                Text(stringResource(R.string.preview_change))
+            Box {
+                FilledTonalButton(
+                    onClick = {
+                        if (qualityMenu) menuExpanded = true else onChange()
+                    },
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor =
+                            MaterialTheme.colorScheme.surfaceContainerHighest,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                    ),
+                ) {
+                    Text(stringResource(R.string.preview_change))
+                }
+                DropdownMenu(
+                    expanded = menuExpanded,
+                    onDismissRequest = { menuExpanded = false },
+                ) {
+                    if (options.mode == DownloadMode.VIDEO) {
+                        val maxHeight = metadata?.formats
+                            ?.filter { it.isVideo }
+                            ?.maxOfOrNull { it.height } ?: 0
+                        val presets = listOf(
+                            QualityPreset.BEST,
+                            QualityPreset.P2160,
+                            QualityPreset.P1440,
+                            QualityPreset.P1080,
+                            QualityPreset.P720,
+                            QualityPreset.P480,
+                            QualityPreset.P360,
+                            QualityPreset.COMPATIBILITY,
+                            QualityPreset.DATA_SAVER,
+                        ).filter { preset ->
+                            val cap = when (preset) {
+                                QualityPreset.P2160 -> 2160
+                                QualityPreset.P1440 -> 1440
+                                QualityPreset.P1080 -> 1080
+                                QualityPreset.P720 -> 720
+                                QualityPreset.P480 -> 480
+                                QualityPreset.P360 -> 360
+                                else -> 0
+                            }
+                            cap == 0 || maxHeight == 0 || cap <= maxHeight ||
+                                preset == options.preset
+                        }
+                        presets.forEach { preset ->
+                            val selected = options.formatSelector.isBlank() &&
+                                options.preset == preset
+                            val resolution = summaryResolution(
+                                options.copy(preset = preset, formatSelector = ""),
+                                metadata,
+                            )
+                            val estimate = metadata?.let {
+                                LibraryInsights.estimatePresetBytes(it.formats, preset)
+                            } ?: 0L
+                            QualityMenuItem(
+                                label = buildList {
+                                    add(presetLabel(preset))
+                                    if (resolution.isNotBlank()) add(resolution)
+                                }.joinToString(" · "),
+                                detail = if (estimate > 0) {
+                                    exactSizeLabel(estimate, approximate = true)
+                                } else {
+                                    ""
+                                },
+                                selected = selected,
+                                onClick = {
+                                    menuExpanded = false
+                                    onOptionsChange(
+                                        options.copy(
+                                            preset = preset,
+                                            formatSelector = "",
+                                        ),
+                                    )
+                                },
+                            )
+                        }
+                    } else if (options.mode == DownloadMode.AUDIO) {
+                        val estimate = bestAudioBytes(metadata)
+                        listOf("m4a", "mp3", "opus", "ogg", "flac", "wav", "best")
+                            .forEach { format ->
+                                QualityMenuItem(
+                                    label = stringResource(
+                                        R.string.format_audio_only,
+                                    ) + " · " + format.uppercase(),
+                                    detail = if (estimate > 0) {
+                                        exactSizeLabel(estimate, approximate = true)
+                                    } else {
+                                        ""
+                                    },
+                                    selected = options.formatSelector.isBlank() &&
+                                        options.audioFormat == format,
+                                    onClick = {
+                                        menuExpanded = false
+                                        onOptionsChange(
+                                            options.copy(
+                                                audioFormat = format,
+                                                formatSelector = "",
+                                            ),
+                                        )
+                                    },
+                                )
+                            }
+                    }
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.format_all)) },
+                        onClick = {
+                            menuExpanded = false
+                            onChange()
+                        },
+                        trailingIcon = {
+                            Icon(
+                                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = null,
+                            )
+                        },
+                    )
+                }
             }
         }
     }
+}
+
+@Composable
+private fun QualityMenuItem(
+    label: String,
+    detail: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    DropdownMenuItem(
+        text = {
+            Column {
+                Text(
+                    label,
+                    fontWeight = if (selected) FontWeight.SemiBold else null,
+                )
+                if (detail.isNotBlank()) {
+                    Text(
+                        detail,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        },
+        onClick = onClick,
+        leadingIcon = if (selected) {
+            {
+                Icon(
+                    Icons.Filled.Check,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+            }
+        } else {
+            null
+        },
+        colors = if (selected) {
+            MenuDefaults.itemColors(
+                textColor = MaterialTheme.colorScheme.primary,
+            )
+        } else {
+            MenuDefaults.itemColors()
+        },
+    )
 }
 
 /** Customize row; the badge counts active Settings defaults. */

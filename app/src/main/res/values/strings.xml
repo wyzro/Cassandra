@@ -499,6 +499,7 @@
     <string name="home_queued_count">Queued %1$d</string>
     <string name="home_change">Change</string>
     <string name="home_no_link_shared">No link was shared.</string>
+    <string name="format_all">All formats</string>
     <string name="preview_change">Change</string>
     <string name="preview_hide">Hide</string>
     <string name="preview_advanced">Advanced options</string>

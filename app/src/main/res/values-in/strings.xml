@@ -499,6 +499,7 @@
     <string name="home_queued_count">%1$d masuk antrean</string>
     <string name="home_change">Ubah</string>
     <string name="home_no_link_shared">Tidak ada tautan yang dibagikan.</string>
+    <string name="format_all">Semua format</string>
     <string name="preview_change">Ubah</string>
     <string name="preview_hide">Sembunyikan</string>
     <string name="preview_advanced">Opsi lanjutan</string>
