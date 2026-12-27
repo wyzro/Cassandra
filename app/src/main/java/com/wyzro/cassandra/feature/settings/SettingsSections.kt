@@ -9,9 +9,12 @@ import androidx.compose.ui.res.stringResource
 import com.wyzro.cassandra.R
 internal enum class SettingsCategory {
     DOWNLOADS,
+    STORAGE,
     APPEARANCE,
     COOKIES,
     PRIVACY,
+    ADVANCED,
+    BACKUP,
     ABOUT,
 }
 
@@ -19,7 +22,6 @@ internal data class SettingsSearchEntry(
     val category: SettingsCategory,
     val titleRes: Int,
     val keywords: String,
-    val advanced: Boolean = false,
     val opensCookieProfiles: Boolean = false,
     val opensAdvancedDefaults: Boolean = false,
 )
@@ -35,9 +37,12 @@ internal enum class ClearAction {
 internal fun categoryLabel(category: SettingsCategory): String = stringResource(
     when (category) {
         SettingsCategory.DOWNLOADS -> R.string.cat_downloads
+        SettingsCategory.STORAGE -> R.string.storage_title
         SettingsCategory.APPEARANCE -> R.string.ui_appearance
         SettingsCategory.COOKIES -> R.string.nav_cookies
         SettingsCategory.PRIVACY -> R.string.ui_privacy
+        SettingsCategory.ADVANCED -> R.string.settings_advanced
+        SettingsCategory.BACKUP -> R.string.settings_section_backup
         SettingsCategory.ABOUT -> R.string.ui_about
     },
 )
@@ -46,16 +51,19 @@ internal fun categoryLabel(category: SettingsCategory): String = stringResource(
 internal fun categorySubtitle(category: SettingsCategory): String = stringResource(
     when (category) {
         SettingsCategory.DOWNLOADS -> R.string.settings_downloads_sub
+        SettingsCategory.STORAGE -> R.string.settings_storage_sub
         SettingsCategory.APPEARANCE -> R.string.settings_appearance_sub
         SettingsCategory.COOKIES -> R.string.settings_cookies_sub
         SettingsCategory.PRIVACY -> R.string.settings_privacy_sub
+        SettingsCategory.ADVANCED -> R.string.settings_advanced_sub
+        SettingsCategory.BACKUP -> R.string.settings_backup_sub
         SettingsCategory.ABOUT -> R.string.settings_about_sub
     },
 )
 
 internal val settingsSearchEntries = listOf(
     SettingsSearchEntry(
-        SettingsCategory.DOWNLOADS,
+        SettingsCategory.STORAGE,
         R.string.ui_download_folder,
         "folder destination directory",
     ),
@@ -65,7 +73,7 @@ internal val settingsSearchEntries = listOf(
         "defaults quality mode subtitles metadata",
     ),
     SettingsSearchEntry(
-        SettingsCategory.DOWNLOADS,
+        SettingsCategory.ADVANCED,
         R.string.preview_advanced,
         "advanced options defaults yt-dlp flags",
         opensAdvancedDefaults = true,
@@ -109,49 +117,49 @@ internal val settingsSearchEntries = listOf(
     ),
     SettingsSearchEntry(SettingsCategory.DOWNLOADS, R.string.settings_auto_wifi_heavy, "heavy large wifi wi-fi"),
     SettingsSearchEntry(
-        SettingsCategory.DOWNLOADS,
+        SettingsCategory.STORAGE,
         R.string.settings_storage_budget_title,
         "storage budget limit",
     ),
     SettingsSearchEntry(
-        SettingsCategory.DOWNLOADS,
+        SettingsCategory.STORAGE,
         R.string.settings_retention_title,
         "retention delete old",
     ),
     SettingsSearchEntry(
-        SettingsCategory.DOWNLOADS,
+        SettingsCategory.ADVANCED,
         R.string.ui_download_engine,
-        "engine yt-dlp version", advanced = true,
+        "engine yt-dlp version",
     ),
     SettingsSearchEntry(
-        SettingsCategory.DOWNLOADS,
+        SettingsCategory.ADVANCED,
         R.string.ui_update_channel,
-        "engine nightly stable channel", advanced = true,
+        "engine nightly stable channel",
     ),
     SettingsSearchEntry(
-        SettingsCategory.DOWNLOADS,
+        SettingsCategory.ADVANCED,
         R.string.ui_check_for_engine_updates,
-        "engine update", advanced = true,
+        "engine update",
     ),
     SettingsSearchEntry(
-        SettingsCategory.DOWNLOADS,
+        SettingsCategory.ADVANCED,
         R.string.ui_update_engine_automatically,
-        "engine update automatic", advanced = true,
+        "engine update automatic",
     ),
     SettingsSearchEntry(
-        SettingsCategory.DOWNLOADS,
+        SettingsCategory.ADVANCED,
         R.string.automation_title,
-        "automation intent token tasker broadcast", advanced = true,
+        "automation intent token tasker broadcast",
     ),
     SettingsSearchEntry(
-        SettingsCategory.DOWNLOADS,
+        SettingsCategory.ADVANCED,
         R.string.ui_command_templates,
-        "template command arguments", advanced = true,
+        "template command arguments",
     ),
     SettingsSearchEntry(
-        SettingsCategory.DOWNLOADS,
+        SettingsCategory.ADVANCED,
         R.string.ui_observed_sources,
-        "observed watch playlist channel", advanced = true,
+        "observed watch playlist channel",
     ),
     SettingsSearchEntry(SettingsCategory.APPEARANCE, R.string.language, "language locale"),
     SettingsSearchEntry(SettingsCategory.APPEARANCE, R.string.ui_theme, "theme dark light"),
@@ -188,9 +196,9 @@ internal val settingsSearchEntries = listOf(
         R.string.ui_incognito_downloads,
         "incognito private",
     ),
-    SettingsSearchEntry(SettingsCategory.PRIVACY, R.string.ui_download_notifications, "notification"),
+    SettingsSearchEntry(SettingsCategory.DOWNLOADS, R.string.ui_download_notifications, "notification"),
     SettingsSearchEntry(
-        SettingsCategory.PRIVACY,
+        SettingsCategory.DOWNLOADS,
         R.string.ui_system_notification_settings,
         "notification system",
     ),
@@ -208,19 +216,19 @@ internal val settingsSearchEntries = listOf(
         R.string.app_update_channel,
         "app update channel stable beta prerelease",
     ),
-    SettingsSearchEntry(SettingsCategory.ABOUT, R.string.storage_title, "storage space"),
-    SettingsSearchEntry(SettingsCategory.ABOUT, R.string.duplicates_title, "duplicate"),
-    SettingsSearchEntry(SettingsCategory.ABOUT, R.string.ui_export_backup, "backup export"),
+    SettingsSearchEntry(SettingsCategory.STORAGE, R.string.storage_title, "storage space"),
+    SettingsSearchEntry(SettingsCategory.STORAGE, R.string.duplicates_title, "duplicate"),
+    SettingsSearchEntry(SettingsCategory.BACKUP, R.string.ui_export_backup, "backup export"),
     SettingsSearchEntry(
-        SettingsCategory.ABOUT,
+        SettingsCategory.BACKUP,
         R.string.ui_restore_backup,
         "backup restore import",
     ),
-    SettingsSearchEntry(SettingsCategory.ABOUT, R.string.ui_clear_download_history, "clear history"),
-    SettingsSearchEntry(SettingsCategory.ABOUT, R.string.ui_clear_all_task_logs, "clear logs"),
-    SettingsSearchEntry(SettingsCategory.ABOUT, R.string.ui_clear_download_archive, "clear archive"),
+    SettingsSearchEntry(SettingsCategory.STORAGE, R.string.ui_clear_download_history, "clear history"),
+    SettingsSearchEntry(SettingsCategory.STORAGE, R.string.ui_clear_all_task_logs, "clear logs"),
+    SettingsSearchEntry(SettingsCategory.STORAGE, R.string.ui_clear_download_archive, "clear archive"),
     SettingsSearchEntry(
-        SettingsCategory.ABOUT,
+        SettingsCategory.STORAGE,
         R.string.ui_clear_cache_and_finished_temporary_files,
         "clear cache temporary",
     ),

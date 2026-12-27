@@ -39,7 +39,6 @@ import com.wyzro.cassandra.R
 import com.wyzro.cassandra.core.model.AppUpdateChannel
 import com.wyzro.cassandra.core.model.UpdateErrorKind
 import com.wyzro.cassandra.core.model.UpdateInfo
-import com.wyzro.cassandra.core.util.Formatting
 import com.wyzro.cassandra.ui.SectionTitle
 import com.wyzro.cassandra.ui.SettingActions
 import com.wyzro.cassandra.ui.SettingDivider
@@ -49,7 +48,6 @@ import com.wyzro.cassandra.ui.SettingRow
 import com.wyzro.cassandra.ui.icons.filled.Description
 import com.wyzro.cassandra.ui.icons.filled.Engineering
 import com.wyzro.cassandra.ui.icons.filled.Schedule
-import com.wyzro.cassandra.ui.icons.filled.Storage
 import com.wyzro.cassandra.ui.icons.filled.SystemUpdate
 import java.io.File
 
@@ -67,7 +65,7 @@ private fun updateErrorMessage(kind: String?): String = stringResource(
 )
 
 /**
- * Stateless About section: app identity, engine/storage facts, and the
+ * Stateless About section: app identity and engine facts, and the
  * self-update controls. Update state and orchestration live in the
  * ViewModel; this only renders state and forwards intents.
  */
@@ -76,7 +74,6 @@ internal fun AboutSection(
     engineVersion: String,
     appUpdateChannel: AppUpdateChannel,
     appVersion: String,
-    availableBytes: Long,
     appUpdate: AppUpdateState,
     resumeTick: Int,
     onShowLicense: () -> Unit,
@@ -196,11 +193,6 @@ Column(
             subtitle = engineVersion.ifBlank {
                 stringResource(R.string.about_engine_unknown)
             },
-        )
-        SettingRow(
-            icon = Icons.Filled.Storage,
-            title = stringResource(R.string.ui_available_storage),
-            subtitle = Formatting.bytes(availableBytes),
         )
         SettingRow(
             icon = Icons.Filled.Settings,

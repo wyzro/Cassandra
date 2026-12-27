@@ -446,10 +446,12 @@
     <string name="detail_remove_body">Hapus entri riwayat saja, atau hapus juga file unduhannya.</string>
     <string name="detail_playlist_item">item %1$d</string>
     <string name="detail_format_value">format %1$s</string>
-    <string name="settings_downloads_sub">Folder, bawaan, antrean, engine, otomasi</string>
+    <string name="settings_downloads_sub">Bawaan, antrean, unduhan cepat, jaringan</string>
     <string name="settings_appearance_sub">Tema, bahasa, aksesibilitas</string>
-    <string name="settings_privacy_sub">Incognito, clipboard, notifikasi</string>
-    <string name="settings_about_sub">Versi, pembaruan, penyimpanan, cadangan</string>
+    <string name="settings_privacy_sub">Incognito, layar aman, riwayat, log</string>
+    <string name="settings_about_sub">Versi, pembaruan, pembuat, lisensi</string>
+    <string name="settings_storage_sub">Folder, pemakaian, batas, pembersihan</string>
+    <string name="settings_backup_sub">Ekspor dan pulihkan pengaturan</string>
     <string name="settings_search_placeholder">Cari pengaturan</string>
     <string name="settings_search_clear">Hapus pencarian</string>
     <string name="settings_no_results">Tidak ada pengaturan cocok untuk \"%1$s\".</string>

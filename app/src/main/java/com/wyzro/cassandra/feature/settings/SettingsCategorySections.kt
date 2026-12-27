@@ -90,12 +90,11 @@ import com.wyzro.cassandra.ui.StockSearchField
 import com.wyzro.cassandra.ui.icons.filled.BatteryChargingFull
 import com.wyzro.cassandra.ui.icons.filled.Bolt
 import com.wyzro.cassandra.ui.icons.filled.Checklist
+import com.wyzro.cassandra.ui.icons.filled.Archive
 import com.wyzro.cassandra.ui.icons.filled.Cookie
 import com.wyzro.cassandra.ui.icons.filled.DarkMode
 import com.wyzro.cassandra.ui.icons.filled.Download
 import com.wyzro.cassandra.ui.icons.filled.Engineering
-import com.wyzro.cassandra.ui.icons.filled.ExpandLess
-import com.wyzro.cassandra.ui.icons.filled.ExpandMore
 import com.wyzro.cassandra.ui.icons.filled.FolderOpen
 import com.wyzro.cassandra.ui.icons.filled.History
 import com.wyzro.cassandra.ui.icons.filled.Image
@@ -148,7 +147,6 @@ internal fun SettingsSearchField(
 @Composable
 internal fun SettingsCategoryList(
     onCategorySelected: (String) -> Unit,
-    onAdvancedExpandedChange: (Boolean) -> Unit,
     cookieCount: Int = 0,
     onOpenCookieProfiles: () -> Unit = {},
 ) {
@@ -163,7 +161,6 @@ internal fun SettingsCategoryList(
                     categorySubtitle(category)
                 },
                 onClick = {
-                    onAdvancedExpandedChange(false)
                     if (category == SettingsCategory.COOKIES) {
                         onOpenCookieProfiles()
                     } else {
@@ -177,9 +174,12 @@ internal fun SettingsCategoryList(
 
 private fun categoryIcon(category: SettingsCategory) = when (category) {
     SettingsCategory.DOWNLOADS -> Icons.Filled.Download
+    SettingsCategory.STORAGE -> Icons.Filled.Storage
     SettingsCategory.APPEARANCE -> Icons.Filled.Palette
     SettingsCategory.COOKIES -> Icons.Filled.Cookie
     SettingsCategory.PRIVACY -> Icons.Filled.Lock
+    SettingsCategory.ADVANCED -> Icons.Filled.Build
+    SettingsCategory.BACKUP -> Icons.Filled.Archive
     SettingsCategory.ABOUT -> Icons.Filled.Info
 }
 
@@ -188,7 +188,6 @@ internal fun SettingsSearchResults(
     searchQuery: String,
     onSearchQueryChange: (String) -> Unit,
     onCategorySelected: (String) -> Unit,
-    onAdvancedExpandedChange: (Boolean) -> Unit,
     onOpenCookieProfiles: () -> Unit,
     onOpenAdvancedDefaults: () -> Unit = {},
 ) {
@@ -208,12 +207,7 @@ internal fun SettingsSearchResults(
                 SettingRow(
                     icon = categoryIcon(entry.category),
                     title = title,
-                    subtitle = if (entry.advanced) {
-                        categoryLabel(entry.category) + " · " +
-                            stringResource(R.string.settings_advanced)
-                    } else {
-                        categoryLabel(entry.category)
-                    },
+                    subtitle = categoryLabel(entry.category),
                     onClick = {
                         onSearchQueryChange("")
                         if (entry.opensCookieProfiles) {
@@ -222,7 +216,6 @@ internal fun SettingsSearchResults(
                             onCategorySelected(entry.category.name)
                             onOpenAdvancedDefaults()
                         } else {
-                            if (entry.advanced) onAdvancedExpandedChange(true)
                             onCategorySelected(entry.category.name)
                         }
                     },
@@ -233,19 +226,11 @@ internal fun SettingsSearchResults(
 }
 
 @Composable
-internal fun SettingsDownloadsSection(
+internal fun SettingsDestinationSection(
     destination: DestinationSettings,
-    cookieProfiles: List<CookieProfileUi>,
-    templates: List<TemplateUi>,
-    resources: Resources,
-    defaultOptions: DownloadOptions,
-    onDefaultOptionsChange: (DownloadOptions) -> Unit,
-    showDefaultOptions: Boolean,
-    onShowDefaultOptionsChange: (Boolean) -> Unit,
     onDestinationTargetChange: (String) -> Unit,
     destinationLauncher: ManagedActivityResultLauncher<Uri?, Uri?>,
     actions: SettingsActions,
-    onOpenAdvancedDefaults: () -> Unit = {},
 ) {
     SectionTitle(stringResource(R.string.settings_section_destination))
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -314,7 +299,14 @@ internal fun SettingsDownloadsSection(
             },
         )
     }
-    SectionTitle(stringResource(R.string.settings_section_defaults))
+}
+
+@Composable
+internal fun SettingsAdvancedDefaultsSection(
+    defaultOptions: DownloadOptions,
+    onOpenAdvancedDefaults: () -> Unit,
+) {
+    SectionTitle(stringResource(R.string.preview_advanced))
     Column(modifier = Modifier.fillMaxWidth()) {
         SettingRow(
             icon = Icons.Filled.Terminal,
@@ -328,6 +320,22 @@ internal fun SettingsDownloadsSection(
                 .orEmpty(),
             onClick = onOpenAdvancedDefaults,
         )
+    }
+}
+
+@Composable
+internal fun SettingsDefaultsSection(
+    cookieProfiles: List<CookieProfileUi>,
+    templates: List<TemplateUi>,
+    resources: Resources,
+    defaultOptions: DownloadOptions,
+    onDefaultOptionsChange: (DownloadOptions) -> Unit,
+    showDefaultOptions: Boolean,
+    onShowDefaultOptionsChange: (Boolean) -> Unit,
+    actions: SettingsActions,
+) {
+    SectionTitle(stringResource(R.string.settings_section_defaults))
+    Column(modifier = Modifier.fillMaxWidth()) {
         SettingRow(
             icon = Icons.Filled.Download,
             title = stringResource(R.string.ui_default_download_options),
@@ -551,7 +559,7 @@ internal fun SettingsDownloadsBehaviorSection(
 }
 
 @Composable
-internal fun SettingsDownloadsNetworkSection(
+internal fun SettingsStorageLimitsSection(
     queue: QueueSettings,
     privacy: PrivacySettings,
     actions: SettingsActions,
@@ -862,33 +870,11 @@ internal fun SettingsAccessibilitySection(
 }
 
 @Composable
-internal fun SettingsPrivacySection(
-    privacy: PrivacySettings,
+internal fun SettingsNotificationsSection(
     queue: QueueSettings,
     context: Context,
     actions: SettingsActions,
 ) {
-    SectionTitle(stringResource(R.string.ui_privacy))
-    Column(modifier = Modifier.fillMaxWidth()) {
-        SettingSwitch(
-            icon = Icons.Filled.VisibilityOff,
-            title = stringResource(R.string.ui_incognito_downloads),
-            subtitle = stringResource(R.string.ui_suppress_stored_logs_thumbnails_and_finished_his),
-            checked = privacy.incognito,
-            onCheckedChange = { checked ->
-                actions.updateSettings { it.copy(incognito = checked) }
-            },
-        )
-        SettingSwitch(
-            icon = Icons.Filled.Lock,
-            title = stringResource(R.string.ui_secure_screen),
-            subtitle = stringResource(R.string.ui_block_screenshots_and_hide_cassandra_in_recent_a),
-            checked = privacy.secureScreen,
-            onCheckedChange = { checked ->
-                actions.updateSettings { it.copy(secureScreen = checked) }
-            },
-        )
-    }
     SectionTitle(stringResource(R.string.settings_section_notifications))
     Column(modifier = Modifier.fillMaxWidth()) {
         SettingSwitch(
@@ -915,6 +901,36 @@ internal fun SettingsPrivacySection(
                     )
                 }
                 runCatching { context.startActivity(intent) }
+            },
+        )
+    }
+}
+
+@Composable
+internal fun SettingsPrivacySection(
+    privacy: PrivacySettings,
+    queue: QueueSettings,
+    context: Context,
+    actions: SettingsActions,
+) {
+    SectionTitle(stringResource(R.string.ui_privacy))
+    Column(modifier = Modifier.fillMaxWidth()) {
+        SettingSwitch(
+            icon = Icons.Filled.VisibilityOff,
+            title = stringResource(R.string.ui_incognito_downloads),
+            subtitle = stringResource(R.string.ui_suppress_stored_logs_thumbnails_and_finished_his),
+            checked = privacy.incognito,
+            onCheckedChange = { checked ->
+                actions.updateSettings { it.copy(incognito = checked) }
+            },
+        )
+        SettingSwitch(
+            icon = Icons.Filled.Lock,
+            title = stringResource(R.string.ui_secure_screen),
+            subtitle = stringResource(R.string.ui_block_screenshots_and_hide_cassandra_in_recent_a),
+            checked = privacy.secureScreen,
+            onCheckedChange = { checked ->
+                actions.updateSettings { it.copy(secureScreen = checked) }
             },
         )
     }
@@ -958,31 +974,6 @@ internal fun SettingsPrivacySection(
                 actions.updateSettings {
                     it.copy(logRetentionDays = value)
                 }
-            },
-        )
-    }
-}
-
-/** Disclosure row for the settings most users never need. */
-@Composable
-internal fun SettingsAdvancedToggle(
-    advancedExpanded: Boolean,
-    onAdvancedExpandedChange: (Boolean) -> Unit,
-) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        SettingRow(
-            icon = Icons.Filled.Build,
-            title = stringResource(R.string.settings_advanced),
-            subtitle = stringResource(R.string.settings_advanced_sub),
-            onClick = { onAdvancedExpandedChange(!advancedExpanded) },
-            chevron = false,
-            trailing = {
-                Icon(
-                    if (advancedExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                    contentDescription = null,
-                    modifier = Modifier.size(24.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             },
         )
     }

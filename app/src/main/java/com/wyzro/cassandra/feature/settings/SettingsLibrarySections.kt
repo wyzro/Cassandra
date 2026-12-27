@@ -77,13 +77,13 @@ private fun EntryActions(
 }
 
 internal fun LazyListScope.settingsTemplatesSection(
-    showDownloadsAdvanced: Boolean,
+    showAdvanced: Boolean,
     templates: List<TemplateUi>,
     onEditTemplate: (String) -> Unit,
     onCreateTemplate: () -> Unit,
     actions: SettingsActions,
 ) {
-    if (!showDownloadsAdvanced) return
+    if (!showAdvanced) return
     item(key = "templates-header") {
         SectionTitle(
             stringResource(R.string.ui_command_templates),
@@ -132,13 +132,13 @@ internal fun LazyListScope.settingsTemplatesSection(
 }
 
 internal fun LazyListScope.settingsObservedSourcesSection(
-    showDownloadsAdvanced: Boolean,
+    showAdvanced: Boolean,
     observedSources: List<ObservedSourceUi>,
     onEditObservedSource: (String) -> Unit,
     onCreateObservedSource: () -> Unit,
     actions: SettingsActions,
 ) {
-    if (!showDownloadsAdvanced) return
+    if (!showAdvanced) return
     item(key = "observed-header") {
         val checkLabel = stringResource(R.string.ui_check_observed_sources_now)
         SectionTitle(
@@ -394,7 +394,6 @@ internal fun SettingsStorageSection(
 
 @Composable
 internal fun SettingsBackupSection(
-    onClearAction: (ClearAction) -> Unit,
     backupExportLauncher: ManagedActivityResultLauncher<String, Uri?>,
     backupImportLauncher: ManagedActivityResultLauncher<Array<String>, Uri?>,
     actions: SettingsActions,
@@ -421,6 +420,12 @@ internal fun SettingsBackupSection(
             },
         )
     }
+}
+
+@Composable
+internal fun SettingsCleanupSection(
+    onClearAction: (ClearAction) -> Unit,
+) {
     SectionTitle(stringResource(R.string.settings_section_cleanup))
     Column(modifier = Modifier.fillMaxWidth()) {
         SettingRow(

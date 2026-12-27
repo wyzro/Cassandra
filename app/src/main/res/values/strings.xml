@@ -446,10 +446,12 @@
     <string name="detail_remove_body">Remove the history entry only, or delete the downloaded file too.</string>
     <string name="detail_playlist_item">item %1$d</string>
     <string name="detail_format_value">format %1$s</string>
-    <string name="settings_downloads_sub">Folder, defaults, queue, engine, automation</string>
+    <string name="settings_downloads_sub">Defaults, queue, quick download, network</string>
     <string name="settings_appearance_sub">Theme, language, accessibility</string>
-    <string name="settings_privacy_sub">Incognito, clipboard, notifications</string>
-    <string name="settings_about_sub">Version, updates, storage, backup</string>
+    <string name="settings_privacy_sub">Incognito, secure screen, history, logs</string>
+    <string name="settings_about_sub">Version, updates, creator, license</string>
+    <string name="settings_storage_sub">Folders, usage, budget, cleanup</string>
+    <string name="settings_backup_sub">Export and restore your settings</string>
     <string name="settings_search_placeholder">Search settings</string>
     <string name="settings_search_clear">Clear search</string>
     <string name="settings_no_results">No settings match \"%1$s\".</string>

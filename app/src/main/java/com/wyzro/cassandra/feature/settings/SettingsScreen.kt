@@ -171,11 +171,8 @@ fun SettingsScreen(
     var selectedCategoryName by selectedCategoryNameState
     val searchQueryState = rememberSaveable { mutableStateOf("") }
     var searchQuery by searchQueryState
-    val advancedExpandedState = rememberSaveable { mutableStateOf(false) }
-    var advancedExpanded by advancedExpandedState
     val selectedCategory = SettingsCategory.entries.firstOrNull { it.name == selectedCategoryName }
-    val showDownloadsAdvanced =
-        selectedCategory == SettingsCategory.DOWNLOADS && advancedExpanded
+    val showAdvanced = selectedCategory == SettingsCategory.ADVANCED
     BackHandler(enabled = showAdvancedDefaults) { showAdvancedDefaults = false }
     BackHandler(enabled = selectedCategory != null && !showAdvancedDefaults) {
         selectedCategoryName = null
@@ -193,10 +190,6 @@ fun SettingsScreen(
         runCatching {
             context.packageManager.getPackageInfo(context.packageName, 0).versionName
         }.getOrNull().orEmpty()
-    }
-    val availableBytes = remember(context) {
-        val directory = context.getExternalFilesDir(null) ?: context.filesDir
-        directory.usableSpace
     }
 
     val normalizedQuery = searchQuery.trim().lowercase()
@@ -366,7 +359,6 @@ fun SettingsScreen(
             if (selectedCategory == null && normalizedQuery.isBlank()) item {
                 SettingsCategoryList(
                     onCategorySelected = { selectedCategoryName = it },
-                    onAdvancedExpandedChange = { advancedExpanded = it },
                     cookieCount = cookieProfiles.size,
                     onOpenCookieProfiles = onOpenCookieProfiles,
                 )
@@ -377,7 +369,6 @@ fun SettingsScreen(
                     searchQuery = searchQuery,
                     onSearchQueryChange = { searchQuery = it },
                     onCategorySelected = { selectedCategoryName = it },
-                    onAdvancedExpandedChange = { advancedExpanded = it },
                     onOpenCookieProfiles = onOpenCookieProfiles,
                     onOpenAdvancedDefaults = {
                         showAdvancedDefaults = true
@@ -386,8 +377,7 @@ fun SettingsScreen(
             }
 
             if (selectedCategory == SettingsCategory.DOWNLOADS) item {
-                SettingsDownloadsSection(
-                    destination = settings.destination,
+                SettingsDefaultsSection(
                     cookieProfiles = cookieProfiles,
                     templates = templates,
                     resources = resources,
@@ -395,12 +385,7 @@ fun SettingsScreen(
                     onDefaultOptionsChange = { defaultOptions = it },
                     showDefaultOptions = showDefaultOptions,
                     onShowDefaultOptionsChange = { showDefaultOptions = it },
-                    onDestinationTargetChange = { destinationTarget = it },
-                    destinationLauncher = destinationLauncher,
                     actions = actions,
-                    onOpenAdvancedDefaults = {
-                        showAdvancedDefaults = true
-                    },
                 )
             }
 
@@ -413,10 +398,42 @@ fun SettingsScreen(
             }
 
             if (selectedCategory == SettingsCategory.DOWNLOADS) item {
-                SettingsDownloadsNetworkSection(
+                SettingsNotificationsSection(
+                    queue = settings.queue,
+                    context = context,
+                    actions = actions,
+                )
+            }
+
+            if (selectedCategory == SettingsCategory.STORAGE) item {
+                SettingsDestinationSection(
+                    destination = settings.destination,
+                    onDestinationTargetChange = { destinationTarget = it },
+                    destinationLauncher = destinationLauncher,
+                    actions = actions,
+                )
+            }
+
+            if (selectedCategory == SettingsCategory.STORAGE) item {
+                SettingsStorageLimitsSection(
                     queue = settings.queue,
                     privacy = settings.privacy,
                     actions = actions,
+                )
+            }
+
+            if (selectedCategory == SettingsCategory.STORAGE) item {
+                SettingsStorageSection(
+                    storageBudgetGb = settings.storageBudgetGb,
+                    insightsFlow = viewModel.storageInsights,
+                    onShowDeleteDuplicates = { showDeleteDuplicates = true },
+                    actions = actions,
+                )
+            }
+
+            if (selectedCategory == SettingsCategory.STORAGE) item {
+                SettingsCleanupSection(
+                    onClearAction = { clearActionName = it.name },
                 )
             }
 
@@ -445,14 +462,16 @@ fun SettingsScreen(
                 )
             }
 
-            if (selectedCategory == SettingsCategory.DOWNLOADS) item {
-                SettingsAdvancedToggle(
-                    advancedExpanded = advancedExpanded,
-                    onAdvancedExpandedChange = { advancedExpanded = it },
+            if (selectedCategory == SettingsCategory.ADVANCED) item {
+                SettingsAdvancedDefaultsSection(
+                    defaultOptions = defaultOptions,
+                    onOpenAdvancedDefaults = {
+                        showAdvancedDefaults = true
+                    },
                 )
             }
 
-            if (showDownloadsAdvanced) item {
+            if (showAdvanced) item {
                 SettingsEngineSection(
                     engine = settings.engine,
                     engineState = engineState,
@@ -460,7 +479,7 @@ fun SettingsScreen(
                 )
             }
 
-            if (showDownloadsAdvanced) item {
+            if (showAdvanced) item {
                 SettingsAutomationSection(
                     general = settings.general,
                     actions = actions,
@@ -468,14 +487,14 @@ fun SettingsScreen(
             }
 
             settingsTemplatesSection(
-                showDownloadsAdvanced = showDownloadsAdvanced,
+                showAdvanced = showAdvanced,
                 templates = templates,
                 onEditTemplate = { templateEditorId = it },
                 onCreateTemplate = { creatingTemplate = true },
                 actions = actions,
             )
             settingsObservedSourcesSection(
-                showDownloadsAdvanced = showDownloadsAdvanced,
+                showAdvanced = showAdvanced,
                 observedSources = observedSources,
                 onEditObservedSource = { observedEditorId = it },
                 onCreateObservedSource = { creatingObserved = true },
@@ -486,7 +505,6 @@ fun SettingsScreen(
                     engineVersion = settings.engineVersion,
                     appUpdateChannel = settings.appUpdateChannel,
                     appVersion = appVersion,
-                    availableBytes = availableBytes,
                     appUpdate = appUpdate,
                     resumeTick = resumeTick,
                     onShowLicense = { showLicense = true },
@@ -507,18 +525,8 @@ fun SettingsScreen(
                 )
             }
 
-            if (selectedCategory == SettingsCategory.ABOUT) item {
-                SettingsStorageSection(
-                    storageBudgetGb = settings.storageBudgetGb,
-                    insightsFlow = viewModel.storageInsights,
-                    onShowDeleteDuplicates = { showDeleteDuplicates = true },
-                    actions = actions,
-                )
-            }
-
-            if (selectedCategory == SettingsCategory.ABOUT) item {
+            if (selectedCategory == SettingsCategory.BACKUP) item {
                 SettingsBackupSection(
-                    onClearAction = { clearActionName = it.name },
                     backupExportLauncher = backupExportLauncher,
                     backupImportLauncher = backupImportLauncher,
                     actions = actions,
