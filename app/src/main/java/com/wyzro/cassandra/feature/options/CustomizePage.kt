@@ -855,8 +855,8 @@ private fun CustomizeChipButton(
         badge = {
             if (activeCount > 0) {
                 Badge(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                 ) {
                     Text(activeCount.toString())
                 }

@@ -518,8 +518,8 @@ internal fun CustomizeRow(
                     if (defaultsActiveCount > 0) {
                         Spacer(Modifier.width(8.dp))
                         Badge(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                         ) {
                             Text(
                                 stringResource(

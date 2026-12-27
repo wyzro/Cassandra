@@ -8,12 +8,6 @@ import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.ManagedActivityResultLauncher
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -26,11 +20,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Build
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
@@ -43,7 +34,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -57,23 +47,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -121,7 +102,6 @@ import com.wyzro.cassandra.ui.icons.filled.Download
 import com.wyzro.cassandra.ui.icons.filled.Engineering
 import com.wyzro.cassandra.ui.icons.filled.FolderOpen
 import com.wyzro.cassandra.ui.icons.filled.History
-import com.wyzro.cassandra.ui.icons.filled.Image
 import com.wyzro.cassandra.ui.icons.filled.Language
 import com.wyzro.cassandra.ui.icons.filled.Link
 import com.wyzro.cassandra.ui.icons.filled.Movie
@@ -137,9 +117,7 @@ import com.wyzro.cassandra.ui.icons.filled.Visibility
 import com.wyzro.cassandra.ui.icons.filled.VisibilityOff
 import com.wyzro.cassandra.ui.icons.filled.WarningAmber
 import com.wyzro.cassandra.ui.icons.filled.Wifi
-import com.wyzro.cassandra.ui.icons.filled.Circle
 import com.wyzro.cassandra.ui.theme.ThemePreset
-import com.wyzro.cassandra.ui.icons.filled.Circle
 import com.wyzro.cassandra.ui.theme.ThemePresets
 import com.wyzro.cassandra.ui.theme.cassandraColorScheme
 import com.wyzro.cassandra.ui.theme.resolveThemePreset
@@ -648,10 +626,7 @@ internal fun SettingsAppearanceSection(
     val systemLabel = stringResource(R.string.language_system)
     val englishLabel = stringResource(R.string.language_english)
     val indonesianLabel = stringResource(R.string.language_indonesian)
-    // One rhythm for the page: the preview, then each titled group.
     Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
-        AppearancePreview()
-
         Column(modifier = Modifier.fillMaxWidth()) {
             PaletteSelector(
                 appearance = appearance,
@@ -734,88 +709,11 @@ private fun themeModeLabel(mode: ThemeMode): String = stringResource(
     },
 )
 
-/**
- * Large media preview in the selected theme: artwork, title and
- * creator, a size and duration badge, and download progress, all in
- * live theme roles so every palette can be judged at a glance.
- */
+/** Small circular swatch split into primary, secondary, and tertiary arcs. */
 @Composable
-private fun AppearancePreview() {
-    val scheme = MaterialTheme.colorScheme
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .clearAndSetSemantics { },
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(21f / 9f)
-                .clip(MaterialTheme.shapes.large),
-        ) {
-            Image(
-                painter = painterResource(R.drawable.appearance_preview),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.matchParentSize(),
-            )
-        }
-        Column(
-            modifier = Modifier.padding(top = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Text(
-                "Summer Music",
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(8.dp))
-            LinearProgressIndicator(
-                progress = { 0.62f },
-                modifier = Modifier.fillMaxWidth().height(6.dp),
-                gapSize = 0.dp,
-                drawStopIndicator = {},
-            )
-            Spacer(Modifier.height(8.dp))
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Button(onClick = {}) {
-                    Text(stringResource(R.string.download_action))
-                }
-                FilledTonalButton(onClick = {}) {
-                    Text(stringResource(R.string.preview_change))
-                }
-            }
-        }
-    }
-}
-
-/** Circular swatch split into primary, secondary, and tertiary arcs. */
-@Composable
-private fun PaletteSwatch(
-    colors: List<Color>,
-    background: Color,
-    selected: Boolean,
-    dimmed: Boolean,
-    showWallpaperIcon: Boolean = false,
-) {
-    val scheme = MaterialTheme.colorScheme
+private fun PaletteSwatch(colors: List<Color>, background: Color) {
     Box(
-        modifier = Modifier
-            .size(52.dp)
-            .alpha(if (dimmed) 0.38f else 1f)
-            .then(
-                if (selected) {
-                    Modifier.border(2.dp, scheme.primary, CircleShape)
-                } else {
-                    Modifier
-                },
-            )
-            .padding(4.dp),
+        modifier = Modifier.size(24.dp),
         contentAlignment = Alignment.Center,
     ) {
         Canvas(modifier = Modifier.matchParentSize()) {
@@ -836,20 +734,6 @@ private fun PaletteSwatch(
                 radius = size.minDimension * 0.30f,
             )
         }
-        when {
-            selected -> Icon(
-                Icons.Filled.Check,
-                contentDescription = null,
-                tint = scheme.onSurface,
-                modifier = Modifier.size(20.dp),
-            )
-            showWallpaperIcon -> Icon(
-                Icons.Filled.Image,
-                contentDescription = null,
-                tint = scheme.onSurfaceVariant,
-                modifier = Modifier.size(18.dp),
-            )
-        }
     }
 }
 
@@ -859,8 +743,8 @@ private data class PaletteOption(
 )
 
 /**
- * One row of palette circles. The selected name is shown once in the
- * header, so the row itself carries no labels or cards.
+ * Palette as a standard settings dropdown: the selected name and a
+ * small three-color swatch on the row, every option in the menu.
  */
 @Composable
 private fun PaletteSelector(
@@ -877,104 +761,59 @@ private fun PaletteSelector(
         ThemeMode.LIGHT -> false
         else -> true
     }
-    val options = listOf(PaletteOption(R.string.ui_dynamic_color, null)) +
-        ThemePresets.map { PaletteOption(it.nameRes, it) }
-    val selectedIndex = if (usingDynamicColor) {
-        0
+    val options = buildList {
+        if (dynamicAvailable) add(PaletteOption(R.string.ui_dynamic_color, null))
+        addAll(ThemePresets.map { PaletteOption(it.nameRes, it) })
+    }
+    val selected = if (usingDynamicColor) {
+        options.first()
     } else {
-        options.indexOfFirst { it.preset == selectedPreset }.coerceAtLeast(0)
+        options.first { it.preset == selectedPreset }
     }
-    val scrollState = rememberScrollState()
-    val density = LocalDensity.current
-    LaunchedEffect(Unit) {
-        // Start with the selected circle in view, without animating.
-        val itemPx = with(density) { 68.dp.roundToPx() }
-        scrollState.scrollTo((selectedIndex * itemPx - itemPx).coerceAtLeast(0))
-    }
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                stringResource(R.string.appearance_accent),
-                style = MaterialTheme.typography.titleSmall,
-                modifier = Modifier.weight(1f),
-            )
-            Text(
-                stringResource(options[selectedIndex].nameRes),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+    val context = LocalContext.current
+
+    @Composable
+    fun optionSwatch(option: PaletteOption) {
+        val preset = option.preset
+        val optionScheme = when {
+            preset != null -> cassandraColorScheme(preset, darkTheme = darkTheme)
+            darkTheme -> androidx.compose.material3.dynamicDarkColorScheme(context)
+            else -> androidx.compose.material3.dynamicLightColorScheme(context)
         }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(scrollState)
-                .selectableGroup()
-                .padding(horizontal = 16.dp, vertical = 2.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            options.forEach { option ->
+        PaletteSwatch(
+            colors = listOf(
+                optionScheme.primary,
+                optionScheme.secondary,
+                optionScheme.tertiary,
+            ),
+            background = optionScheme.background,
+        )
+    }
+
+    Column {
+        SettingDropdown(
+            title = stringResource(R.string.appearance_accent),
+            value = selected,
+            options = options,
+            optionLabel = { option -> stringResource(option.nameRes) },
+            onValueChange = { option ->
                 val preset = option.preset
-                val selected = if (preset == null) {
-                    usingDynamicColor
+                if (preset == null) {
+                    onSelectWallpaper()
                 } else {
-                    !usingDynamicColor && preset == selectedPreset
+                    onSelectPreset(preset)
                 }
-                val enabled = preset != null || dynamicAvailable
-                val name = stringResource(option.nameRes)
-                val context = LocalContext.current
-                val optionScheme = if (preset != null) {
-                    cassandraColorScheme(preset, darkTheme = darkTheme)
-                } else if (dynamicAvailable) {
-                    if (darkTheme) {
-                        androidx.compose.material3
-                            .dynamicDarkColorScheme(context)
-                    } else {
-                        androidx.compose.material3
-                            .dynamicLightColorScheme(context)
-                    }
-                } else {
-                    MaterialTheme.colorScheme
-                }
+            },
+            leading = {
                 Box(
-                    modifier = Modifier
-                        .size(52.dp)
-                        .clip(CircleShape)
-                        .semantics { contentDescription = name }
-                        .selectable(
-                            selected = selected,
-                            enabled = enabled,
-                            role = Role.RadioButton,
-                        ) {
-                            if (preset == null) {
-                                onSelectWallpaper()
-                            } else {
-                                onSelectPreset(preset)
-                            }
-                        },
+                    modifier = Modifier.size(40.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    PaletteSwatch(
-                        colors = listOf(
-                            optionScheme.primary,
-                            optionScheme.secondary,
-                            optionScheme.tertiary,
-                        ),
-                        background = optionScheme.background,
-                        selected = selected,
-                        dimmed = !enabled,
-                        showWallpaperIcon = preset == null,
-                    )
+                    optionSwatch(selected)
                 }
-            }
-        }
+            },
+            optionLeading = { option -> optionSwatch(option) },
+        )
         if (!dynamicAvailable) {
             Text(
                 stringResource(
@@ -1186,23 +1025,6 @@ internal fun SettingsEngineSection(
                     CircularProgressIndicator(
                         modifier = Modifier.size(18.dp),
                         strokeWidth = 2.dp,
-                    )
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .size(10.dp)
-                            .clip(CircleShape)
-                            .background(
-                                when (engineState) {
-                                    EngineState.READY ->
-                                        MaterialTheme.colorScheme.primary
-                                    EngineState.FAILED,
-                                    EngineState.UPDATE_STUCK,
-                                    -> MaterialTheme.colorScheme.error
-                                    else ->
-                                        MaterialTheme.colorScheme.outline
-                                },
-                            ),
                     )
                 }
             },

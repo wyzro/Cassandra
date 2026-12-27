@@ -127,7 +127,6 @@
     <string name="storage_partial">Sebagian</string>
     <string name="storage_total">Total</string>
     <string name="storage_empty">Belum ada unduhan</string>
-    <string name="storage_of_budget">dari batas</string>
     <plurals name="storage_unknown_sizes">
         <item quantity="one">1 unduhan antre belum diketahui ukurannya dan tidak dihitung dalam perkiraan.</item>
         <item quantity="other">%1$d unduhan antre belum diketahui ukurannya dan tidak dihitung dalam perkiraan.</item>

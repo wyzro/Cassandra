@@ -1,9 +1,6 @@
 package com.wyzro.cassandra.feature.cookies
 
 import androidx.compose.foundation.clickable
-import androidx.compose.ui.draw.clip
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -65,7 +62,6 @@ import com.wyzro.cassandra.core.model.CookieProfileUi
 import com.wyzro.cassandra.core.util.Formatting
 import com.wyzro.cassandra.core.util.Urls
 import com.wyzro.cassandra.ui.OptionTextField
-import com.wyzro.cassandra.ui.StatusChip
 import com.wyzro.cassandra.ui.StockSearchField
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -198,26 +194,6 @@ internal fun CookieProfileRow(
     ) {
         Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                // Site initial in a tonal circle: identity at a glance
-                // without fetching a favicon over the network.
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .background(
-                            MaterialTheme.colorScheme.secondaryContainer,
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        profile.siteKey.removePrefix("www.")
-                            .firstOrNull()?.uppercase() ?: "?",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme
-                            .onSecondaryContainer,
-                    )
-                }
-                Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         profile.label,
@@ -234,15 +210,14 @@ internal fun CookieProfileRow(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                StatusChip(
-                    text = profile.status
-                        .replace('-', ' ')
-                        .replaceFirstChar { it.uppercase() },
-                )
             }
             Spacer(Modifier.height(12.dp))
             Text(
                 buildList {
+                    add(
+                        profile.status.replace('-', ' ')
+                            .replaceFirstChar { it.uppercase() },
+                    )
                     add("${profile.cookieCount} cookies")
                     add(profile.captureMode.replaceFirstChar { it.uppercase() })
                     if (profile.earliestExpiryMillis > 0) {

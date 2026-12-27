@@ -511,7 +511,7 @@ internal fun LazyListScope.searchResultsSection(
                     {
                         MediaThumbnail(
                             url = entry.thumbnailUrl,
-                            contentDescription = entry.title,
+                            contentDescription = null,
                             modifier = Modifier.size(
                                 width = 96.dp,
                                 height = 56.dp,

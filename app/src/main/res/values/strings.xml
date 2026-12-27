@@ -127,7 +127,6 @@
     <string name="storage_partial">Partial</string>
     <string name="storage_total">Total</string>
     <string name="storage_empty">Nothing downloaded yet</string>
-    <string name="storage_of_budget">of budget</string>
     <plurals name="storage_unknown_sizes">
         <item quantity="one">1 queued download has no known size yet and is not counted in the estimate.</item>
         <item quantity="other">%1$d queued downloads have no known size yet and are not counted in the estimate.</item>

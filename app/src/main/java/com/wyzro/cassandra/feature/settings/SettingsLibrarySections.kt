@@ -2,15 +2,10 @@ package com.wyzro.cassandra.feature.settings
 
 import android.net.Uri
 import androidx.activity.compose.ManagedActivityResultLauncher
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -18,7 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Refresh
@@ -33,21 +27,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.stringResource
@@ -60,12 +45,10 @@ import com.wyzro.cassandra.core.model.TemplateUi
 import com.wyzro.cassandra.core.util.Formatting
 import com.wyzro.cassandra.ui.EmptyState
 import com.wyzro.cassandra.ui.FeatureInfoRow
-import com.wyzro.cassandra.ui.LocalReduceMotion
 import com.wyzro.cassandra.ui.SectionTitle
 import com.wyzro.cassandra.ui.SettingDivider
 import com.wyzro.cassandra.ui.SettingListRow
 import com.wyzro.cassandra.ui.SettingRow
-import com.wyzro.cassandra.ui.StatusChip
 import com.wyzro.cassandra.ui.icons.filled.Archive
 import com.wyzro.cassandra.ui.icons.filled.CleaningServices
 import com.wyzro.cassandra.ui.icons.filled.ContentCopy
@@ -73,6 +56,7 @@ import com.wyzro.cassandra.ui.icons.filled.FileDownload
 import com.wyzro.cassandra.ui.icons.filled.FileUpload
 import com.wyzro.cassandra.ui.icons.filled.History
 import com.wyzro.cassandra.ui.icons.filled.Schedule
+import com.wyzro.cassandra.ui.icons.filled.Storage
 import com.wyzro.cassandra.ui.icons.filled.Terminal
 
 /** 40dp tonal icon button that carries a section header's single action. */
@@ -252,11 +236,9 @@ private fun ObservedSourceEntry(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                StatusChip(
-                    text = if (source.enabled) "Enabled" else "Paused",
-                )
                 Text(
                     buildList {
+                        add(if (source.enabled) "Enabled" else "Paused")
                         add("every ${source.intervalMinutes / 60} hours")
                         if (source.wifiOnly) add("Wi-Fi only")
                         if (source.chargingOnly) add("charging only")
@@ -286,6 +268,23 @@ private fun ObservedSourceEntry(
     }
 }
 
+/** One storage breakdown line: label and value, aligned under the total. */
+@Composable
+private fun StorageStatRow(label: String, value: String) {
+    SettingListRow(
+        title = label,
+        leading = { Box(Modifier.size(40.dp)) },
+        trailing = {
+            Text(
+                value,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+            )
+        },
+    )
+}
+
 @Composable
 internal fun SettingsStorageSection(
     storageBudgetGb: Int,
@@ -306,67 +305,102 @@ internal fun SettingsStorageSection(
     var showMissingConfirm by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
         SectionTitle(stringResource(R.string.storage_usage))
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
             val kept = (downloaded - reclaimable).coerceAtLeast(0)
             val total = downloaded + partial + queueEstimate
-            StorageDonut(
-                kept = kept,
-                reclaimable = reclaimable,
-                partial = partial,
-                queueEstimate = queueEstimate,
-                duplicateCount = duplicateGroups.size,
-                budgetBytes = if (storageBudgetGb > 0) {
-                    storageBudgetGb * 1024L * 1024L * 1024L
+            SettingRow(
+                icon = Icons.Filled.Storage,
+                title = stringResource(R.string.storage_total),
+                subtitle = if (total == 0L) {
+                    stringResource(R.string.storage_empty)
                 } else {
-                    0L
+                    ""
                 },
+                value = if (total == 0L) "0 B" else Formatting.bytes(total),
+                chevron = false,
             )
-            if (insights.queuedUnknownCount > 0) {
-                Text(
-                    androidx.compose.ui.res.pluralStringResource(
-                        R.plurals.storage_unknown_sizes,
-                        insights.queuedUnknownCount,
-                        insights.queuedUnknownCount,
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+            if (kept > 0) {
+                StorageStatRow(
+                    stringResource(R.string.storage_kept),
+                    Formatting.bytes(kept),
                 )
             }
-            if (insights.missingIds.isNotEmpty()) {
-                Text(
-                    androidx.compose.ui.res.pluralStringResource(
-                        R.plurals.storage_missing_files,
-                        insights.missingIds.size,
-                        insights.missingIds.size,
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
+            if (reclaimable > 0) {
+                StorageStatRow(
+                    stringResource(R.string.storage_reclaim) +
+                        if (duplicateGroups.isNotEmpty()) {
+                            " · " + duplicateGroups.size + " " +
+                                stringResource(R.string.storage_groups)
+                        } else {
+                            ""
+                        },
+                    Formatting.bytes(reclaimable),
                 )
-                FilledTonalButton(
-                    onClick = { showMissingConfirm = true },
-                ) {
+            }
+            if (partial > 0) {
+                StorageStatRow(
+                    stringResource(R.string.storage_partial),
+                    Formatting.bytes(partial),
+                )
+            }
+            if (queueEstimate > 0) {
+                StorageStatRow(
+                    stringResource(R.string.storage_queue_estimate),
+                    "~" + Formatting.bytes(queueEstimate),
+                )
+            }
+        }
+        if (
+            insights.queuedUnknownCount > 0 ||
+            insights.missingIds.isNotEmpty() ||
+            storageBudgetGb > 0
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                if (insights.queuedUnknownCount > 0) {
                     Text(
-                        stringResource(
-                            R.string.storage_remove_missing_history,
+                        androidx.compose.ui.res.pluralStringResource(
+                            R.plurals.storage_unknown_sizes,
+                            insights.queuedUnknownCount,
+                            insights.queuedUnknownCount,
                         ),
-                        maxLines = 1,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-            }
-            if (storageBudgetGb > 0) {
-                val budgetBytes = storageBudgetGb * 1024L * 1024L * 1024L
-                val usedBytes = downloaded + partial + queueEstimate
-                val fraction = (usedBytes.toFloat() / budgetBytes.toFloat()).coerceIn(0f, 1f)
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                if (insights.missingIds.isNotEmpty()) {
+                    Text(
+                        androidx.compose.ui.res.pluralStringResource(
+                            R.plurals.storage_missing_files,
+                            insights.missingIds.size,
+                            insights.missingIds.size,
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                    FilledTonalButton(
+                        onClick = { showMissingConfirm = true },
                     ) {
+                        Text(
+                            stringResource(
+                                R.string.storage_remove_missing_history,
+                            ),
+                            maxLines = 1,
+                        )
+                    }
+                }
+                if (storageBudgetGb > 0) {
+                    val budgetBytes =
+                        storageBudgetGb * 1024L * 1024L * 1024L
+                    val usedBytes = downloaded + partial + queueEstimate
+                    val fraction = (
+                        usedBytes.toFloat() / budgetBytes.toFloat()
+                        ).coerceIn(0f, 1f)
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
                             stringResource(
                                 R.string.storage_budget_value,
@@ -376,23 +410,23 @@ internal fun SettingsStorageSection(
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                    }
-                    if (usedBytes > budgetBytes) {
-                        Text(
-                            stringResource(
-                                R.string.storage_budget_over,
-                                Formatting.bytes(usedBytes - budgetBytes),
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
+                        if (usedBytes > budgetBytes) {
+                            Text(
+                                stringResource(
+                                    R.string.storage_budget_over,
+                                    Formatting.bytes(usedBytes - budgetBytes),
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                        LinearProgressIndicator(
+                            progress = { fraction },
+                            modifier = Modifier.fillMaxWidth().height(8.dp),
+                            gapSize = 0.dp,
+                            drawStopIndicator = {},
                         )
                     }
-                    LinearProgressIndicator(
-                        progress = { fraction },
-                        modifier = Modifier.fillMaxWidth().height(8.dp),
-                        gapSize = 0.dp,
-                        drawStopIndicator = {},
-                    )
                 }
             }
         }
@@ -541,189 +575,6 @@ internal fun SettingsStorageSection(
 }
 
 
-
-/**
- * Storage ring: kept, reclaimable, partial, and queue estimate as
- * restrained theme segments around the total, or the budget share
- * when a budget is set. The legend carries the same numbers as text.
- */
-@Composable
-private fun StorageDonut(
-    kept: Long,
-    reclaimable: Long,
-    partial: Long,
-    queueEstimate: Long,
-    duplicateCount: Int,
-    budgetBytes: Long,
-) {
-    val scheme = MaterialTheme.colorScheme
-    val total = kept + reclaimable + partial + queueEstimate
-    val reduceMotion = LocalReduceMotion.current
-    val sweepState = remember { Animatable(0f) }
-    LaunchedEffect(total, reduceMotion) {
-        if (reduceMotion) {
-            sweepState.snapTo(1f)
-        } else {
-            sweepState.snapTo(0f)
-            sweepState.animateTo(1f, tween(600))
-        }
-    }
-    val sweep = sweepState.value
-    val segments = listOf(
-        Triple(kept, scheme.primary, stringResource(R.string.storage_kept)),
-        Triple(
-            reclaimable,
-            scheme.tertiary,
-            stringResource(R.string.storage_reclaim),
-        ),
-        Triple(
-            partial,
-            scheme.secondary,
-            stringResource(R.string.storage_partial),
-        ),
-        Triple(
-            queueEstimate,
-            scheme.outline,
-            stringResource(R.string.storage_queue_estimate),
-        ),
-    )
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(128.dp)
-                .clearAndSetSemantics { },
-            contentAlignment = Alignment.Center,
-        ) {
-            Canvas(
-                modifier = Modifier
-                    .matchParentSize()
-                    .clearAndSetSemantics { },
-            ) {
-                val stroke = 14.dp.toPx()
-                val inset = stroke / 2f
-                val arcSize = Size(
-                    size.width - stroke,
-                    size.height - stroke,
-                )
-                drawArc(
-                    color = scheme.surfaceContainerHighest,
-                    startAngle = 0f,
-                    sweepAngle = 360f,
-                    useCenter = false,
-                    topLeft = Offset(inset, inset),
-                    size = arcSize,
-                    style = Stroke(width = stroke),
-                )
-                if (total > 0) {
-                    var startAngle = -90f
-                    segments.forEach { (bytes, color, _) ->
-                        if (bytes <= 0) return@forEach
-                        val segmentSweep =
-                            360f * (bytes.toFloat() / total.toFloat()) * sweep
-                        drawArc(
-                            color = color,
-                            startAngle = startAngle,
-                            sweepAngle = segmentSweep,
-                            useCenter = false,
-                            topLeft = Offset(inset, inset),
-                            size = arcSize,
-                            style = Stroke(
-                                width = stroke,
-                                cap = StrokeCap.Butt,
-                            ),
-                        )
-                        startAngle +=
-                            360f * (bytes.toFloat() / total.toFloat())
-                    }
-                }
-            }
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    if (total == 0L) {
-                        "0 B"
-                    } else {
-                        Formatting.bytes(total)
-                    },
-                    style = MaterialTheme.typography.titleLarge,
-                )
-                Text(
-                    if (budgetBytes > 0 && total > 0) {
-                        val percent = total.toFloat() / budgetBytes.toFloat()
-                        val percentText =
-                            if (percent > 0f && percent < 0.01f) {
-                                "<1%"
-                            } else {
-                                "${kotlin.math.round(percent * 100).toInt()}%"
-                            }
-                        percentText + " " +
-                            stringResource(R.string.storage_of_budget)
-                    } else {
-                        stringResource(R.string.storage_total)
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = scheme.onSurfaceVariant,
-                )
-            }
-        }
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            if (total == 0L) {
-                Text(
-                    stringResource(R.string.storage_empty),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = scheme.onSurfaceVariant,
-                )
-            }
-            segments.forEachIndexed { index, (bytes, color, label) ->
-                if (bytes <= 0) return@forEachIndexed
-                StorageLegend(
-                    color = color,
-                    label = if (index == 1 && duplicateCount > 0) {
-                        label + " · " + duplicateCount + " " +
-                            stringResource(R.string.storage_groups)
-                    } else {
-                        label
-                    },
-                    value = when {
-                        bytes == 0L -> "0 B"
-                        index == 3 -> "~" + Formatting.bytes(bytes)
-                        else -> Formatting.bytes(bytes)
-                    },
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun StorageLegend(color: Color, label: String, value: String) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Box(
-            modifier = Modifier.size(10.dp).clip(CircleShape).background(color),
-        )
-        Text(
-            label,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 2,
-            modifier = Modifier.weight(1f),
-        )
-        Text(
-            value,
-            style = MaterialTheme.typography.labelLarge,
-        )
-    }
-}
 
 @Composable
 internal fun SettingsBackupSection(

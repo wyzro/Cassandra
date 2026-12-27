@@ -566,7 +566,10 @@ internal fun HomeTopBar(
                     BadgedBox(
                         badge = {
                             if (activeCount > 0) {
-                                Badge(containerColor = MaterialTheme.colorScheme.tertiary, contentColor = MaterialTheme.colorScheme.onTertiary) {
+                                Badge(
+                                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                ) {
                                     Text(activeCount.coerceAtMost(99).toString())
                                 }
                             }
@@ -1238,7 +1241,7 @@ internal fun HomePreviewSheet(
                     if (entry.thumbnailUrl.isNotBlank()) {
                         MediaThumbnail(
                             url = entry.thumbnailUrl,
-                            contentDescription = entry.title,
+                            contentDescription = null,
                             modifier = Modifier.size(width = 128.dp, height = 76.dp),
                         )
                         Spacer(Modifier.width(14.dp))
