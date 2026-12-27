@@ -22,7 +22,6 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
@@ -43,7 +42,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -64,14 +62,11 @@ import com.wyzro.cassandra.ui.EmptyState
 import com.wyzro.cassandra.ui.FeatureInfoRow
 import com.wyzro.cassandra.ui.LocalReduceMotion
 import com.wyzro.cassandra.ui.SectionTitle
-import com.wyzro.cassandra.ui.SettingActions
 import com.wyzro.cassandra.ui.SettingDivider
 import com.wyzro.cassandra.ui.SettingListRow
 import com.wyzro.cassandra.ui.SettingRow
 import com.wyzro.cassandra.ui.StatusChip
 import com.wyzro.cassandra.ui.icons.filled.Archive
-import com.wyzro.cassandra.ui.icons.filled.Link
-import com.wyzro.cassandra.ui.icons.filled.Checklist
 import com.wyzro.cassandra.ui.icons.filled.CleaningServices
 import com.wyzro.cassandra.ui.icons.filled.ContentCopy
 import com.wyzro.cassandra.ui.icons.filled.FileDownload
@@ -309,121 +304,95 @@ internal fun SettingsStorageSection(
     val retention = insights.retentionCandidates
     var showRetentionConfirm by remember { mutableStateOf(false) }
     var showMissingConfirm by remember { mutableStateOf(false) }
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
         SectionTitle(stringResource(R.string.storage_usage))
-        Surface(
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            shape = RoundedCornerShape(16.dp),
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                val kept = (downloaded - reclaimable).coerceAtLeast(0)
-                val total = downloaded + partial + queueEstimate
-                StorageDonut(
-                    kept = kept,
-                    reclaimable = reclaimable,
-                    partial = partial,
-                    queueEstimate = queueEstimate,
-                    duplicateCount = duplicateGroups.size,
-                    budgetBytes = if (storageBudgetGb > 0) {
-                        storageBudgetGb * 1024L * 1024L * 1024L
-                    } else {
-                        0L
-                    },
-                )
+            val kept = (downloaded - reclaimable).coerceAtLeast(0)
+            val total = downloaded + partial + queueEstimate
+            StorageDonut(
+                kept = kept,
+                reclaimable = reclaimable,
+                partial = partial,
+                queueEstimate = queueEstimate,
+                duplicateCount = duplicateGroups.size,
+                budgetBytes = if (storageBudgetGb > 0) {
+                    storageBudgetGb * 1024L * 1024L * 1024L
+                } else {
+                    0L
+                },
+            )
+            if (insights.queuedUnknownCount > 0) {
                 Text(
-                    stringResource(R.string.storage_scope_note),
+                    androidx.compose.ui.res.pluralStringResource(
+                        R.plurals.storage_unknown_sizes,
+                        insights.queuedUnknownCount,
+                        insights.queuedUnknownCount,
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                if (insights.queuedUnknownCount > 0) {
+            }
+            if (insights.missingIds.isNotEmpty()) {
+                Text(
+                    androidx.compose.ui.res.pluralStringResource(
+                        R.plurals.storage_missing_files,
+                        insights.missingIds.size,
+                        insights.missingIds.size,
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+                FilledTonalButton(
+                    onClick = { showMissingConfirm = true },
+                ) {
                     Text(
-                        androidx.compose.ui.res.pluralStringResource(
-                            R.plurals.storage_unknown_sizes,
-                            insights.queuedUnknownCount,
-                            insights.queuedUnknownCount,
+                        stringResource(
+                            R.string.storage_remove_missing_history,
                         ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
                     )
                 }
-                if (insights.missingIds.isNotEmpty()) {
-                    Text(
-                        androidx.compose.ui.res.pluralStringResource(
-                            R.plurals.storage_missing_files,
-                            insights.missingIds.size,
-                            insights.missingIds.size,
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                    FilledTonalButton(
-                        onClick = { showMissingConfirm = true },
+            }
+            if (storageBudgetGb > 0) {
+                val budgetBytes = storageBudgetGb * 1024L * 1024L * 1024L
+                val usedBytes = downloaded + partial + queueEstimate
+                val fraction = (usedBytes.toFloat() / budgetBytes.toFloat()).coerceIn(0f, 1f)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(
                             stringResource(
-                                R.string.storage_remove_missing_history,
+                                R.string.storage_budget_value,
+                                Formatting.bytes(usedBytes),
+                                Formatting.bytes(budgetBytes),
                             ),
-                            maxLines = 1,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                }
-                if (storageBudgetGb > 0) {
-                    val budgetBytes = storageBudgetGb * 1024L * 1024L * 1024L
-                    val usedBytes = downloaded + partial + queueEstimate
-                    val fraction = (usedBytes.toFloat() / budgetBytes.toFloat()).coerceIn(0f, 1f)
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(
-                                stringResource(
-                                    R.string.storage_budget_value,
-                                    Formatting.bytes(usedBytes),
-                                    Formatting.bytes(budgetBytes),
-                                ),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Text(
-                                when {
-                                    fraction > 0f && fraction < 0.01f -> "<1%"
-                                    else -> "${kotlin.math.round(fraction * 100).toInt()}%"
-                                },
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                        }
+                    if (usedBytes > budgetBytes) {
                         Text(
-                            if (usedBytes <= budgetBytes) {
-                                stringResource(
-                                    R.string.storage_budget_left,
-                                    Formatting.bytes(budgetBytes - usedBytes),
-                                )
-                            } else {
-                                stringResource(
-                                    R.string.storage_budget_over,
-                                    Formatting.bytes(usedBytes - budgetBytes),
-                                )
-                            },
+                            stringResource(
+                                R.string.storage_budget_over,
+                                Formatting.bytes(usedBytes - budgetBytes),
+                            ),
                             style = MaterialTheme.typography.bodySmall,
-                            color = if (usedBytes > budgetBytes) {
-                                MaterialTheme.colorScheme.error
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                        )
-                        LinearProgressIndicator(
-                            progress = { fraction },
-                            modifier = Modifier.fillMaxWidth().height(8.dp),
-                            gapSize = 0.dp,
-                            drawStopIndicator = {},
+                            color = MaterialTheme.colorScheme.error,
                         )
                     }
+                    LinearProgressIndicator(
+                        progress = { fraction },
+                        modifier = Modifier.fillMaxWidth().height(8.dp),
+                        gapSize = 0.dp,
+                        drawStopIndicator = {},
+                    )
                 }
             }
         }
@@ -438,95 +407,54 @@ internal fun SettingsStorageSection(
                 ),
             )
             Column(modifier = Modifier.fillMaxWidth()) {
-                FeatureInfoRow(
-                    title = stringResource(R.string.info_duplicates_title),
-                    body = stringResource(R.string.info_duplicates_body),
+                SettingRow(
+                    icon = Icons.Filled.History,
+                    title = stringResource(R.string.duplicates_history_only),
+                    chevron = false,
+                    onClick = {
+                        duplicateGroups.forEach { group ->
+                            group.removable.forEach {
+                                actions.remove(it.id, false)
+                            }
+                        }
+                    },
                 )
-                duplicateGroups.take(5).forEachIndexed { index, group ->
-                    if (index > 0) SettingDivider()
-                    SettingListRow(
-                        icon = Icons.Filled.ContentCopy,
-                        title = group.keep.title,
-                        subtitle = androidx.compose.ui.res.pluralStringResource(
-                            R.plurals.duplicate_copies,
-                            group.tasks.size,
-                            group.tasks.size,
-                            Formatting.bytes(group.reclaimableBytes),
-                        ),
-                        trailing = {},
-                    )
-                }
-                SettingActions {
-                    action { modifier ->
-                        FilledTonalButton(
-                            onClick = {
-                                duplicateGroups.forEach { group ->
-                                    group.removable.forEach {
-                                        actions.remove(it.id, false)
-                                    }
-                                }
-                            },
-                            modifier = modifier,
-                        ) {
-                            Text(stringResource(R.string.duplicates_history_only), maxLines = 1)
-                        }
-                    }
-                    action { modifier ->
-                        FilledTonalButton(
-                            onClick = onShowDeleteDuplicates,
-                            modifier = modifier,
-                        ) {
-                            Text(stringResource(R.string.duplicates_delete_others), maxLines = 1)
-                        }
-                    }
-                }
+                SettingRow(
+                    icon = Icons.Filled.Delete,
+                    title = stringResource(R.string.duplicates_delete_others),
+                    chevron = false,
+                    onClick = onShowDeleteDuplicates,
+                )
             }
         }
         if (insights.failedIds.isNotEmpty() || retention.isNotEmpty()) {
             Column(modifier = Modifier.fillMaxWidth()) {
-                SettingActions {
-                    action { modifier ->
-                        FilledTonalButton(
-                            onClick = {
-                                insights.failedIds.forEach { actions.remove(it, false) }
-                            },
-                            enabled = insights.failedIds.isNotEmpty(),
-                            modifier = modifier,
-                        ) {
-                            Text(
-                                stringResource(R.string.storage_cleanup_failed) +
-                                    if (insights.failedIds.isNotEmpty()) {
-                                        " (${insights.failedIds.size})"
-                                    } else {
-                                        ""
-                                    },
-                                maxLines = 1,
-                            )
-                        }
-                    }
-                    action { modifier ->
-                        FilledTonalButton(
-                            onClick = { showRetentionConfirm = true },
-                            enabled = retention.isNotEmpty(),
-                            modifier = modifier,
-                        ) {
-                            Text(
-                                stringResource(R.string.storage_apply_retention) +
-                                    if (retention.isNotEmpty()) {
-                                        " (${retention.size} · " +
-                                            Formatting.bytes(
-                                                retention.sumOf {
-                                                    it.outputSizeBytes +
-                                                        it.sidecarBytes
-                                                },
-                                            ) + ")"
-                                    } else {
-                                        ""
-                                    },
-                                maxLines = 1,
-                            )
-                        }
-                    }
+                if (insights.failedIds.isNotEmpty()) {
+                    SettingRow(
+                        icon = Icons.Filled.History,
+                        title = stringResource(R.string.storage_cleanup_failed),
+                        value = insights.failedIds.size.toString(),
+                        chevron = false,
+                        onClick = {
+                            insights.failedIds.forEach {
+                                actions.remove(it, false)
+                            }
+                        },
+                    )
+                }
+                if (retention.isNotEmpty()) {
+                    SettingRow(
+                        icon = Icons.Filled.Delete,
+                        title = stringResource(R.string.storage_apply_retention),
+                        value = retention.size.toString() + " · " +
+                            Formatting.bytes(
+                                retention.sumOf {
+                                    it.outputSizeBytes + it.sidecarBytes
+                                },
+                            ),
+                        chevron = false,
+                        onClick = { showRetentionConfirm = true },
+                    )
                 }
             }
         }
@@ -675,7 +603,7 @@ private fun StorageDonut(
                     .matchParentSize()
                     .clearAndSetSemantics { },
             ) {
-                val stroke = 16.dp.toPx()
+                val stroke = 14.dp.toPx()
                 val inset = stroke / 2f
                 val arcSize = Size(
                     size.width - stroke,
@@ -743,9 +671,17 @@ private fun StorageDonut(
         }
         Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            if (total == 0L) {
+                Text(
+                    stringResource(R.string.storage_empty),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = scheme.onSurfaceVariant,
+                )
+            }
             segments.forEachIndexed { index, (bytes, color, label) ->
+                if (bytes <= 0) return@forEachIndexed
                 StorageLegend(
                     color = color,
                     label = if (index == 1 && duplicateCount > 0) {
@@ -796,20 +732,14 @@ internal fun SettingsBackupSection(
     actions: SettingsActions,
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
-        listOf(
-            Icons.Filled.Settings to R.string.backup_includes_settings,
-            Icons.Filled.Checklist to R.string.backup_includes_templates,
-            Icons.Filled.Link to R.string.backup_includes_sources,
-        ).forEach { (icon, label) ->
-            SettingListRow(
-                icon = icon,
-                title = stringResource(label),
-                trailing = {},
-            )
-        }
         SettingRow(
             icon = Icons.Filled.FileUpload,
             title = stringResource(R.string.ui_export_backup),
+            subtitle = listOf(
+                stringResource(R.string.backup_includes_settings),
+                stringResource(R.string.backup_includes_templates),
+                stringResource(R.string.backup_includes_sources),
+            ).joinToString(" · "),
             chevron = false,
             onClick = {
                 actions.prepareBackupExport {

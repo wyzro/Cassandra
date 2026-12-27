@@ -125,9 +125,9 @@
     <string name="storage_cleanup_failed">Remove failed history</string>
     <string name="storage_apply_retention">Delete old downloads</string>
     <string name="storage_partial">Partial</string>
-    <string name="storage_total">Total incl. queue</string>
+    <string name="storage_total">Total</string>
+    <string name="storage_empty">Nothing downloaded yet</string>
     <string name="storage_of_budget">of budget</string>
-    <string name="storage_scope_note">Includes incognito files on this device. Verified missing files are not counted; checks run periodically.</string>
     <plurals name="storage_unknown_sizes">
         <item quantity="one">1 queued download has no known size yet and is not counted in the estimate.</item>
         <item quantity="other">%1$d queued downloads have no known size yet and are not counted in the estimate.</item>
@@ -757,8 +757,6 @@
     <string name="appearance_theme_mode">Theme mode</string>
     <string name="appearance_display">Display</string>
     <string name="appearance_language">Display language</string>
-    <string name="appearance_sample_meta">Harbor Lights · MP3</string>
-    <string name="appearance_sample_badge">24.6 MB · 3:42</string>
     <string name="about_terms">Terms &amp; Conditions</string>
     <string name="about_terms_sub">Use, copyright, and privacy</string>
     <string name="background_activity">Background activity</string>

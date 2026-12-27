@@ -58,7 +58,6 @@ import com.wyzro.cassandra.ui.downloadStatusLabel
 import com.wyzro.cassandra.ui.extractorDisplayName
 import com.wyzro.cassandra.ui.icons.filled.Cancel
 import com.wyzro.cassandra.ui.icons.filled.OpenInNew
-import com.wyzro.cassandra.ui.icons.filled.Movie
 import com.wyzro.cassandra.ui.icons.filled.MusicNote
 import com.wyzro.cassandra.ui.icons.filled.Pause
 import com.wyzro.cassandra.ui.icons.filled.Subtitles
@@ -319,9 +318,6 @@ internal fun TaskRow(
                                 .lowercase() in
                             setOf("srt", "vtt", "ass", "lrc") ->
                             Icons.Filled.Subtitles
-                        task.outputMimeType.startsWith("video/") ||
-                            task.outputName.isNotBlank() ->
-                            Icons.Filled.Movie
                         else -> null
                     }
                     if (typeIcon != null) {

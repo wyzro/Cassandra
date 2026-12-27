@@ -10,8 +10,8 @@ import androidx.activity.compose.ManagedActivityResultLauncher
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -40,8 +40,6 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -70,6 +68,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -650,10 +649,9 @@ internal fun SettingsAppearanceSection(
     val englishLabel = stringResource(R.string.language_english)
     val indonesianLabel = stringResource(R.string.language_indonesian)
     // One rhythm for the page: the preview, then each titled group.
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
         AppearancePreview()
 
-        SectionTitle(stringResource(R.string.ui_theme))
         Column(modifier = Modifier.fillMaxWidth()) {
             PaletteSelector(
                 appearance = appearance,
@@ -747,13 +745,13 @@ private fun AppearancePreview() {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(scheme.surfaceContainerLow, MaterialTheme.shapes.large)
+            .padding(horizontal = 16.dp)
             .clearAndSetSemantics { },
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(16f / 9f)
+                .aspectRatio(21f / 9f)
                 .clip(MaterialTheme.shapes.large),
         ) {
             Image(
@@ -762,38 +760,14 @@ private fun AppearancePreview() {
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.matchParentSize(),
             )
-            Surface(
-                color = scheme.tertiaryContainer,
-                contentColor = scheme.onTertiaryContainer,
-                shape = MaterialTheme.shapes.small,
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(12.dp),
-            ) {
-                Text(
-                    stringResource(R.string.appearance_sample_badge),
-                    style = MaterialTheme.typography.labelMedium,
-                    modifier = Modifier.padding(
-                        horizontal = 8.dp,
-                        vertical = 4.dp,
-                    ),
-                )
-            }
         }
         Column(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(top = 16.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Text(
                 "Summer Music",
-                style = MaterialTheme.typography.titleLarge,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                stringResource(R.string.appearance_sample_meta),
-                style = MaterialTheme.typography.bodyMedium,
-                color = scheme.onSurfaceVariant,
+                style = MaterialTheme.typography.titleMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -815,16 +789,6 @@ private fun AppearancePreview() {
                 FilledTonalButton(onClick = {}) {
                     Text(stringResource(R.string.preview_change))
                 }
-                FilterChip(
-                    selected = true,
-                    onClick = {},
-                    label = { Text(stringResource(R.string.mode_video)) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = scheme.secondaryContainer,
-                        selectedLabelColor = scheme.onSecondaryContainer,
-                    ),
-                    border = null,
-                )
             }
         }
     }
@@ -837,11 +801,12 @@ private fun PaletteSwatch(
     background: Color,
     selected: Boolean,
     dimmed: Boolean,
+    showWallpaperIcon: Boolean = false,
 ) {
     val scheme = MaterialTheme.colorScheme
     Box(
         modifier = Modifier
-            .size(56.dp)
+            .size(52.dp)
             .alpha(if (dimmed) 0.38f else 1f)
             .then(
                 if (selected) {
@@ -871,12 +836,18 @@ private fun PaletteSwatch(
                 radius = size.minDimension * 0.30f,
             )
         }
-        if (selected) {
-            Icon(
+        when {
+            selected -> Icon(
                 Icons.Filled.Check,
                 contentDescription = null,
-                tint = scheme.primary,
+                tint = scheme.onSurface,
                 modifier = Modifier.size(20.dp),
+            )
+            showWallpaperIcon -> Icon(
+                Icons.Filled.Image,
+                contentDescription = null,
+                tint = scheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp),
             )
         }
     }
@@ -888,9 +859,8 @@ private data class PaletteOption(
 )
 
 /**
- * Horizontal palette cards, four to a page with page dots. The
- * wallpaper theme is the first card, so every theme choice lives in
- * one selector instead of a dropdown plus a separate switch.
+ * One row of palette circles. The selected name is shown once in the
+ * header, so the row itself carries no labels or cards.
  */
 @Composable
 private fun PaletteSelector(
@@ -909,134 +879,100 @@ private fun PaletteSelector(
     }
     val options = listOf(PaletteOption(R.string.ui_dynamic_color, null)) +
         ThemePresets.map { PaletteOption(it.nameRes, it) }
-    val perPage = 4
-    val pageCount = (options.size + perPage - 1) / perPage
     val selectedIndex = if (usingDynamicColor) {
         0
     } else {
         options.indexOfFirst { it.preset == selectedPreset }.coerceAtLeast(0)
     }
-    val pagerState = rememberPagerState(
-        initialPage = selectedIndex / perPage,
-    ) { pageCount }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            stringResource(R.string.appearance_accent),
-            style = MaterialTheme.typography.titleSmall,
-            modifier = Modifier.padding(horizontal = 16.dp),
-        )
-        HorizontalPager(
-            state = pagerState,
-            modifier = Modifier.fillMaxWidth().selectableGroup(),
-        ) { page ->
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                options.drop(page * perPage).take(perPage).forEach { option ->
-                    val preset = option.preset
-                    val selected = if (preset == null) {
-                        usingDynamicColor
-                    } else {
-                        !usingDynamicColor && preset == selectedPreset
-                    }
-                    val enabled = preset != null || dynamicAvailable
-                    val name = stringResource(option.nameRes)
-                    val context = LocalContext.current
-                    val optionScheme = if (preset != null) {
-                        cassandraColorScheme(preset, darkTheme = darkTheme)
-                    } else if (dynamicAvailable) {
-                        if (darkTheme) {
-                            androidx.compose.material3
-                                .dynamicDarkColorScheme(context)
-                        } else {
-                            androidx.compose.material3
-                                .dynamicLightColorScheme(context)
-                        }
-                    } else {
-                        MaterialTheme.colorScheme
-                    }
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(MaterialTheme.shapes.large)
-                            .background(
-                                if (selected) {
-                                    MaterialTheme.colorScheme
-                                        .secondaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme
-                                        .surfaceContainerLow
-                                },
-                            )
-                            .selectable(
-                                selected = selected,
-                                enabled = enabled,
-                                role = Role.RadioButton,
-                            ) {
-                                if (preset == null) {
-                                    onSelectWallpaper()
-                                } else {
-                                    onSelectPreset(preset)
-                                }
-                            }
-                            .padding(vertical = 12.dp, horizontal = 4.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        PaletteSwatch(
-                            colors = listOf(
-                                optionScheme.primary,
-                                optionScheme.secondary,
-                                optionScheme.tertiary,
-                            ),
-                            background = optionScheme.background,
-                            selected = selected,
-                            dimmed = !enabled,
-                        )
-                        Text(
-                            name,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (selected) {
-                                MaterialTheme.colorScheme
-                                    .onSecondaryContainer
-                            } else if (enabled) {
-                                MaterialTheme.colorScheme.onSurface
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            textAlign = androidx.compose.ui.text.style
-                                .TextAlign.Center,
-                        )
-                    }
-                }
-                repeat(perPage - options.drop(page * perPage).take(perPage).size) {
-                    Spacer(Modifier.weight(1f))
-                }
-            }
+    val scrollState = rememberScrollState()
+    val density = LocalDensity.current
+    LaunchedEffect(Unit) {
+        // Start with the selected circle in view, without animating.
+        val itemPx = with(density) { 68.dp.roundToPx() }
+        scrollState.scrollTo((selectedIndex * itemPx - itemPx).coerceAtLeast(0))
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                stringResource(R.string.appearance_accent),
+                style = MaterialTheme.typography.titleSmall,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                stringResource(options[selectedIndex].nameRes),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(scrollState)
+                .selectableGroup()
+                .padding(horizontal = 16.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            repeat(pageCount) { page ->
+            options.forEach { option ->
+                val preset = option.preset
+                val selected = if (preset == null) {
+                    usingDynamicColor
+                } else {
+                    !usingDynamicColor && preset == selectedPreset
+                }
+                val enabled = preset != null || dynamicAvailable
+                val name = stringResource(option.nameRes)
+                val context = LocalContext.current
+                val optionScheme = if (preset != null) {
+                    cassandraColorScheme(preset, darkTheme = darkTheme)
+                } else if (dynamicAvailable) {
+                    if (darkTheme) {
+                        androidx.compose.material3
+                            .dynamicDarkColorScheme(context)
+                    } else {
+                        androidx.compose.material3
+                            .dynamicLightColorScheme(context)
+                    }
+                } else {
+                    MaterialTheme.colorScheme
+                }
                 Box(
                     modifier = Modifier
-                        .padding(horizontal = 3.dp)
-                        .size(if (page == pagerState.currentPage) 8.dp else 6.dp)
+                        .size(52.dp)
                         .clip(CircleShape)
-                        .background(
-                            if (page == pagerState.currentPage) {
-                                MaterialTheme.colorScheme.primary
+                        .semantics { contentDescription = name }
+                        .selectable(
+                            selected = selected,
+                            enabled = enabled,
+                            role = Role.RadioButton,
+                        ) {
+                            if (preset == null) {
+                                onSelectWallpaper()
                             } else {
-                                MaterialTheme.colorScheme.outline
-                            },
+                                onSelectPreset(preset)
+                            }
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    PaletteSwatch(
+                        colors = listOf(
+                            optionScheme.primary,
+                            optionScheme.secondary,
+                            optionScheme.tertiary,
                         ),
-                )
+                        background = optionScheme.background,
+                        selected = selected,
+                        dimmed = !enabled,
+                        showWallpaperIcon = preset == null,
+                    )
+                }
             }
         }
         if (!dynamicAvailable) {
