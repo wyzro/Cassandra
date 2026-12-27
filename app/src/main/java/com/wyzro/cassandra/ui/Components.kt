@@ -25,7 +25,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ElevatedFilterChip
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -677,13 +676,10 @@ fun SettingActions(
     }
 }
 
-/** Separator between multi-line entries that share one group. */
+/** Spacing between multi-line entries that share one group. */
 @Composable
 fun SettingDivider() {
-    HorizontalDivider(
-        modifier = Modifier.padding(start = 16.dp),
-        color = MaterialTheme.colorScheme.outlineVariant,
-    )
+    Spacer(Modifier.height(8.dp))
 }
 
 @Composable
@@ -716,14 +712,16 @@ fun EmptyState(
             style = MaterialTheme.typography.titleMedium,
             textAlign = TextAlign.Center,
         )
-        Spacer(Modifier.height(8.dp))
-        Text(
-            message,
+        if (message.isNotBlank()) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                message,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.widthIn(max = 340.dp),
-        )
+                textAlign = TextAlign.Center,
+                modifier = Modifier.widthIn(max = 340.dp),
+            )
+        }
         if (primaryActionLabel != null && onPrimaryAction != null) {
             Spacer(Modifier.height(24.dp))
             Button(onClick = onPrimaryAction) {

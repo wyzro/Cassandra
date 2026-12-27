@@ -278,7 +278,7 @@ internal fun SettingsStorageSection(
     val reclaimable = insights.reclaimableBytes
     val retention = insights.retentionCandidates
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        SectionTitle(stringResource(R.string.storage_title))
+        SectionTitle(stringResource(R.string.storage_usage))
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier
@@ -415,11 +415,11 @@ internal fun SettingsBackupSection(
     backupImportLauncher: ManagedActivityResultLauncher<Array<String>, Uri?>,
     actions: SettingsActions,
 ) {
-    SectionTitle(stringResource(R.string.settings_section_backup))
     Column(modifier = Modifier.fillMaxWidth()) {
         SettingRow(
-            icon = Icons.Filled.FileDownload,
+            icon = Icons.Filled.FileUpload,
             title = stringResource(R.string.ui_export_backup),
+            chevron = false,
             subtitle = stringResource(R.string.ui_settings_templates_and_observed_sources_cookies),
             onClick = {
                 actions.prepareBackupExport {
@@ -428,8 +428,9 @@ internal fun SettingsBackupSection(
             },
         )
         SettingRow(
-            icon = Icons.Filled.FileUpload,
+            icon = Icons.Filled.FileDownload,
             title = stringResource(R.string.ui_restore_backup),
+            chevron = false,
             onClick = {
                 backupImportLauncher.launch(
                     arrayOf("application/json", "text/plain", "text/*"),

@@ -50,6 +50,9 @@ enum class SearchSubmitOutcome {
     SEARCH,
 }
 
+private const val GENERIC_ENGINE_MESSAGE =
+    "The download failed. Open the task log for details."
+
 /**
  * Search, probe, and enqueue state for Home and Quick Download. All
  * dependencies are seams; unit tests drive it with fakes.
@@ -93,6 +96,10 @@ class HomeController(
     }
 
     fun isMeteredNetwork(): Boolean = platform.isMeteredNetwork()
+
+    /** Generic engine failures get copy for the action the user took. */
+    private fun contextMessage(message: String, fallbackRes: Int): String =
+        if (message == GENERIC_ENGINE_MESSAGE) platform.string(fallbackRes) else message
 
     suspend fun importLinks(uri: String) = platform.readLinkImport(uri)
 
@@ -156,7 +163,11 @@ class HomeController(
                             engine.classifyError(error.output, error.exitCode)
                         else -> engine.classifyLocalError(error)
                     }
-                    _searchState.value = SearchState.Failed(source, query, classified.message)
+                    _searchState.value = SearchState.Failed(
+                        source,
+                        query,
+                        contextMessage(classified.message, R.string.search_failed_body),
+                    )
                 }
             } finally {
                 searchRegistry.finish(run)
@@ -340,7 +351,10 @@ class HomeController(
                 if (probes.visibleKey == key) {
                     _probeState.value = ProbeState.Failed(
                         url = url,
-                        message = classified.message,
+                        message = contextMessage(
+                            classified.message,
+                            R.string.analyze_failed_body,
+                        ),
                         technicalDetail = classified.technicalDetail,
                         previewEntry = previewEntry,
                     )

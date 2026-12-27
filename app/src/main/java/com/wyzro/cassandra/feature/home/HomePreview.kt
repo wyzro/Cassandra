@@ -80,7 +80,6 @@ import com.wyzro.cassandra.feature.options.DownloadOptionsSaver
 import com.wyzro.cassandra.feature.options.FormatPickerPage
 import com.wyzro.cassandra.feature.options.FormatSummaryRow
 import com.wyzro.cassandra.feature.options.ModeSegmentedControl
-import com.wyzro.cassandra.feature.options.downloadSummary
 import com.wyzro.cassandra.ui.DropdownField
 import com.wyzro.cassandra.ui.MediaThumbnail
 import com.wyzro.cassandra.ui.SectionTitle
@@ -627,7 +626,6 @@ internal fun PreviewDownloadButton(
         String,
     ) -> Unit,
 ) {
-    val (summary, _) = downloadSummary(options, metadata)
     Button(
         onClick = {
             onDownload(
@@ -661,12 +659,6 @@ internal fun PreviewDownloadButton(
                         else -> stringResource(R.string.download_action)
                     },
                     style = MaterialTheme.typography.titleMedium,
-                )
-            }
-            if (!metadata.isPlaylist && scheduledAt <= 0) {
-                Text(
-                    summary,
-                    style = MaterialTheme.typography.bodySmall,
                 )
             }
         }

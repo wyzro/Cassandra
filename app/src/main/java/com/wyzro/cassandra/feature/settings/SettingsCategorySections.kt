@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.ManagedActivityResultLauncher
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -46,7 +47,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
@@ -78,7 +82,6 @@ import com.wyzro.cassandra.feature.applyTemplate
 import com.wyzro.cassandra.feature.options.DownloadOptionsEditor
 import com.wyzro.cassandra.ui.BackgroundActivity
 import com.wyzro.cassandra.ui.FeatureInfoRow
-import com.wyzro.cassandra.ui.MediaThumbnail
 import com.wyzro.cassandra.ui.SectionTitle
 import com.wyzro.cassandra.ui.SettingActions
 import com.wyzro.cassandra.ui.SettingDropdown
@@ -307,7 +310,6 @@ internal fun SettingsAdvancedDefaultsSection(
     defaultOptions: DownloadOptions,
     onOpenAdvancedDefaults: () -> Unit,
 ) {
-    SectionTitle(stringResource(R.string.preview_advanced))
     Column(modifier = Modifier.fillMaxWidth()) {
         SettingRow(
             icon = Icons.Filled.Terminal,
@@ -565,7 +567,7 @@ internal fun SettingsStorageLimitsSection(
     privacy: PrivacySettings,
     actions: SettingsActions,
 ) {
-    SectionTitle(stringResource(R.string.storage_title))
+    SectionTitle(stringResource(R.string.storage_limits))
     Column(modifier = Modifier.fillMaxWidth()) {
         FeatureInfoRow(
             title = stringResource(R.string.info_storage_budget_title),
@@ -619,8 +621,6 @@ internal fun SettingsAppearanceSection(
     val systemLabel = stringResource(R.string.language_system)
     val englishLabel = stringResource(R.string.language_english)
     val indonesianLabel = stringResource(R.string.language_indonesian)
-    val darkTheme = appearance.themeMode == ThemeMode.DARK ||
-        appearance.themeMode == ThemeMode.AMOLED
     // One rhythm for the page: the preview, then each titled group.
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         AppearancePreview()
@@ -647,25 +647,8 @@ internal fun SettingsAppearanceSection(
                 },
                 enabled = dynamicColorAvailable,
             )
-            SettingSwitch(
-                icon = Icons.Filled.DarkMode,
-                title = stringResource(R.string.appearance_dark_theme),
-                subtitle = stringResource(if (darkTheme) R.string.state_on else R.string.adv_off),
-                checked = darkTheme,
-                onCheckedChange = { checked ->
-                    actions.updateSettings {
-                        it.copy(
-                            themeMode = if (checked) {
-                                ThemeMode.DARK
-                            } else {
-                                ThemeMode.LIGHT
-                            },
-                        )
-                    }
-                },
-            )
             SettingDropdown(
-                icon = Icons.Filled.Image,
+                icon = Icons.Filled.DarkMode,
                 title = stringResource(R.string.appearance_theme_mode),
                 value = appearance.themeMode,
                 options = ThemeMode.entries,
@@ -720,11 +703,15 @@ internal fun SettingsAppearanceSection(
     }
 }
 
-/** The enum names read as system, light, dark, and AMOLED. */
-private fun themeModeLabel(mode: ThemeMode): String = when (mode) {
-    ThemeMode.AMOLED -> "AMOLED"
-    else -> mode.name.lowercase().replaceFirstChar { it.uppercase() }
-}
+@Composable
+private fun themeModeLabel(mode: ThemeMode): String = stringResource(
+    when (mode) {
+        ThemeMode.SYSTEM -> R.string.theme_system
+        ThemeMode.LIGHT -> R.string.theme_light
+        ThemeMode.DARK -> R.string.theme_dark
+        ThemeMode.AMOLED -> R.string.theme_amoled
+    },
+)
 
 /** Sample of a download row, rendered with the theme that is currently selected. */
 @Composable
@@ -736,10 +723,13 @@ private fun AppearancePreview() {
                 .padding(start = 16.dp, end = 16.dp, top = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            MediaThumbnail(
-                url = "",
+            Image(
+                painter = painterResource(R.drawable.appearance_preview),
                 contentDescription = null,
-                modifier = Modifier.size(width = 96.dp, height = 56.dp),
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .size(width = 96.dp, height = 56.dp)
+                    .clip(MaterialTheme.shapes.medium),
             )
             Spacer(Modifier.width(16.dp))
             Column(modifier = Modifier.weight(1f)) {
@@ -757,11 +747,6 @@ private fun AppearancePreview() {
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Icon(
-                Icons.Filled.Download,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
         Column(
             modifier = Modifier
@@ -813,17 +798,9 @@ private fun AccentSelectionRow(
 ) {
     val selectedChoice = AccentChoices.firstOrNull { it.argb == appearance.seedColorArgb }
     val usingDynamicColor = appearance.dynamicColor
-    val currentLabel = if (usingDynamicColor) {
-        stringResource(R.string.ui_dynamic_color)
-    } else {
-        selectedChoice?.let { stringResource(it.nameRes) }
-            ?: stringResource(R.string.appearance_accent)
-    }
-    val currentSwatch = if (usingDynamicColor) {
-        MaterialTheme.colorScheme.primary
-    } else {
-        Color(appearance.seedColorArgb)
-    }
+    val currentLabel = selectedChoice?.let { stringResource(it.nameRes) }
+        ?: stringResource(R.string.appearance_accent)
+    val currentSwatch = Color(appearance.seedColorArgb)
     // Dynamic color is a state outside the accent list: no swatch is marked then.
     SettingDropdown(
         title = stringResource(R.string.appearance_accent),
@@ -833,6 +810,12 @@ private fun AccentSelectionRow(
         options = AccentChoices,
         optionLabel = { choice -> stringResource(choice.nameRes) },
         onValueChange = onSelect,
+        enabled = !usingDynamicColor,
+        subtitle = if (usingDynamicColor) {
+            stringResource(R.string.appearance_accent_dynamic_hint)
+        } else {
+            ""
+        },
         leading = { ColorSwatch(currentSwatch) },
         optionLeading = { choice -> ColorSwatch(Color(choice.argb)) },
     )

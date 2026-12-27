@@ -99,6 +99,8 @@
     <string name="a11y_high_contrast">High contrast</string>
     <string name="a11y_reduce_motion">Reduce motion</string>
     <string name="storage_title">Storage</string>
+    <string name="storage_limits">Limits</string>
+    <string name="storage_usage">Usage</string>
     <string name="storage_downloaded">Downloaded</string>
     <string name="storage_queue_estimate">Queue estimate</string>
     <string name="storage_budget_value">%1$s of %2$s</string>
@@ -483,11 +485,11 @@
     <string name="settings_section_app_info">App info</string>
     <string name="settings_section_backup">Backup</string>
     <string name="settings_section_cleanup">Cleanup</string>
-    <string name="settings_advanced_sub">Engine, automation, command templates, and observed sources</string>
+    <string name="settings_advanced_sub">Engine, automation, templates, sources</string>
     <string name="settings_storage_budget_title">Storage budget</string>
-    <string name="settings_storage_budget_hint">Limit in gigabytes. 0 turns it off.</string>
+    <string name="settings_storage_budget_hint">Warns when downloads pass the limit.</string>
     <string name="settings_retention_title">Retention</string>
-    <string name="settings_retention_hint">Days to keep finished downloads. 0 turns it off.</string>
+    <string name="settings_retention_hint">Finished downloads older than this are cleaned up.</string>
     <string name="settings_option_gb">%1$d GB</string>
     <string name="settings_option_days">%1$d days</string>
     <string name="settings_option_items">%1$d items</string>
@@ -638,6 +640,8 @@
     <string name="search_no_results_body">Try different words or another provider.</string>
     <string name="search_try_provider">Try %1$s</string>
     <string name="search_failed_title">Search failed</string>
+    <string name="search_failed_body">The search could not finish. Check your connection and try again.</string>
+    <string name="analyze_failed_body">This link could not be read. Check the link and your connection, then try again.</string>
     <string name="settings_cookies_sub">Accounts, import, and export</string>
     <string name="downloads_filter">Filter and sort</string>
     <string name="downloads_filter_status">Status</string>
@@ -667,18 +671,19 @@
     <string name="downloads_confirm_clear_failed_title">Clear failed items?</string>
     <string name="downloads_confirm_clear_failed_body">%1$d failed or canceled items will be removed from History.</string>
     <string name="downloads_confirm_duplicates_body">%1$d duplicate files will be deleted; the largest copy of each stays.</string>
-    <string name="downloads_empty_queue_body">Started downloads appear here with progress and controls.</string>
-    <string name="downloads_empty_history_body">Finished downloads appear here to open or manage.</string>
     <string name="downloads_filtered_empty_title">Nothing matches</string>
     <string name="downloads_filtered_empty_body">Adjust the search or filters to see more.</string>
     <string name="downloads_clear_filters">Clear filters</string>
     <string name="downloads_add_link">Add a link</string>
-    <string name="downloads_search_media">Search media</string>
     <string name="cookies_saved_count">%1$d saved</string>
     <string name="search_results_for">Results for “%1$s”</string>
     <string name="state_on">On</string>
+    <string name="appearance_accent_dynamic_hint">Used when dynamic color is off</string>
     <string name="appearance_accent">Accent</string>
-    <string name="appearance_dark_theme">Dark theme</string>
+    <string name="theme_system">System</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="theme_amoled">AMOLED</string>
     <string name="appearance_theme_mode">Theme mode</string>
     <string name="appearance_display">Display</string>
     <string name="appearance_language">Display language</string>
@@ -874,6 +879,6 @@
     <string name="info_provenance_body">Provenance is a small JSON record of where a file came from and how it was downloaded, with a SHA-256 checksum to verify the file later.</string>
     <string name="info_duplicates_title">Duplicates</string>
     <string name="info_duplicates_body">Cassandra groups downloads that look like the same media. Removing duplicates keeps the largest copy in each group and deletes the other files.</string>
-    <string name="info_storage_budget_title">Storage budget</string>
+    <string name="info_storage_budget_title">What is a storage budget?</string>
     <string name="info_storage_budget_body">The budget warns you when downloads use more space than the limit you set. It does not delete files by itself; cleanup and retention handle removal.</string>
 </resources>

@@ -112,7 +112,6 @@ import com.wyzro.cassandra.ui.icons.filled.ContentPaste
 import com.wyzro.cassandra.ui.icons.filled.Download
 import com.wyzro.cassandra.ui.icons.filled.ErrorOutline
 import com.wyzro.cassandra.ui.icons.filled.FileUpload
-import com.wyzro.cassandra.ui.icons.filled.History
 import com.wyzro.cassandra.ui.icons.filled.Link
 import kotlinx.coroutines.launch
 
@@ -554,16 +553,6 @@ internal fun HomeTopBar(
 ) {
     PageTopBar(
         title = stringResource(R.string.app_name),
-        navigationIcon = {
-            if (showNavigationActions) {
-                AccentIconButton(onClick = onOpenSettings) {
-                    Icon(
-                        Icons.Filled.Settings,
-                        contentDescription = stringResource(R.string.nav_settings),
-                    )
-                }
-            }
-        },
         actions = {
             if (showNavigationActions) {
                 AccentIconButton(onClick = onOpenDownloads) {
@@ -577,12 +566,16 @@ internal fun HomeTopBar(
                         },
                     ) {
                         Icon(
-                            Icons.Filled.History,
-                            contentDescription = stringResource(
-                                R.string.downloads_tab_history,
-                            ),
+                            Icons.Filled.Download,
+                            contentDescription = stringResource(R.string.nav_downloads),
                         )
                     }
+                }
+                AccentIconButton(onClick = onOpenSettings) {
+                    Icon(
+                        Icons.Filled.Settings,
+                        contentDescription = stringResource(R.string.nav_settings),
+                    )
                 }
             }
         },
@@ -631,13 +624,15 @@ internal fun HomeInputSection(
                         Icon(Icons.Filled.Search, contentDescription = null)
                     },
                     trailingIcon = {
-                        IconButton(onClick = { overflowExpanded = true }) {
-                            Icon(
-                                Icons.Filled.MoreVert,
-                                contentDescription = stringResource(
-                                    R.string.home_more_actions,
-                                ),
-                            )
+                        Row {
+                            IconButton(onClick = { overflowExpanded = true }) {
+                                Icon(
+                                    Icons.Filled.MoreVert,
+                                    contentDescription = stringResource(
+                                        R.string.home_more_actions,
+                                    ),
+                                )
+                            }
                         }
                     },
                 )

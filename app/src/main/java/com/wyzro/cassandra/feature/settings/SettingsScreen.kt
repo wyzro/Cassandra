@@ -571,11 +571,8 @@ internal fun SettingsTopBar(
     onBack: () -> Unit,
     onBackToCategories: () -> Unit,
 ) {
-    // A category page repeats its one-line summary under the title, so the
-    // user keeps the scope of the page in view while scrolling.
     PageTopBar(
         title = selectedCategory?.let { categoryLabel(it) } ?: stringResource(R.string.cat_settings),
-        subtitle = selectedCategory?.let { categorySubtitle(it) }.orEmpty(),
         navigationIcon = {
             IconButton(
                 onClick = if (selectedCategory != null) onBackToCategories else onBack,

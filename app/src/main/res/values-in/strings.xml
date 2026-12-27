@@ -99,6 +99,8 @@
     <string name="a11y_high_contrast">Kontras tinggi</string>
     <string name="a11y_reduce_motion">Kurangi gerakan</string>
     <string name="storage_title">Penyimpanan</string>
+    <string name="storage_limits">Batas</string>
+    <string name="storage_usage">Pemakaian</string>
     <string name="storage_downloaded">Terunduh</string>
     <string name="storage_queue_estimate">Perkiraan antrean</string>
     <string name="storage_budget_value">%1$s dari %2$s</string>
@@ -483,11 +485,11 @@
     <string name="settings_section_app_info">Info aplikasi</string>
     <string name="settings_section_backup">Cadangan</string>
     <string name="settings_section_cleanup">Pembersihan</string>
-    <string name="settings_advanced_sub">Engine, otomasi, templat perintah, dan sumber terpantau</string>
+    <string name="settings_advanced_sub">Engine, otomasi, templat, sumber</string>
     <string name="settings_storage_budget_title">Anggaran penyimpanan</string>
-    <string name="settings_storage_budget_hint">Batas dalam gigabita. 0 berarti nonaktif.</string>
+    <string name="settings_storage_budget_hint">Memperingatkan saat unduhan melewati batas.</string>
     <string name="settings_retention_title">Retensi</string>
-    <string name="settings_retention_hint">Lama menyimpan unduhan selesai, dalam hari. 0 berarti nonaktif.</string>
+    <string name="settings_retention_hint">Unduhan selesai yang lebih lama dibersihkan.</string>
     <string name="settings_option_gb">%1$d GB</string>
     <string name="settings_option_days">%1$d hari</string>
     <string name="settings_option_items">%1$d item</string>
@@ -638,6 +640,8 @@
     <string name="search_no_results_body">Coba kata lain atau penyedia lain.</string>
     <string name="search_try_provider">Coba %1$s</string>
     <string name="search_failed_title">Pencarian gagal</string>
+    <string name="search_failed_body">Pencarian tidak selesai. Periksa koneksi lalu coba lagi.</string>
+    <string name="analyze_failed_body">Tautan ini tidak bisa dibaca. Periksa tautan dan koneksi, lalu coba lagi.</string>
     <string name="settings_cookies_sub">Akun, impor, dan ekspor</string>
     <string name="downloads_filter">Filter dan urutan</string>
     <string name="downloads_filter_status">Status</string>
@@ -667,18 +671,19 @@
     <string name="downloads_confirm_clear_failed_title">Bersihkan item gagal?</string>
     <string name="downloads_confirm_clear_failed_body">%1$d item gagal atau dibatalkan akan dihapus dari Riwayat.</string>
     <string name="downloads_confirm_duplicates_body">%1$d file duplikat akan dihapus; salinan terbesar tiap item tetap ada.</string>
-    <string name="downloads_empty_queue_body">Unduhan yang dimulai tampil di sini beserta progres dan kontrolnya.</string>
-    <string name="downloads_empty_history_body">Unduhan selesai tampil di sini untuk dibuka atau dikelola.</string>
     <string name="downloads_filtered_empty_title">Tidak ada yang cocok</string>
     <string name="downloads_filtered_empty_body">Ubah pencarian atau filter untuk melihat lainnya.</string>
     <string name="downloads_clear_filters">Hapus filter</string>
     <string name="downloads_add_link">Tambah tautan</string>
-    <string name="downloads_search_media">Cari media</string>
     <string name="cookies_saved_count">%1$d tersimpan</string>
     <string name="search_results_for">Hasil untuk “%1$s”</string>
     <string name="state_on">Nyala</string>
+    <string name="appearance_accent_dynamic_hint">Dipakai saat warna dinamis mati</string>
     <string name="appearance_accent">Aksen</string>
-    <string name="appearance_dark_theme">Tema gelap</string>
+    <string name="theme_system">Sistem</string>
+    <string name="theme_light">Terang</string>
+    <string name="theme_dark">Gelap</string>
+    <string name="theme_amoled">AMOLED</string>
     <string name="appearance_theme_mode">Mode tema</string>
     <string name="appearance_display">Tampilan</string>
     <string name="appearance_language">Bahasa tampilan</string>
@@ -874,6 +879,6 @@
     <string name="info_provenance_body">Provenance adalah catatan JSON kecil tentang asal file dan cara mengunduhnya, dengan checksum SHA-256 untuk memverifikasi file nanti.</string>
     <string name="info_duplicates_title">Duplikat</string>
     <string name="info_duplicates_body">Cassandra mengelompokkan unduhan yang tampak sebagai media yang sama. Menghapus duplikat menyimpan salinan terbesar di tiap kelompok dan menghapus file lainnya.</string>
-    <string name="info_storage_budget_title">Batas penyimpanan</string>
+    <string name="info_storage_budget_title">Apa itu batas penyimpanan?</string>
     <string name="info_storage_budget_body">Batas ini memperingatkan saat unduhan memakai ruang melebihi batas yang Anda atur. Batas ini tidak menghapus file sendiri; pembersihan dan retensi yang menangani penghapusan.</string>
 </resources>

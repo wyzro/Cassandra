@@ -286,9 +286,7 @@ fun DownloadsScreen(
                         Spacer(Modifier.height(12.dp))
                     }
 
-                    // One segmented bar for the two top-level views:
-                    // equal segments, a single outline, no per-chip
-                    // elevation or check-icon label shift.
+                    // One flat segmented bar for the two top-level views.
                     SingleChoiceSegmentedButtonRow(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
@@ -305,26 +303,24 @@ fun DownloadsScreen(
                                     }
                                 },
                                 selected = selectedTab == tab,
-                                // Stock Material 3 roles: the selected
-                                // segment carries the accent container,
-                                // the unselected segment stays on a tonal
-                                // surface, and both keep the outline so
-                                // the control reads as one bar on any
-                                // background, light or dark.
+                                // Flat stock roles: selected accent
+                                // container, unselected tonal surface,
+                                // no border line.
                                 colors = SegmentedButtonDefaults.colors(
                                     activeContainerColor =
                                         MaterialTheme.colorScheme.secondaryContainer,
                                     activeContentColor =
                                         MaterialTheme.colorScheme.onSecondaryContainer,
                                     activeBorderColor =
-                                        MaterialTheme.colorScheme.outline,
+                                        androidx.compose.ui.graphics.Color.Transparent,
                                     inactiveContainerColor =
-                                        MaterialTheme.colorScheme.surfaceContainerLow,
+                                        MaterialTheme.colorScheme.surfaceContainerHigh,
                                     inactiveContentColor =
                                         MaterialTheme.colorScheme.onSurface,
                                     inactiveBorderColor =
-                                        MaterialTheme.colorScheme.outline,
+                                        androidx.compose.ui.graphics.Color.Transparent,
                                 ),
+                                icon = {},
                                 label = {
                                     Text(
                                         stringResource(
@@ -723,26 +719,16 @@ private fun ColumnScope.DownloadsTaskGrid(
                 selectedTab == DownloadTab.QUEUE -> EmptyState(
                     icon = Icons.Filled.Download,
                     title = stringResource(R.string.downloads_empty_queue_title),
-                    message = stringResource(R.string.downloads_empty_queue_body),
+                    message = "",
                     primaryActionLabel = stringResource(R.string.downloads_add_link),
                     onPrimaryAction = onOpenHome,
-                    secondaryActionLabel = stringResource(
-                        R.string.downloads_search_media,
-                    ),
-                    onSecondaryAction = onOpenSearch,
                 )
                 else -> EmptyState(
                     icon = Icons.Filled.History,
                     title = stringResource(R.string.downloads_empty_history_title),
-                    message = stringResource(R.string.downloads_empty_history_body),
-                    primaryActionLabel = stringResource(
-                        R.string.downloads_search_media,
-                    ),
-                    onPrimaryAction = onOpenSearch,
-                    secondaryActionLabel = stringResource(
-                        R.string.downloads_add_link,
-                    ),
-                    onSecondaryAction = onOpenHome,
+                    message = "",
+                    primaryActionLabel = stringResource(R.string.downloads_add_link),
+                    onPrimaryAction = onOpenHome,
                 )
             }
         }
