@@ -124,20 +124,22 @@ internal fun AdvancedNetworkSection(
                 onValueChange = { onOptionsChange(options.copy(retries = it)) },
                 modifier = Modifier.weight(1f),
             )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             NumberField(
                 label = stringResource(R.string.ui_fragment_retries),
                 value = options.fragmentRetries,
                 onValueChange = { onOptionsChange(options.copy(fragmentRetries = it)) },
                 modifier = Modifier.weight(1f),
             )
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             NumberField(
                 label = stringResource(R.string.ui_sleep_requests),
                 value = options.sleepRequestsSeconds,
                 onValueChange = { onOptionsChange(options.copy(sleepRequestsSeconds = it)) },
                 modifier = Modifier.weight(1f),
             )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             NumberField(
                 label = stringResource(R.string.ui_sleep_interval),
                 value = options.sleepIntervalSeconds,

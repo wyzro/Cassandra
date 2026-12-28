@@ -29,7 +29,6 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 /**
@@ -113,12 +112,10 @@ fun LoadingState(
                 title,
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.weight(1f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
             if (cancelLabel != null && onCancel != null) {
                 TextButton(onClick = onCancel) {
-                    Text(cancelLabel, maxLines = 1)
+                    Text(cancelLabel)
                 }
             }
         }
@@ -128,8 +125,6 @@ fun LoadingState(
                 detail,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
             )
         }
         if (rows == 0) {

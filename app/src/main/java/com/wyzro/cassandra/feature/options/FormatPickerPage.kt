@@ -325,14 +325,12 @@ internal fun FormatSummaryRow(
                 Text(
                     title,
                     style = MaterialTheme.typography.titleMedium,
-                    maxLines = 2,
                 )
                 if (detail.isNotBlank()) {
                     Text(
                         detail,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
                     )
                 }
             }
@@ -621,7 +619,6 @@ private fun FormatChoiceRow(
                     title,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = if (selected) FontWeight.SemiBold else null,
-                    maxLines = 2,
                 )
                 if (detail.isNotBlank()) {
                     Text(
@@ -639,8 +636,6 @@ private fun FormatChoiceRow(
                         technicalId,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
@@ -767,7 +762,6 @@ internal fun FormatPickerPage(
                                     style = MaterialTheme.typography.bodyMedium,
                                     color =
                                         MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 2,
                                 )
                             }
                         }

@@ -1,9 +1,11 @@
 package com.wyzro.cassandra.ui
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
@@ -44,6 +46,8 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.VisualTransformation
@@ -184,52 +188,68 @@ fun OptionTextField(
     visualTransformation: VisualTransformation = VisualTransformation.None,
     trailingIcon: (@Composable () -> Unit)? = null,
 ) {
-    // Form entry uses the stock filled text field on a tonal container
-    // with no indicator line; focus shifts the container tier. SearchBar
-    // is reserved for actual search inputs.
-    TextField(
-        value = value,
-        onValueChange = onValueChange,
-        modifier = if (focusRequester != null) {
-            modifier.focusRequester(focusRequester)
-        } else {
-            modifier
-        },
-        label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        placeholder = if (placeholder.isBlank()) {
-            null
-        } else {
-            { Text(placeholder, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-        },
-        supportingText = if (supportingText.isBlank()) {
-            null
-        } else {
-            { Text(supportingText) }
-        },
-        trailingIcon = trailingIcon ?: if (singleLine && value.isNotEmpty()) {
-            {
-                IconButton(onClick = { onValueChange("") }) {
-                    Icon(
-                        Icons.Filled.Close,
-                        contentDescription = stringResource(R.string.bulk_clear_selection),
-                    )
+    // The label sits above the field so long localized labels wrap in
+    // full instead of truncating inside the filled field.
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (label.isNotBlank()) {
+            Text(
+                label,
+                style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.heightIn(min = 40.dp),
+                color = if (isError) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            )
+        }
+        TextField(
+            value = value,
+            onValueChange = onValueChange,
+            modifier = Modifier.fillMaxWidth()
+                .semantics { contentDescription = label }
+                .then(
+                    if (focusRequester != null) {
+                        Modifier.focusRequester(focusRequester)
+                    } else {
+                        Modifier
+                    },
+                ),
+            placeholder = if (placeholder.isBlank()) {
+                null
+            } else {
+                { Text(placeholder, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            },
+            supportingText = if (supportingText.isBlank()) {
+                null
+            } else {
+                { Text(supportingText) }
+            },
+            trailingIcon = trailingIcon ?: if (singleLine && value.isNotEmpty()) {
+                {
+                    IconButton(onClick = { onValueChange("") }) {
+                        Icon(
+                            Icons.Filled.Close,
+                            contentDescription = stringResource(R.string.bulk_clear_selection),
+                        )
+                    }
                 }
-            }
-        } else {
-            null
-        },
-        isError = isError,
-        singleLine = singleLine,
-        minLines = if (singleLine) 1 else 2,
-        maxLines = if (singleLine) 1 else 5,
-        keyboardOptions = KeyboardOptions(
-            keyboardType = keyboardType,
-            imeAction = if (singleLine) ImeAction.Next else ImeAction.Default,
-        ),
-        visualTransformation = visualTransformation,
-        shape = MaterialTheme.shapes.small,
-        colors = flatTextFieldColors(),
-    )
+            } else {
+                null
+            },
+            isError = isError,
+            singleLine = singleLine,
+            minLines = if (singleLine) 1 else 2,
+            maxLines = if (singleLine) 1 else 5,
+            keyboardOptions = KeyboardOptions(
+                keyboardType = keyboardType,
+                imeAction = if (singleLine) ImeAction.Next else ImeAction.Default,
+            ),
+            visualTransformation = visualTransformation,
+            shape = MaterialTheme.shapes.small,
+            colors = flatTextFieldColors(),
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -247,68 +267,79 @@ fun <T> DropdownField(
 ) {
     var expanded by remember { mutableStateOf(false) }
     // Stock exposed dropdown menu: read-only filled tonal field with
-    // the label inside, anchored menu with check state for the selection.
-    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
-    ExposedDropdownMenuBox(
-        expanded = expanded,
-        onExpandedChange = { expanded = it },
-        modifier = Modifier.weight(1f),
-    ) {
-        TextField(
-            value = optionLabel(value),
-            onValueChange = {},
-            readOnly = true,
-            singleLine = true,
-            label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            supportingText = supportingText?.let { text -> { Text(text) } },
-            trailingIcon = {
-                ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded)
-            },
-            modifier = Modifier
-                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
-                .fillMaxWidth(),
-            shape = MaterialTheme.shapes.small,
-            colors = flatTextFieldColors(),
-        )
-        ExposedDropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false },
-        ) {
-            options.forEach { option ->
-                DropdownMenuItem(
-                    text = {
-                        Column {
-                            Text(optionLabel(option))
-                            optionSupporting?.invoke(option)?.let { supporting ->
-                                Text(
-                                    supporting,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                    },
-                    leadingIcon = {
-                        Box(
-                            modifier = Modifier.size(24.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            if (option == value) {
-                                Icon(
-                                    Icons.Filled.Check,
-                                    contentDescription = null,
-                                )
-                            }
-                        }
-                    },
-                    onClick = {
-                        onValueChange(option)
-                        expanded = false
-                    },
-                )
-            }
+    // the label above it, anchored menu with check state for the selection.
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (label.isNotBlank()) {
+            Text(
+                label,
+                style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.heightIn(min = 40.dp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
-    }
-    if (info != null) FeatureInfoButton(info)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            ExposedDropdownMenuBox(
+                expanded = expanded,
+                onExpandedChange = { expanded = it },
+                modifier = Modifier.weight(1f),
+            ) {
+                TextField(
+                    value = optionLabel(value),
+                    onValueChange = {},
+                    readOnly = true,
+                    singleLine = false,
+                    maxLines = 2,
+                    supportingText = supportingText?.let { text -> { Text(text) } },
+                    trailingIcon = {
+                        ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded)
+                    },
+                    modifier = Modifier
+                        .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
+                        .semantics { contentDescription = label }
+                        .fillMaxWidth(),
+                    shape = MaterialTheme.shapes.small,
+                    colors = flatTextFieldColors(),
+                )
+                ExposedDropdownMenu(
+                    expanded = expanded,
+                    onDismissRequest = { expanded = false },
+                ) {
+                    options.forEach { option ->
+                        DropdownMenuItem(
+                            text = {
+                                Column {
+                                    Text(optionLabel(option))
+                                    optionSupporting?.invoke(option)?.let { supporting ->
+                                        Text(
+                                            supporting,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                            },
+                            leadingIcon = {
+                                Box(
+                                    modifier = Modifier.size(24.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    if (option == value) {
+                                        Icon(
+                                            Icons.Filled.Check,
+                                            contentDescription = null,
+                                        )
+                                    }
+                                }
+                            },
+                            onClick = {
+                                onValueChange(option)
+                                expanded = false
+                            },
+                        )
+                    }
+                }
+            }
+            if (info != null) FeatureInfoButton(info)
+        }
     }
 }
