@@ -147,6 +147,159 @@ class DownloadRetryPolicyTest {
     }
 
     @Test
+    fun classifierRecognizesBoundedFailureSignatures() {
+        fun kind(output: String) = ErrorClassifier.classify(output, 1).kind
+        assertEquals(ErrorKind.FORBIDDEN, kind("ERROR: HTTP Error 403: Forbidden"))
+        assertEquals(ErrorKind.FORBIDDEN, kind("ERROR: status code 403 from server"))
+        assertEquals(ErrorKind.AUTH_REQUIRED, kind("ERROR: HTTP Error 401: Unauthorized"))
+        assertEquals(
+            ErrorKind.FORMAT_UNAVAILABLE,
+            kind("ERROR: No suitable formats found for this video"),
+        )
+        assertEquals(
+            ErrorKind.FORMAT_UNAVAILABLE,
+            kind("ERROR: requested format not available"),
+        )
+        assertEquals(ErrorKind.NETWORK, kind("ERROR: Connection aborted."))
+        assertEquals(
+            ErrorKind.NETWORK,
+            kind("ERROR: Failed to resolve host, getaddrinfo failed"),
+        )
+        assertEquals(ErrorKind.NETWORK, kind("ERROR: HTTP Error 503: Service Unavailable"))
+        assertEquals(ErrorKind.RATE_LIMITED, kind("ERROR: rate-limited, slow down"))
+        assertEquals(ErrorKind.RATE_LIMITED, kind("ERROR: HTTP Error 429: Too Many Requests"))
+        assertEquals(
+            ErrorKind.COOKIE_INVALID,
+            kind("ERROR: The cookies file does not exist"),
+        )
+        assertEquals(ErrorKind.COOKIE_INVALID, kind("ERROR: cookies are invalid"))
+        // Transient kinds stay auto-retryable; site decisions do not.
+        assertTrue(ErrorClassifier.classify("Connection aborted", 1).retryable)
+        assertTrue(ErrorClassifier.classify("HTTP Error 429", 1).retryable)
+        assertFalse(ErrorClassifier.classify("HTTP Error 403: Forbidden", 1).retryable)
+        assertFalse(ErrorClassifier.classify("cookies are invalid", 1).retryable)
+    }
+
+    @Test
+    fun engineClassFailureExcludesSiteDecisions() {
+        fun engineClass(output: String): Boolean {
+            val classified = ErrorClassifier.classify(output, 1)
+            return ErrorClassifier.isEngineClassFailure(classified, output)
+        }
+        assertTrue(engineClass("ERROR: Unable to extract player response"))
+        assertTrue(engineClass("ERROR: n challenge solving failed"))
+        assertTrue(engineClass("ERROR: Unsupported URL: https://example.test/x"))
+        assertTrue(engineClass("Traceback (most recent call last):\nImportError: x"))
+        assertFalse(engineClass("ERROR: HTTP Error 403: Forbidden"))
+        assertFalse(engineClass("ERROR: HTTP Error 429: Too Many Requests"))
+        assertFalse(engineClass("ERROR: Connection timed out"))
+        assertFalse(engineClass("ERROR: cookies are no longer valid"))
+        assertFalse(engineClass("ERROR: requested format is not available"))
+        assertFalse(engineClass("ERROR: something unexpected happened"))
+    }
+
+    @Test
+    fun rateLimitBackoffStartsLongerAndCaps() {
+        assertEquals(
+            60_000L,
+            DownloadRetryPolicy.autoRetryDelayMillis(1, ErrorKind.RATE_LIMITED),
+        )
+        assertEquals(
+            120_000L,
+            DownloadRetryPolicy.autoRetryDelayMillis(2, ErrorKind.BOT_CHECK),
+        )
+        assertEquals(
+            30L * 60 * 1000,
+            DownloadRetryPolicy.autoRetryDelayMillis(30, ErrorKind.RATE_LIMITED),
+        )
+        assertEquals(
+            15_000L,
+            DownloadRetryPolicy.autoRetryDelayMillis(1, ErrorKind.NETWORK),
+        )
+    }
+
+    @Test
+    fun autoRetryBoundsAreStrict() {
+        assertFalse(ErrorClassifier.shouldAutoRetry(ErrorKind.NETWORK, true, 0, 3))
+        assertFalse(ErrorClassifier.shouldAutoRetry(ErrorKind.NETWORK, true, 1, 0))
+        assertFalse(ErrorClassifier.shouldAutoRetry(ErrorKind.NETWORK, true, 1, -1))
+        assertTrue(ErrorClassifier.shouldAutoRetry(ErrorKind.NETWORK, true, 3, 3))
+        assertFalse(ErrorClassifier.shouldAutoRetry(ErrorKind.NETWORK, true, 4, 3))
+    }
+
+    @Test
+    fun rollbackRetryRunsOnceAndRespectsStop() {
+        assertTrue(
+            DownloadRetryPolicy.shouldRetryAfterEngineRollback(
+                rolledBackVersionBefore = "",
+                rolledBackVersionAfter = "2999.01.01",
+                alreadyRetried = false,
+                stopRequested = false,
+            ),
+        )
+        assertFalse(
+            DownloadRetryPolicy.shouldRetryAfterEngineRollback(
+                rolledBackVersionBefore = "2999.01.01",
+                rolledBackVersionAfter = "2999.01.01",
+                alreadyRetried = false,
+                stopRequested = false,
+            ),
+        )
+        assertFalse(
+            DownloadRetryPolicy.shouldRetryAfterEngineRollback(
+                rolledBackVersionBefore = "",
+                rolledBackVersionAfter = "2999.01.01",
+                alreadyRetried = true,
+                stopRequested = false,
+            ),
+        )
+        assertFalse(
+            DownloadRetryPolicy.shouldRetryAfterEngineRollback(
+                rolledBackVersionBefore = "",
+                rolledBackVersionAfter = "2999.01.01",
+                alreadyRetried = false,
+                stopRequested = true,
+            ),
+        )
+        assertFalse(
+            DownloadRetryPolicy.shouldRetryAfterEngineRollback(
+                rolledBackVersionBefore = "",
+                rolledBackVersionAfter = "",
+                alreadyRetried = false,
+                stopRequested = false,
+            ),
+        )
+    }
+
+    @Test
+    fun resumeIntegrityOnlyRemovesEmptyState() {
+        assertEquals(
+            ResumeIntegrity.Action.DELETE,
+            ResumeIntegrity.actionFor("video.mp4.part", 0),
+        )
+        assertEquals(
+            ResumeIntegrity.Action.DELETE,
+            ResumeIntegrity.actionFor("video.mp4.ytdl", 0),
+        )
+        assertEquals(
+            ResumeIntegrity.Action.KEEP,
+            ResumeIntegrity.actionFor("video.mp4.part", 1),
+        )
+        assertEquals(
+            ResumeIntegrity.Action.KEEP,
+            ResumeIntegrity.actionFor("video.mp4.ytdl", 128),
+        )
+        assertEquals(
+            ResumeIntegrity.Action.KEEP,
+            ResumeIntegrity.actionFor("video.mp4", 0),
+        )
+        assertEquals(
+            ResumeIntegrity.Action.KEEP,
+            ResumeIntegrity.actionFor("cover.jpg", 0),
+        )
+    }
+
+    @Test
     fun refreshedSpecKeepsSelectorOnNonFinalRetries() {
         val spec = DownloadSpec(
             url = "https://example.test/old",

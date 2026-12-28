@@ -234,4 +234,53 @@ class SearchMetadataTest {
         assertEquals(3, attempts)
         assertEquals(entry, result)
     }
+
+    @Test
+    fun genericProviderEntriesTolerateNullAndMissingFields() {
+        val metadata = ProbeParser(Json { ignoreUnknownKeys = true }).parse(
+            """
+            {"id":"search","title":"search","extractor":"generic:search","entries":[
+             {"id":"v1","title":"Vimeo clip","url":"https://vimeo.com/123",
+              "uploader":null,"duration":null,"thumbnail":null,"thumbnails":[]},
+             {"id":"x1","fulltitle":"Post video","webpage_url":"https://x.com/u/status/1",
+              "creator":"Creator","duration":"42",
+              "thumbnails":[{"url":"https://pbs.twimg.com/thumb.jpg","width":320,"height":180}]},
+             {"title":"No link and no id"},
+             null,
+             {"id":"r1","url":"https://www.reddit.com/r/videos/comments/abc",
+              "description":"Reddit title\nbody","channel":"subreddit"}]}
+            """.trimIndent(),
+        )
+        assertEquals(3, metadata.playlistEntries.size)
+        val vimeo = metadata.playlistEntries[0]
+        assertEquals("Vimeo clip", vimeo.title)
+        assertEquals("", vimeo.uploader)
+        assertEquals("", vimeo.thumbnailUrl)
+        assertEquals(0, vimeo.durationSeconds)
+        val post = metadata.playlistEntries[1]
+        assertEquals("Post video", post.title)
+        assertEquals("Creator", post.uploader)
+        assertEquals(42, post.durationSeconds)
+        assertTrue(post.thumbnailUrl.contains("twimg"))
+        val reddit = metadata.playlistEntries[2]
+        assertEquals("Reddit title", reddit.title)
+        assertEquals("subreddit", reddit.uploader)
+    }
+
+    @Test
+    fun liveAndAvailabilityFieldsParse() {
+        val metadata = ProbeParser(Json { ignoreUnknownKeys = true }).parse(
+            """
+            {"id":"live1","title":"Stream","extractor":"twitch:stream",
+             "is_live":true,"was_live":false,"availability":"public",
+             "webpage_url":"https://www.twitch.tv/example","duration":null,
+             "formats":[{"format_id":"720p","ext":"mp4","height":720,
+              "filesize":null,"filesize_approx":123456}]}
+            """.trimIndent(),
+        )
+        assertTrue(metadata.isLive)
+        assertEquals("public", metadata.availability)
+        assertEquals(0, metadata.durationSeconds)
+        assertEquals(123456, metadata.formats.single().approximateFileSizeBytes)
+    }
 }

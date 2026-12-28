@@ -52,7 +52,33 @@ object ErrorClassifier {
     ): Boolean =
         retryable &&
             kind !in deterministicKinds &&
-            attempt <= maxAutoRetries
+            maxAutoRetries > 0 &&
+            attempt in 1..maxAutoRetries
+
+    /**
+     * Failures that point at the engine build itself rather than the
+     * site, the network, or the user's session: extractor and
+     * JavaScript-runtime breakage, an extractor that no longer
+     * registers, or an unrecognized crash with interpreter signatures.
+     * Used to decide whether a just-updated engine is rolled back;
+     * site decisions (403, rate limit, bot check, cookies) never are.
+     */
+    fun isEngineClassFailure(classified: ClassifiedError, output: String): Boolean {
+        return when (classified.kind) {
+            ErrorKind.EXTRACTOR, ErrorKind.JS_RUNTIME -> true
+            ErrorKind.UNKNOWN -> {
+                val lower = output.lowercase()
+                "traceback (most recent call last)" in lower ||
+                    "modulenotfounderror" in lower ||
+                    "no module named" in lower ||
+                    "importerror" in lower ||
+                    "syntaxerror" in lower ||
+                    "attributeerror" in lower ||
+                    "nameerror" in lower
+            }
+            else -> false
+        }
+    }
 
     /**
      * Classifies a local (non-engine) failure by type. Deterministic
@@ -128,14 +154,21 @@ object ErrorClassifier {
             )
             "cookies are no longer valid" in lower ||
                 "cookies have expired" in lower ||
+                "cookies are invalid" in lower ||
                 "invalid cookies" in lower ||
+                "invalid cookie" in lower ||
+                ("cookies file" in lower &&
+                    ("does not exist" in lower || "not found" in lower ||
+                        "could not be loaded" in lower)) ||
                 ("cookie" in lower && "rotated" in lower) -> ClassifiedError(
                 kind = ErrorKind.COOKIE_INVALID,
                 message = "The saved cookie session is no longer valid. Sign in again or import fresh cookies.",
                 technicalDetail = detail,
                 needsCookies = true,
             )
-            "sign in to confirm" in lower ||
+            "http error 401" in lower ||
+                "401 unauthorized" in lower ||
+                "sign in to confirm" in lower ||
                 "login required" in lower ||
                 "please log in" in lower ||
                 "members-only" in lower ||
@@ -175,7 +208,13 @@ object ErrorClassifier {
                 ("timed out" in lower || "timeout" in lower ||
                     "connection reset" in lower ||
                     "connection refused" in lower ||
+                    "connection aborted" in lower ||
+                    "remote end closed connection" in lower ||
+                    "eof occurred" in lower ||
+                    "broken pipe" in lower ||
                     "temporary failure in name resolution" in lower ||
+                    "failed to resolve" in lower ||
+                    "getaddrinfo failed" in lower ||
                     "network is unreachable" in lower ||
                     "failed to establish a new connection" in lower ||
                     "name or service not known" in lower) -> ClassifiedError(
@@ -199,13 +238,22 @@ object ErrorClassifier {
                 technicalDetail = detail,
                 needsEngineUpdate = true,
             )
-            "http error 429" in lower || "too many requests" in lower || "rate limit" in lower -> ClassifiedError(
+            "http error 429" in lower ||
+                "429 too many" in lower ||
+                "too many requests" in lower ||
+                "rate limit" in lower ||
+                "rate-limit" in lower ||
+                "rate limited" in lower -> ClassifiedError(
                 kind = ErrorKind.RATE_LIMITED,
                 message = "The site rate-limited this request. Cassandra can retry later.",
                 technicalDetail = detail,
                 retryable = true,
             )
-            "http error 403" in lower || "403 forbidden" in lower -> ClassifiedError(
+            "http error 403" in lower ||
+                "403 forbidden" in lower ||
+                "forbidden (403" in lower ||
+                "status code 403" in lower ||
+                "response 403" in lower -> ClassifiedError(
                 kind = ErrorKind.FORBIDDEN,
                 message = "The media URL was rejected even after re-analyzing. " +
                     "The link may need cookies or a different format.",
@@ -214,7 +262,10 @@ object ErrorClassifier {
             )
             "requested format is not available" in lower ||
                 "format is not available" in lower ||
-                "no video formats found" in lower -> ClassifiedError(
+                "format not available" in lower ||
+                "no video formats found" in lower ||
+                "no formats found" in lower ||
+                "no suitable formats" in lower -> ClassifiedError(
                 kind = ErrorKind.FORMAT_UNAVAILABLE,
                 message = "The selected format is no longer available. Choose another format.",
                 technicalDetail = detail,
@@ -255,7 +306,12 @@ object ErrorClassifier {
             "timed out" in lower ||
                 "timeout" in lower ||
                 "connection reset" in lower ||
+                "connection aborted" in lower ||
+                "remote end closed connection" in lower ||
+                "eof occurred" in lower ||
+                "broken pipe" in lower ||
                 "temporary failure in name resolution" in lower ||
+                "failed to resolve" in lower ||
                 "network is unreachable" in lower ||
                 "http error 5" in lower -> ClassifiedError(
                 kind = ErrorKind.NETWORK,

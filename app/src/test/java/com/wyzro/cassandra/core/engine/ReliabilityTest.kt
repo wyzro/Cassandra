@@ -146,6 +146,35 @@ class ReliabilityTest {
     }
 
     @Test
+    fun probeParserTruncatesOversizedCollections() {
+        val formats = (1..2_005).joinToString(",") { index ->
+            """{"format_id":"f$index","ext":"mp4"}"""
+        }
+        val chapters = (1..10_005).joinToString(",") { index ->
+            """{"title":"C$index","start_time":$index,"end_time":${index + 1}}"""
+        }
+        val thumbnails = (1..105).joinToString(",") { index ->
+            """{"url":"https://example.test/t$index.jpg","width":$index,"height":$index}"""
+        }
+        val subtitleLanguages = (1..1_005).joinToString(",") { index ->
+            """"lang$index":[{"ext":"vtt","name":"L$index"}]"""
+        }
+        val description = "d".repeat(100_005)
+        val metadata = ProbeParser(Json { ignoreUnknownKeys = true }).parse(
+            """{"id":"root","title":"Root","description":"$description",""" +
+                """"formats":[$formats],"chapters":[$chapters],""" +
+                """"thumbnails":[$thumbnails],"subtitles":{$subtitleLanguages}}""",
+        )
+        assertEquals(2_000, metadata.formats.size)
+        assertEquals(10_000, metadata.chapters.size)
+        assertEquals(100_000, metadata.description.length)
+        assertEquals(1_000, metadata.subtitles.size)
+        // Only the first hundred thumbnails are considered, so the
+        // largest of those wins instead of a later oversized entry.
+        assertEquals("https://example.test/t100.jpg", metadata.thumbnailUrl)
+    }
+
+    @Test
     fun classifierScansBoundedSampleOfHugeOutput() {
         val output = "HTTP Error 403: Forbidden\n" +
             "x".repeat(500_000) +

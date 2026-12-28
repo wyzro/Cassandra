@@ -16,7 +16,9 @@ import com.wyzro.cassandra.core.model.EngineResult
 import com.wyzro.cassandra.core.model.ErrorKind
 import com.wyzro.cassandra.core.model.LogLabel
 import com.wyzro.cassandra.core.model.TaskStatus
+import com.wyzro.cassandra.core.model.sanitizedForSafeMode
 import com.wyzro.cassandra.core.model.scrubbedForIncognito
+import com.wyzro.cassandra.core.model.withStableSitePreset
 import com.wyzro.cassandra.core.security.CookieVault
 import com.wyzro.cassandra.core.settings.AppSettings
 import com.wyzro.cassandra.core.storage.StoragePublisher
@@ -42,6 +44,8 @@ internal interface TaskRunner {
     suspend fun run(taskId: String)
 }
 
+private const val MAX_RESUME_SCAN_FILES = 512
+
 internal class DownloadAttemptState(var currentSpec: DownloadSpec) {
     var freshRetries = 0
     var engineUpdateRetried = false
@@ -49,6 +53,7 @@ internal class DownloadAttemptState(var currentSpec: DownloadSpec) {
     var potProviderRetried = false
     var potProviderDisabled = false
     var mediaBytesSeen = false
+    var rollbackRetried = false
 }
 
 /**
@@ -98,8 +103,29 @@ internal class TaskExecution(
                 failTask(initialTask, ErrorClassifier.classifyLocal(error))
                 return
             }
-        val spec = decodedSpec.copy(incognito = initialTask.incognito || decodedSpec.incognito)
+        if (decodedSpec.url.isBlank()) {
+            // A stored specification without a link can never succeed;
+            // fail deterministically instead of burning engine attempts.
+            failTask(
+                initialTask,
+                ErrorClassifier.classifyLocal(
+                    IllegalArgumentException("Stored download has no link."),
+                ),
+            )
+            return
+        }
         val settings = currentSettings()
+        val decodedWithIncognito =
+            decodedSpec.copy(incognito = initialTask.incognito || decodedSpec.incognito)
+        val spec = if (settings.safeMode) {
+            decodedWithIncognito.copy(
+                options = decodedWithIncognito.options
+                    .sanitizedForSafeMode()
+                    .withStableSitePreset(decodedWithIncognito.url),
+            )
+        } else {
+            decodedWithIncognito
+        }
         val attempt = initialTask.attemptCount + 1
         val processId = "$taskId-$attempt-${System.currentTimeMillis()}"
         val tempDirectory = storagePublisher.taskDirectory(taskId)
@@ -144,7 +170,11 @@ internal class TaskExecution(
             log(taskId, "info", "Download started.", spec.incognito)
             log(taskId, "info", "Probe stage: checking metadata before download.", spec.incognito)
 
-            cookieProfileId = cookieVault.resolveProfileId(spec.options.cookieProfileId, spec.url)
+            cookieProfileId = if (settings.safeMode) {
+                null
+            } else {
+                cookieVault.resolveProfileId(spec.options.cookieProfileId, spec.url)
+            }
             if (cookieProfileId != null) {
                 cookieFile = cookieVault.materialize(cookieProfileId, taskId)
             }
@@ -171,6 +201,7 @@ internal class TaskExecution(
                 controls.finishDesired(taskId)
                 return
             }
+            cleanResumeState(taskId, tempDirectory, spec.incognito)
             val (result, currentSpec) = downloadWithRetries(
                 taskId = taskId,
                 spec = effectiveSpec,
@@ -385,6 +416,7 @@ internal class TaskExecution(
                                 attemptSettings.incognito,
                         )
                     }
+                    val rolledBackVersionBefore = engine.rolledBackEngineVersion()
                     try {
                         val result = registry.withActiveProcess(taskId, attemptProcessId) {
                             engine.download(
@@ -548,7 +580,30 @@ internal class TaskExecution(
                                     )
                                 }
                             }
-                            DownloadRetryPolicy.Decision.Fail -> throw error
+                            DownloadRetryPolicy.Decision.Fail -> {
+                                // The engine rolled a just-updated
+                                // version back during this attempt;
+                                // retry once on the bundled version
+                                // instead of failing the task.
+                                if (!DownloadRetryPolicy.shouldRetryAfterEngineRollback(
+                                        rolledBackVersionBefore = rolledBackVersionBefore,
+                                        rolledBackVersionAfter = engine.rolledBackEngineVersion(),
+                                        alreadyRetried = attempt.rollbackRetried,
+                                        stopRequested = registry.desiredTerminalStatus[taskId] != null,
+                                    )
+                                ) {
+                                    throw error
+                                }
+                                attempt.rollbackRetried = true
+                                log(
+                                    taskId,
+                                    "warning",
+                                    "Download engine ${engine.rolledBackEngineVersion()} " +
+                                        "failed after updating and was rolled back. " +
+                                        "Retrying once with the bundled engine.",
+                                    spec.incognito,
+                                )
+                            }
                         }
                     }
                 }
@@ -792,7 +847,7 @@ internal class TaskExecution(
             stopRequested = registry.desiredTerminalStatus[taskId] != null,
         )
         if (shouldRetry) {
-            val delayMillis = DownloadRetryPolicy.autoRetryDelayMillis(attempt)
+            val delayMillis = DownloadRetryPolicy.autoRetryDelayMillis(attempt, classified.kind)
             val scheduled = stateStore.updateIfStatus(
                 taskId,
                 setOf(TaskStatus.RUNNING, TaskStatus.PROBING),
@@ -845,6 +900,36 @@ internal class TaskExecution(
         }
         if (failTask(latest, classified) && freshSettings.notificationsEnabled) {
             database.downloadTasks().getById(taskId)?.let(notifications::showFailed)
+        }
+    }
+
+    /**
+     * Removes provably useless resume state (empty partial or empty
+     * resume-state files) before a download starts or resumes.
+     * Non-empty partials are always kept for the engine to resume.
+     */
+    private suspend fun cleanResumeState(
+        taskId: String,
+        tempDirectory: File,
+        incognito: Boolean,
+    ) {
+        val removed = withContext(Dispatchers.IO) {
+            tempDirectory.walkTopDown()
+                .take(MAX_RESUME_SCAN_FILES)
+                ?.count { file ->
+                    file.isFile &&
+                        ResumeIntegrity.actionFor(file.name, file.length()) ==
+                        ResumeIntegrity.Action.DELETE &&
+                        file.delete()
+                } ?: 0
+        }
+        if (removed > 0) {
+            log(
+                taskId,
+                "warning",
+                "Removed $removed empty partial file(s) before resuming.",
+                incognito,
+            )
         }
     }
 

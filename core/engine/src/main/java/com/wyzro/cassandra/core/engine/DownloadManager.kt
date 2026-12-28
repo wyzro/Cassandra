@@ -195,6 +195,15 @@ class DownloadManager(
 
     suspend fun runningCount(): Int = queue.runningCount()
 
+    fun liveRunningCount(): Int = registry.jobs.values.count { it.isActive }
+
+    suspend fun repairQueue(): Int {
+        val recovered = recovery.recoverInterrupted()
+        val requeued = stateStore.requeueInterrupted()
+        if (requeued > 0) queue.notifyQueueChanged()
+        return recovered + requeued
+    }
+
     suspend fun queuedCount(): Int = queue.queuedCount()
 
     suspend fun activeCount(): Int = queue.activeCount()
@@ -231,7 +240,7 @@ class DownloadManager(
 
     suspend fun ensureRecovered() = recovery.ensureRecovered()
 
-    suspend fun recoverInterrupted() = recovery.recoverInterrupted()
+    suspend fun recoverInterrupted(): Int = recovery.recoverInterrupted()
 
     suspend fun backfillCompletedMetadata(limit: Int = 25): Int =
         recovery.backfillCompletedMetadata(limit)

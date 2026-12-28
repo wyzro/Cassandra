@@ -63,6 +63,15 @@ interface EngineGateway {
         onProgress: (Float, Long, String) -> Unit,
     ): GatewayResponse
     fun destroyProcess(processId: String): Boolean
+
+    /**
+     * Removes any updated engine binary and restores the version bundled
+     * with the app. The library offers no install-a-specific-version or
+     * reset call, so this is the only rollback target available.
+     */
+    fun resetToBundled() {
+        throw UnsupportedOperationException("Engine reset is not available.")
+    }
 }
 
 data class GatewayResponse(
@@ -136,6 +145,40 @@ private class YoutubeDlGateway(context: Context) : EngineGateway {
     override fun destroyProcess(processId: String): Boolean {
         return runCatching { YoutubeDL.destroyProcessById(processId) }.getOrDefault(false)
     }
+
+    override fun resetToBundled() {
+        // The library keeps the updated binary at
+        // noBackupFilesDir/<baseName>/<ytdlpDirName>/<ytdlpBin> and only
+        // copies the bundled binary there when the file is missing, so
+        // deleting the directory and re-running its initializer restores
+        // the bundled version. Its recorded version is cleared as well;
+        // otherwise version() would keep reporting the removed update.
+        val baseDir = File(appContext.noBackupFilesDir, YoutubeDL.baseName)
+        val engineDir = File(baseDir, YoutubeDL.ytdlpDirName)
+        val canonicalBase = baseDir.canonicalFile
+        val canonicalEngine = engineDir.canonicalFile
+        check(canonicalEngine.path.startsWith(canonicalBase.path + File.separator)) {
+            "Engine directory is outside its expected location."
+        }
+        if (canonicalEngine.exists()) {
+            check(canonicalEngine.deleteRecursively()) {
+                "The updated download engine could not be removed."
+            }
+        }
+        YoutubeDL.init_ytdlp(appContext, canonicalEngine)
+        appContext.getSharedPreferences(LIBRARY_PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .remove(LIBRARY_VERSION_KEY)
+            .remove(LIBRARY_VERSION_NAME_KEY)
+            .apply()
+    }
+
+    private companion object {
+        // Names used by the library's own version bookkeeping.
+        const val LIBRARY_PREFS_NAME = "youtubedl-android"
+        const val LIBRARY_VERSION_KEY = "dlpVersion"
+        const val LIBRARY_VERSION_NAME_KEY = "dlpVersionName"
+    }
 }
 
 class YtDlpEngine constructor(
@@ -161,6 +204,7 @@ class YtDlpEngine constructor(
         options: DownloadOptions,
         incognito: Boolean,
     ): PotProviderInjection? {
+        if (settings.safeMode) return null
         val context = appContext ?: return null
         return resolvePotProviderInjection(
             context = context,
@@ -182,6 +226,90 @@ class YtDlpEngine constructor(
     private val updateScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var lastFailedVersion: String = ""
     private var lastFailedAtMillis: Long = 0
+
+    // Last-known-good tracking for engine updates. A version installed by
+    // an update stays "pending" until a probe or download succeeds on it;
+    // an engine-class failure while it is pending rolls back once to the
+    // bundled version (the only rollback target the library allows).
+    // Persisted so a process restart cannot lose the pending state.
+    private val versionStateLock = Any()
+    private var versionStateLoaded = false
+    private var pendingVersion: String = ""
+    private var knownGoodVersion: String = ""
+    private var rolledBackFromVersion: String = ""
+    private var rolledBackAtMillis: Long = 0
+
+    private fun loadVersionStateLocked() {
+        if (versionStateLoaded) return
+        versionStateLoaded = true
+        val prefs = appContext?.getSharedPreferences(
+            VERSION_STATE_PREFS,
+            Context.MODE_PRIVATE,
+        ) ?: return
+        pendingVersion = prefs.getString(KEY_PENDING_VERSION, "").orEmpty()
+        knownGoodVersion = prefs.getString(KEY_KNOWN_GOOD_VERSION, "").orEmpty()
+        rolledBackFromVersion = prefs.getString(KEY_ROLLED_BACK_FROM, "").orEmpty()
+        rolledBackAtMillis = prefs.getLong(KEY_ROLLED_BACK_AT, 0)
+    }
+
+    private fun persistVersionStateLocked() {
+        val prefs = appContext?.getSharedPreferences(
+            VERSION_STATE_PREFS,
+            Context.MODE_PRIVATE,
+        ) ?: return
+        prefs.edit()
+            .putString(KEY_PENDING_VERSION, pendingVersion)
+            .putString(KEY_KNOWN_GOOD_VERSION, knownGoodVersion)
+            .putString(KEY_ROLLED_BACK_FROM, rolledBackFromVersion)
+            .putLong(KEY_ROLLED_BACK_AT, rolledBackAtMillis)
+            .apply()
+    }
+
+    /** Version installed by the latest update and not yet proven, if any. */
+    fun pendingEngineVersion(): String = synchronized(versionStateLock) {
+        loadVersionStateLocked()
+        pendingVersion
+    }
+
+    /** Version most recently rolled back from, if any. */
+    fun rolledBackEngineVersion(): String = synchronized(versionStateLock) {
+        loadVersionStateLocked()
+        rolledBackFromVersion
+    }
+
+    private fun recordPendingVersion(version: String) {
+        synchronized(versionStateLock) {
+            loadVersionStateLocked()
+            if (version.isBlank() || version == knownGoodVersion) return
+            pendingVersion = version
+            // A fresh install of a previously rolled-back version only
+            // happens through an explicit manual update; it earns one
+            // new rollback attempt instead of being held forever.
+            if (rolledBackFromVersion == version) {
+                rolledBackFromVersion = ""
+                rolledBackAtMillis = 0
+            }
+            persistVersionStateLocked()
+        }
+    }
+
+    private fun recordKnownGoodVersion(version: String) {
+        if (version.isBlank()) return
+        synchronized(versionStateLock) {
+            loadVersionStateLocked()
+            if (knownGoodVersion == version && pendingVersion != version) return
+            knownGoodVersion = version
+            if (pendingVersion == version) pendingVersion = ""
+            persistVersionStateLocked()
+        }
+    }
+
+    private fun rollbackHoldActive(nowMillis: Long): Boolean =
+        synchronized(versionStateLock) {
+            loadVersionStateLocked()
+            rolledBackFromVersion.isNotBlank() &&
+                nowMillis - rolledBackAtMillis < ROLLBACK_HOLD_MILLIS
+        }
     private val _state = MutableStateFlow(EngineState.NOT_INITIALIZED)
     val state: StateFlow<EngineState> = _state.asStateFlow()
 
@@ -281,12 +409,119 @@ class YtDlpEngine constructor(
 
     fun cancel(processId: String): Boolean = gateway.destroyProcess(processId)
 
+    fun toolAvailability(): Map<String, Boolean> {
+        val nativeDir = appContext?.applicationInfo?.nativeLibraryDir ?: return emptyMap()
+        return mapOf(
+            "ffmpeg" to File(nativeDir, "libffmpeg.so").isFile,
+            "aria2c" to File(nativeDir, "libaria2c.so").isFile,
+        )
+    }
+
     suspend fun update(channel: UpdateChannel): String {
-        val result = ensureFresh(channel, force = true)
+        // A manual update is the user's explicit choice, so it overrides
+        // the automatic rollback hold.
+        val result = ensureFresh(channel, force = true, overrideRollbackHold = true)
         if (result.status == EngineFreshnessStatus.FAILED) {
             throw IllegalStateException(result.message)
         }
         return result.message
+    }
+
+    /**
+     * Resets the engine to the version bundled with the app and returns
+     * the active version afterwards. Repair path for an updated engine
+     * that misbehaves; there is no way to reinstall a specific older
+     * updated version.
+     */
+    suspend fun resetToBundled(): String {
+        initialize()
+        val permit = gate.acquireExclusive()
+        try {
+            withContext(Dispatchers.IO) { gateway.resetToBundled() }
+        } finally {
+            permit.release()
+        }
+        synchronized(versionStateLock) {
+            loadVersionStateLocked()
+            pendingVersion = ""
+            persistVersionStateLocked()
+        }
+        return version()
+    }
+
+    /**
+     * Rolls back once when [error] is an engine-class failure on a
+     * version installed by the latest update and not yet proven by a
+     * successful probe or download. Runs after the shared execution
+     * permit is released; the exclusive permit keeps the binary from
+     * being replaced under a running process. A rollback that cannot
+     * start promptly (other executions still running) is deferred: the
+     * pending state is restored and the next engine-class failure
+     * retries it.
+     */
+    private suspend fun rollbackIfPendingFailed(error: EngineExecutionException) {
+        val classified = ErrorClassifier.classify(error.output, error.exitCode)
+        if (!ErrorClassifier.isEngineClassFailure(classified, error.output)) return
+        val activeVersion = version()
+        val claimed = synchronized(versionStateLock) {
+            loadVersionStateLocked()
+            val eligible = pendingVersion.isNotBlank() &&
+                pendingVersion == activeVersion &&
+                pendingVersion != knownGoodVersion &&
+                pendingVersion != BUNDLED_YTDLP_VERSION &&
+                rolledBackFromVersion != pendingVersion
+            if (!eligible) {
+                ""
+            } else {
+                // Claim before touching the binary so concurrent
+                // failures cannot roll back twice.
+                val claimedVersion = pendingVersion
+                pendingVersion = ""
+                persistVersionStateLocked()
+                claimedVersion
+            }
+        }
+        if (claimed.isBlank()) return
+        fun restorePending() {
+            synchronized(versionStateLock) {
+                loadVersionStateLocked()
+                if (pendingVersion.isBlank()) {
+                    pendingVersion = claimed
+                    persistVersionStateLocked()
+                }
+            }
+        }
+        val permit = try {
+            withTimeoutOrNull(ROLLBACK_ACQUIRE_TIMEOUT_MILLIS) {
+                gate.acquireExclusive()
+            }
+        } catch (error: CancellationException) {
+            restorePending()
+            throw error
+        }
+        if (permit == null) {
+            restorePending()
+            return
+        }
+        try {
+            // Once started, the reset finishes even if the caller is
+            // canceled; a half-removed engine would break every task.
+            val reset = withContext(NonCancellable + Dispatchers.IO) {
+                runCatching { gateway.resetToBundled() }
+            }
+            if (reset.isSuccess) {
+                synchronized(versionStateLock) {
+                    loadVersionStateLocked()
+                    rolledBackFromVersion = claimed
+                    rolledBackAtMillis = System.currentTimeMillis()
+                    persistVersionStateLocked()
+                }
+            } else {
+                restorePending()
+            }
+        } finally {
+            permit.release()
+        }
     }
 
     suspend fun ensureFresh(
@@ -295,9 +530,26 @@ class YtDlpEngine constructor(
         timeoutMillis: Long = UPDATE_TIMEOUT_MILLIS,
         nowMillis: Long = System.currentTimeMillis(),
         stuckGraceMillis: Long = UPDATE_STUCK_GRACE_MILLIS,
+        overrideRollbackHold: Boolean = false,
     ): EngineFreshnessResult {
         initialize()
         val versionBefore = version()
+        if (!overrideRollbackHold && rollbackHoldActive(nowMillis)) {
+            // The last update was rolled back after an engine-class
+            // failure. Automatic checks keep the bundled version instead
+            // of reinstalling the version that just failed; a manual
+            // update in Settings overrides the hold. CURRENT (not
+            // FAILED) so a caller retrying after the failure proceeds on
+            // the bundled version.
+            return EngineFreshnessResult(
+                status = EngineFreshnessStatus.CURRENT,
+                versionBefore = versionBefore,
+                versionAfter = versionBefore,
+                message = "yt-dlp ${rolledBackEngineVersion()} failed after updating and " +
+                    "was rolled back. Bundled version $versionBefore is active; " +
+                    "update manually in Settings to try again.",
+            )
+        }
         if (!force && !isStale(versionBefore, nowMillis)) {
             return EngineFreshnessResult(
                 status = EngineFreshnessStatus.CURRENT,
@@ -385,6 +637,9 @@ class YtDlpEngine constructor(
                 else -> {
                     lastFailedVersion = ""
                     lastFailedAtMillis = 0
+                    if (versionAfter != versionBefore) {
+                        recordPendingVersion(versionAfter)
+                    }
                     EngineFreshnessResult(
                         status = if (versionAfter == versionBefore) {
                             EngineFreshnessStatus.CURRENT
@@ -508,9 +763,10 @@ class YtDlpEngine constructor(
         // Shared permit is held for the whole process so an engine update
         // can never replace the binary while yt-dlp is running.
         val permit = gate.acquireShared()
+        var failure: EngineExecutionException? = null
         try {
             currentCoroutineContext().ensureActive()
-            return coroutineScope {
+            val result = coroutineScope {
                 // Coroutine cancellation cannot interrupt the blocking
                 // library call, and a completion handler would only run
                 // after it returns. A watcher coroutine is canceled
@@ -596,8 +852,18 @@ class YtDlpEngine constructor(
                     watcher.cancel()
                 }
             }
+            // A successful probe or download proves the active version.
+            recordKnownGoodVersion(version())
+            return result
+        } catch (error: EngineExecutionException) {
+            failure = error
+            throw error
         } finally {
             withContext(NonCancellable) { permit.release() }
+            // Rollback needs the exclusive permit, so it runs only after
+            // the shared permit above is released. The original failure
+            // still propagates to the caller afterwards.
+            failure?.let { rollbackIfPendingFailed(it) }
         }
     }
 
@@ -617,6 +883,13 @@ class YtDlpEngine constructor(
         private const val UPDATE_TIMEOUT_MILLIS = 120_000L
         private const val UPDATE_STUCK_GRACE_MILLIS = 60_000L
         private const val UPDATE_FAILURE_COOLDOWN_MILLIS = 15L * 60 * 1000
+        private const val ROLLBACK_HOLD_MILLIS = 24L * 60 * 60 * 1000
+        private const val ROLLBACK_ACQUIRE_TIMEOUT_MILLIS = 30_000L
+        private const val VERSION_STATE_PREFS = "cassandra-engine-state"
+        private const val KEY_PENDING_VERSION = "pending_version"
+        private const val KEY_KNOWN_GOOD_VERSION = "known_good_version"
+        private const val KEY_ROLLED_BACK_FROM = "rolled_back_from_version"
+        private const val KEY_ROLLED_BACK_AT = "rolled_back_at_millis"
 
         fun shouldAttemptUpdate(
             version: String,

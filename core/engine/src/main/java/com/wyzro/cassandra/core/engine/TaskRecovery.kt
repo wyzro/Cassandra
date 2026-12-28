@@ -47,23 +47,23 @@ internal class TaskRecovery(
         }
     }
 
-    suspend fun recoverInterrupted() {
-        recoveryMutex.withLock {
-            recoverInterruptedLocked()
-            recoveryDone.set(true)
-        }
+    suspend fun recoverInterrupted(): Int = recoveryMutex.withLock {
+        val recovered = recoverInterruptedLocked()
+        recoveryDone.set(true)
+        recovered
     }
 
-    private suspend fun recoverInterruptedLocked() {
+    private suspend fun recoverInterruptedLocked(): Int {
         val liveTaskIds = registry.jobs.filterValues { it.isActive }.keys.toList()
         val now = System.currentTimeMillis()
-        if (liveTaskIds.isEmpty()) {
+        val recovered = if (liveTaskIds.isEmpty()) {
             database.downloadTasks().markActiveInterrupted(now)
         } else {
             database.downloadTasks().markActiveInterruptedExcluding(now, liveTaskIds)
         }
         database.downloadTasks().clearFinishedIncognito()
         reconcileLegacyArchive()
+        return recovered
     }
 
     /**

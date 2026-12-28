@@ -110,6 +110,8 @@ class TaskStateStore(
 ) {
     private val locks = KeyedMutex()
 
+    suspend fun requeueInterrupted(): Int = taskDao.requeueInterrupted(clock())
+
     /** Runs [block] while holding the per-task lock. */
     suspend fun <T> withTaskLock(taskId: String, block: suspend () -> T): T =
         locks.withLock(taskId, block)
