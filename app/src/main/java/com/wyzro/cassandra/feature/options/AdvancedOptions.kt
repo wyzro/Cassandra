@@ -2,20 +2,29 @@ package com.wyzro.cassandra.feature.options
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -32,14 +41,27 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.wyzro.cassandra.R
 import com.wyzro.cassandra.core.model.DownloadOptions
+import com.wyzro.cassandra.ui.AccentLeadingIcon
+import com.wyzro.cassandra.ui.AdaptivePage
 import com.wyzro.cassandra.ui.FeatureInfo
 import com.wyzro.cassandra.ui.FeatureInfoButton
 import com.wyzro.cassandra.ui.OptionTextField
+import com.wyzro.cassandra.ui.PageTopBar
 import com.wyzro.cassandra.ui.PredictiveBack
 import com.wyzro.cassandra.ui.SectionTitle
 import com.wyzro.cassandra.ui.StockSearchField
+import com.wyzro.cassandra.ui.icons.filled.Bolt
+import com.wyzro.cassandra.ui.icons.filled.FolderOpen
+import com.wyzro.cassandra.ui.icons.filled.Link
+import com.wyzro.cassandra.ui.icons.filled.Movie
+import com.wyzro.cassandra.ui.icons.filled.Subtitles
+import com.wyzro.cassandra.ui.icons.filled.Terminal
+import com.wyzro.cassandra.ui.icons.filled.ViewAgenda
+import com.wyzro.cassandra.ui.icons.filled.Wifi
 
 /**
  * Flat section header for a group of advanced fields. Groups are shown
@@ -94,7 +116,7 @@ internal fun AdvancedOptions(
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        StockSearchField(
+        if (category == null) StockSearchField(
             value = query,
             onValueChange = { query = it },
             modifier = Modifier.fillMaxWidth(),
@@ -151,10 +173,11 @@ internal fun AdvancedOptions(
                 val activeCount = activeFields.count { it.category == entry }
                 ListItem(
                     headlineContent = { Text(stringResource(entry.labelRes)) },
-                    supportingContent = if (activeCount > 0) {
+                    leadingContent = { AccentLeadingIcon(advancedCategoryIcon(entry)) },
+                    trailingContent = if (activeCount > 0) {
                         {
                             Text(
-                                stringResource(R.string.adv_active_count, activeCount),
+                                activeCount.toString(),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -162,32 +185,8 @@ internal fun AdvancedOptions(
                     } else {
                         null
                     },
-                    trailingContent = {
-                        Icon(
-                            Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    },
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                     modifier = Modifier.clickable { categoryName = entry.name },
-                )
-            }
-        } else {
-            PredictiveBack { categoryName = null }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = { categoryName = null }) {
-                    Icon(
-                        Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = stringResource(R.string.ui_back),
-                    )
-                }
-                Text(
-                    stringResource(category.labelRes),
-                    style = MaterialTheme.typography.titleMedium,
                 )
             }
         }
@@ -202,6 +201,39 @@ internal fun AdvancedOptions(
             accountContent()
         }
 
+    }
+    if (category != null) {
+        PredictiveBack { categoryName = null }
+        Dialog(
+            onDismissRequest = { categoryName = null },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            Scaffold(
+                containerColor = MaterialTheme.colorScheme.background,
+                topBar = {
+                    PageTopBar(
+                        title = stringResource(category.labelRes),
+                        subtitle = stringResource(R.string.preview_advanced),
+                        navigationIcon = {
+                            IconButton(onClick = { categoryName = null }) {
+                                Icon(
+                                    Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = stringResource(R.string.ui_back),
+                                )
+                            }
+                        },
+                    )
+                },
+            ) { padding ->
+                AdaptivePage(modifier = Modifier.padding(padding)) { layout ->
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .imePadding()
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = layout.pagePadding, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
         AdvancedFormatSection(
             options = options,
             onOptionsChange = onOptionsChange,
@@ -266,6 +298,10 @@ internal fun AdvancedOptions(
             expanded = true,
             onToggle = {},
         )
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -279,6 +315,7 @@ private fun AdvancedFieldRow(
 ) {
     ListItem(
         headlineContent = { Text(label) },
+        leadingContent = { AccentLeadingIcon(advancedCategoryIcon(field.category)) },
         supportingContent = {
             Text(
                 field.summary(options),
@@ -346,4 +383,16 @@ internal fun NumberField(
         modifier = modifier,
         keyboardType = KeyboardType.Number,
     )
+}
+
+private fun advancedCategoryIcon(category: AdvancedCategory) = when (category) {
+    AdvancedCategory.FORMAT -> Icons.Filled.Movie
+    AdvancedCategory.PLAYLIST -> Icons.Filled.ViewAgenda
+    AdvancedCategory.METADATA -> Icons.Filled.Subtitles
+    AdvancedCategory.EDITING -> Icons.Filled.Edit
+    AdvancedCategory.SPONSORBLOCK -> Icons.Filled.Bolt
+    AdvancedCategory.FILE -> Icons.Filled.FolderOpen
+    AdvancedCategory.NETWORK -> Icons.Filled.Wifi
+    AdvancedCategory.EXTRACTOR -> Icons.Filled.Link
+    AdvancedCategory.CUSTOM -> Icons.Filled.Terminal
 }

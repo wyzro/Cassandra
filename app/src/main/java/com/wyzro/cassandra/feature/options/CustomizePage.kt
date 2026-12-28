@@ -2,6 +2,7 @@ package com.wyzro.cassandra.feature.options
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,7 +13,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -22,8 +22,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Card
@@ -32,6 +32,8 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -44,6 +46,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -63,6 +66,7 @@ import com.wyzro.cassandra.core.model.activeAdvancedDefaultCount
 import com.wyzro.cassandra.core.util.Arguments
 import com.wyzro.cassandra.core.util.DownloadSections
 import com.wyzro.cassandra.core.util.Urls
+import com.wyzro.cassandra.ui.AccentLeadingIcon
 import com.wyzro.cassandra.ui.AdaptivePage
 import com.wyzro.cassandra.ui.DropdownField
 import com.wyzro.cassandra.ui.FeatureDocsSummary
@@ -70,9 +74,12 @@ import com.wyzro.cassandra.ui.FeatureInfo
 import com.wyzro.cassandra.ui.OptionTextField
 import com.wyzro.cassandra.ui.PageTopBar
 import com.wyzro.cassandra.ui.SectionTitle
+import com.wyzro.cassandra.ui.icons.filled.Bolt
+import com.wyzro.cassandra.ui.icons.filled.Description
 import com.wyzro.cassandra.ui.icons.filled.FolderOpen
 import com.wyzro.cassandra.ui.icons.filled.Image
 import com.wyzro.cassandra.ui.icons.filled.Subtitles
+import com.wyzro.cassandra.ui.icons.filled.ViewAgenda
 
 private enum class CustomizeChip {
     THUMBNAIL,
@@ -141,7 +148,8 @@ internal fun CustomizePage(
     onOpenFormat: () -> Unit,
     downloadButton: @Composable () -> Unit,
 ) {
-    com.wyzro.cassandra.ui.PredictiveBack { onBack() }
+    var openChip by rememberSaveable { mutableStateOf<String?>(null) }
+    com.wyzro.cassandra.ui.PredictiveBack(enabled = openChip == null) { onBack() }
     val context = LocalContext.current
     val folderLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocumentTree(),
@@ -160,7 +168,6 @@ internal fun CustomizePage(
             onFolderPicked(uri.toString(), label)
         }
     }
-    var openChip by rememberSaveable { mutableStateOf<String?>(null) }
     val defaultsActive = defaultOptions.activeAdvancedDefaultCount()
 
     Scaffold(
@@ -333,20 +340,12 @@ internal fun CustomizePage(
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        Icon(
-                            Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
                     }
                 }
 
                 SectionTitle(stringResource(R.string.customize_section))
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    CustomizeChipButton(
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    CustomizeMenuRow(
                         label = stringResource(R.string.chip_thumbnail),
                         icon = Icons.Filled.Image,
                         activeCount = listOf(
@@ -356,9 +355,9 @@ internal fun CustomizePage(
                         ).count { it },
                         onClick = { openChip = CustomizeChip.THUMBNAIL.name },
                     )
-                    CustomizeChipButton(
+                    CustomizeMenuRow(
                         label = stringResource(R.string.chip_chapters),
-                        icon = null,
+                        icon = Icons.Filled.ViewAgenda,
                         activeCount = listOf(
                             !options.embedChapters,
                             options.splitChapters,
@@ -366,7 +365,7 @@ internal fun CustomizePage(
                         ).count { it },
                         onClick = { openChip = CustomizeChip.CHAPTERS.name },
                     )
-                    CustomizeChipButton(
+                    CustomizeMenuRow(
                         label = stringResource(R.string.chip_subtitles),
                         icon = Icons.Filled.Subtitles,
                         activeCount = listOf(
@@ -379,18 +378,18 @@ internal fun CustomizePage(
                         ).count { it },
                         onClick = { openChip = CustomizeChip.SUBTITLES.name },
                     )
-                    CustomizeChipButton(
+                    CustomizeMenuRow(
                         label = stringResource(R.string.ui_sponsorblock),
-                        icon = null,
+                        icon = Icons.Filled.Bolt,
                         activeCount = listOf(
                             options.sponsorBlockMode != SponsorBlockMode.OFF,
                             options.sponsorBlockApi.isNotBlank(),
                         ).count { it },
                         onClick = { openChip = CustomizeChip.SPONSORBLOCK.name },
                     )
-                    CustomizeChipButton(
+                    CustomizeMenuRow(
                         label = stringResource(R.string.chip_trim),
-                        icon = null,
+                        icon = Icons.Filled.Edit,
                         activeCount = listOf(
                             options.downloadSections.isNotBlank(),
                             options.cropAspect != CropAspect.OFF,
@@ -398,9 +397,9 @@ internal fun CustomizePage(
                         ).count { it },
                         onClick = { openChip = CustomizeChip.TRIM.name },
                     )
-                    CustomizeChipButton(
+                    CustomizeMenuRow(
                         label = stringResource(R.string.ui_filename_template),
-                        icon = null,
+                        icon = Icons.Filled.Description,
                         activeCount = if (
                             options.filenameTemplate !=
                             defaultOptions.filenameTemplate
@@ -469,7 +468,7 @@ internal fun CustomizePage(
     }
 
     when (openChip) {
-        CustomizeChip.THUMBNAIL.name -> CustomizeDialog(
+        CustomizeChip.THUMBNAIL.name -> CustomizeConfigPage(
             title = stringResource(R.string.chip_thumbnail),
             onDismiss = { openChip = null },
         ) {
@@ -498,7 +497,7 @@ internal fun CustomizePage(
                 },
             )
         }
-        CustomizeChip.CHAPTERS.name -> CustomizeDialog(
+        CustomizeChip.CHAPTERS.name -> CustomizeConfigPage(
             title = stringResource(R.string.chip_chapters),
             onDismiss = { openChip = null },
         ) {
@@ -531,7 +530,7 @@ internal fun CustomizePage(
                 placeholder = "intro|outro",
             )
         }
-        CustomizeChip.SUBTITLES.name -> CustomizeDialog(
+        CustomizeChip.SUBTITLES.name -> CustomizeConfigPage(
             title = stringResource(R.string.chip_subtitles),
             onDismiss = { openChip = null },
         ) {
@@ -603,7 +602,7 @@ internal fun CustomizePage(
                 },
             )
         }
-        CustomizeChip.SPONSORBLOCK.name -> CustomizeDialog(
+        CustomizeChip.SPONSORBLOCK.name -> CustomizeConfigPage(
             title = stringResource(R.string.ui_sponsorblock),
             onDismiss = { openChip = null },
         ) {
@@ -661,7 +660,7 @@ internal fun CustomizePage(
                 },
             )
         }
-        CustomizeChip.TRIM.name -> CustomizeDialog(
+        CustomizeChip.TRIM.name -> CustomizeConfigPage(
             title = stringResource(R.string.chip_trim),
             onDismiss = { openChip = null },
         ) {
@@ -707,7 +706,7 @@ internal fun CustomizePage(
                 },
             )
         }
-        CustomizeChip.TEMPLATE.name -> CustomizeDialog(
+        CustomizeChip.TEMPLATE.name -> CustomizeConfigPage(
             title = stringResource(R.string.ui_filename_template),
             onDismiss = { openChip = null },
         ) {
@@ -852,72 +851,88 @@ private fun AudioMetadataFields(
 }
 
 @Composable
-private fun CustomizeChipButton(
+private fun CustomizeMenuRow(
     label: String,
     icon: ImageVector?,
     activeCount: Int,
     onClick: () -> Unit,
 ) {
-    BadgedBox(
-        badge = {
-            if (activeCount > 0) {
-                Badge(
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                ) {
-                    Text(activeCount.toString())
-                }
-            }
+    ListItem(
+        headlineContent = { Text(label, maxLines = 1) },
+        leadingContent = {
+            AccentLeadingIcon(icon ?: Icons.Filled.Settings)
         },
-    ) {
-        FilterChip(
-            border = null,
-            selected = activeCount > 0,
-            onClick = onClick,
-            label = { Text(label, maxLines = 1) },
-            leadingIcon = if (icon != null) {
-                { Icon(icon, contentDescription = null) }
-            } else {
-                null
-            },
-            colors = FilterChipDefaults.filterChipColors(
-                selectedContainerColor =
-                    MaterialTheme.colorScheme.secondaryContainer,
-                selectedLabelColor =
-                    MaterialTheme.colorScheme.onSecondaryContainer,
-                selectedLeadingIconColor =
-                    MaterialTheme.colorScheme.onSecondaryContainer,
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                labelColor = MaterialTheme.colorScheme.onSurface,
-                iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            ),
-        )
-    }
+        trailingContent = if (activeCount > 0) {
+            {
+                Text(
+                    activeCount.toString(),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        } else {
+            null
+        },
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        modifier = Modifier.clickable { onClick() },
+    )
 }
 
 @Composable
-private fun CustomizeDialog(
+private fun CustomizeConfigPage(
     title: String,
     onDismiss: () -> Unit,
     content: @Composable () -> Unit,
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
+    com.wyzro.cassandra.ui.PredictiveBack { onDismiss() }
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            PageTopBar(
+                title = title,
+                subtitle = stringResource(R.string.customize_title),
+                navigationIcon = {
+                    IconButton(onClick = onDismiss) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = stringResource(R.string.ui_back),
+                        )
+                    }
+                },
+            )
+        },
+        bottomBar = {
+            Surface(color = MaterialTheme.colorScheme.background) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .imePadding()
+                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    TextButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.widthIn(max = 680.dp).fillMaxWidth(),
+                    ) {
+                        Text(stringResource(R.string.done))
+                    }
+                }
+            }
+        },
+    ) { padding ->
+        AdaptivePage(modifier = Modifier.padding(padding)) { layout ->
             Column(
                 modifier = Modifier
-                    .heightIn(max = 520.dp)
-                    .verticalScroll(rememberScrollState()),
+                    .fillMaxSize()
+                    .imePadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = layout.pagePadding, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 content()
+                Spacer(Modifier.height(8.dp))
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.done))
-            }
-        },
-    )
+        }
+    }
 }

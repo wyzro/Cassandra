@@ -7,10 +7,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -28,109 +24,6 @@ import com.wyzro.cassandra.core.model.QualityPreset
 import com.wyzro.cassandra.core.util.Formatting
 import com.wyzro.cassandra.core.util.LibraryInsights
 import com.wyzro.cassandra.ui.DropdownField
-import com.wyzro.cassandra.ui.icons.filled.ExpandLess
-import com.wyzro.cassandra.ui.icons.filled.ExpandMore
-@Composable
-internal fun SummaryRow(
-    options: DownloadOptions,
-    metadata: MediaMetadata?,
-    expanded: Boolean,
-    onToggle: () -> Unit,
-) {
-    val sizeBytes = remember(metadata, options) {
-        when {
-            metadata == null -> 0L
-            options.formatSelector.isNotBlank() -> metadata.formats
-                .firstOrNull { formatSelectorFor(it) == options.formatSelector }
-                ?.estimatedSizeBytes ?: 0L
-            options.mode == DownloadMode.VIDEO ->
-                LibraryInsights.estimatePresetBytes(metadata.formats, options.preset)
-            options.mode == DownloadMode.AUDIO -> LibraryInsights.estimateAudioBytes(
-                metadata.formats,
-                metadata.durationSeconds,
-                options.audioFormat,
-                options.audioQuality,
-            )
-            else -> 0L
-        }
-    }
-    val summary = buildList {
-        add(modeLabel(options.mode))
-        when (options.mode) {
-            DownloadMode.VIDEO -> add(
-                presetLabel(
-                    if (options.formatSelector.isBlank()) {
-                        options.preset
-                    } else {
-                        QualityPreset.CUSTOM_FORMAT
-                    },
-                ),
-            )
-            DownloadMode.AUDIO -> add(options.audioFormat.uppercase())
-            DownloadMode.SUBTITLES -> {
-                val languages = selectedSubtitleLanguages(options)
-                if (languages.isNotEmpty()) add(languages.joinToString(", "))
-            }
-            DownloadMode.CUSTOM -> Unit
-        }
-        if (sizeBytes > 0) add(Formatting.bytes(sizeBytes))
-    }.joinToString(" \u00b7 ")
-
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainer,
-            contentColor = MaterialTheme.colorScheme.onSurface,
-        ),
-    ) {
-    Column(
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                summary,
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.weight(1f),
-            )
-            FilledTonalButton(onClick = onToggle) {
-                Text(
-                    if (expanded) {
-                        stringResource(R.string.preview_hide)
-                    } else {
-                        stringResource(R.string.preview_change)
-                    },
-                )
-                Icon(
-                    if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                    contentDescription = null,
-                )
-            }
-        }
-        if (metadata != null && metadata.subtitles.isNotEmpty() &&
-            options.mode != DownloadMode.SUBTITLES
-        ) {
-            val languages = selectedSubtitleLanguages(options)
-            if (languages.isNotEmpty() &&
-                (options.writeSubtitles || options.writeAutoSubtitles || options.embedSubtitles)
-            ) {
-                Text(
-                    stringResource(
-                        R.string.preview_subtitles_summary,
-                        languages.joinToString(", "),
-                    ),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-    }
-    }
-}
-
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CommonOptions(

@@ -21,7 +21,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
@@ -92,7 +92,7 @@ internal fun DestinationRow(
 }
 
 @Composable
-internal fun TemplateEditorDialog(
+internal fun TemplateEditorPage(
     template: TemplateUi?,
     initialOptions: DownloadOptions,
     cookieProfiles: List<com.wyzro.cassandra.core.model.CookieProfileUi>,
@@ -111,7 +111,7 @@ internal fun TemplateEditorDialog(
 
     val argumentsError = Arguments.validateCustomArgumentText(arguments)
         ?: Arguments.validateOptions(options)
-    FullScreenEditorDialog(
+    FullScreenEditorPage(
         title = if (template == null) "New template" else "Edit template",
         onDismiss = onDismiss,
         saveEnabled = name.isNotBlank() && argumentsError == null,
@@ -140,7 +140,7 @@ internal fun TemplateEditorDialog(
 }
 
 @Composable
-internal fun ObservedSourceEditorDialog(
+internal fun ObservedSourceEditorPage(
     source: ObservedSourceUi?,
     initialOptions: DownloadOptions,
     cookieProfiles: List<com.wyzro.cassandra.core.model.CookieProfileUi>,
@@ -174,7 +174,7 @@ internal fun ObservedSourceEditorDialog(
     val valid = Urls.isSupportedInput(url.trim()) &&
         Arguments.validateOptions(options) == null
 
-    FullScreenEditorDialog(
+    FullScreenEditorPage(
         title = if (source == null) "Observe source" else "Edit observed source",
         onDismiss = onDismiss,
         saveEnabled = valid,
@@ -250,7 +250,7 @@ internal fun ObservedSourceEditorDialog(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun FullScreenEditorDialog(
+internal fun FullScreenEditorPage(
     title: String,
     onDismiss: () -> Unit,
     saveEnabled: Boolean,
@@ -265,11 +265,12 @@ internal fun FullScreenEditorDialog(
             topBar = {
                 PageTopBar(
                     title = title,
+                    subtitle = stringResource(R.string.settings_advanced),
                     navigationIcon = {
                         IconButton(onClick = onDismiss) {
                             Icon(
-                                Icons.Filled.Close,
-                                contentDescription = stringResource(R.string.ui_close_editor),
+                                Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = stringResource(R.string.ui_back),
                             )
                         }
                     },
@@ -352,7 +353,7 @@ internal fun SettingsDialogsHost(
     val showNotices = state.showNotices
     val templateEditor = templates.firstOrNull { it.id == templateEditorId }
     if (creatingTemplate || templateEditor != null) {
-        TemplateEditorDialog(
+        TemplateEditorPage(
             template = templateEditor,
             initialOptions = defaultOptions,
             cookieProfiles = cookieProfiles,
@@ -375,7 +376,7 @@ internal fun SettingsDialogsHost(
 
     val observedEditor = observedSources.firstOrNull { it.id == observedEditorId }
     if (creatingObserved || observedEditor != null) {
-        ObservedSourceEditorDialog(
+        ObservedSourceEditorPage(
             source = observedEditor,
             initialOptions = defaultOptions,
             cookieProfiles = cookieProfiles,
@@ -456,81 +457,114 @@ internal fun SettingsDialogsHost(
     }
 
     if (showLicense) {
-        AlertDialog(
-            onDismissRequest = { state.onShowLicenseChange(false) },
-            title = {
-                Text(
-                    stringResource(R.string.about_license) + " · " +
-                        stringResource(R.string.about_license_value),
-                )
-            },
-            text = { Text(stringResource(R.string.about_license_body)) },
-            confirmButton = {
-                TextButton(onClick = {
-                        runCatching {
-                            context.startActivity(
-                                Intent(
-                                    Intent.ACTION_VIEW,
-                                    Uri.parse(
-                                        "https://github.com/wyzro/Cassandra/blob/main/LICENSE",
-                                    ),
-                                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                            )
-                        }
-                    },
-                ) {
-                    Text(stringResource(R.string.about_license_open))
+        SettingsInfoPage(
+            title = stringResource(R.string.about_license) + " · " +
+                stringResource(R.string.about_license_value),
+            onDismiss = { state.onShowLicenseChange(false) },
+            actionLabel = stringResource(R.string.about_license_open),
+            onAction = {
+                runCatching {
+                    context.startActivity(
+                        Intent(
+                            Intent.ACTION_VIEW,
+                            Uri.parse(
+                                "https://github.com/wyzro/Cassandra/blob/main/LICENSE",
+                            ),
+                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                    )
                 }
             },
-            dismissButton = {
-                TextButton(onClick = { state.onShowLicenseChange(false) }) {
-                    Text(stringResource(R.string.ui_close))
-                }
-            },
-        )
+        ) {
+            Text(stringResource(R.string.about_license_body))
+        }
     }
 
     if (showNotices) {
-        AlertDialog(
-            onDismissRequest = { state.onShowNoticesChange(false) },
-            title = { Text(stringResource(R.string.ui_third_party_notices)) },
-            text = {
+        SettingsInfoPage(
+            title = stringResource(R.string.ui_third_party_notices),
+            onDismiss = { state.onShowNoticesChange(false) },
+        ) {
+            Text(
+                "Cassandra includes or uses the following open-source components. " +
+                    "Each component remains under its own license.",
+            )
+            listOf(
+                "yt-dlp — Unlicense",
+                "youtubedl-android — GPL-3.0",
+                "FFmpeg — LGPL/GPL components depending on build configuration",
+                "aria2 — GPL-2.0-or-later",
+                "Python — Python Software Foundation License",
+                "QuickJS — MIT",
+                "AndroidX and Jetpack Compose — Apache-2.0",
+                "Kotlin and kotlinx libraries — Apache-2.0",
+                "Coil — Apache-2.0",
+                "Jackson, Commons IO, and Commons Compress — Apache-2.0",
+            ).forEach { notice ->
+                Text("• $notice", style = MaterialTheme.typography.bodyMedium)
+            }
+            Text(
+                "Source code and license texts are available from each project. " +
+                    "Cassandra source is available under GPL-3.0.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SettingsInfoPage(
+    title: String,
+    onDismiss: () -> Unit,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null,
+    content: @Composable () -> Unit,
+) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Scaffold(
+            topBar = {
+                PageTopBar(
+                    title = title,
+                    subtitle = stringResource(R.string.ui_about),
+                    navigationIcon = {
+                        IconButton(onClick = onDismiss) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = stringResource(R.string.ui_back),
+                            )
+                        }
+                    },
+                    actions = {
+                        if (actionLabel != null && onAction != null) {
+                            TextButton(onClick = onAction) {
+                                Text(actionLabel)
+                            }
+                        }
+                    },
+                )
+            },
+        ) { padding ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding),
+                contentAlignment = Alignment.TopCenter,
+            ) {
                 Column(
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    modifier = Modifier
+                        .widthIn(max = 720.dp)
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Text(
-                        "Cassandra includes or uses the following open-source components. " +
-                            "Each component remains under its own license.",
-                    )
-                    listOf(
-                        "yt-dlp — Unlicense",
-                        "youtubedl-android — GPL-3.0",
-                        "FFmpeg — LGPL/GPL components depending on build configuration",
-                        "aria2 — GPL-2.0-or-later",
-                        "Python — Python Software Foundation License",
-                        "QuickJS — MIT",
-                        "AndroidX and Jetpack Compose — Apache-2.0",
-                        "Kotlin and kotlinx libraries — Apache-2.0",
-                        "Coil — Apache-2.0",
-                        "Jackson, Commons IO, and Commons Compress — Apache-2.0",
-                    ).forEach { notice ->
-                        Text("• $notice", style = MaterialTheme.typography.bodyMedium)
-                    }
-                    Text(
-                        "Source code and license texts are available from each project. " +
-                            "Cassandra source is available under GPL-3.0.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    content()
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { state.onShowNoticesChange(false) }) {
-                    Text(stringResource(R.string.ui_close))
-                }
-            },
-        )
+            }
+        }
     }
 }
 

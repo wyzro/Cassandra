@@ -7,24 +7,31 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
@@ -38,6 +45,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -56,16 +65,21 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.wyzro.cassandra.R
 import com.wyzro.cassandra.core.model.CookieImportPreview
 import com.wyzro.cassandra.core.model.CookieProfileUi
 import com.wyzro.cassandra.core.util.Formatting
 import com.wyzro.cassandra.core.util.Urls
+import com.wyzro.cassandra.ui.AdaptivePage
 import com.wyzro.cassandra.ui.OptionTextField
+import com.wyzro.cassandra.ui.PageTopBar
 import com.wyzro.cassandra.ui.StockSearchField
+import com.wyzro.cassandra.ui.icons.filled.FileUpload
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun SiteListDialog(
+internal fun SiteListPage(
     onDismiss: () -> Unit,
     onSelect: (LoginPreset) -> Unit,
 ) {
@@ -84,11 +98,14 @@ internal fun SiteListDialog(
         }
     }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.cookies_add_account)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    CookieConfigPage(
+        title = stringResource(R.string.cookies_add_account),
+        onDismiss = onDismiss,
+    ) {
+            Column(
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
                 StockSearchField(
                     value = query,
                     onValueChange = { query = it },
@@ -117,7 +134,7 @@ internal fun SiteListDialog(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 } else {
-                    LazyColumn(modifier = Modifier.heightIn(max = 420.dp)) {
+                    LazyColumn(modifier = Modifier.weight(1f)) {
                         items(filtered, key = { it.label }) { preset ->
                             ListItem(
                                 headlineContent = { Text(preset.label) },
@@ -162,14 +179,7 @@ internal fun SiteListDialog(
                     }
                 }
             }
-        },
-        confirmButton = {},
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.cancel))
-            }
-        },
-    )
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -280,6 +290,7 @@ internal fun CookieProfileRow(
                     ) {
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.ui_sign_in_again)) },
+                            leadingIcon = { Icon(Icons.Filled.Refresh, contentDescription = null) },
                             onClick = {
                                 menuExpanded = false
                                 onSignInAgain()
@@ -287,6 +298,7 @@ internal fun CookieProfileRow(
                         )
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.ui_export)) },
+                            leadingIcon = { Icon(Icons.Filled.FileUpload, contentDescription = null) },
                             onClick = {
                                 menuExpanded = false
                                 onExport()
@@ -294,6 +306,7 @@ internal fun CookieProfileRow(
                         )
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.ui_delete)) },
+                            leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null) },
                             onClick = {
                                 menuExpanded = false
                                 onDelete()
@@ -308,7 +321,7 @@ internal fun CookieProfileRow(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun LoginSetupDialog(
+internal fun LoginSetupPage(
     initialLabel: String,
     initialUrl: String,
     initialSiteKey: String,
@@ -336,10 +349,15 @@ internal fun LoginSetupDialog(
         siteKey.isNotBlank() &&
         Urls.host(normalizedUrl).isNotBlank()
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.ui_sign_in_to_capture_cookies)) },
-        text = {
+    CookieConfigPage(
+        title = stringResource(R.string.ui_sign_in_to_capture_cookies),
+        onDismiss = onDismiss,
+        actionLabel = stringResource(R.string.ui_open_login),
+        actionEnabled = valid,
+        onAction = {
+            onStart(label.trim(), normalizedUrl, siteKey, captureMode, isDefault)
+        },
+    ) {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -422,26 +440,11 @@ internal fun LoginSetupDialog(
                     },
                 )
             }
-        },
-        confirmButton = {
-            TextButton(enabled = valid,
-                onClick = {
-                    onStart(label.trim(), normalizedUrl, siteKey, captureMode, isDefault)
-                },
-            ) {
-                Text(stringResource(R.string.ui_open_login))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.cancel))
-            }
-        },
-    )
+    }
 }
 
 @Composable
-internal fun ImportCookiesDialog(
+internal fun ImportCookiesPage(
     preview: CookieImportPreview,
     onDismiss: () -> Unit,
     onImport: (label: String, domainFilter: String, isDefault: Boolean) -> Unit,
@@ -457,10 +460,13 @@ internal fun ImportCookiesDialog(
     }
     var isDefault by remember { mutableStateOf(true) }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.ui_import_cookie_profile)) },
-        text = {
+    CookieConfigPage(
+        title = stringResource(R.string.ui_import_cookie_profile),
+        onDismiss = onDismiss,
+        actionLabel = stringResource(R.string.ui_import),
+        actionEnabled = label.isNotBlank(),
+        onAction = { onImport(label.trim(), domainFilter.trim(), isDefault) },
+    ) {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -505,18 +511,71 @@ internal fun ImportCookiesDialog(
                     },
                 )
             }
-        },
-        confirmButton = {
-            TextButton(enabled = label.isNotBlank(),
-                onClick = { onImport(label.trim(), domainFilter.trim(), isDefault) },
-            ) {
-                Text(stringResource(R.string.ui_import))
+    }
+}
+
+@Composable
+private fun CookieConfigPage(
+    title: String,
+    onDismiss: () -> Unit,
+    actionLabel: String? = null,
+    actionEnabled: Boolean = true,
+    onAction: (() -> Unit)? = null,
+    content: @Composable () -> Unit,
+) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
+            topBar = {
+                PageTopBar(
+                    title = title,
+                    subtitle = stringResource(R.string.nav_cookies),
+                    navigationIcon = {
+                        IconButton(onClick = onDismiss) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = stringResource(R.string.ui_back),
+                            )
+                        }
+                    },
+                )
+            },
+            bottomBar = {
+                if (actionLabel != null && onAction != null) {
+                    Surface(color = MaterialTheme.colorScheme.background) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .navigationBarsPadding()
+                                .imePadding()
+                                .padding(horizontal = 20.dp, vertical = 12.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Button(
+                                onClick = onAction,
+                                enabled = actionEnabled,
+                                modifier = Modifier.widthIn(max = 680.dp).fillMaxWidth(),
+                            ) {
+                                Text(actionLabel)
+                            }
+                        }
+                    }
+                }
+            },
+        ) { padding ->
+            AdaptivePage(modifier = Modifier.padding(padding)) { layout ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .imePadding()
+                        .padding(horizontal = layout.pagePadding, vertical = 8.dp),
+                ) {
+                    content()
+                }
             }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.cancel))
-            }
-        },
-    )
+        }
+    }
 }

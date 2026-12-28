@@ -1,6 +1,7 @@
 package com.wyzro.cassandra.feature.downloads
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -11,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -21,6 +21,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -47,24 +48,25 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.wyzro.cassandra.R
 import com.wyzro.cassandra.core.model.DownloadSpec
-import com.wyzro.cassandra.core.model.TaskDetailUi
 import com.wyzro.cassandra.core.model.LogLabel
+import com.wyzro.cassandra.core.model.TaskDetailUi
 import com.wyzro.cassandra.core.model.TaskLogUi
 import com.wyzro.cassandra.core.util.Formatting
 import com.wyzro.cassandra.feature.options.exactSizeLabel
 import com.wyzro.cassandra.ui.AdaptivePage
 import com.wyzro.cassandra.ui.EmptyState
-import com.wyzro.cassandra.ui.icons.filled.Terminal
 import com.wyzro.cassandra.ui.FeatureInfo
 import com.wyzro.cassandra.ui.FeatureInfoButton
-import com.wyzro.cassandra.ui.PageTopBar
 import com.wyzro.cassandra.ui.OptionTextField
+import com.wyzro.cassandra.ui.PageTopBar
 import com.wyzro.cassandra.ui.SectionTitle
+import com.wyzro.cassandra.ui.icons.filled.ContentCopy
 import com.wyzro.cassandra.ui.icons.filled.Cookie
 import com.wyzro.cassandra.ui.icons.filled.Download
 import com.wyzro.cassandra.ui.icons.filled.FileDownload
 import com.wyzro.cassandra.ui.icons.filled.FolderOpen
 import com.wyzro.cassandra.ui.icons.filled.Link
+import com.wyzro.cassandra.ui.icons.filled.Terminal
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -344,6 +346,7 @@ internal fun TaskLogPage(
                     ) {
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.ui_copy_log)) },
+                            leadingIcon = { Icon(Icons.Filled.ContentCopy, contentDescription = null) },
                             onClick = {
                                 menuExpanded = false
                                 onCopyLog()
@@ -351,6 +354,7 @@ internal fun TaskLogPage(
                         )
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.log_share)) },
+                            leadingIcon = { Icon(Icons.Filled.Share, contentDescription = null) },
                             onClick = {
                                 menuExpanded = false
                                 onShareLog()
@@ -358,6 +362,7 @@ internal fun TaskLogPage(
                         )
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.log_save)) },
+                            leadingIcon = { Icon(Icons.Filled.FileDownload, contentDescription = null) },
                             onClick = {
                                 menuExpanded = false
                                 onSaveLog()

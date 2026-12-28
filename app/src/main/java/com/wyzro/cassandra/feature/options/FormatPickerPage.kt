@@ -19,8 +19,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -66,6 +66,11 @@ import com.wyzro.cassandra.ui.FeatureInfoButton
 import com.wyzro.cassandra.ui.MediaThumbnail
 import com.wyzro.cassandra.ui.PageTopBar
 import com.wyzro.cassandra.ui.SectionTitle
+import com.wyzro.cassandra.ui.icons.filled.Movie
+import com.wyzro.cassandra.ui.icons.filled.MusicNote
+import com.wyzro.cassandra.ui.icons.filled.Subtitles
+import com.wyzro.cassandra.ui.icons.filled.Terminal
+import com.wyzro.cassandra.ui.icons.filled.ViewAgenda
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -305,6 +310,17 @@ internal fun FormatSummaryRow(
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            Icon(
+                when (options.mode) {
+                    DownloadMode.VIDEO -> Icons.Filled.Movie
+                    DownloadMode.AUDIO -> Icons.Filled.MusicNote
+                    DownloadMode.SUBTITLES -> Icons.Filled.Subtitles
+                    DownloadMode.CUSTOM -> Icons.Filled.Terminal
+                },
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     title,
@@ -428,15 +444,20 @@ internal fun FormatSummaryRow(
                     }
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.format_all)) },
+                        leadingIcon = {
+                            Box(
+                                modifier = Modifier.size(24.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    Icons.Filled.ViewAgenda,
+                                    contentDescription = null,
+                                )
+                            }
+                        },
                         onClick = {
                             menuExpanded = false
                             onChange()
-                        },
-                        trailingIcon = {
-                            Icon(
-                                Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                contentDescription = null,
-                            )
                         },
                     )
                 }
@@ -469,16 +490,19 @@ private fun QualityMenuItem(
             }
         },
         onClick = onClick,
-        leadingIcon = if (selected) {
-            {
-                Icon(
-                    Icons.Filled.Check,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                )
+        leadingIcon = {
+            Box(
+                modifier = Modifier.size(24.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (selected) {
+                    Icon(
+                        Icons.Filled.Check,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                }
             }
-        } else {
-            null
         },
         colors = if (selected) {
             MenuDefaults.itemColors(
@@ -510,6 +534,12 @@ internal fun CustomizeRow(
                 .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            Icon(
+                Icons.Filled.Settings,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -537,11 +567,6 @@ internal fun CustomizeRow(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Icon(
-                Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
     }
 }
