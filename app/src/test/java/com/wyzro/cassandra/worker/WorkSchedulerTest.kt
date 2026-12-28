@@ -182,8 +182,13 @@ class WorkSchedulerTest {
                 updatedAtMillis = updated,
             )
 
-        // Recovery interrupts work no live process owns.
-        database.downloadTasks().insert(task("worker-running", "RUNNING", now))
+        // Recovery interrupts work no live process owns. The row is
+        // incognito so the startup watchdog, which requeues
+        // interrupted work on its own schedule, cannot race the
+        // recovery and scheduled-worker assertions below.
+        database.downloadTasks().insert(
+            task("worker-running", "RUNNING", now, incognito = true),
+        )
         val recovery = TestListenableWorkerBuilder<RecoveryWorker>(context).build()
         assertEquals(ListenableWorker.Result.success(), recovery.doWork())
         assertEquals(

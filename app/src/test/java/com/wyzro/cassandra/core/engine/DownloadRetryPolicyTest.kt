@@ -395,7 +395,13 @@ class DownloadRetryPolicyTest {
             stopRequested = false,
         )
         assertEquals(ProviderFallbackPolicy.Stage.FORMAT, format?.stage)
-        assertEquals("b[ext=mp4]/b/bv*+ba/b", format?.spec?.options?.formatSelector)
+        // The fallback keeps the P720 cap and MP4 container instead
+        // of widening to an uncapped best.
+        assertEquals(
+            "b[height<=720][ext=mp4]/b[height<=720]/" +
+                "bv*[height<=720]+ba/b[height<=720]",
+            format?.spec?.options?.formatSelector,
+        )
         // The client stage carries into the format stage.
         assertEquals(
             "youtube:player_client=default,android",

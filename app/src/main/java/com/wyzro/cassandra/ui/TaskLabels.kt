@@ -141,7 +141,10 @@ private fun Context.queueEnvironment(): QueueEnvironment {
     }
     val availableBytes = runCatching {
         val root = getExternalFilesDir(null) ?: filesDir
-        StatFs(root.absolutePath).availableBytes
+        val stats = StatFs(root.absolutePath)
+        // Zero total capacity means the volume was not measured;
+        // unknown free space never explains a blocked queue item.
+        if (stats.totalBytes <= 0) null else stats.availableBytes
     }.getOrNull()?.takeIf { it >= 0 }
     return QueueEnvironment(
         hasInternet = capabilities?.hasCapability(

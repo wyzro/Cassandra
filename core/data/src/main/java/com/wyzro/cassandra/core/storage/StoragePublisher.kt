@@ -46,7 +46,11 @@ class StoragePublisher(private val context: Context) {
      */
     fun availableBytes(): Long? = runCatching {
         val root = appContext.getExternalFilesDir(null) ?: appContext.filesDir
-        StatFs(root.absolutePath).availableBytes
+        val stats = StatFs(root.absolutePath)
+        // A volume reporting zero total capacity was not measured at
+        // all; that is unknown free space, not a full disk. A real
+        // full volume still reports its capacity with zero available.
+        if (stats.totalBytes <= 0) null else stats.availableBytes
     }.getOrNull()?.takeIf { it >= 0 }
 
     /**
