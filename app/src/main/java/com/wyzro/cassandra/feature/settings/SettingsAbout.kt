@@ -230,7 +230,6 @@ Column(
             },
             onClick = if (updateBusy) null else ({ checkForUpdate() }),
             // An action, not a destination: no navigation chevron.
-            chevron = false,
         )
         if (updatePhase == "checking") {
             // A plain bar: the default indicator adds a track gap and a stop dot.

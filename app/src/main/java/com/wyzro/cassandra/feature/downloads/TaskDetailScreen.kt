@@ -275,6 +275,7 @@ fun TaskDetailScreen(
                                 text = {
                                     Text(stringResource(R.string.ui_share))
                                 },
+                                leadingIcon = { Icon(androidx.compose.material.icons.filled.Share, contentDescription = null) },
                                 enabled = currentTask.outputUri.isNotBlank(),
                                 onClick = {
                                     menuExpanded = false
@@ -289,6 +290,7 @@ fun TaskDetailScreen(
                                         ),
                                     )
                                 },
+                                leadingIcon = { Icon(com.wyzro.cassandra.ui.icons.filled.ContentCopy, contentDescription = null) },
                                 enabled = !currentTask.incognito &&
                                     currentTask.url.isNotBlank(),
                                 onClick = {
@@ -304,6 +306,7 @@ fun TaskDetailScreen(
                                         ),
                                     )
                                 },
+                                leadingIcon = { Icon(com.wyzro.cassandra.ui.icons.filled.FileUpload, contentDescription = null) },
                                 onClick = {
                                     menuExpanded = false
                                     exportProvenance()
@@ -315,6 +318,7 @@ fun TaskDetailScreen(
                                         stringResource(R.string.detail_log),
                                     )
                                 },
+                                leadingIcon = { Icon(com.wyzro.cassandra.ui.icons.filled.Terminal, contentDescription = null) },
                                 onClick = {
                                     menuExpanded = false
                                     showLogPage = true
@@ -328,6 +332,7 @@ fun TaskDetailScreen(
                                         ),
                                     )
                                 },
+                                leadingIcon = { Icon(androidx.compose.material.icons.filled.Refresh, contentDescription = null) },
                                 enabled = !currentTask.incognito &&
                                     currentTask.url.isNotBlank(),
                                 onClick = {
@@ -341,6 +346,7 @@ fun TaskDetailScreen(
                                         stringResource(R.string.ui_delete_file),
                                     )
                                 },
+                                leadingIcon = { Icon(androidx.compose.material.icons.filled.Delete, contentDescription = null) },
                                 enabled = currentTask.outputUri.isNotBlank(),
                                 onClick = {
                                     menuExpanded = false
@@ -356,6 +362,7 @@ fun TaskDetailScreen(
                                         ),
                                     )
                                 },
+                                leadingIcon = { Icon(com.wyzro.cassandra.ui.icons.filled.DeleteSweep, contentDescription = null) },
                                 onClick = {
                                     menuExpanded = false
                                     removeModeName = "history"

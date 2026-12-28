@@ -421,6 +421,7 @@ internal fun CookieProfilesTopBar(
                             text = {
                                 Text(stringResource(R.string.ui_clear_login_browser_data))
                             },
+                            leadingIcon = { Icon(com.wyzro.cassandra.ui.icons.filled.CleaningServices, contentDescription = null) },
                             onClick = {
                                 menuExpanded = false
                                 actions.clearWebViewData()
@@ -435,6 +436,7 @@ internal fun CookieProfilesTopBar(
                             text = {
                                 Text(stringResource(R.string.ui_delete_all_cookie_profiles))
                             },
+                            leadingIcon = { Icon(com.wyzro.cassandra.ui.icons.filled.DeleteSweep, contentDescription = null) },
                             onClick = {
                                 menuExpanded = false
                                 onShowClearAll()
@@ -574,7 +576,7 @@ internal fun CookieDialogsHost(
     val showClearAll = state.showClearAll
     val showSiteList = state.showSiteList
     if (showSiteList) {
-        SiteListDialog(
+        SiteListPage(
             onDismiss = { state.onShowSiteListChange(false) },
             onSelect = { preset ->
                 state.onShowSiteListChange(false)
@@ -584,7 +586,7 @@ internal fun CookieDialogsHost(
     }
 
     loginSetup?.let { preset ->
-        LoginSetupDialog(
+        LoginSetupPage(
             initialLabel = preset.label,
             initialUrl = preset.startUrl,
             initialSiteKey = preset.siteKey,
@@ -606,7 +608,7 @@ internal fun CookieDialogsHost(
     }
 
     existingLoginSetup?.let { profile ->
-        LoginSetupDialog(
+        LoginSetupPage(
             initialLabel = profile.label,
             initialUrl = "https://${profile.siteKey}",
             initialSiteKey = profile.siteKey,
@@ -628,7 +630,7 @@ internal fun CookieDialogsHost(
     }
 
     importPreview?.let { preview ->
-        ImportCookiesDialog(
+        ImportCookiesPage(
             preview = preview,
             onDismiss = {
                 state.onImportPreviewChange(null)

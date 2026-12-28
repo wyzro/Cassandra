@@ -94,7 +94,6 @@ internal fun SettingsHealthSection(
                 stringResource(R.string.health_check_sub)
             },
             enabled = !state.busy,
-            chevron = false,
             trailing = {
                 if (state.checking) {
                     CircularProgressIndicator(
@@ -133,7 +132,6 @@ internal fun SettingsHealthSection(
             title = stringResource(R.string.health_repair),
             subtitle = stringResource(R.string.health_repair_sub),
             enabled = !state.busy,
-            chevron = false,
             trailing = {
                 if (state.repairing) {
                     CircularProgressIndicator(
@@ -159,7 +157,6 @@ internal fun SettingsHealthSection(
                 )
             } ?: stringResource(R.string.health_verify_sub),
             enabled = !state.busy,
-            chevron = false,
             trailing = {
                 if (state.verifying) {
                     CircularProgressIndicator(
@@ -174,7 +171,6 @@ internal fun SettingsHealthSection(
             icon = Icons.Filled.FileUpload,
             title = stringResource(R.string.health_diagnostics),
             subtitle = stringResource(R.string.health_diagnostics_sub),
-            chevron = false,
             onClick = {
                 val request = HealthDiagnosticsRequest(
                     appVersion = appVersion,
@@ -242,7 +238,6 @@ private fun HealthResultRow(result: HealthCheckResult, onFix: () -> Unit) {
                 HealthStatus.UNKNOWN -> R.string.health_status_unknown
             },
         ),
-        chevron = needsFix,
         onClick = if (needsFix) onFix else null,
     )
 }

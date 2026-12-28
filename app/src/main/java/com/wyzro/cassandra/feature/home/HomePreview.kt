@@ -389,7 +389,7 @@ internal fun PreviewContent(
     editingKey?.let { key ->
         val entry = entriesByKey[key]
         if (entry != null) {
-            PerItemOverrideDialog(
+            PerItemOverridePage(
                 title = entry.title,
                 override = itemOverrides[key] ?: PerItemOverride(),
                 showPresetAndAudio = true,

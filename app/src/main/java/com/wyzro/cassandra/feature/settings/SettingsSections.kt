@@ -34,6 +34,7 @@ internal data class SettingsSearchEntry(
     val keywords: String,
     val opensCookieProfiles: Boolean = false,
     val opensAdvancedDefaults: Boolean = false,
+    val opensDefaultOptions: Boolean = false,
     val featurePage: SettingsFeaturePage? = null,
 )
 
@@ -94,6 +95,7 @@ internal val settingsSearchEntries = listOf(
         SettingsCategory.DOWNLOADS,
         R.string.ui_default_download_options,
         "defaults quality mode subtitles metadata",
+        opensDefaultOptions = true,
     ),
     SettingsSearchEntry(
         SettingsCategory.ADVANCED,

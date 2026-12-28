@@ -344,6 +344,7 @@ internal fun TaskLogPage(
                     ) {
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.ui_copy_log)) },
+                            leadingIcon = { Icon(com.wyzro.cassandra.ui.icons.filled.ContentCopy, contentDescription = null) },
                             onClick = {
                                 menuExpanded = false
                                 onCopyLog()
@@ -351,6 +352,7 @@ internal fun TaskLogPage(
                         )
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.log_share)) },
+                            leadingIcon = { Icon(androidx.compose.material.icons.filled.Share, contentDescription = null) },
                             onClick = {
                                 menuExpanded = false
                                 onShareLog()
@@ -358,6 +360,7 @@ internal fun TaskLogPage(
                         )
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.log_save)) },
+                            leadingIcon = { Icon(com.wyzro.cassandra.ui.icons.filled.FileDownload, contentDescription = null) },
                             onClick = {
                                 menuExpanded = false
                                 onSaveLog()

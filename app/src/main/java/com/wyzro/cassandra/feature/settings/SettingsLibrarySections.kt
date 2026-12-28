@@ -322,7 +322,6 @@ internal fun SettingsStorageSection(
                     ""
                 },
                 value = if (total == 0L) "0 B" else Formatting.bytes(total),
-                chevron = false,
             )
             if (kept > 0) {
                 StorageStatRow(
@@ -449,7 +448,6 @@ internal fun SettingsStorageSection(
                 SettingRow(
                     icon = Icons.Filled.History,
                     title = stringResource(R.string.duplicates_history_only),
-                    chevron = false,
                     onClick = {
                         duplicateGroups.forEach { group ->
                             group.removable.forEach {
@@ -461,7 +459,6 @@ internal fun SettingsStorageSection(
                 SettingRow(
                     icon = Icons.Filled.Delete,
                     title = stringResource(R.string.duplicates_delete_others),
-                    chevron = false,
                     onClick = onShowDeleteDuplicates,
                 )
             }
@@ -473,7 +470,6 @@ internal fun SettingsStorageSection(
                         icon = Icons.Filled.History,
                         title = stringResource(R.string.storage_cleanup_failed),
                         value = insights.failedIds.size.toString(),
-                        chevron = false,
                         onClick = {
                             insights.failedIds.forEach {
                                 actions.remove(it, false)
@@ -491,7 +487,6 @@ internal fun SettingsStorageSection(
                                     it.outputSizeBytes + it.sidecarBytes
                                 },
                             ),
-                        chevron = false,
                         onClick = { showRetentionConfirm = true },
                     )
                 }
@@ -596,7 +591,6 @@ internal fun SettingsBackupSection(
                 stringResource(R.string.backup_includes_templates),
                 stringResource(R.string.backup_includes_sources),
             ).joinToString(" · "),
-            chevron = false,
             onClick = {
                 actions.prepareBackupExport {
                     backupExportLauncher.launch("cassandra-backup.json")
@@ -606,7 +600,6 @@ internal fun SettingsBackupSection(
         SettingRow(
             icon = Icons.Filled.FileDownload,
             title = stringResource(R.string.ui_restore_backup),
-            chevron = false,
             onClick = {
                 backupImportLauncher.launch(
                     arrayOf("application/json", "text/plain", "text/*"),

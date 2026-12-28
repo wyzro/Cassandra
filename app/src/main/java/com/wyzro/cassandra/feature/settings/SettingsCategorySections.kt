@@ -193,6 +193,7 @@ internal fun SettingsSearchResults(
     onCategorySelected: (String) -> Unit,
     onOpenCookieProfiles: () -> Unit,
     onOpenAdvancedDefaults: () -> Unit = {},
+    onOpenDefaultOptions: () -> Unit = {},
     onOpenFeaturePage: (SettingsFeaturePage) -> Unit = {},
 ) {
     val searchEntries = settingsSearchEntries.map { it to stringResource(it.titleRes) }
@@ -209,7 +210,7 @@ internal fun SettingsSearchResults(
         Column(modifier = Modifier.fillMaxWidth()) {
             matchingEntries.forEach { (entry, title) ->
                 SettingRow(
-                    icon = categoryIcon(entry.category),
+                    icon = searchEntryIcon(entry),
                     title = title,
                     subtitle = entry.featurePage?.let {
                         categoryLabel(entry.category) + " · " + featurePageLabel(it)
@@ -218,6 +219,9 @@ internal fun SettingsSearchResults(
                         onSearchQueryChange("")
                         if (entry.opensCookieProfiles) {
                             onOpenCookieProfiles()
+                        } else if (entry.opensDefaultOptions) {
+                            onCategorySelected(entry.category.name)
+                            onOpenDefaultOptions()
                         } else if (entry.opensAdvancedDefaults) {
                             onCategorySelected(entry.category.name)
                             onOpenAdvancedDefaults()
@@ -376,13 +380,13 @@ internal fun SettingsAdvancedMenuSection(
             onClick = { onOpenFeaturePage(SettingsFeaturePage.AUTOMATION) },
         )
         SettingRow(
-            icon = Icons.Filled.ContentCopy,
+            icon = Icons.Filled.Description,
             title = stringResource(R.string.ui_command_templates),
             subtitle = templateCount.toString(),
             onClick = { onOpenFeaturePage(SettingsFeaturePage.TEMPLATES) },
         )
         SettingRow(
-            icon = Icons.Filled.Schedule,
+            icon = Icons.Filled.Visibility,
             title = stringResource(R.string.ui_observed_sources),
             subtitle = observedCount.toString(),
             onClick = { onOpenFeaturePage(SettingsFeaturePage.OBSERVED) },
@@ -392,84 +396,23 @@ internal fun SettingsAdvancedMenuSection(
 
 @Composable
 internal fun SettingsDefaultsSection(
-    cookieProfiles: List<CookieProfileUi>,
-    templates: List<TemplateUi>,
-    resources: Resources,
     defaultOptions: DownloadOptions,
-    onDefaultOptionsChange: (DownloadOptions) -> Unit,
-    showDefaultOptions: Boolean,
-    onShowDefaultOptionsChange: (Boolean) -> Unit,
-    actions: SettingsActions,
+    onOpenDefaultOptions: () -> Unit,
 ) {
     SectionTitle(stringResource(R.string.settings_section_defaults))
     Column(modifier = Modifier.fillMaxWidth()) {
         SettingRow(
             icon = Icons.Filled.Download,
             title = stringResource(R.string.ui_default_download_options),
-            value = if (showDefaultOptions) {
-                stringResource(R.string.settings_hide)
-            } else {
-                stringResource(R.string.ui_edit)
-            },
-            onClick = { onShowDefaultOptionsChange(!showDefaultOptions) },
+            subtitle = stringResource(R.string.settings_advanced_defaults_sub),
+            value = defaultOptions.activeAdvancedDefaultCount()
+                .takeIf { it > 0 }
+                ?.let { stringResource(R.string.adv_active_count, it) }
+                .orEmpty(),
+            onClick = onOpenDefaultOptions,
         )
     }
-    if (showDefaultOptions) {
-        // The editor is a form, so it stays on the page surface below the
-        // group instead of nesting outlined fields inside a tonal card.
-        Column(modifier = Modifier.fillMaxWidth()) {
-            DownloadOptionsEditor(
-                options = defaultOptions,
-                onOptionsChange = onDefaultOptionsChange,
-                cookieProfiles = cookieProfiles,
-                templates = templates,
-                showAdvanced = false,
-                onApplyTemplate = { template ->
-                    val candidate = defaultOptions.applyTemplate(template)
-                    val error = Arguments.validateOptions(candidate)
-                    if (error != null) {
-                        actions.showMessage(error)
-                    } else {
-                        onDefaultOptionsChange(candidate)
-                    }
-                },
-            )
-            Column(modifier = Modifier.fillMaxWidth()) {
-                SettingActions {
-                    action { modifier ->
-                        FilledTonalButton(
-                            onClick = { onDefaultOptionsChange(DownloadOptions()) },
-                            modifier = modifier,
-                        ) {
-                            Text(stringResource(R.string.ui_reset))
-                        }
-                    }
-                    action { modifier ->
-                        Button(
-                            onClick = {
-                                val error = Arguments.validateOptions(defaultOptions)
-                                if (error != null) {
-                                    actions.showMessage(error)
-                                } else {
-                                    actions.updateSettings {
-                                        it.copy(
-                                            defaultOptions = defaultOptions,
-                                        )
-                                    }
-                                    actions.showMessage(resources.getString(R.string.ui_default_options_saved))
-                                }
-                            },
-                            modifier = modifier,
-                        ) {
-                            Text(stringResource(R.string.ui_save_defaults))
-                        }
-                    }
-                }
-            }
-        }
-    }
 }
-
 @Composable
 private fun BackgroundActivityRow() {
     val context = LocalContext.current
@@ -505,6 +448,7 @@ private fun BackgroundActivityRow() {
         },
     )
 }
+
 
 @Composable
 internal fun SettingsDownloadsBehaviorSection(
@@ -797,6 +741,7 @@ private fun PaletteSelector(
 
     Column {
         SettingDropdown(
+            icon = Icons.Filled.Palette,
             title = stringResource(R.string.appearance_accent),
             value = selected,
             options = options,
@@ -1241,4 +1186,16 @@ internal fun PotProviderSettings(
     }
     SettingNote(stringResource(R.string.pot_provider_disclosure))
     }
+}
+
+private fun searchEntryIcon(entry: SettingsSearchEntry) = when {
+    entry.opensDefaultOptions -> Icons.Filled.Download
+    entry.opensAdvancedDefaults -> Icons.Filled.Terminal
+    entry.featurePage == SettingsFeaturePage.ENGINE -> Icons.Filled.Engineering
+    entry.featurePage == SettingsFeaturePage.PO_TOKEN -> Icons.Filled.Link
+    entry.featurePage == SettingsFeaturePage.HEALTH -> Icons.Filled.Checklist
+    entry.featurePage == SettingsFeaturePage.AUTOMATION -> Icons.Filled.Bolt
+    entry.featurePage == SettingsFeaturePage.TEMPLATES -> Icons.Filled.Description
+    entry.featurePage == SettingsFeaturePage.OBSERVED -> Icons.Filled.Visibility
+    else -> categoryIcon(entry.category)
 }

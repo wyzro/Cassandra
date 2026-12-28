@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Button
@@ -207,17 +206,6 @@ private fun RowValueText(text: String, enabled: Boolean = true) {
     )
 }
 
-@Composable
-private fun RowChevron(enabled: Boolean = true) {
-    Icon(
-        Icons.AutoMirrored.Filled.KeyboardArrowRight,
-        contentDescription = null,
-        modifier = Modifier.size(20.dp),
-        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(
-            alpha = if (enabled) 1f else DISABLED_ALPHA,
-        ),
-    )
-}
 
 /**
  * One list row in a settings group: body-large title, body-medium
@@ -307,7 +295,6 @@ fun SettingRow(
     value: String = "",
     onClick: (() -> Unit)? = null,
     enabled: Boolean = true,
-    chevron: Boolean = true,
     info: FeatureInfo? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
@@ -337,7 +324,6 @@ fun SettingRow(
                 ) {
                     if (info != null) FeatureInfoButton(info)
                     if (value.isNotBlank() && !stackValue) RowValueText(value, enabled = enabled)
-                    if (onClick != null && chevron) RowChevron(enabled = enabled)
                 }
             }
         },

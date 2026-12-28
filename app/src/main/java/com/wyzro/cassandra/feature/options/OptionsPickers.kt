@@ -5,15 +5,24 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -39,7 +48,12 @@ import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.model.MediaFormat
 import com.wyzro.cassandra.core.model.SubtitleTrack
 import com.wyzro.cassandra.core.model.TemplateUi
+import com.wyzro.cassandra.ui.AdaptivePage
 import com.wyzro.cassandra.ui.DropdownField
+import com.wyzro.cassandra.ui.PageTopBar
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.wyzro.cassandra.ui.SectionTitle
 import com.wyzro.cassandra.ui.StockSearchField
 @OptIn(ExperimentalLayoutApi::class)
@@ -144,11 +158,11 @@ internal fun SubtitleLanguagePicker(
     options: DownloadOptions,
     onOptionsChange: (DownloadOptions) -> Unit,
 ) {
-    var dialogOpen by remember { mutableStateOf(false) }
+    var pageOpen by remember { mutableStateOf(false) }
     val selectedLanguages = selectedSubtitleLanguages(options)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SectionTitle(stringResource(R.string.subtitles))
-        FilledTonalButton(onClick = { dialogOpen = true },
+        FilledTonalButton(onClick = { pageOpen = true },
             modifier = Modifier.fillMaxWidth(),
         ) {
             Text(
@@ -215,18 +229,18 @@ internal fun SubtitleLanguagePicker(
             }
         }
     }
-    if (dialogOpen) {
-        SubtitleLanguageDialog(
+    if (pageOpen) {
+        SubtitleLanguagePage(
             tracks = tracks,
             options = options,
             onOptionsChange = onOptionsChange,
-            onDismiss = { dialogOpen = false },
+            onDismiss = { pageOpen = false },
         )
     }
 }
 
 @Composable
-internal fun SubtitleLanguageDialog(
+internal fun SubtitleLanguagePage(
     tracks: List<SubtitleTrack>,
     options: DownloadOptions,
     onOptionsChange: (DownloadOptions) -> Unit,
@@ -251,11 +265,54 @@ internal fun SubtitleLanguageDialog(
             track.language.contains(query, ignoreCase = true) ||
             track.name.contains(query, ignoreCase = true)
     }
-    AlertDialog(
+    Dialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.subtitles)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
+            topBar = {
+                PageTopBar(
+                    title = stringResource(R.string.subtitles),
+                    subtitle = stringResource(R.string.customize_title),
+                    navigationIcon = {
+                        IconButton(onClick = onDismiss) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = stringResource(R.string.ui_back),
+                            )
+                        }
+                    },
+                )
+            },
+            bottomBar = {
+                Surface(color = MaterialTheme.colorScheme.background) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .imePadding()
+                            .padding(horizontal = 20.dp, vertical = 12.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        TextButton(
+                            onClick = onDismiss,
+                            modifier = Modifier.widthIn(max = 680.dp).fillMaxWidth(),
+                        ) {
+                            Text(stringResource(R.string.done))
+                        }
+                    }
+                }
+            },
+        ) { padding ->
+            AdaptivePage(modifier = Modifier.padding(padding)) { layout ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .imePadding()
+                    .padding(horizontal = layout.pagePadding, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
                 StockSearchField(
                     value = query,
                     onValueChange = { query = it },
@@ -272,7 +329,7 @@ internal fun SubtitleLanguageDialog(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 } else {
-                    LazyColumn(modifier = Modifier.heightIn(max = 400.dp)) {
+                    LazyColumn(modifier = Modifier.weight(1f)) {
                         items(filtered, key = { "${it.language}-${it.automatic}" }) { track ->
                             val selected = track.language in selectedLanguages
                             ListItem(
@@ -305,11 +362,7 @@ internal fun SubtitleLanguageDialog(
                     }
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.done))
             }
-        },
-    )
+        }
+    }
 }

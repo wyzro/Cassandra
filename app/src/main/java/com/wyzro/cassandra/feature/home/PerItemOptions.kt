@@ -4,15 +4,24 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -36,7 +45,11 @@ import com.wyzro.cassandra.core.model.QualityPreset
 import com.wyzro.cassandra.core.util.Urls
 import com.wyzro.cassandra.feature.options.modeLabel
 import com.wyzro.cassandra.feature.options.presetLabel
+import com.wyzro.cassandra.ui.AdaptivePage
 import com.wyzro.cassandra.ui.DropdownField
+import com.wyzro.cassandra.ui.PageTopBar
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 
 /**
  * One item's deviation from the shared download setup. A null field
@@ -174,11 +187,11 @@ internal fun perItemOverrideSummary(override: PerItemOverride): String {
 }
 
 /**
- * Stock dialog editing one item's override. Each field can inherit the
- * shared setup; saving an all-inherit choice clears the override.
+ * Standalone page editing one item's override. Each field can inherit
+ * the shared setup; saving an all-inherit choice clears the override.
  */
 @Composable
-internal fun PerItemOverrideDialog(
+internal fun PerItemOverridePage(
     title: String,
     override: PerItemOverride,
     showPresetAndAudio: Boolean,
@@ -198,66 +211,109 @@ internal fun PerItemOverrideDialog(
         it != QualityPreset.CUSTOM_FORMAT
     }
     val presetLabels = presetOptions.associate { it.name to presetLabel(it) }
-    AlertDialog(
+    Dialog(
         onDismissRequest = onDismiss,
-        title = {
-            Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                DropdownField(
-                    label = stringResource(R.string.download_mode),
-                    value = modeName,
-                    options = listOf("") + DownloadMode.entries.map { it.name },
-                    optionLabel = { name -> modeLabels[name] ?: inheritLabel },
-                    onValueChange = { modeName = it },
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
+            topBar = {
+                PageTopBar(
+                    title = stringResource(R.string.per_item_edit),
+                    subtitle = title,
+                    navigationIcon = {
+                        IconButton(onClick = onDismiss) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = stringResource(R.string.ui_back),
+                            )
+                        }
+                    },
                 )
-                if (showPresetAndAudio) {
-                    DropdownField(
-                        label = stringResource(R.string.quality),
-                        value = presetName,
-                        options = listOf("") + presetOptions.map { it.name },
-                        optionLabel = { name -> presetLabels[name] ?: inheritLabel },
-                        onValueChange = { presetName = it },
-                    )
-                    DropdownField(
-                        label = stringResource(R.string.audio_format),
-                        value = audioFormat,
-                        options = listOf("") + PerItemOverride.AUDIO_FORMATS,
-                        optionLabel = { format ->
-                            if (format.isBlank()) inheritLabel else format.uppercase()
-                        },
-                        onValueChange = { audioFormat = it },
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                onSave(
-                    PerItemOverride(
-                        mode = DownloadMode.entries.firstOrNull { it.name == modeName },
-                        preset = presetOptions.firstOrNull { it.name == presetName },
-                        audioFormat = audioFormat.takeIf { it.isNotBlank() },
-                    ),
-                )
-            }) {
-                Text(stringResource(R.string.per_item_save))
-            }
-        },
-        dismissButton = {
-            Row {
-                if (!override.isEmpty) {
-                    TextButton(onClick = { onSave(PerItemOverride()) }) {
-                        Text(stringResource(R.string.per_item_clear))
+            },
+            bottomBar = {
+                Surface(color = MaterialTheme.colorScheme.background) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .imePadding()
+                            .padding(horizontal = 20.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        if (!override.isEmpty) {
+                            FilledTonalButton(
+                                onClick = { onSave(PerItemOverride()) },
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Text(stringResource(R.string.per_item_clear))
+                            }
+                        }
+                        Button(
+                            onClick = {
+                                onSave(
+                                    PerItemOverride(
+                                        mode = DownloadMode.entries
+                                            .firstOrNull { it.name == modeName },
+                                        preset = presetOptions
+                                            .firstOrNull { it.name == presetName },
+                                        audioFormat = audioFormat
+                                            .takeIf { it.isNotBlank() },
+                                    ),
+                                )
+                            },
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text(stringResource(R.string.per_item_save))
+                        }
                     }
                 }
-                TextButton(onClick = onDismiss) {
-                    Text(stringResource(R.string.cancel))
+            },
+        ) { padding ->
+            AdaptivePage(modifier = Modifier.padding(padding)) { layout ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .imePadding()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = layout.pagePadding, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    DropdownField(
+                        label = stringResource(R.string.download_mode),
+                        value = modeName,
+                        options = listOf("") + DownloadMode.entries.map { it.name },
+                        optionLabel = { name -> modeLabels[name] ?: inheritLabel },
+                        onValueChange = { modeName = it },
+                    )
+                    if (showPresetAndAudio) {
+                        DropdownField(
+                            label = stringResource(R.string.quality),
+                            value = presetName,
+                            options = listOf("") + presetOptions.map { it.name },
+                            optionLabel = { name ->
+                                presetLabels[name] ?: inheritLabel
+                            },
+                            onValueChange = { presetName = it },
+                        )
+                        DropdownField(
+                            label = stringResource(R.string.audio_format),
+                            value = audioFormat,
+                            options = listOf("") + PerItemOverride.AUDIO_FORMATS,
+                            optionLabel = { format ->
+                                if (format.isBlank()) {
+                                    inheritLabel
+                                } else {
+                                    format.uppercase()
+                                }
+                            },
+                            onValueChange = { audioFormat = it },
+                        )
+                    }
                 }
             }
-        },
-    )
+        }
+    }
 }
 
 /**
@@ -330,7 +386,7 @@ internal fun BulkPerItemSection(
         }
     }
     editingUrl?.let { url ->
-        PerItemOverrideDialog(
+        PerItemOverridePage(
             title = Urls.displayHost(url).ifBlank { url },
             override = overrides[url] ?: PerItemOverride(),
             showPresetAndAudio = false,

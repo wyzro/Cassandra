@@ -56,6 +56,8 @@ import com.wyzro.cassandra.core.util.Arguments
 import com.wyzro.cassandra.feature.SettingsRoute
 import com.wyzro.cassandra.feature.SettingsState
 import com.wyzro.cassandra.feature.options.AdvancedOptions
+import com.wyzro.cassandra.feature.options.DownloadOptionsEditor
+import com.wyzro.cassandra.feature.applyTemplate
 import com.wyzro.cassandra.feature.options.DownloadOptionsSaver
 import com.wyzro.cassandra.feature.options.advancedFields
 import com.wyzro.cassandra.ui.AdaptivePage
@@ -216,6 +218,9 @@ fun SettingsScreen(
     fun requestExitAdvanced() {
         if (defaultsDirty) pendingExit = "advanced" else showAdvancedDefaults = false
     }
+    fun requestExitDefaultOptions() {
+        if (defaultsDirty) pendingExit = "default" else showDefaultOptions = false
+    }
     fun requestExitCategory() {
         if (selectedFeaturePage != null) {
             selectedFeaturePageName = null
@@ -235,6 +240,7 @@ fun SettingsScreen(
     fun finishPendingExit() {
         when (pendingExit) {
             "advanced" -> showAdvancedDefaults = false
+            "default" -> showDefaultOptions = false
             "category" -> {
                 selectedFeaturePageName = null
                 selectedCategoryName = null
@@ -245,9 +251,12 @@ fun SettingsScreen(
     com.wyzro.cassandra.ui.PredictiveBack(enabled = showAdvancedDefaults) {
         requestExitAdvanced()
     }
+    com.wyzro.cassandra.ui.PredictiveBack(enabled = showDefaultOptions) {
+        requestExitDefaultOptions()
+    }
     com.wyzro.cassandra.ui.PredictiveBack(
         enabled = (selectedCategory != null || selectedFeaturePage != null) &&
-            !showAdvancedDefaults,
+            !showAdvancedDefaults && !showDefaultOptions,
     ) {
         requestExitCategory()
     }
@@ -304,6 +313,94 @@ fun SettingsScreen(
     }
 
     val normalizedQuery = searchQuery.trim().lowercase()
+
+    if (showDefaultOptions) {
+        Scaffold(
+            topBar = {
+                PageTopBar(
+                    title = stringResource(R.string.ui_default_download_options),
+                    subtitle = stringResource(R.string.cat_downloads),
+                    navigationIcon = {
+                        IconButton(onClick = { requestExitDefaultOptions() }) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = stringResource(R.string.ui_back),
+                            )
+                        }
+                    },
+                )
+            },
+            bottomBar = {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .imePadding()
+                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    FilledTonalButton(
+                        onClick = { defaultOptions = DownloadOptions() },
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text(stringResource(R.string.ui_reset))
+                    }
+                    Button(
+                        onClick = {
+                            val error = Arguments.validateOptions(defaultOptions)
+                            if (error != null) {
+                                actions.showMessage(error)
+                            } else {
+                                actions.updateSettings {
+                                    it.copy(defaultOptions = defaultOptions)
+                                }
+                                syncedOptions = defaultOptions
+                                actions.showMessage(
+                                    resources.getString(
+                                        R.string.ui_default_options_saved,
+                                    ),
+                                )
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text(stringResource(R.string.ui_save_defaults))
+                    }
+                }
+            },
+        ) { padding ->
+            AdaptivePage(modifier = Modifier.padding(padding)) { layout ->
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize().imePadding(),
+                    contentPadding = PaddingValues(
+                        horizontal = layout.pagePadding,
+                        vertical = 16.dp,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    item {
+                        DownloadOptionsEditor(
+                            options = defaultOptions,
+                            onOptionsChange = { defaultOptions = it },
+                            cookieProfiles = cookieProfiles,
+                            templates = templates,
+                            showAdvanced = false,
+                            onApplyTemplate = { template ->
+                                val candidate = defaultOptions.applyTemplate(template)
+                                val error = Arguments.validateOptions(candidate)
+                                if (error != null) {
+                                    actions.showMessage(error)
+                                } else {
+                                    defaultOptions = candidate
+                                }
+                            },
+                        )
+                    }
+                }
+            }
+        }
+        return
+    }
 
     if (showAdvancedDefaults) {
         Scaffold(
@@ -520,20 +617,17 @@ fun SettingsScreen(
                     onOpenAdvancedDefaults = {
                         showAdvancedDefaults = true
                     },
+                    onOpenDefaultOptions = {
+                        showDefaultOptions = true
+                    },
                     onOpenFeaturePage = { selectedFeaturePageName = it.name },
                 )
             }
 
             if (animatedCategory == SettingsCategory.DOWNLOADS) item {
                 SettingsDefaultsSection(
-                    cookieProfiles = cookieProfiles,
-                    templates = templates,
-                    resources = resources,
                     defaultOptions = defaultOptions,
-                    onDefaultOptionsChange = { defaultOptions = it },
-                    showDefaultOptions = showDefaultOptions,
-                    onShowDefaultOptionsChange = { showDefaultOptions = it },
-                    actions = actions,
+                    onOpenDefaultOptions = { showDefaultOptions = true },
                 )
             }
 
@@ -615,6 +709,9 @@ fun SettingsScreen(
                     defaultOptions = defaultOptions,
                     onOpenAdvancedDefaults = {
                         showAdvancedDefaults = true
+                    },
+                    onOpenDefaultOptions = {
+                        showDefaultOptions = true
                     },
                 )
             }
