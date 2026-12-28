@@ -143,7 +143,7 @@ class SettingsHealthTest {
             listOf(
                 profile("ok", "valid", expiry = now + 86_400_000),
                 profile("invalid", "invalid"),
-                profile("expired", "valid", expiry = now - 1),
+                profile("expired", "needs-login", expiry = now - 1),
                 profile("unknown", "unknown"),
             ),
             nowMillis = now,

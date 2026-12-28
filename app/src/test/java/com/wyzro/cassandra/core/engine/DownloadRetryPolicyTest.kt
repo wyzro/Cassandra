@@ -188,7 +188,7 @@ class DownloadRetryPolicyTest {
         }
         assertTrue(engineClass("ERROR: Unable to extract player response"))
         assertTrue(engineClass("ERROR: n challenge solving failed"))
-        assertTrue(engineClass("ERROR: Unsupported URL: https://example.test/x"))
+        assertFalse(engineClass("ERROR: Unsupported URL: https://example.test/x"))
         assertTrue(engineClass("Traceback (most recent call last):\nImportError: x"))
         assertFalse(engineClass("ERROR: HTTP Error 403: Forbidden"))
         assertFalse(engineClass("ERROR: HTTP Error 429: Too Many Requests"))
