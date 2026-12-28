@@ -472,6 +472,11 @@ class EngineGatewayAdapter(
         engine.update(channel)
     override suspend fun ensureFresh(channel: com.wyzro.cassandra.core.model.UpdateChannel) =
         engine.ensureFresh(channel)
+    override suspend fun resetToBundled(): String = engine.resetToBundled()
+    override suspend fun repairEngine(): String =
+        "Download engine reset to bundled version ${engine.resetToBundled()}."
+    override suspend fun toolAvailability(): Map<String, Boolean> =
+        engine.toolAvailability()
 }
 
 class DownloadGatewayAdapter(
@@ -495,6 +500,8 @@ class DownloadGatewayAdapter(
     override fun resumeAll() = manager.resumeAll()
     override fun cancelAll() = manager.cancelAll()
     override suspend fun runningCount(): Int = manager.runningCount()
+    override suspend fun recoverQueue(): Int = manager.repairQueue()
+    override suspend fun liveRunningCount(): Int = manager.liveRunningCount()
 }
 
 class AndroidPlatformActions(context: Context) : PlatformActions {

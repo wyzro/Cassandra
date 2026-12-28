@@ -973,4 +973,75 @@
     <string name="log_filter_empty_title">Tidak ada baris log yang cocok</string>
     <string name="log_filter_empty_message">Filter saat ini menyembunyikan semua baris.</string>
     <string name="log_filter_clear">Hapus filter</string>
+    <string name="health_title">Kesehatan dan perbaikan</string>
+    <string name="health_check">Cek kesehatan</string>
+    <string name="health_check_sub">Mesin, penyimpanan, jaringan, dan antrean</string>
+    <string name="health_checked_at">Dicek %1$s</string>
+    <string name="health_check_failed">Cek kesehatan gagal. Coba lagi.</string>
+    <string name="health_status_ok">OK</string>
+    <string name="health_status_check">Periksa</string>
+    <string name="health_status_problem">Bermasalah</string>
+    <string name="health_status_unknown">Tidak diketahui</string>
+    <string name="health_engine">Mesin unduhan</string>
+    <string name="health_ffmpeg">FFmpeg</string>
+    <string name="health_aria2c">aria2c</string>
+    <string name="health_tool_available">Tersedia</string>
+    <string name="health_tool_unknown">Belum dicek</string>
+    <string name="health_ffmpeg_missing">Tidak ada. Penggabungan dan konversi bisa gagal. Ketuk untuk memperbaiki.</string>
+    <string name="health_aria2c_missing">Tidak ada. Unduhan memakai pengunduh standar. Ketuk untuk memperbaiki.</string>
+    <string name="health_storage">Folder unduhan</string>
+    <string name="health_storage_unknown">Folder ini tidak bisa dicek. Ketuk untuk memilih folder lain.</string>
+    <string name="health_storage_not_writable">%1$s tidak bisa ditulis. Ketuk untuk memilih folder lain.</string>
+    <string name="health_network">Jaringan</string>
+    <string name="health_network_ok">Terhubung</string>
+    <string name="health_network_metered">Terhubung lewat jaringan berkuota</string>
+    <string name="health_network_offline">Tidak ada koneksi. Unduhan menunggu sampai online lagi.</string>
+    <string name="health_cookies">Profil cookie</string>
+    <plurals name="health_cookies_saved">
+        <item quantity="one">%1$d profil tersimpan</item>
+        <item quantity="other">%1$d profil tersimpan</item>
+    </plurals>
+    <plurals name="health_cookies_attention">
+        <item quantity="one">%1$d tersimpan, %2$d perlu masuk lagi</item>
+        <item quantity="other">%1$d tersimpan, %2$d perlu masuk lagi</item>
+    </plurals>
+    <string name="health_battery">Baterai</string>
+    <string name="health_battery_restricted">Dibatasi. Unduhan latar bisa berhenti. Ketuk untuk mengizinkan.</string>
+    <string name="health_queue">Antrean</string>
+    <plurals name="health_queue_ok">
+        <item quantity="one">%1$d item, tidak ada yang macet</item>
+        <item quantity="other">%1$d item, tidak ada yang macet</item>
+    </plurals>
+    <plurals name="health_queue_stuck">
+        <item quantity="one">%1$d item macet. Ketuk untuk memperbaiki.</item>
+        <item quantity="other">%1$d item macet. Ketuk untuk memperbaiki.</item>
+    </plurals>
+    <string name="health_repair">Perbaiki</string>
+    <string name="health_repair_sub">Reset mesin dan bersihkan pekerjaan macet</string>
+    <string name="health_repair_confirm_title">Perbaiki Cassandra?</string>
+    <string name="health_repair_confirm_body">Ini mereset mesin unduhan, menghapus file sementara yatim, dan menyelesaikan item antrean yang macet. Riwayat, pengaturan, dan profil cookie tetap seperti semula.</string>
+    <string name="health_repair_active_downloads">Jeda unduhan aktif sebelum perbaikan.</string>
+    <string name="health_repair_engine_done">Mesin direset.</string>
+    <string name="health_repair_engine_failed">Reset mesin gagal.</string>
+    <string name="health_repair_temp_done">File sementara dibersihkan.</string>
+    <string name="health_repair_temp_failed">File sementara tidak bisa dibersihkan.</string>
+    <plurals name="health_repair_queue_done">
+        <item quantity="one">%1$d item antrean dipulihkan.</item>
+        <item quantity="other">%1$d item antrean dipulihkan.</item>
+    </plurals>
+    <string name="health_repair_queue_failed">Antrean tidak bisa dipulihkan.</string>
+    <string name="health_verify">Verifikasi unduhan</string>
+    <string name="health_verify_sub">Cek file selesai masih ada di disk</string>
+    <string name="health_verify_result">%1$d dicek, %2$d hilang, %3$d mungkin rusak</string>
+    <string name="health_verify_failed">Verifikasi gagal. Coba lagi.</string>
+    <string name="health_diagnostics">Ekspor diagnostik</string>
+    <string name="health_diagnostics_sub">Versi dan jumlah dengan rahasia dihapus</string>
+    <string name="health_diagnostics_exported">Diagnostik diekspor.</string>
+    <string name="health_diagnostics_failed">Ekspor diagnostik gagal.</string>
+    <string name="settings_safe_mode">Mode aman</string>
+    <string name="settings_safe_mode_sub">Abaikan default lanjutan, argumen kustom, aria2c, cookie, dan token PO</string>
+    <string name="preset_youtube_compatible_mp4">MP4 kompatibel YouTube</string>
+    <string name="preset_social_best_compatible">Kompatibel terbaik</string>
+    <string name="preset_soundcloud_mp3">MP3 SoundCloud</string>
+    <string name="msg_enqueue_truncated">Hanya %1$d item pertama yang ditambahkan</string>
 </resources>

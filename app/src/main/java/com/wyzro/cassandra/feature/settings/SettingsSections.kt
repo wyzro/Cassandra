@@ -143,6 +143,11 @@ internal val settingsSearchEntries = listOf(
     ),
     SettingsSearchEntry(
         SettingsCategory.ADVANCED,
+        R.string.health_title,
+        "health repair diagnostics verify fix stuck ffmpeg aria2c",
+    ),
+    SettingsSearchEntry(
+        SettingsCategory.ADVANCED,
         R.string.automation_title,
         "automation intent token tasker broadcast",
     ),

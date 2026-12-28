@@ -13,7 +13,9 @@ import com.wyzro.cassandra.core.model.EngineCanceledException
 import com.wyzro.cassandra.core.model.EngineExecutionException
 import com.wyzro.cassandra.core.model.MediaMetadata
 import com.wyzro.cassandra.core.model.PlaylistEntry
+import com.wyzro.cassandra.core.model.LoadCaps
 import com.wyzro.cassandra.core.model.QualityPreset
+import com.wyzro.cassandra.core.model.sanitizedForSafeMode
 import com.wyzro.cassandra.core.util.SearchSource
 import com.wyzro.cassandra.core.util.Urls
 import com.wyzro.cassandra.core.util.isProgrammingError
@@ -133,7 +135,9 @@ class HomeController(
         searchJob = scope.launch {
             try {
                 val settings = settingsRepository.current()
-                val effectiveForKey = options ?: settings.defaultOptions
+                val effectiveForKey = (options ?: settings.defaultOptions).let {
+                    if (settings.safeMode) it.sanitizedForSafeMode() else it
+                }
                 val cacheKey = source.name + "\u0000" + query.lowercase() +
                     "\u0000" + effectiveForKey.cookieProfileId.orEmpty() +
                     "\u0000" + effectiveForKey.proxy.hashCode() +
@@ -152,7 +156,7 @@ class HomeController(
                 }
                 _searchState.value = SearchState.Searching(source, query)
                 settingsController.ensureEngineFresh()
-                val effectiveOptions = options ?: settings.defaultOptions
+                val effectiveOptions = effectiveForKey
                 val metadata = engine.probe(
                     url = source.query(query),
                     flatPlaylist = true,
@@ -338,7 +342,9 @@ class HomeController(
                 settingsController.ensureEngineFresh()
                 val currentSettings = settingsRepository.current()
                 val metadata = probes.slots.withPermit {
-                    val runOptions = options ?: currentSettings.defaultOptions
+                    val runOptions = (options ?: currentSettings.defaultOptions).let {
+                        if (currentSettings.safeMode) it.sanitizedForSafeMode() else it
+                    }
                     val potProvider = engine.potProviderInjection(
                         settings = currentSettings,
                         url = url,
@@ -346,10 +352,11 @@ class HomeController(
                         options = runOptions,
                         incognito = currentSettings.incognito,
                     )
-                    cookieProfileId = cookies.resolveProfileId(
-                        runOptions.cookieProfileId,
-                        url,
-                    )
+                    cookieProfileId = if (currentSettings.safeMode) {
+                        null
+                    } else {
+                        cookies.resolveProfileId(runOptions.cookieProfileId, url)
+                    }
                     if (cookieProfileId != null) {
                         cookieFile = cookies.materialize(
                             cookieProfileId,
@@ -715,10 +722,14 @@ class HomeController(
             return null
         }
         val settings = settingsRepository.current()
+        val cappedSpecs = specs.take(LoadCaps.MAX_ENQUEUE_ITEMS)
+        if (cappedSpecs.size < specs.size) {
+            messages.showRes(R.string.msg_enqueue_truncated, LoadCaps.MAX_ENQUEUE_ITEMS)
+        }
         val plan = EnqueueDownloads.Plan(
-            specs = specs.map { spec ->
+            specs = cappedSpecs.map { spec ->
                 spec.copy(
-                    options = EnqueueDownloads.effectiveOptions(settings, spec.options),
+                    options = EnqueueDownloads.effectiveOptions(settings, spec.options, spec.url),
                     destinationUri = spec.destinationUri.ifBlank {
                         settings.destinationFor(spec.options.mode)
                     },
@@ -726,7 +737,7 @@ class HomeController(
                 )
             },
             wifiOnly = wifiOnly,
-            effectiveOptions = specs.first().options,
+            effectiveOptions = cappedSpecs.first().options,
         )
         return enqueuePlanNow(
             EnqueueRequest(
@@ -758,6 +769,9 @@ class HomeController(
             wifiOnly = plan.wifiOnly,
             chargingOnly = chargingOnly,
         )
+        if (plan.truncatedCount > 0) {
+            messages.showRes(R.string.msg_enqueue_truncated, plan.specs.size)
+        }
         val event = QueuedEvent(
             taskIds = taskIds,
             count = plan.specs.size,

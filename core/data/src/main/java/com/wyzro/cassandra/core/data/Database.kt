@@ -23,6 +23,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import com.wyzro.cassandra.core.model.ActiveNotificationState
 import com.wyzro.cassandra.core.model.DownloadPhase
 import com.wyzro.cassandra.core.model.ErrorKind
+import com.wyzro.cassandra.core.model.LoadCaps
 import com.wyzro.cassandra.core.model.SecretProtection
 import com.wyzro.cassandra.core.model.StorageCompletedRow
 import com.wyzro.cassandra.core.model.StorageTotals
@@ -30,6 +31,9 @@ import com.wyzro.cassandra.core.model.TaskListCounts
 import com.wyzro.cassandra.core.model.TaskStatus
 import com.wyzro.cassandra.core.model.TaskStatuses
 import com.wyzro.cassandra.core.model.TaskSummary
+import com.wyzro.cassandra.core.model.shouldSnapshotBeforeMigration
+import com.wyzro.cassandra.core.model.sqliteUserVersion
+import java.io.File
 import kotlinx.coroutines.flow.Flow
 
 @Entity(
@@ -891,7 +895,7 @@ interface DownloadTaskDao {
         WHERE status IN ('RUNNING', 'PROBING', 'CANCELING')
         """,
     )
-    suspend fun markActiveInterrupted(now: Long)
+    suspend fun markActiveInterrupted(now: Long): Int
 
     /**
      * Recovery variant that never touches tasks owned by a live job in this
@@ -916,6 +920,15 @@ interface DownloadTaskDao {
         """,
     )
     suspend fun releaseDueScheduled(now: Long): Int
+
+    @Query(
+        """
+        UPDATE download_tasks
+        SET status = 'QUEUED', phase = 'QUEUED', processId = '', updatedAtMillis = :now
+        WHERE status = 'INTERRUPTED'
+        """,
+    )
+    suspend fun requeueInterrupted(now: Long): Int
 
     @Query("SELECT COALESCE(MAX(sortOrder), 0) FROM download_tasks")
     suspend fun maxSortOrder(): Long
@@ -1111,9 +1124,13 @@ interface ObservedSourceDao {
 
     @Query(
         "SELECT * FROM observed_sources WHERE enabled = 1 " +
-            "AND nextCheckAtMillis <= :now ORDER BY nextCheckAtMillis ASC",
+            "AND nextCheckAtMillis <= :now ORDER BY nextCheckAtMillis ASC " +
+            "LIMIT :limit",
     )
-    suspend fun getDue(now: Long): List<ObservedSourceEntity>
+    suspend fun getDue(
+        now: Long,
+        limit: Int = LoadCaps.MAX_OBSERVED_SOURCES_PER_RUN,
+    ): List<ObservedSourceEntity>
 
     @Upsert
     suspend fun insert(source: ObservedSourceEntity)
@@ -1225,6 +1242,9 @@ interface DownloadArchiveDao {
     suspend fun clearAll()
 }
 
+/** Current Room schema version; migrations below reach exactly this. */
+const val CASSANDRA_DATABASE_VERSION = 5
+
 @Database(
     entities = [
         DownloadTaskEntity::class,
@@ -1234,7 +1254,7 @@ interface DownloadArchiveDao {
         ObservedSourceEntity::class,
         DownloadArchiveEntity::class,
     ],
-    version = 5,
+    version = CASSANDRA_DATABASE_VERSION,
     exportSchema = true,
 )
 @TypeConverters(TaskEnumConverters::class)
@@ -1415,15 +1435,78 @@ val MIGRATION_4_5 = object : Migration(4, 5) {
     }
 }
 
+/**
+ * Records database metadata before Room opens (and therefore
+ * migrates) an older database: source and target schema versions,
+ * file size, and modification time, in app-private storage. The
+ * header is read directly because opening the database would start
+ * the migration being guarded, and the database file itself is not
+ * copied because a live WAL would make a plain copy inconsistent.
+ * One snapshot is kept per source version; failures never block
+ * opening the database.
+ */
+internal fun snapshotDatabaseMetadataBeforeMigration(
+    context: Context,
+    databaseName: String = "cassandra.db",
+) {
+    runCatching {
+        val databaseFile = context.getDatabasePath(databaseName)
+        if (!databaseFile.isFile) return
+        val header = ByteArray(64)
+        var read = 0
+        databaseFile.inputStream().use { input ->
+            while (read < header.size) {
+                val count = input.read(header, read, header.size - read)
+                if (count < 0) break
+                read += count
+            }
+        }
+        if (read < header.size) return
+        val sourceVersion = sqliteUserVersion(header) ?: return
+        val snapshotDir = File(context.filesDir, "migration-metadata")
+        val snapshotFile = File(
+            snapshotDir,
+            "pre-migration-v$sourceVersion.json",
+        )
+        if (!shouldSnapshotBeforeMigration(
+                payloadVersion = sourceVersion,
+                existingSnapshotVersion = if (snapshotFile.isFile) {
+                    sourceVersion
+                } else {
+                    null
+                },
+                currentVersion = CASSANDRA_DATABASE_VERSION,
+            )
+        ) {
+            return
+        }
+        snapshotDir.mkdirs()
+        val walFile = File(databaseFile.path + "-wal")
+        snapshotFile.writeText(
+            "{" +
+                "\"database\":\"$databaseName\"," +
+                "\"sourceVersion\":$sourceVersion," +
+                "\"targetVersion\":$CASSANDRA_DATABASE_VERSION," +
+                "\"fileBytes\":${databaseFile.length()}," +
+                "\"walBytes\":${if (walFile.isFile) walFile.length() else 0}," +
+                "\"lastModifiedMillis\":${databaseFile.lastModified()}," +
+                "\"capturedAtMillis\":${System.currentTimeMillis()}" +
+                "}",
+        )
+    }
+}
+
 /** Production database: migrations registered, no destructive fallback. */
-fun cassandraDatabase(context: Context): CassandraDatabase =
-    Room.databaseBuilder(
+fun cassandraDatabase(context: Context): CassandraDatabase {
+    snapshotDatabaseMetadataBeforeMigration(context.applicationContext)
+    return Room.databaseBuilder(
         context.applicationContext,
         CassandraDatabase::class.java,
         "cassandra.db",
     ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
         .addCallback(activeKeyCallback)
         .build()
+}
 
 /** In-memory database with the same triggers as production, for tests. */
 fun cassandraInMemoryDatabase(context: Context): CassandraDatabase =

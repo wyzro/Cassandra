@@ -87,8 +87,40 @@ object DownloadRetryPolicy {
     )
 
     fun autoRetryDelayMillis(attempt: Int): Long =
-        (15_000 * 2.0.pow((attempt - 1).coerceAtLeast(0))).toLong()
-            .coerceAtMost(15 * 60 * 1000)
+        autoRetryDelayMillis(attempt, ErrorKind.NETWORK)
+
+    /**
+     * Bounded exponential backoff. Rate-limit and bot-check failures
+     * start from a longer base and cap higher: retrying those quickly
+     * only extends the site's penalty window.
+     */
+    fun autoRetryDelayMillis(attempt: Int, kind: ErrorKind): Long {
+        val (baseMillis, capMillis) = when (kind) {
+            ErrorKind.RATE_LIMITED, ErrorKind.BOT_CHECK ->
+                60_000L to 30L * 60 * 1000
+            else -> 15_000L to 15L * 60 * 1000
+        }
+        return (baseMillis * 2.0.pow((attempt - 1).coerceAtLeast(0))).toLong()
+            .coerceAtMost(capMillis)
+    }
+
+    /**
+     * One retry on the bundled engine after a just-updated version was
+     * rolled back during the failed attempt. Covers engine-class kinds
+     * the engine-update retry does not (for example an extractor that
+     * stopped registering), without ever looping: the rollback itself
+     * happens at most once per updated version.
+     */
+    fun shouldRetryAfterEngineRollback(
+        rolledBackVersionBefore: String,
+        rolledBackVersionAfter: String,
+        alreadyRetried: Boolean,
+        stopRequested: Boolean,
+    ): Boolean =
+        !alreadyRetried &&
+            !stopRequested &&
+            rolledBackVersionAfter.isNotBlank() &&
+            rolledBackVersionAfter != rolledBackVersionBefore
 
     /**
      * Rebuilds the spec from a fresh probe for a media-URL-rejected retry.
@@ -120,5 +152,28 @@ object DownloadRetryPolicy {
             // picks another format instead of getting a downgrade.
             options = current.options,
         )
+    }
+}
+
+/**
+ * Resume safeguards for partial files left in a task directory. Only
+ * provably useless state is removed: an empty partial carries no bytes
+ * to resume, and an empty resume-state file is corrupt. A non-empty
+ * partial is always kept; without a checksum there is no honest way to
+ * judge its contents, and the engine verifies the resumed range with
+ * the server.
+ */
+object ResumeIntegrity {
+    enum class Action { KEEP, DELETE }
+
+    fun actionFor(fileName: String, sizeBytes: Long): Action {
+        if (sizeBytes > 0) return Action.KEEP
+        val lower = fileName.lowercase()
+        return if (lower.endsWith(".part") || lower.endsWith(".ytdl") ||
+            lower.endsWith(".aria2") || ".part-" in lower) {
+            Action.DELETE
+        } else {
+            Action.KEEP
+        }
     }
 }

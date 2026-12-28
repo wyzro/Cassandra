@@ -973,4 +973,75 @@
     <string name="log_filter_empty_title">No matching log lines</string>
     <string name="log_filter_empty_message">The current filter hides every line.</string>
     <string name="log_filter_clear">Clear filter</string>
+    <string name="health_title">Health and repair</string>
+    <string name="health_check">Health check</string>
+    <string name="health_check_sub">Engine, storage, network, and queue</string>
+    <string name="health_checked_at">Checked %1$s</string>
+    <string name="health_check_failed">Health check failed. Try again.</string>
+    <string name="health_status_ok">OK</string>
+    <string name="health_status_check">Check</string>
+    <string name="health_status_problem">Problem</string>
+    <string name="health_status_unknown">Unknown</string>
+    <string name="health_engine">Download engine</string>
+    <string name="health_ffmpeg">FFmpeg</string>
+    <string name="health_aria2c">aria2c</string>
+    <string name="health_tool_available">Available</string>
+    <string name="health_tool_unknown">Not checked yet</string>
+    <string name="health_ffmpeg_missing">Missing. Merging and conversion can fail. Tap to repair.</string>
+    <string name="health_aria2c_missing">Missing. Downloads use the standard downloader. Tap to repair.</string>
+    <string name="health_storage">Download folder</string>
+    <string name="health_storage_unknown">Could not check this folder. Tap to choose another.</string>
+    <string name="health_storage_not_writable">%1$s is not writable. Tap to choose another folder.</string>
+    <string name="health_network">Network</string>
+    <string name="health_network_ok">Connected</string>
+    <string name="health_network_metered">Connected on a metered network</string>
+    <string name="health_network_offline">No connection. Downloads wait until you are back online.</string>
+    <string name="health_cookies">Cookie profiles</string>
+    <plurals name="health_cookies_saved">
+        <item quantity="one">%1$d saved profile</item>
+        <item quantity="other">%1$d saved profiles</item>
+    </plurals>
+    <plurals name="health_cookies_attention">
+        <item quantity="one">%1$d saved, %2$d needs sign-in again</item>
+        <item quantity="other">%1$d saved, %2$d need sign-in again</item>
+    </plurals>
+    <string name="health_battery">Battery</string>
+    <string name="health_battery_restricted">Restricted. Background downloads can stop. Tap to allow.</string>
+    <string name="health_queue">Queue</string>
+    <plurals name="health_queue_ok">
+        <item quantity="one">%1$d item, none stuck</item>
+        <item quantity="other">%1$d items, none stuck</item>
+    </plurals>
+    <plurals name="health_queue_stuck">
+        <item quantity="one">%1$d item is stuck. Tap to repair.</item>
+        <item quantity="other">%1$d items are stuck. Tap to repair.</item>
+    </plurals>
+    <string name="health_repair">Repair</string>
+    <string name="health_repair_sub">Reset the engine and clear stuck work</string>
+    <string name="health_repair_confirm_title">Repair Cassandra?</string>
+    <string name="health_repair_confirm_body">This resets the download engine, deletes orphan temporary files, and settles stuck queue items. History, settings, and cookie profiles stay as they are.</string>
+    <string name="health_repair_active_downloads">Pause active downloads before repair.</string>
+    <string name="health_repair_engine_done">Engine reset.</string>
+    <string name="health_repair_engine_failed">Engine reset failed.</string>
+    <string name="health_repair_temp_done">Temporary files cleaned.</string>
+    <string name="health_repair_temp_failed">Temporary files could not be cleaned.</string>
+    <plurals name="health_repair_queue_done">
+        <item quantity="one">%1$d queue item recovered.</item>
+        <item quantity="other">%1$d queue items recovered.</item>
+    </plurals>
+    <string name="health_repair_queue_failed">Queue could not be recovered.</string>
+    <string name="health_verify">Verify downloads</string>
+    <string name="health_verify_sub">Check finished files are still on disk</string>
+    <string name="health_verify_result">%1$d checked, %2$d missing, %3$d possibly corrupt</string>
+    <string name="health_verify_failed">Verification failed. Try again.</string>
+    <string name="health_diagnostics">Export diagnostics</string>
+    <string name="health_diagnostics_sub">Versions and counts with secrets removed</string>
+    <string name="health_diagnostics_exported">Diagnostics exported.</string>
+    <string name="health_diagnostics_failed">Diagnostics export failed.</string>
+    <string name="settings_safe_mode">Safe mode</string>
+    <string name="settings_safe_mode_sub">Ignore advanced defaults, custom arguments, aria2c, cookies, and PO tokens</string>
+    <string name="preset_youtube_compatible_mp4">YouTube compatible MP4</string>
+    <string name="preset_social_best_compatible">Best compatible</string>
+    <string name="preset_soundcloud_mp3">SoundCloud MP3</string>
+    <string name="msg_enqueue_truncated">Only the first %1$d items were added</string>
 </resources>

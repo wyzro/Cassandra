@@ -188,6 +188,26 @@ interface EngineGateway {
     fun cancel(processId: String): Boolean
     suspend fun update(channel: UpdateChannel): String
     suspend fun ensureFresh(channel: UpdateChannel): EngineFreshnessResult
+
+    /**
+     * Reset the bundled engine to a clean state. Returns a short
+     * user-facing summary, or blank when there is nothing to report.
+     * Settings, history, and cookie profiles are not touched.
+     */
+    suspend fun repairEngine(): String = ""
+
+    /**
+     * Resets the engine to the version bundled with the app and returns
+     * the active version afterwards. A specific older updated version
+     * cannot be reinstalled.
+     */
+    suspend fun resetToBundled(): String = version()
+
+    /**
+     * Bundled helper availability by tool name (for example `ffmpeg`
+     * and `aria2c`). A missing entry means the state is unknown.
+     */
+    suspend fun toolAvailability(): Map<String, Boolean> = emptyMap()
 }
 
 interface DownloadGateway {
@@ -208,6 +228,13 @@ interface DownloadGateway {
     fun resumeAll()
     fun cancelAll()
     suspend fun runningCount(): Int
+
+    /**
+     * Settle queue items that no live job owns so they can resume or
+     * be retried. Returns how many items were recovered.
+     */
+    suspend fun recoverQueue(): Int = 0
+    suspend fun liveRunningCount(): Int = runningCount()
 }
 
 /** Platform operations feature state needs, without an Application cast. */

@@ -67,6 +67,13 @@ data class EngineSettings(
     /** External PO token provider; off unless the user configures it. */
     val potProviderEnabled: Boolean = false,
     val potProviderBaseUrl: String = "",
+    /**
+     * Safe mode: downloads ignore advanced defaults, custom
+     * arguments, aria2c, cookie profiles, and PO token injection,
+     * and use stable per-site format presets. Off by default;
+     * stored advanced values are kept while it is on.
+     */
+    val safeMode: Boolean = false,
 )
 
 @Serializable
@@ -166,6 +173,7 @@ data class AppSettings(
         engineLastUpdatedMillis: Long = 0,
         potProviderEnabled: Boolean = false,
         potProviderBaseUrl: String = "",
+        safeMode: Boolean = false,
         quickDownloadPreset: String = "BEST",
         lastSearchSource: String = "YOUTUBE",
         askBeforeQuickDownload: Boolean = true,
@@ -190,7 +198,7 @@ data class AppSettings(
         destination = DestinationSettings(destinationUri = destinationUri, destinationLabel = destinationLabel, videoDestinationUri = videoDestinationUri, videoDestinationLabel = videoDestinationLabel, audioDestinationUri = audioDestinationUri, audioDestinationLabel = audioDestinationLabel),
         queue = QueueSettings(maxConcurrentDownloads = maxConcurrentDownloads, wifiOnly = wifiOnly, chargingOnly = chargingOnly, meteredAllowed = meteredAllowed, autoRetry = autoRetry, maxAutoRetries = maxAutoRetries, notificationsEnabled = notificationsEnabled, autoWifiForHeavy = autoWifiForHeavy, heavyThresholdMb = heavyThresholdMb),
         appearance = AppearanceSettings(dynamicColor = dynamicColor, themeMode = themeMode, seedColorArgb = seedColorArgb, compactCards = compactCards, showThumbnails = showThumbnails, highContrast = highContrast, reduceMotion = reduceMotion),
-        engine = EngineSettings(updateChannel = updateChannel, autoCheckEngineUpdates = autoCheckEngineUpdates, autoUpdateEngine = autoUpdateEngine, engineVersion = engineVersion, engineLastCheckedMillis = engineLastCheckedMillis, engineLastUpdatedMillis = engineLastUpdatedMillis, potProviderEnabled = potProviderEnabled, potProviderBaseUrl = potProviderBaseUrl),
+        engine = EngineSettings(updateChannel = updateChannel, autoCheckEngineUpdates = autoCheckEngineUpdates, autoUpdateEngine = autoUpdateEngine, engineVersion = engineVersion, engineLastCheckedMillis = engineLastCheckedMillis, engineLastUpdatedMillis = engineLastUpdatedMillis, potProviderEnabled = potProviderEnabled, potProviderBaseUrl = potProviderBaseUrl, safeMode = safeMode),
         privacy = PrivacySettings(incognito = incognito, keepHistory = keepHistory, historyLimit = historyLimit, logRetentionDays = logRetentionDays, secureScreen = secureScreen, storageBudgetGb = storageBudgetGb, retentionDays = retentionDays),
         general = GeneralSettings(quickDownloadPreset = quickDownloadPreset, lastSearchSource = lastSearchSource, askBeforeQuickDownload = askBeforeQuickDownload, firstRunComplete = firstRunComplete, onboardingVersion = onboardingVersion, captionFirst = captionFirst, searchHistory = searchHistory, appUpdateChannel = appUpdateChannel, automationEnabled = automationEnabled, automationToken = automationToken),
         defaultOptions = defaultOptions,
@@ -226,6 +234,7 @@ data class AppSettings(
     val engineLastUpdatedMillis: Long get() = engine.engineLastUpdatedMillis
     val potProviderEnabled: Boolean get() = engine.potProviderEnabled
     val potProviderBaseUrl: String get() = engine.potProviderBaseUrl
+    val safeMode: Boolean get() = engine.safeMode
     val incognito: Boolean get() = privacy.incognito
     val keepHistory: Boolean get() = privacy.keepHistory
     val historyLimit: Int get() = privacy.historyLimit
@@ -279,6 +288,7 @@ data class AppSettings(
         engineLastUpdatedMillis: Long = this.engineLastUpdatedMillis,
         potProviderEnabled: Boolean = this.potProviderEnabled,
         potProviderBaseUrl: String = this.potProviderBaseUrl,
+        safeMode: Boolean = this.safeMode,
         quickDownloadPreset: String = this.quickDownloadPreset,
         lastSearchSource: String = this.lastSearchSource,
         askBeforeQuickDownload: Boolean = this.askBeforeQuickDownload,
@@ -303,7 +313,7 @@ data class AppSettings(
         destination = DestinationSettings(destinationUri = destinationUri, destinationLabel = destinationLabel, videoDestinationUri = videoDestinationUri, videoDestinationLabel = videoDestinationLabel, audioDestinationUri = audioDestinationUri, audioDestinationLabel = audioDestinationLabel),
         queue = QueueSettings(maxConcurrentDownloads = maxConcurrentDownloads, wifiOnly = wifiOnly, chargingOnly = chargingOnly, meteredAllowed = meteredAllowed, autoRetry = autoRetry, maxAutoRetries = maxAutoRetries, notificationsEnabled = notificationsEnabled, autoWifiForHeavy = autoWifiForHeavy, heavyThresholdMb = heavyThresholdMb),
         appearance = AppearanceSettings(dynamicColor = dynamicColor, themeMode = themeMode, seedColorArgb = seedColorArgb, compactCards = compactCards, showThumbnails = showThumbnails, highContrast = highContrast, reduceMotion = reduceMotion),
-        engine = EngineSettings(updateChannel = updateChannel, autoCheckEngineUpdates = autoCheckEngineUpdates, autoUpdateEngine = autoUpdateEngine, engineVersion = engineVersion, engineLastCheckedMillis = engineLastCheckedMillis, engineLastUpdatedMillis = engineLastUpdatedMillis, potProviderEnabled = potProviderEnabled, potProviderBaseUrl = potProviderBaseUrl),
+        engine = EngineSettings(updateChannel = updateChannel, autoCheckEngineUpdates = autoCheckEngineUpdates, autoUpdateEngine = autoUpdateEngine, engineVersion = engineVersion, engineLastCheckedMillis = engineLastCheckedMillis, engineLastUpdatedMillis = engineLastUpdatedMillis, potProviderEnabled = potProviderEnabled, potProviderBaseUrl = potProviderBaseUrl, safeMode = safeMode),
         privacy = PrivacySettings(incognito = incognito, keepHistory = keepHistory, historyLimit = historyLimit, logRetentionDays = logRetentionDays, secureScreen = secureScreen, storageBudgetGb = storageBudgetGb, retentionDays = retentionDays),
         general = GeneralSettings(quickDownloadPreset = quickDownloadPreset, lastSearchSource = lastSearchSource, askBeforeQuickDownload = askBeforeQuickDownload, firstRunComplete = firstRunComplete, onboardingVersion = onboardingVersion, captionFirst = captionFirst, searchHistory = searchHistory, appUpdateChannel = appUpdateChannel, automationEnabled = automationEnabled, automationToken = automationToken),
         defaultOptions = defaultOptions,
@@ -364,7 +374,7 @@ object AppSettingsSerializer : KSerializer<AppSettings> {
                 JsonObject(flat.filterKeys { it in setOf("dynamicColor", "themeMode", "seedColorArgb", "compactCards", "showThumbnails", "highContrast", "reduceMotion") }),
             ),
             engine = json.decodeFromJsonElement(
-                JsonObject(flat.filterKeys { it in setOf("updateChannel", "autoCheckEngineUpdates", "autoUpdateEngine", "engineVersion", "engineLastCheckedMillis", "engineLastUpdatedMillis", "potProviderEnabled", "potProviderBaseUrl") }),
+                JsonObject(flat.filterKeys { it in setOf("updateChannel", "autoCheckEngineUpdates", "autoUpdateEngine", "engineVersion", "engineLastCheckedMillis", "engineLastUpdatedMillis", "potProviderEnabled", "potProviderBaseUrl", "safeMode") }),
             ),
             privacy = json.decodeFromJsonElement(
                 JsonObject(flat.filterKeys { it in setOf("incognito", "keepHistory", "historyLimit", "logRetentionDays", "secureScreen", "storageBudgetGb", "retentionDays") }),
@@ -382,7 +392,7 @@ object AppSettingsSerializer : KSerializer<AppSettings> {
         "destination" to setOf("destinationUri", "destinationLabel", "videoDestinationUri", "videoDestinationLabel", "audioDestinationUri", "audioDestinationLabel"),
         "queue" to setOf("maxConcurrentDownloads", "wifiOnly", "chargingOnly", "meteredAllowed", "autoRetry", "maxAutoRetries", "notificationsEnabled", "autoWifiForHeavy", "heavyThresholdMb"),
         "appearance" to setOf("dynamicColor", "themeMode", "seedColorArgb", "compactCards", "showThumbnails", "highContrast", "reduceMotion"),
-        "engine" to setOf("updateChannel", "autoCheckEngineUpdates", "autoUpdateEngine", "engineVersion", "engineLastCheckedMillis", "engineLastUpdatedMillis", "potProviderEnabled", "potProviderBaseUrl"),
+        "engine" to setOf("updateChannel", "autoCheckEngineUpdates", "autoUpdateEngine", "engineVersion", "engineLastCheckedMillis", "engineLastUpdatedMillis", "potProviderEnabled", "potProviderBaseUrl", "safeMode"),
         "privacy" to setOf("incognito", "keepHistory", "historyLimit", "logRetentionDays", "secureScreen", "storageBudgetGb", "retentionDays"),
         "general" to setOf("quickDownloadPreset", "lastSearchSource", "askBeforeQuickDownload", "firstRunComplete", "onboardingVersion", "captionFirst", "searchHistory", "appUpdateChannel", "automationEnabled", "automationToken"),
     )
