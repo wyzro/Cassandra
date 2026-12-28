@@ -538,6 +538,7 @@ internal class SettingsLaunchers(
     val destination: ManagedActivityResultLauncher<Uri?, Uri?>,
     val backupExport: ManagedActivityResultLauncher<String, Uri?>,
     val backupImport: ManagedActivityResultLauncher<Array<String>, Uri?>,
+    val diagnosticsExport: ManagedActivityResultLauncher<String, Uri?>,
 )
 
 @Composable
@@ -585,12 +586,23 @@ internal fun rememberSettingsLaunchers(
             actions.writePendingBackup(uri?.toString())
         }
 
+        val diagnosticsExportLauncher = rememberLauncherForActivityResult(
+            ActivityResultContracts.CreateDocument("application/json"),
+        ) { uri ->
+            actions.writePendingDiagnostics(uri?.toString())
+        }
+
         val backupImportLauncher = rememberLauncherForActivityResult(
             ActivityResultContracts.OpenDocument(),
         ) { uri ->
             if (uri != null) actions.importBackupFrom(uri.toString())
         }
-    return SettingsLaunchers(destinationLauncher, backupExportLauncher, backupImportLauncher)
+    return SettingsLaunchers(
+        destinationLauncher,
+        backupExportLauncher,
+        backupImportLauncher,
+        diagnosticsExportLauncher,
+    )
 }
 
 @Composable

@@ -54,9 +54,9 @@ class SettingsController(
     observedSourcesRepository: ObservedSourceRepository,
     private val tasks: TaskRepository,
     private val engine: EngineGateway,
-    downloads: DownloadGateway,
+    private val downloads: DownloadGateway,
     backupManager: BackupManager,
-    backupFiles: BackupFileStore,
+    private val backupFiles: BackupFileStore,
     private val temporaryFiles: TemporaryFileCleaner,
     appUpdates: AppUpdateGateway,
     private val platform: PlatformActions,
@@ -76,6 +76,17 @@ class SettingsController(
     )
     private val appUpdateController = AppUpdateController(
         scope, settingsRepository, appUpdates,
+    )
+    private val healthController = SettingsHealthController(
+        scope = scope,
+        settingsRepository = settingsRepository,
+        tasks = tasks,
+        engine = engine,
+        downloads = downloads,
+        temporaryFiles = temporaryFiles,
+        backupFiles = backupFiles,
+        platform = platform,
+        messages = messages,
     )
 
     val settingsState: StateFlow<SettingsState> = settingsRepository.settings
@@ -107,6 +118,7 @@ class SettingsController(
         .stateIn(scope, SharingStarted.WhileSubscribed(5_000), 0)
 
     val engineState = engine.state
+    val healthState: StateFlow<HealthState> = healthController.state
     val settingsRecovery = settingsRepository.recoveryState
     val appUpdateState: StateFlow<AppUpdateState> = appUpdateController.appUpdateState
 
@@ -212,6 +224,15 @@ class SettingsController(
         canInstall, onInstallReady, onInstallPermissionNeeded,
     )
     fun markAppUpdateInstallFailed() = appUpdateController.markAppUpdateInstallFailed()
+
+    fun runHealthCheck(snapshot: HealthPlatformSnapshot, cookies: HealthCookieSummary) =
+        healthController.runHealthCheck(snapshot, cookies)
+    fun repairApp() = healthController.repair()
+    fun verifyDownloads() = healthController.verifyDownloads()
+    fun prepareDiagnosticsExport(request: HealthDiagnosticsRequest, onReady: () -> Unit) =
+        healthController.prepareDiagnosticsExport(request, onReady)
+    fun writePendingDiagnostics(uri: String?) =
+        healthController.writePendingDiagnostics(uri)
 
     fun pingPotProvider(baseUrl: String, onResult: (PotPingResult) -> Unit) {
         scope.launch { onResult(engine.pingPotProvider(baseUrl)) }

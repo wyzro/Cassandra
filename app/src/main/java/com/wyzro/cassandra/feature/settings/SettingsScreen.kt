@@ -81,6 +81,11 @@ internal class SettingsActions(
     val importBackupFrom: (String) -> Unit,
     val pingPotProvider: (String, (PotPingResult) -> Unit) -> Unit = { _, _ -> },
     val normalizePotProviderUrl: (String) -> String? = { null },
+    val runHealthCheck: (HealthPlatformSnapshot, HealthCookieSummary) -> Unit = { _, _ -> },
+    val repairApp: () -> Unit = {},
+    val verifyDownloads: () -> Unit = {},
+    val prepareDiagnosticsExport: (HealthDiagnosticsRequest, () -> Unit) -> Unit = { _, _ -> },
+    val writePendingDiagnostics: (String?) -> Unit = {},
     val canInstallPackages: () -> Boolean = { false },
     val openPackageInstaller: (String) -> Boolean = { false },
     val openInstallPermissionSettings: () -> Boolean = { false },
@@ -123,6 +128,11 @@ fun SettingsScreen(
             updateEngine = viewModel::updateEngine,
             writePendingBackup = viewModel::writePendingBackup,
             importBackupFrom = viewModel::importBackupFrom,
+            runHealthCheck = viewModel::runHealthCheck,
+            repairApp = viewModel::repairApp,
+            verifyDownloads = viewModel::verifyDownloads,
+            prepareDiagnosticsExport = viewModel::prepareDiagnosticsExport,
+            writePendingDiagnostics = viewModel::writePendingDiagnostics,
             pingPotProvider = viewModel::pingPotProvider,
             normalizePotProviderUrl = viewModel::normalizePotProviderUrl,
             canInstallPackages = viewModel::canInstallPackages,
@@ -189,6 +199,7 @@ fun SettingsScreen(
     // App-update state lives in the ViewModel so leaving this category
     // or scrolling never cancels a check or download.
     val appUpdate by viewModel.appUpdateState.collectAsStateWithLifecycle()
+    val healthState by viewModel.healthState.collectAsStateWithLifecycle()
     val selectedCategoryNameState = rememberSaveable { mutableStateOf<String?>(null) }
     var selectedCategoryName by selectedCategoryNameState
     val searchQueryState = rememberSaveable { mutableStateOf("") }
@@ -271,6 +282,7 @@ fun SettingsScreen(
     val launchers = rememberSettingsLaunchers(context, resources, destinationTarget, actions)
     val destinationLauncher = launchers.destination
     val backupExportLauncher = launchers.backupExport
+    val diagnosticsExportLauncher = launchers.diagnosticsExport
     val backupImportLauncher = launchers.backupImport
 
     val appVersion = remember(context) {
@@ -589,6 +601,21 @@ fun SettingsScreen(
                     engine = settings.engine,
                     engineState = engineState,
                     actions = actions,
+                )
+            }
+
+            if (animatedShowAdvanced) item {
+                SettingsHealthSection(
+                    state = healthState,
+                    safeMode = settings.safeMode,
+                    destinationUri = settings.destinationUri,
+                    destinationLabel = settings.destinationLabel,
+                    cookieProfiles = cookieProfiles,
+                    appVersion = appVersion,
+                    diagnosticsLauncher = diagnosticsExportLauncher,
+                    actions = actions,
+                    onOpenCategory = { selectedCategoryName = it.name },
+                    onOpenCookieProfiles = onOpenCookieProfiles,
                 )
             }
 
