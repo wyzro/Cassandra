@@ -27,6 +27,10 @@ import com.wyzro.cassandra.feature.downloads.DownloadsController
 import com.wyzro.cassandra.feature.home.HomeController
 import com.wyzro.cassandra.feature.home.SearchHistoryEntry
 import com.wyzro.cassandra.feature.settings.AppUpdateState
+import com.wyzro.cassandra.feature.settings.HealthCookieSummary
+import com.wyzro.cassandra.feature.settings.HealthDiagnosticsRequest
+import com.wyzro.cassandra.feature.settings.HealthPlatformSnapshot
+import com.wyzro.cassandra.feature.settings.HealthState
 import com.wyzro.cassandra.feature.settings.SettingsController
 import java.io.File
 import kotlinx.coroutines.flow.StateFlow
@@ -160,6 +164,19 @@ class CassandraViewModel(
     )
     override fun deleteObservedSource(id: String) = settingsController.deleteObservedSource(id)
     override fun checkObservedSourcesNow() = settingsController.checkObservedSourcesNow()
+    override val healthState: StateFlow<HealthState> get() = settingsController.healthState
+    override fun runHealthCheck(
+        snapshot: HealthPlatformSnapshot,
+        cookies: HealthCookieSummary,
+    ) = settingsController.runHealthCheck(snapshot, cookies)
+    override fun repairApp() = settingsController.repairApp()
+    override fun verifyDownloads() = settingsController.verifyDownloads()
+    override fun prepareDiagnosticsExport(
+        request: HealthDiagnosticsRequest,
+        onReady: () -> Unit,
+    ) = settingsController.prepareDiagnosticsExport(request, onReady)
+    override fun writePendingDiagnostics(uri: String?) =
+        settingsController.writePendingDiagnostics(uri)
     override fun clearTemporaryFiles() = settingsController.clearTemporaryFiles()
     override fun clearDownloadArchive() = settingsController.clearDownloadArchive()
     suspend fun exportBackup(): String = settingsController.exportBackup()

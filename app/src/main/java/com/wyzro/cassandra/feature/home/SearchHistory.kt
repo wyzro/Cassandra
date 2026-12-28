@@ -1,5 +1,6 @@
 package com.wyzro.cassandra.feature.home
 
+import com.wyzro.cassandra.core.model.LoadCaps
 import com.wyzro.cassandra.core.util.SearchSource
 
 data class SearchHistoryEntry(
@@ -9,11 +10,11 @@ data class SearchHistoryEntry(
 
 /** Persisted as `SOURCE<TAB>query` lines in general settings. */
 object SearchHistory {
-    const val MAX_ENTRIES = 12
+    const val MAX_ENTRIES = LoadCaps.MAX_SEARCH_HISTORY_ENTRIES
 
     fun decode(values: List<String>): List<SearchHistoryEntry> = values.mapNotNull { value ->
         val sourceName = value.substringBefore('\t', "")
-        val query = value.substringAfter('\t', "").trim()
+        val query = LoadCaps.cappedSearchQuery(value.substringAfter('\t', ""))
         val source = SearchSource.entries.firstOrNull { it.name == sourceName }
         if (source == null || query.isBlank()) null else SearchHistoryEntry(source, query)
     }.distinctBy { it.source to it.query.lowercase() }.take(MAX_ENTRIES)
@@ -26,7 +27,7 @@ object SearchHistory {
         source: SearchSource,
         query: String,
     ): List<String> {
-        val clean = query.trim()
+        val clean = LoadCaps.cappedSearchQuery(query)
         if (clean.isBlank()) return encode(decode(values))
         val next = listOf(SearchHistoryEntry(source, clean)) +
             decode(values).filterNot {

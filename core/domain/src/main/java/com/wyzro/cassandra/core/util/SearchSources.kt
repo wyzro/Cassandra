@@ -1,5 +1,6 @@
 package com.wyzro.cassandra.core.util
 
+import com.wyzro.cassandra.core.model.LoadCaps
 import java.net.URLEncoder
 
 enum class SearchSource(
@@ -16,12 +17,13 @@ enum class SearchSource(
     ;
 
     fun query(text: String, limit: Int = 20): String {
-        val clean = text.trim()
+        val clean = LoadCaps.cappedSearchQuery(text)
+        val cappedLimit = LoadCaps.effectiveSearchResultLimit(limit)
         if (this == YOUTUBE_MUSIC) {
             return "https://music.youtube.com/search?q=" +
                 URLEncoder.encode(clean, "UTF-8")
         }
-        return if (limit > 0) "$prefix$limit:$clean" else "$prefix:$clean"
+        return if (cappedLimit > 0) "$prefix$cappedLimit:$clean" else "$prefix:$clean"
     }
 
     companion object {

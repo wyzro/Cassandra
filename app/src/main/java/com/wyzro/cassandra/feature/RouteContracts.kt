@@ -18,6 +18,10 @@ import com.wyzro.cassandra.core.util.SearchSource
 import com.wyzro.cassandra.feature.home.SearchHistoryEntry
 import com.wyzro.cassandra.feature.home.SearchSubmitOutcome
 import com.wyzro.cassandra.feature.settings.AppUpdateState
+import com.wyzro.cassandra.feature.settings.HealthCookieSummary
+import com.wyzro.cassandra.feature.settings.HealthDiagnosticsRequest
+import com.wyzro.cassandra.feature.settings.HealthPlatformSnapshot
+import com.wyzro.cassandra.feature.settings.HealthState
 import java.io.File
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
@@ -157,6 +161,12 @@ interface SettingsRoute : SettingsRouteState {
     fun clearLogs()
     fun clearTemporaryFiles()
     fun clearDownloadArchive()
+    val healthState: StateFlow<HealthState>
+    fun runHealthCheck(snapshot: HealthPlatformSnapshot, cookies: HealthCookieSummary)
+    fun repairApp()
+    fun verifyDownloads()
+    fun prepareDiagnosticsExport(request: HealthDiagnosticsRequest, onReady: () -> Unit)
+    fun writePendingDiagnostics(uri: String?)
     fun prepareBackupExport(onReady: () -> Unit)
     fun initializeEngine()
     fun updateEngine()

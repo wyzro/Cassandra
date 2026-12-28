@@ -7,10 +7,13 @@ import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.wyzro.cassandra.core.model.LoadCaps
 import com.wyzro.cassandra.core.model.SecretProtection
+import com.wyzro.cassandra.core.model.shouldSnapshotBeforeMigration
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
@@ -58,6 +61,12 @@ class SettingsStore(
     private val settingsKey = stringPreferencesKey("app_settings_json")
     private val corruptKey = stringPreferencesKey("app_settings_json_corrupt")
     private val corruptAtKey = longPreferencesKey("app_settings_json_corrupt_at")
+    private val preMigrationKey =
+        stringPreferencesKey("app_settings_json_pre_migration")
+    private val preMigrationVersionKey =
+        intPreferencesKey("app_settings_json_pre_migration_version")
+    private val preMigrationAtKey =
+        longPreferencesKey("app_settings_json_pre_migration_at")
 
     private val lenientJson = Json(from = json) { coerceInputValues = true }
 
@@ -106,6 +115,7 @@ class SettingsStore(
         dataStore.edit { preferences ->
             val decoded = decodePreferences(preferences)
             preserveCorrupt(preferences, decoded)
+            preservePreMigrationSnapshot(preferences)
             preferences[settingsKey] = encodeEnvelope(transform(decoded.settings))
         }
     }
@@ -126,6 +136,7 @@ class SettingsStore(
                 preserveCorrupt(preferences, decoded)
                 return@edit
             }
+            preservePreMigrationSnapshot(preferences)
             preferences[settingsKey] = encodeEnvelope(decoded.settings)
         }
     }
@@ -133,6 +144,7 @@ class SettingsStore(
     suspend fun replace(settings: AppSettings) {
         dataStore.edit { preferences ->
             preserveCorrupt(preferences, decodePreferences(preferences))
+            preservePreMigrationSnapshot(preferences)
             preferences[settingsKey] = encodeEnvelope(settings)
         }
     }
@@ -149,6 +161,7 @@ class SettingsStore(
             val payload = preferences[corruptKey] ?: return@edit
             val decoded = decodePayload(payload)
             if (decoded.corruptPayload != null && !decoded.salvaged) return@edit
+            preservePreMigrationSnapshot(preferences)
             preferences[settingsKey] = encodeEnvelope(decoded.settings)
             preferences.remove(corruptKey)
             preferences.remove(corruptAtKey)
@@ -166,6 +179,13 @@ class SettingsStore(
         }
         _recoveryState.value = SettingsRecoveryState.None
     }
+
+    /**
+     * Source version of the preserved pre-migration settings payload,
+     * or null when no migration snapshot exists.
+     */
+    suspend fun preMigrationSnapshotVersion(): Int? =
+        dataStore.data.first()[preMigrationVersionKey]
 
     suspend fun clear() {
         dataStore.edit { it.clear() }
@@ -231,13 +251,27 @@ class SettingsStore(
         val preOnboarding = settingsObject?.containsKey("onboardingVersion") != true &&
             (settingsObject?.get("general") as? JsonObject)
                 ?.containsKey("onboardingVersion") != true
-        fun migrated(settings: AppSettings): AppSettings = if (preOnboarding) {
-            settings.copy(
-                onboardingVersion = ONBOARDING_CURRENT_VERSION,
-                firstRunComplete = true,
-            )
-        } else {
-            settings
+        fun migrated(settings: AppSettings): AppSettings {
+            // Bound stored search history on decode so a payload
+            // written by any build cannot grow settings without limit.
+            val bounded = if (
+                settings.searchHistory.size > LoadCaps.MAX_SEARCH_HISTORY_ENTRIES
+            ) {
+                settings.copy(
+                    searchHistory = settings.searchHistory
+                        .take(LoadCaps.MAX_SEARCH_HISTORY_ENTRIES),
+                )
+            } else {
+                settings
+            }
+            return if (preOnboarding) {
+                bounded.copy(
+                    onboardingVersion = ONBOARDING_CURRENT_VERSION,
+                    firstRunComplete = true,
+                )
+            } else {
+                bounded
+            }
         }
         runCatching { json.decodeFromJsonElement<AppSettings>(settingsElement) }
             .getOrNull()
@@ -258,6 +292,43 @@ class SettingsStore(
             put("settings", json.encodeToJsonElement(settings))
         }
         return json.encodeToString(JsonObject.serializer(), envelope)
+    }
+
+    /**
+     * Preserves the stored payload verbatim before a write rewrites
+     * an older format in the current envelope, once per source
+     * version. The snapshot is never replaced by a later rewrite of
+     * the same migration, so an update that misreads old settings
+     * still has the original bytes to recover from. Payloads already
+     * in the current format and undecodable payloads (handled by
+     * [preserveCorrupt]) are not snapshotted.
+     */
+    private fun preservePreMigrationSnapshot(preferences: MutablePreferences) {
+        val encoded = preferences[settingsKey] ?: return
+        // Never retain a legacy payload that still carries plaintext
+        // secrets; the atomic rewrite encrypts it instead.
+        if (SecretProtection.jsonHasPlaintextSecrets(encoded)) return
+        if (decodePayload(encoded).corruptPayload != null) return
+        val root = runCatching { json.parseToJsonElement(encoded).jsonObject }
+            .getOrNull() ?: return
+        val payloadVersion = if (root.containsKey("settings") &&
+            root.containsKey("version")
+        ) {
+            root["version"]?.jsonPrimitive?.intOrNull ?: return
+        } else {
+            LEGACY_VERSION
+        }
+        if (!shouldSnapshotBeforeMigration(
+                payloadVersion = payloadVersion,
+                existingSnapshotVersion = preferences[preMigrationVersionKey],
+                currentVersion = CURRENT_VERSION,
+            )
+        ) {
+            return
+        }
+        preferences[preMigrationKey] = encoded
+        preferences[preMigrationVersionKey] = payloadVersion
+        preferences[preMigrationAtKey] = System.currentTimeMillis()
     }
 
     /**
@@ -282,5 +353,8 @@ class SettingsStore(
 
     companion object {
         const val CURRENT_VERSION = 2
+
+        /** Bare settings object written before the versioned envelope. */
+        const val LEGACY_VERSION = 1
     }
 }

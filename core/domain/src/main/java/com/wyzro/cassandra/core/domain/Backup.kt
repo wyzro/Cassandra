@@ -1,6 +1,7 @@
 package com.wyzro.cassandra.core.domain
 
 import com.wyzro.cassandra.core.model.DownloadOptions
+import com.wyzro.cassandra.core.model.LoadCaps
 import com.wyzro.cassandra.core.model.hasSecrets
 import com.wyzro.cassandra.core.model.withoutSecrets
 import com.wyzro.cassandra.core.settings.AppSettings
@@ -239,8 +240,10 @@ class BackupManager(
             maxConcurrentDownloads =
                 importedSettings.maxConcurrentDownloads.coerceIn(1, 5),
             maxAutoRetries = importedSettings.maxAutoRetries.coerceIn(0, 10),
-            historyLimit = importedSettings.historyLimit.coerceIn(0, 100_000),
-            logRetentionDays = importedSettings.logRetentionDays.coerceIn(0, 3_650),
+            historyLimit = importedSettings.historyLimit
+                .coerceIn(0, LoadCaps.MAX_HISTORY_LIMIT),
+            logRetentionDays = importedSettings.logRetentionDays
+                .coerceIn(0, LoadCaps.MAX_LOG_RETENTION_DAYS),
             storageBudgetGb = importedSettings.storageBudgetGb.coerceIn(0, 100_000),
             retentionDays = importedSettings.retentionDays.coerceIn(0, 3_650),
             heavyThresholdMb = importedSettings.heavyThresholdMb.coerceIn(1, 1_000_000),

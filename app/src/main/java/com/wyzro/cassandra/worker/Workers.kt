@@ -28,7 +28,11 @@ import com.wyzro.cassandra.core.engine.YtDlpEngine
 import com.wyzro.cassandra.core.model.ActiveNotificationState
 import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.model.DownloadSpec
+import com.wyzro.cassandra.core.model.LoadCaps
 import com.wyzro.cassandra.core.model.PlaylistEntry
+import com.wyzro.cassandra.core.model.sanitizedForSafeMode
+import com.wyzro.cassandra.core.model.shouldRetryWorker
+import com.wyzro.cassandra.core.model.withStableSitePreset
 import com.wyzro.cassandra.core.util.Arguments
 import com.wyzro.cassandra.core.util.ErrorCategory
 import com.wyzro.cassandra.core.util.errorCategory
@@ -44,6 +48,17 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+
+/** Retry while the attempt budget lasts, then fail the request. */
+private fun retryWithinBudget(
+    attemptCount: Int,
+    maxRetries: Int,
+): androidx.work.ListenableWorker.Result =
+    if (shouldRetryWorker(attemptCount, maxRetries)) {
+        androidx.work.ListenableWorker.Result.retry()
+    } else {
+        androidx.work.ListenableWorker.Result.failure()
+    }
 
 class RecoveryWorker(
     appContext: Context,
@@ -70,7 +85,8 @@ class RecoveryWorker(
             throw error
         } catch (error: Exception) {
             when (error.errorCategory()) {
-                ErrorCategory.TRANSIENT -> Result.retry()
+                ErrorCategory.TRANSIENT ->
+                    retryWithinBudget(runAttemptCount, MAX_WORKER_RETRIES)
                 else -> Result.failure()
             }
         }
@@ -111,7 +127,7 @@ class ScheduledDownloadWorker(
             QueueOutcome.DRAINED -> Result.success()
             QueueOutcome.BLOCKED,
             QueueOutcome.HALTED,
-            -> Result.retry()
+            -> retryWithinBudget(runAttemptCount, MAX_SCHEDULED_RETRIES)
         }
     }
 }
@@ -137,13 +153,14 @@ class ObservedSourcesWorker(
     override suspend fun doWork(): Result {
         val container = (applicationContext as CassandraApplication).container
         val runId = UUID.randomUUID().toString()
+        val safeMode = container.settingsStore.current().safeMode
         val dueSources = container.database.observedSources()
             .getDue(System.currentTimeMillis())
         var enqueued = 0
         var sawProgrammingError = false
         var lostOwnership = false
         for (source in dueSources) {
-            val outcome = checkSource(container, source, runId)
+            val outcome = checkSource(container, source, runId, safeMode)
             enqueued += outcome.enqueued
             sawProgrammingError = sawProgrammingError || outcome.programmingError
             lostOwnership = lostOwnership || outcome.lostOwnership
@@ -151,7 +168,8 @@ class ObservedSourcesWorker(
         if (enqueued > 0) container.downloadManager.startService()
         return when {
             sawProgrammingError -> Result.failure()
-            lostOwnership -> Result.retry()
+            lostOwnership ->
+                retryWithinBudget(runAttemptCount, MAX_WORKER_RETRIES)
             else -> Result.success()
         }
     }
@@ -166,6 +184,7 @@ class ObservedSourcesWorker(
         container: AppContainer,
         source: ObservedSourceEntity,
         runId: String,
+        safeMode: Boolean,
     ): CheckOutcome {
         val claimedAtMillis = System.currentTimeMillis()
         val claimed = container.database.observedSources().claimDue(
@@ -180,7 +199,7 @@ class ObservedSourcesWorker(
         var enqueued = 0
         val probeProcessId = "observed-$runId-${source.id}"
         try {
-            val options = try {
+            val decodedOptions = try {
                 container.json.decodeFromString<DownloadOptions>(source.optionsJson)
             } catch (error: Exception) {
                 if (error.isProgrammingError()) throw error
@@ -189,13 +208,28 @@ class ObservedSourcesWorker(
                     error,
                 )
             }
+            // Safe mode strips custom arguments, aria2c, cookie and
+            // PO token injection from the saved source options; the
+            // stored source itself is left untouched.
+            val options = if (safeMode) {
+                decodedOptions.sanitizedForSafeMode()
+                    .withStableSitePreset(source.url)
+            } else {
+                decodedOptions
+            }
             Arguments.validateOptions(options)?.let {
                 throw IllegalArgumentException(it)
             }
-            cookieProfileId = container.cookieVault.resolveProfileId(
-                options.cookieProfileId,
-                source.url,
-            )
+            // Clearing the profile id is not enough on its own: a
+            // default profile for the site would still resolve.
+            cookieProfileId = if (safeMode) {
+                null
+            } else {
+                container.cookieVault.resolveProfileId(
+                    options.cookieProfileId,
+                    source.url,
+                )
+            }
             if (cookieProfileId != null) {
                 cookieFile = container.cookieVault.materialize(
                     cookieProfileId,
@@ -231,7 +265,7 @@ class ObservedSourcesWorker(
                         index = 1,
                     ),
                 )
-            }.take(MAX_ENTRIES_PER_CHECK)
+            }.take(LoadCaps.MAX_OBSERVED_ENTRIES_PER_CHECK)
             if (source.lastCheckedAtMillis == 0L) {
                 val incognito = container.settingsStore.current().incognito
                 for (chunk in entries.chunked(ENQUEUE_CHUNK_SIZE)) {
@@ -266,7 +300,14 @@ class ObservedSourcesWorker(
                         playlistId = metadata.playlistId,
                         playlistTitle = metadata.playlistTitle,
                         playlistIndex = entry.index,
-                        options = options.copy(downloadArchive = true),
+                        options = options.copy(downloadArchive = true)
+                            .let {
+                                if (safeMode) {
+                                    it.withStableSitePreset(entry.url)
+                                } else {
+                                    it
+                                }
+                            },
                         destinationUri = source.destinationUri,
                     )
                 }
@@ -386,7 +427,6 @@ class ObservedSourcesWorker(
     private companion object {
         const val CLAIM_LEASE_MILLIS = 10 * 60_000L
         const val SOURCE_TIMEOUT_MILLIS = 120_000L
-        const val MAX_ENTRIES_PER_CHECK = 500
         const val ENQUEUE_CHUNK_SIZE = 100
     }
 }
@@ -418,7 +458,10 @@ class EngineUpdateWorker(
             if (container.downloadManager.runningCount() > 0) {
                 // Do not silently drop the update: WorkManager retries with
                 // backoff, and the download gate updates before the next task.
-                return Result.retry()
+                return retryWithinBudget(
+                    runAttemptCount,
+                    MAX_WORKER_RETRIES,
+                )
             }
             val freshness = container.engine.ensureFresh(settings.updateChannel, force = settings.autoUpdateEngine)
             container.settingsStore.update {
@@ -438,7 +481,7 @@ class EngineUpdateWorker(
             if (freshness.status ==
                 com.wyzro.cassandra.core.model.EngineFreshnessStatus.FAILED
             ) {
-                Result.retry()
+                retryWithinBudget(runAttemptCount, MAX_WORKER_RETRIES)
             } else {
                 Result.success()
             }
@@ -446,7 +489,8 @@ class EngineUpdateWorker(
             throw error
         } catch (error: Exception) {
             when (error.errorCategory()) {
-                ErrorCategory.TRANSIENT -> Result.retry()
+                ErrorCategory.TRANSIENT ->
+                    retryWithinBudget(runAttemptCount, MAX_WORKER_RETRIES)
                 else -> Result.failure()
             }
         }
@@ -462,10 +506,10 @@ class CleanupWorker(
         return try {
             val settings = container.settingsStore.current()
             val cutoff = System.currentTimeMillis() -
-                settings.logRetentionDays.coerceIn(1, 365) * 24L * 60L * 60L * 1000L
+                LoadCaps.effectiveLogRetentionDays(settings.logRetentionDays) * 24L * 60L * 60L * 1000L
             container.database.taskLogs().deleteOlderThan(cutoff)
             val tasks = container.database.downloadTasks()
-            val historyLimit = settings.historyLimit.coerceIn(1, 10_000)
+            val historyLimit = LoadCaps.effectiveHistoryLimit(settings.historyLimit)
             // Snapshot the rows this run removes before deleting them,
             // then confirm each row is really gone before removing its
             // temporary directory: a task that became resumable in the
@@ -509,7 +553,8 @@ class CleanupWorker(
             throw error
         } catch (error: Exception) {
             when (error.errorCategory()) {
-                ErrorCategory.TRANSIENT -> Result.retry()
+                ErrorCategory.TRANSIENT ->
+                    retryWithinBudget(runAttemptCount, MAX_WORKER_RETRIES)
                 else -> Result.failure()
             }
         }
@@ -575,6 +620,9 @@ class BootReceiver : BroadcastReceiver() {
     }
 }
 
+private const val MAX_WORKER_RETRIES = 5
+private const val MAX_SCHEDULED_RETRIES = 20
+
 object WorkScheduler {
     private const val RECOVERY_WORK = "cassandra_recovery"
     private const val SCHEDULED_WORK = "cassandra_queue_wakeup"
@@ -607,6 +655,7 @@ object WorkScheduler {
             CLEANUP_WORK,
             ExistingPeriodicWorkPolicy.UPDATE,
             PeriodicWorkRequestBuilder<CleanupWorker>(1, TimeUnit.DAYS)
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.HOURS)
                 .build(),
         )
     }
@@ -621,15 +670,21 @@ object WorkScheduler {
                         .setRequiredNetworkType(NetworkType.CONNECTED)
                         .build(),
                 )
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.MINUTES)
                 .build(),
         )
     }
 
     fun enqueueRecovery(context: Context) {
+        // KEEP: a second trigger must not cancel a recovery that is
+        // already running; the queued or running pass does the same
+        // idempotent work.
         WorkManager.getInstance(context).enqueueUniqueWork(
             RECOVERY_WORK,
-            ExistingWorkPolicy.REPLACE,
-            OneTimeWorkRequestBuilder<RecoveryWorker>().build(),
+            ExistingWorkPolicy.KEEP,
+            OneTimeWorkRequestBuilder<RecoveryWorker>()
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.MINUTES)
+                .build(),
         )
     }
 
@@ -648,6 +703,7 @@ object WorkScheduler {
         val request = OneTimeWorkRequestBuilder<ScheduledDownloadWorker>()
             .setInitialDelay(delayMillis, TimeUnit.MILLISECONDS)
             .setConstraints(constraints)
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.MINUTES)
             .setInputData(workDataOf("scheduled_at" to scheduledAtMillis))
             .build()
         // One unique wakeup for the whole queue: rescheduling replaces
@@ -677,6 +733,7 @@ object WorkScheduler {
                         .setRequiredNetworkType(NetworkType.CONNECTED)
                         .build(),
                 )
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.MINUTES)
                 .build(),
         )
     }

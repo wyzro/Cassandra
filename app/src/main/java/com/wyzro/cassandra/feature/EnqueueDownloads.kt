@@ -2,9 +2,12 @@ package com.wyzro.cassandra.feature
 
 import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.model.DownloadSpec
+import com.wyzro.cassandra.core.model.LoadCaps
 import com.wyzro.cassandra.core.model.MediaMetadata
 import com.wyzro.cassandra.core.model.PlaylistEntry
+import com.wyzro.cassandra.core.model.sanitizedForSafeMode
 import com.wyzro.cassandra.core.model.withAdvancedDefaults
+import com.wyzro.cassandra.core.model.withStableSitePreset
 import com.wyzro.cassandra.core.settings.AppSettings
 import com.wyzro.cassandra.core.util.LibraryInsights
 import com.wyzro.cassandra.core.util.Urls
@@ -23,15 +26,30 @@ object EnqueueDownloads {
         val specs: List<DownloadSpec>,
         val wifiOnly: Boolean?,
         val effectiveOptions: DownloadOptions,
+        /** Items dropped by the per-enqueue cap; 0 when all fit. */
+        val truncatedCount: Int = 0,
     )
 
-    fun effectiveOptions(settings: AppSettings, options: DownloadOptions): DownloadOptions {
-        // Advanced options live in Settings defaults and apply to every
-        // download; values set explicitly for this download are kept.
-        val merged = options.withAdvancedDefaults(
-            settings.defaultOptions,
-            defaultsWin = false,
-        )
+    fun effectiveOptions(
+        settings: AppSettings,
+        options: DownloadOptions,
+        url: String = "",
+    ): DownloadOptions {
+        // Safe mode skips advanced defaults entirely and strips
+        // argument, cookie, PO token, and aria2c injection from the
+        // per-download options, then applies the stable preset for
+        // the site. Stored defaults are left untouched.
+        val merged = if (settings.safeMode) {
+            options.sanitizedForSafeMode().withStableSitePreset(url)
+        } else {
+            // Advanced options live in Settings defaults and apply to
+            // every download; values set explicitly for this download
+            // are kept.
+            options.withAdvancedDefaults(
+                settings.defaultOptions,
+                defaultsWin = false,
+            )
+        }
         return if (settings.captionFirst) {
             merged.copy(
                 writeSubtitles = true,
@@ -53,12 +71,13 @@ object EnqueueDownloads {
         destinationUriOverride: String = "",
     ): Plan {
         val effective = effectiveOptions(settings, options)
-        val specs = urls.map { url ->
+        val specs = urls.take(LoadCaps.MAX_ENQUEUE_ITEMS).map { url ->
             // Per-item options are keyed by URL; caption defaults and
             // the destination follow each item's effective mode.
             val itemOptions = effectiveOptions(
                 settings,
                 perItemOptions[url] ?: options,
+                url,
             )
             DownloadSpec(
                 url = url,
@@ -74,6 +93,7 @@ object EnqueueDownloads {
             specs = specs,
             wifiOnly = if (settings.autoWifiForHeavy && meteredNetwork) true else null,
             effectiveOptions = effective,
+            truncatedCount = LoadCaps.truncatedEnqueueCount(urls.size),
         )
     }
 
@@ -87,7 +107,7 @@ object EnqueueDownloads {
         perItemOptions: Map<String, DownloadOptions> = emptyMap(),
         destinationUriOverride: String = "",
     ): Plan {
-        val effective = effectiveOptions(settings, options)
+        val effective = effectiveOptions(settings, options, url)
         val wifiOnly = wifiOnlyOverride ?: if (
             settings.autoWifiForHeavy &&
             LibraryInsights.estimatePresetBytes(metadata.formats, effective.preset) >
@@ -98,12 +118,13 @@ object EnqueueDownloads {
             null
         }
         val specs = if (metadata.isPlaylist) {
-            selectedEntries.map { entry ->
+            selectedEntries.take(LoadCaps.MAX_ENQUEUE_ITEMS).map { entry ->
                 // Per-item options are keyed by entry id, falling back
                 // to the entry URL when the extractor gave no id.
                 val itemOptions = effectiveOptions(
                     settings,
                     perItemOptions[entry.id.ifBlank { entry.url }] ?: options,
+                    entry.url,
                 )
                 DownloadSpec(
                     url = entry.url,
@@ -160,7 +181,16 @@ object EnqueueDownloads {
                 ),
             )
         }
-        return Plan(specs = specs, wifiOnly = wifiOnly, effectiveOptions = effective)
+        return Plan(
+            specs = specs,
+            wifiOnly = wifiOnly,
+            effectiveOptions = effective,
+            truncatedCount = if (metadata.isPlaylist) {
+                LoadCaps.truncatedEnqueueCount(selectedEntries.size)
+            } else {
+                0
+            },
+        )
     }
 }
 
