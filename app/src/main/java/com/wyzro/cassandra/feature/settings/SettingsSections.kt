@@ -18,12 +18,35 @@ internal enum class SettingsCategory {
     ABOUT,
 }
 
+/** Dedicated configuration pages under Advanced. */
+internal enum class SettingsFeaturePage {
+    ENGINE,
+    PO_TOKEN,
+    HEALTH,
+    AUTOMATION,
+    TEMPLATES,
+    OBSERVED,
+}
+
 internal data class SettingsSearchEntry(
     val category: SettingsCategory,
     val titleRes: Int,
     val keywords: String,
     val opensCookieProfiles: Boolean = false,
     val opensAdvancedDefaults: Boolean = false,
+    val featurePage: SettingsFeaturePage? = null,
+)
+
+@Composable
+internal fun featurePageLabel(page: SettingsFeaturePage): String = stringResource(
+    when (page) {
+        SettingsFeaturePage.ENGINE -> R.string.ui_download_engine
+        SettingsFeaturePage.PO_TOKEN -> R.string.pot_provider_title
+        SettingsFeaturePage.HEALTH -> R.string.health_title
+        SettingsFeaturePage.AUTOMATION -> R.string.automation_title
+        SettingsFeaturePage.TEMPLATES -> R.string.ui_command_templates
+        SettingsFeaturePage.OBSERVED -> R.string.ui_observed_sources
+    },
 )
 
 internal enum class ClearAction {
@@ -130,36 +153,49 @@ internal val settingsSearchEntries = listOf(
         SettingsCategory.ADVANCED,
         R.string.ui_download_engine,
         "engine yt-dlp version",
+        featurePage = SettingsFeaturePage.ENGINE,
     ),
     SettingsSearchEntry(
         SettingsCategory.ADVANCED,
         R.string.ui_update_channel,
         "engine nightly stable channel",
+        featurePage = SettingsFeaturePage.ENGINE,
     ),
     SettingsSearchEntry(
         SettingsCategory.ADVANCED,
         R.string.engine_updates_title,
         "engine update automatic check",
+        featurePage = SettingsFeaturePage.ENGINE,
+    ),
+    SettingsSearchEntry(
+        SettingsCategory.ADVANCED,
+        R.string.pot_provider_title,
+        "po token proof origin provider youtube",
+        featurePage = SettingsFeaturePage.PO_TOKEN,
     ),
     SettingsSearchEntry(
         SettingsCategory.ADVANCED,
         R.string.health_title,
         "health repair diagnostics verify fix stuck ffmpeg aria2c",
+        featurePage = SettingsFeaturePage.HEALTH,
     ),
     SettingsSearchEntry(
         SettingsCategory.ADVANCED,
         R.string.automation_title,
         "automation intent token tasker broadcast",
+        featurePage = SettingsFeaturePage.AUTOMATION,
     ),
     SettingsSearchEntry(
         SettingsCategory.ADVANCED,
         R.string.ui_command_templates,
         "template command arguments",
+        featurePage = SettingsFeaturePage.TEMPLATES,
     ),
     SettingsSearchEntry(
         SettingsCategory.ADVANCED,
         R.string.ui_observed_sources,
         "observed watch playlist channel",
+        featurePage = SettingsFeaturePage.OBSERVED,
     ),
     SettingsSearchEntry(SettingsCategory.APPEARANCE, R.string.language, "language locale"),
     SettingsSearchEntry(SettingsCategory.APPEARANCE, R.string.ui_theme, "theme dark light"),

@@ -16,7 +16,7 @@ import com.wyzro.cassandra.core.model.LyricsMode
 import com.wyzro.cassandra.core.model.MediaMetadata
 import com.wyzro.cassandra.core.util.Urls
 import com.wyzro.cassandra.ui.DropdownField
-import com.wyzro.cassandra.ui.FeatureInfoRow
+import com.wyzro.cassandra.ui.FeatureInfo
 import com.wyzro.cassandra.ui.OptionTextField
 
 /**
@@ -42,12 +42,12 @@ internal fun MusicOptions(
             stringResource(R.string.music_section),
             style = MaterialTheme.typography.titleMedium,
         )
-        FeatureInfoRow(
-            title = stringResource(R.string.info_lyrics_title),
-            body = stringResource(R.string.info_lyrics_body),
-        )
         DropdownField(
             label = stringResource(R.string.music_lyrics),
+            info = FeatureInfo(
+                title = stringResource(R.string.info_lyrics_title),
+                body = stringResource(R.string.info_lyrics_body),
+            ),
             value = options.lyricsMode,
             options = LyricsMode.entries,
             optionLabel = { lyricsLabels.getValue(it) },

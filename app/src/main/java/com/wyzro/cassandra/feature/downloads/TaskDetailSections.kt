@@ -55,7 +55,8 @@ import com.wyzro.cassandra.feature.options.exactSizeLabel
 import com.wyzro.cassandra.ui.AdaptivePage
 import com.wyzro.cassandra.ui.EmptyState
 import com.wyzro.cassandra.ui.icons.filled.Terminal
-import com.wyzro.cassandra.ui.FeatureInfoRow
+import com.wyzro.cassandra.ui.FeatureInfo
+import com.wyzro.cassandra.ui.FeatureInfoButton
 import com.wyzro.cassandra.ui.PageTopBar
 import com.wyzro.cassandra.ui.OptionTextField
 import com.wyzro.cassandra.ui.SectionTitle
@@ -155,10 +156,14 @@ internal fun TaskDetailFlatSections(
             icon = { Icon(Icons.Filled.Info, contentDescription = null) },
             title = stringResource(R.string.provenance_title),
             subtitle = stringResource(R.string.provenance_body),
-        )
-        FeatureInfoRow(
-            title = stringResource(R.string.info_provenance_title),
-            body = stringResource(R.string.info_provenance_body),
+            trailing = {
+                FeatureInfoButton(
+                    FeatureInfo(
+                        title = stringResource(R.string.info_provenance_title),
+                        body = stringResource(R.string.info_provenance_body),
+                    ),
+                )
+            },
         )
         DetailRow(
             icon = { Icon(Icons.Filled.Cookie, contentDescription = null) },
@@ -214,6 +219,7 @@ private fun DetailRow(
     title: String,
     subtitle: String,
     onClick: (() -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     val colors = ListItemDefaults.colors(
         containerColor = Color.Transparent,
@@ -230,6 +236,7 @@ private fun DetailRow(
                 Text(subtitle, style = MaterialTheme.typography.bodyLarge)
             },
             leadingContent = icon,
+            trailingContent = trailing,
             colors = colors,
             modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
         )
@@ -242,6 +249,7 @@ private fun DetailRow(
                 Text(subtitle, style = MaterialTheme.typography.bodyLarge)
             },
             leadingContent = icon,
+            trailingContent = trailing,
             colors = colors,
             modifier = Modifier.fillMaxWidth(),
         )

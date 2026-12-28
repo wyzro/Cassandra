@@ -25,7 +25,8 @@ import com.wyzro.cassandra.R
 import com.wyzro.cassandra.core.model.DownloadMode
 import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.util.Arguments
-import com.wyzro.cassandra.ui.FeatureInfoRow
+import com.wyzro.cassandra.ui.FeatureDocsSummary
+import com.wyzro.cassandra.ui.FeatureInfo
 import com.wyzro.cassandra.ui.OptionTextField
 import com.wyzro.cassandra.ui.icons.filled.Visibility
 import com.wyzro.cassandra.ui.icons.filled.VisibilityOff
@@ -50,10 +51,12 @@ internal fun AdvancedNetworkSection(
             checked = options.useAria2c,
             onCheckedChange = { onOptionsChange(options.copy(useAria2c = it)) },
         )
-        FeatureInfoRow(
-            title = stringResource(R.string.info_aria2c_title),
-            body = stringResource(R.string.info_aria2c_body),
-            docsUrl = "https://github.com/aria2/aria2",
+        FeatureDocsSummary(
+            FeatureInfo(
+                title = stringResource(R.string.info_aria2c_title),
+                body = stringResource(R.string.info_aria2c_body),
+                docsUrl = "https://github.com/aria2/aria2",
+            ),
         )
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             NumberField(

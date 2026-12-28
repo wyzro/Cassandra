@@ -31,7 +31,6 @@ import com.wyzro.cassandra.R
 import com.wyzro.cassandra.core.model.CookieProfileUi
 import com.wyzro.cassandra.core.util.Formatting
 import com.wyzro.cassandra.ui.BackgroundActivity
-import com.wyzro.cassandra.ui.SectionTitle
 import com.wyzro.cassandra.ui.SettingNote
 import com.wyzro.cassandra.ui.SettingRow
 import com.wyzro.cassandra.ui.SettingSwitch
@@ -73,7 +72,6 @@ internal fun SettingsHealthSection(
     fun cookies(): HealthCookieSummary =
         HealthCookieSummary.from(cookieProfiles, System.currentTimeMillis())
 
-    SectionTitle(stringResource(R.string.health_title))
     Column(modifier = Modifier.fillMaxWidth()) {
         SettingSwitch(
             icon = Icons.Filled.Checklist,

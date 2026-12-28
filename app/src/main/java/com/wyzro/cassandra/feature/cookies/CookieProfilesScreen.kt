@@ -63,7 +63,8 @@ import com.wyzro.cassandra.core.model.CookieProfileUi
 import com.wyzro.cassandra.feature.CookiesRoute
 import com.wyzro.cassandra.ui.AdaptivePage
 import com.wyzro.cassandra.ui.EmptyState
-import com.wyzro.cassandra.ui.FeatureInfoRow
+import com.wyzro.cassandra.ui.FeatureDocsSummary
+import com.wyzro.cassandra.ui.FeatureInfo
 import com.wyzro.cassandra.ui.PageTopBar
 import com.wyzro.cassandra.ui.SectionTitle
 import com.wyzro.cassandra.ui.icons.filled.Cookie
@@ -456,10 +457,18 @@ internal fun LazyListScope.cookieProfilesSection(
     actions: CookieActions,
     onOpenHome: () -> Unit,
 ) {
+    item {
+        FeatureDocsSummary(
+            FeatureInfo(
+                title = stringResource(R.string.info_cookies_title),
+                body = stringResource(R.string.info_cookies_body),
+            ),
+        )
+    }
     if (profiles.isEmpty()) {
         item {
             EmptyState(
-                modifier = Modifier.fillParentMaxHeight(0.85f),
+                modifier = Modifier.fillParentMaxHeight(0.72f),
                 icon = Icons.Filled.Cookie,
                 title = stringResource(R.string.cookies_empty_title),
                 message = stringResource(R.string.cookies_empty_body),
@@ -512,13 +521,6 @@ internal fun LazyListScope.cookieProfilesSection(
         }
     }
 
-    item {
-        FeatureInfoRow(
-            title = stringResource(R.string.info_cookies_title),
-            body = stringResource(R.string.info_cookies_body),
-            docsUrl = "https://github.com/yt-dlp/yt-dlp/wiki/Extractors",
-        )
-    }
     item {
         SectionTitle(title = stringResource(R.string.cookies_saved_profiles))
     }
