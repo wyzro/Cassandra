@@ -38,6 +38,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wyzro.cassandra.R
 import com.wyzro.cassandra.core.model.ObservedSourceUi
@@ -278,11 +279,11 @@ private fun ObservedSourceEntry(
 private fun StorageStatRow(label: String, value: String) {
     SettingListRow(
         title = label,
-        leading = { Box(Modifier.size(40.dp)) },
+        leading = { Box(Modifier.size(48.dp)) },
         trailing = {
             Text(
                 value,
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, lineHeight = 22.sp),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
             )

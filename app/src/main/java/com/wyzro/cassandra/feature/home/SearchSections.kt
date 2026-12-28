@@ -305,7 +305,6 @@ internal fun LazyListScope.searchIdleSection(
                 leadingContent = {
                     AccentLeadingIcon(
                         Icons.Filled.ContentPaste,
-                        toneSeed = "clipboard",
                     )
                 },
                 modifier = Modifier.clickable {
