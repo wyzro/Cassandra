@@ -707,9 +707,6 @@ fun SettingsScreen(
                     onOpenAdvancedDefaults = {
                         showAdvancedDefaults = true
                     },
-                    onOpenDefaultOptions = {
-                        showDefaultOptions = true
-                    },
                 )
             }
 
