@@ -61,7 +61,8 @@ import com.wyzro.cassandra.core.util.Formatting
 import com.wyzro.cassandra.core.util.LibraryInsights
 import com.wyzro.cassandra.ui.AdaptivePage
 import com.wyzro.cassandra.ui.DropdownField
-import com.wyzro.cassandra.ui.FeatureInfoRow
+import com.wyzro.cassandra.ui.FeatureInfo
+import com.wyzro.cassandra.ui.FeatureInfoButton
 import com.wyzro.cassandra.ui.MediaThumbnail
 import com.wyzro.cassandra.ui.PageTopBar
 import com.wyzro.cassandra.ui.SectionTitle
@@ -753,10 +754,16 @@ internal fun FormatPickerPage(
                 ) {
                     item {
                         Column {
-                            SectionTitle(stringResource(R.string.chip_subtitles))
-                            FeatureInfoRow(
-                                title = stringResource(R.string.info_subtitles_title),
-                                body = stringResource(R.string.info_subtitles_body),
+                            SectionTitle(
+                                stringResource(R.string.chip_subtitles),
+                                action = {
+                                    FeatureInfoButton(
+                                        FeatureInfo(
+                                            title = stringResource(R.string.info_subtitles_title),
+                                            body = stringResource(R.string.info_subtitles_body),
+                                        ),
+                                    )
+                                },
                             )
                             SubtitleLanguagePicker(
                                 tracks = metadata.subtitles,
@@ -783,12 +790,18 @@ internal fun FormatPickerPage(
 
                 item {
                     Column {
-                        FeatureInfoRow(
-                            title = stringResource(R.string.info_format_title),
-                            body = stringResource(R.string.info_format_body),
-                            docsUrl = "https://github.com/yt-dlp/yt-dlp",
+                        SectionTitle(
+                            stringResource(R.string.format_recommended),
+                            action = {
+                                FeatureInfoButton(
+                                    FeatureInfo(
+                                        title = stringResource(R.string.info_format_title),
+                                        body = stringResource(R.string.info_format_body),
+                                        docsUrl = "https://github.com/yt-dlp/yt-dlp",
+                                    ),
+                                )
+                            },
                         )
-                        SectionTitle(stringResource(R.string.format_recommended))
                     }
                 }
                 items(

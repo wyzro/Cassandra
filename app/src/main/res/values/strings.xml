@@ -907,7 +907,7 @@
     <string name="log_save">Save to file</string>
     <string name="settings_advanced_defaults_sub">Defaults for every download</string>
     <string name="settings_advanced_defaults_note">Values here are defaults and apply to every download.</string>
-    <string name="info_learn_more">Learn more</string>
+    <string name="info_about">About %1$s</string>
     <string name="info_open_docs">Open documentation</string>
     <string name="info_close">Close</string>
     <string name="info_aria2c_title">What is aria2c?</string>
@@ -938,8 +938,6 @@
     <string name="info_templates_body">A template saves a set of download options so you can apply them again in one tap. Applying a template does not change your defaults.</string>
     <string name="info_provenance_title">What is provenance?</string>
     <string name="info_provenance_body">Provenance is a small JSON record of where a file came from and how it was downloaded, with a SHA-256 checksum to verify the file later.</string>
-    <string name="info_duplicates_title">Duplicates</string>
-    <string name="info_duplicates_body">Cassandra groups downloads that look like the same media. Removing duplicates keeps the largest copy in each group and deletes the other files.</string>
     <string name="info_storage_budget_title">What is a storage budget?</string>
     <string name="info_storage_budget_body">Once finished downloads and the queue reach the limit, new downloads are blocked until you raise or turn off the budget. Downloads already queued keep running. It does not delete files by itself; cleanup and retention handle removal.</string>
     <string name="engine_updates_title">Engine updates</string>

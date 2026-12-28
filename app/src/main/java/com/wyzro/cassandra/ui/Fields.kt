@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -242,14 +243,16 @@ fun <T> DropdownField(
     modifier: Modifier = Modifier.fillMaxWidth(),
     supportingText: String? = null,
     optionSupporting: ((T) -> String?)? = null,
+    info: FeatureInfo? = null,
 ) {
     var expanded by remember { mutableStateOf(false) }
     // Stock exposed dropdown menu: read-only filled tonal field with
     // the label inside, anchored menu with check state for the selection.
+    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
     ExposedDropdownMenuBox(
         expanded = expanded,
         onExpandedChange = { expanded = it },
-        modifier = modifier,
+        modifier = Modifier.weight(1f),
     ) {
         TextField(
             value = optionLabel(value),
@@ -305,5 +308,7 @@ fun <T> DropdownField(
                 )
             }
         }
+    }
+    if (info != null) FeatureInfoButton(info)
     }
 }

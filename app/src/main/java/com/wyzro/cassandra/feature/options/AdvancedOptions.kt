@@ -3,15 +3,16 @@ package com.wyzro.cassandra.feature.options
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -22,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -32,7 +34,10 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.wyzro.cassandra.R
 import com.wyzro.cassandra.core.model.DownloadOptions
+import com.wyzro.cassandra.ui.FeatureInfo
+import com.wyzro.cassandra.ui.FeatureInfoButton
 import com.wyzro.cassandra.ui.OptionTextField
+import com.wyzro.cassandra.ui.PredictiveBack
 import com.wyzro.cassandra.ui.SectionTitle
 import com.wyzro.cassandra.ui.StockSearchField
 
@@ -51,7 +56,6 @@ internal fun AdvancedGroup(
 ) {
     if (!visible) return
     Column {
-        SectionTitle(title)
         Column(
             modifier = Modifier.padding(bottom = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -74,8 +78,9 @@ internal fun AdvancedOptions(
     accountContent: (@Composable () -> Unit)? = null,
     exactFormatContent: (@Composable () -> Unit)? = null,
 ) {
-    var query by remember { mutableStateOf("") }
-    var category by remember { mutableStateOf<AdvancedCategory?>(null) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var categoryName by rememberSaveable { mutableStateOf<String?>(null) }
+    val category = AdvancedCategory.entries.firstOrNull { it.name == categoryName }
     val labels = advancedFields.associateWith { stringResource(it.labelRes) }
     val needle = query.trim().lowercase()
     val activeFields = advancedFields.filter { it.isActive(options) }
@@ -118,7 +123,7 @@ internal fun AdvancedOptions(
                     options = options,
                     onOptionsChange = onOptionsChange,
                     onOpenCategory = {
-                        category = field.category
+                        categoryName = field.category.name
                         query = ""
                     },
                 )
@@ -136,29 +141,53 @@ internal fun AdvancedOptions(
                     label = labels.getValue(field),
                     options = options,
                     onOptionsChange = onOptionsChange,
-                    onOpenCategory = { category = field.category },
+                    onOpenCategory = { categoryName = field.category.name },
                 )
             }
         }
 
-        LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 8.dp),
-        ) {
-            item {
-                AdvancedCategoryChip(
-                    label = stringResource(R.string.adv_category_all),
-                    selected = category == null,
-                    onClick = { category = null },
+        if (category == null) {
+            AdvancedCategory.entries.forEach { entry ->
+                val activeCount = activeFields.count { it.category == entry }
+                ListItem(
+                    headlineContent = { Text(stringResource(entry.labelRes)) },
+                    supportingContent = if (activeCount > 0) {
+                        {
+                            Text(
+                                stringResource(R.string.adv_active_count, activeCount),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    } else {
+                        null
+                    },
+                    trailingContent = {
+                        Icon(
+                            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    modifier = Modifier.clickable { categoryName = entry.name },
                 )
             }
-            items(AdvancedCategory.entries) { entry ->
-                AdvancedCategoryChip(
-                    label = stringResource(entry.labelRes),
-                    selected = category == entry,
-                    onClick = { category = entry },
+        } else {
+            PredictiveBack { categoryName = null }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = { categoryName = null }) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = stringResource(R.string.ui_back),
+                    )
+                }
+                Text(
+                    stringResource(category.labelRes),
+                    style = MaterialTheme.typography.titleMedium,
                 )
             }
         }
@@ -176,7 +205,7 @@ internal fun AdvancedOptions(
         AdvancedFormatSection(
             options = options,
             onOptionsChange = onOptionsChange,
-            visible = category == null || category == AdvancedCategory.FORMAT,
+            visible = category == AdvancedCategory.FORMAT,
             expanded = true,
             onToggle = {},
             exactFormatContent = exactFormatContent,
@@ -184,80 +213,60 @@ internal fun AdvancedOptions(
         AdvancedPlaylistSection(
             options = options,
             onOptionsChange = onOptionsChange,
-            visible = category == null || category == AdvancedCategory.PLAYLIST,
+            visible = category == AdvancedCategory.PLAYLIST,
             expanded = true,
             onToggle = {},
         )
         AdvancedSubtitlesSection(
             options = options,
             onOptionsChange = onOptionsChange,
-            visible = category == null || category == AdvancedCategory.METADATA,
+            visible = category == AdvancedCategory.METADATA,
             expanded = true,
             onToggle = {},
         )
         AdvancedEditingSection(
             options = options,
             onOptionsChange = onOptionsChange,
-            visible = category == null || category == AdvancedCategory.EDITING,
+            visible = category == AdvancedCategory.EDITING,
             expanded = true,
             onToggle = {},
         )
         AdvancedSponsorBlockSection(
             options = options,
             onOptionsChange = onOptionsChange,
-            visible = category == null || category == AdvancedCategory.SPONSORBLOCK,
+            visible = category == AdvancedCategory.SPONSORBLOCK,
             expanded = true,
             onToggle = {},
         )
         AdvancedFilesSection(
             options = options,
             onOptionsChange = onOptionsChange,
-            visible = category == null || category == AdvancedCategory.FILE,
+            visible = category == AdvancedCategory.FILE,
             expanded = true,
             onToggle = {},
         )
         AdvancedNetworkSection(
             options = options,
             onOptionsChange = onOptionsChange,
-            visible = category == null || category == AdvancedCategory.NETWORK,
+            visible = category == AdvancedCategory.NETWORK,
             expanded = true,
             onToggle = {},
         )
         AdvancedExtractorSection(
             options = options,
             onOptionsChange = onOptionsChange,
-            visible = category == null || category == AdvancedCategory.EXTRACTOR,
+            visible = category == AdvancedCategory.EXTRACTOR,
             expanded = true,
             onToggle = {},
         )
         AdvancedCustomSection(
             options = options,
             onOptionsChange = onOptionsChange,
-            visible = category == null || category == AdvancedCategory.CUSTOM,
+            visible = category == AdvancedCategory.CUSTOM,
             expanded = true,
             onToggle = {},
         )
     }
-}
-
-@Composable
-private fun AdvancedCategoryChip(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    FilterChip(
-        border = null,
-        selected = selected,
-        onClick = onClick,
-        label = { Text(label, maxLines = 1) },
-        colors = FilterChipDefaults.filterChipColors(
-            selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-            selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            labelColor = MaterialTheme.colorScheme.onSurface,
-        ),
-    )
 }
 
 @Composable
@@ -301,6 +310,7 @@ internal fun SwitchOption(
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier.fillMaxWidth(),
     enabled: Boolean = true,
+    info: FeatureInfo? = null,
 ) {
     ListItem(
         headlineContent = { Text(title) },
@@ -310,7 +320,10 @@ internal fun SwitchOption(
             { Text(subtitle) }
         },
         trailingContent = {
-            Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
+            Row {
+                if (info != null) FeatureInfoButton(info)
+                Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
+            }
         },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         modifier = modifier.clickable(enabled = enabled, role = Role.Switch) {

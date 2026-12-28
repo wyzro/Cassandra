@@ -76,7 +76,8 @@ import com.wyzro.cassandra.core.util.Formatting
 import com.wyzro.cassandra.feature.applyTemplate
 import com.wyzro.cassandra.feature.options.DownloadOptionsEditor
 import com.wyzro.cassandra.ui.BackgroundActivity
-import com.wyzro.cassandra.ui.FeatureInfoRow
+import com.wyzro.cassandra.ui.FeatureDocsSummary
+import com.wyzro.cassandra.ui.FeatureInfo
 import com.wyzro.cassandra.ui.OptionTextField
 import com.wyzro.cassandra.ui.SectionTitle
 import com.wyzro.cassandra.ui.SettingActions
@@ -91,6 +92,7 @@ import com.wyzro.cassandra.ui.icons.filled.Archive
 import com.wyzro.cassandra.ui.icons.filled.BatteryChargingFull
 import com.wyzro.cassandra.ui.icons.filled.Bolt
 import com.wyzro.cassandra.ui.icons.filled.Checklist
+import com.wyzro.cassandra.ui.icons.filled.ContentCopy
 import com.wyzro.cassandra.ui.icons.filled.Cookie
 import com.wyzro.cassandra.ui.icons.filled.DarkMode
 import com.wyzro.cassandra.ui.icons.filled.Download
@@ -191,6 +193,7 @@ internal fun SettingsSearchResults(
     onCategorySelected: (String) -> Unit,
     onOpenCookieProfiles: () -> Unit,
     onOpenAdvancedDefaults: () -> Unit = {},
+    onOpenFeaturePage: (SettingsFeaturePage) -> Unit = {},
 ) {
     val searchEntries = settingsSearchEntries.map { it to stringResource(it.titleRes) }
     val normalizedQuery = searchQuery.trim().lowercase()
@@ -208,7 +211,9 @@ internal fun SettingsSearchResults(
                 SettingRow(
                     icon = categoryIcon(entry.category),
                     title = title,
-                    subtitle = categoryLabel(entry.category),
+                    subtitle = entry.featurePage?.let {
+                        categoryLabel(entry.category) + " · " + featurePageLabel(it)
+                    } ?: categoryLabel(entry.category),
                     onClick = {
                         onSearchQueryChange("")
                         if (entry.opensCookieProfiles) {
@@ -216,6 +221,9 @@ internal fun SettingsSearchResults(
                         } else if (entry.opensAdvancedDefaults) {
                             onCategorySelected(entry.category.name)
                             onOpenAdvancedDefaults()
+                        } else if (entry.featurePage != null) {
+                            onCategorySelected(entry.category.name)
+                            onOpenFeaturePage(entry.featurePage)
                         } else {
                             onCategorySelected(entry.category.name)
                         }
@@ -319,6 +327,65 @@ internal fun SettingsAdvancedDefaultsSection(
                 ?.let { stringResource(R.string.adv_active_count, it) }
                 .orEmpty(),
             onClick = onOpenAdvancedDefaults,
+        )
+    }
+}
+
+/** Advanced is a menu of dedicated configuration pages, not one long form. */
+@Composable
+internal fun SettingsAdvancedMenuSection(
+    engineVersion: String,
+    potProviderEnabled: Boolean,
+    safeMode: Boolean,
+    automationEnabled: Boolean,
+    templateCount: Int,
+    observedCount: Int,
+    onOpenFeaturePage: (SettingsFeaturePage) -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        SettingRow(
+            icon = Icons.Filled.Engineering,
+            title = stringResource(R.string.ui_download_engine),
+            subtitle = engineVersion.ifBlank { stringResource(R.string.engine_version_pending) },
+            onClick = { onOpenFeaturePage(SettingsFeaturePage.ENGINE) },
+        )
+        SettingRow(
+            icon = Icons.Filled.Link,
+            title = stringResource(R.string.pot_provider_title),
+            subtitle = stringResource(
+                if (potProviderEnabled) R.string.state_on else R.string.adv_off,
+            ),
+            onClick = { onOpenFeaturePage(SettingsFeaturePage.PO_TOKEN) },
+        )
+        SettingRow(
+            icon = Icons.Filled.Checklist,
+            title = stringResource(R.string.health_title),
+            subtitle = if (safeMode) {
+                stringResource(R.string.settings_safe_mode)
+            } else {
+                stringResource(R.string.health_check_sub)
+            },
+            onClick = { onOpenFeaturePage(SettingsFeaturePage.HEALTH) },
+        )
+        SettingRow(
+            icon = Icons.Filled.Bolt,
+            title = stringResource(R.string.automation_title),
+            subtitle = stringResource(
+                if (automationEnabled) R.string.state_on else R.string.adv_off,
+            ),
+            onClick = { onOpenFeaturePage(SettingsFeaturePage.AUTOMATION) },
+        )
+        SettingRow(
+            icon = Icons.Filled.ContentCopy,
+            title = stringResource(R.string.ui_command_templates),
+            subtitle = templateCount.toString(),
+            onClick = { onOpenFeaturePage(SettingsFeaturePage.TEMPLATES) },
+        )
+        SettingRow(
+            icon = Icons.Filled.Schedule,
+            title = stringResource(R.string.ui_observed_sources),
+            subtitle = observedCount.toString(),
+            onClick = { onOpenFeaturePage(SettingsFeaturePage.OBSERVED) },
         )
     }
 }
@@ -568,13 +635,13 @@ internal fun SettingsStorageLimitsSection(
 ) {
     SectionTitle(stringResource(R.string.storage_limits))
     Column(modifier = Modifier.fillMaxWidth()) {
-        FeatureInfoRow(
-            title = stringResource(R.string.info_storage_budget_title),
-            body = stringResource(R.string.info_storage_budget_body),
-        )
         SettingDropdown(
             icon = Icons.Filled.Storage,
             title = stringResource(R.string.settings_storage_budget_title),
+            info = FeatureInfo(
+                title = stringResource(R.string.info_storage_budget_title),
+                body = stringResource(R.string.info_storage_budget_body),
+            ),
             subtitle = stringResource(R.string.settings_storage_budget_hint),
             value = privacy.storageBudgetGb,
             options = listOf(0, 2, 5, 10, 20, 50, 100),
@@ -908,12 +975,13 @@ internal fun SettingsEngineSection(
     engineState: EngineState,
     actions: SettingsActions,
 ) {
-    SectionTitle(stringResource(R.string.ui_download_engine))
     Column(modifier = Modifier.fillMaxWidth()) {
-        FeatureInfoRow(
-            title = stringResource(R.string.info_engine_title),
-            body = stringResource(R.string.info_engine_body),
-            docsUrl = "https://github.com/yt-dlp/yt-dlp",
+        FeatureDocsSummary(
+            FeatureInfo(
+                title = stringResource(R.string.info_engine_title),
+                body = stringResource(R.string.info_engine_body),
+                docsUrl = "https://github.com/yt-dlp/yt-dlp",
+            ),
         )
         SettingRow(
             icon = Icons.Filled.Engineering,
@@ -1003,7 +1071,6 @@ internal fun SettingsEngineSection(
                 }
             },
         )
-        PotProviderSettings(engine = engine, actions = actions)
         SettingActions {
             action { modifier ->
                 FilledTonalButton(
@@ -1077,10 +1144,12 @@ internal fun PotProviderSettings(
     }
     val normalizedUrl = actions.normalizePotProviderUrl(baseUrlText)
     val urlInvalid = baseUrlText.isNotBlank() && normalizedUrl == null
-    FeatureInfoRow(
-        title = stringResource(R.string.info_po_token_title),
-        body = stringResource(R.string.info_po_token_body),
-        docsUrl = "https://github.com/yt-dlp/yt-dlp/wiki/PO-Token-Guide",
+    FeatureDocsSummary(
+        FeatureInfo(
+            title = stringResource(R.string.info_po_token_title),
+            body = stringResource(R.string.info_po_token_body),
+            docsUrl = "https://github.com/yt-dlp/yt-dlp/wiki/PO-Token-Guide",
+        ),
     )
     SettingSwitch(
         icon = Icons.Filled.Link,

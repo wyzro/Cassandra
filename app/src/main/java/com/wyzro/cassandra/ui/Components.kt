@@ -308,6 +308,7 @@ fun SettingRow(
     onClick: (() -> Unit)? = null,
     enabled: Boolean = true,
     chevron: Boolean = true,
+    info: FeatureInfo? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
     // With an enlarged system font the trailing value would squeeze the
@@ -322,12 +323,19 @@ fun SettingRow(
         stackedValue = if (stackValue) value else "",
         trailing = {
             if (trailing != null) {
-                trailing()
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(CassandraSpacing.inlineGap),
+                ) {
+                    if (info != null) FeatureInfoButton(info)
+                    trailing()
+                }
             } else {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(CassandraSpacing.inlineGap),
                 ) {
+                    if (info != null) FeatureInfoButton(info)
                     if (value.isNotBlank() && !stackValue) RowValueText(value, enabled = enabled)
                     if (onClick != null && chevron) RowChevron(enabled = enabled)
                 }
@@ -344,6 +352,7 @@ fun SettingSwitch(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     enabled: Boolean = true,
+    info: FeatureInfo? = null,
 ) {
     SettingListRow(
         icon = icon,
@@ -353,14 +362,20 @@ fun SettingSwitch(
         role = Role.Switch,
         enabled = enabled,
     ) {
-        // The row already exposes the switch semantics; clearing the
-        // thumb's own semantics avoids a second TalkBack stop.
-        Switch(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            enabled = enabled,
-            modifier = Modifier.clearAndSetSemantics {},
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(CassandraSpacing.inlineGap),
+        ) {
+            if (info != null) FeatureInfoButton(info)
+            // The row already exposes the switch semantics; clearing the
+            // thumb's own semantics avoids a second TalkBack stop.
+            Switch(
+                checked = checked,
+                onCheckedChange = onCheckedChange,
+                enabled = enabled,
+                modifier = Modifier.clearAndSetSemantics {},
+            )
+        }
     }
 }
 
@@ -384,6 +399,7 @@ fun <T> SettingDropdown(
     enabled: Boolean = true,
     valueLabel: String? = null,
     isSelected: (T) -> Boolean = { it == value },
+    info: FeatureInfo? = null,
 ) {
     var expanded by remember { mutableStateOf(false) }
     // Rows without an icon keep the same text edge as icon rows.
@@ -427,6 +443,7 @@ fun <T> SettingDropdown(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(CassandraSpacing.inlineGap),
             ) {
+                if (info != null) FeatureInfoButton(info)
                 if (!stackValue) {
                     Text(
                         text = currentLabel,

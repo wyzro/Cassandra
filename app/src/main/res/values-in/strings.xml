@@ -907,7 +907,7 @@
     <string name="log_save">Simpan ke file</string>
     <string name="settings_advanced_defaults_sub">Bawaan untuk setiap unduhan</string>
     <string name="settings_advanced_defaults_note">Nilai di sini adalah bawaan dan berlaku untuk setiap unduhan.</string>
-    <string name="info_learn_more">Pelajari lebih lanjut</string>
+    <string name="info_about">Tentang %1$s</string>
     <string name="info_open_docs">Buka dokumentasi</string>
     <string name="info_close">Tutup</string>
     <string name="info_aria2c_title">Apa itu aria2c?</string>
@@ -938,8 +938,6 @@
     <string name="info_templates_body">Templat menyimpan sekumpulan opsi unduhan agar bisa dipakai lagi dengan satu ketukan. Memakai templat tidak mengubah pengaturan bawaan Anda.</string>
     <string name="info_provenance_title">Apa itu provenance?</string>
     <string name="info_provenance_body">Provenance adalah catatan JSON kecil tentang asal file dan cara mengunduhnya, dengan checksum SHA-256 untuk memverifikasi file nanti.</string>
-    <string name="info_duplicates_title">Duplikat</string>
-    <string name="info_duplicates_body">Cassandra mengelompokkan unduhan yang tampak sebagai media yang sama. Menghapus duplikat menyimpan salinan terbesar di tiap kelompok dan menghapus file lainnya.</string>
     <string name="info_storage_budget_title">Apa itu batas penyimpanan?</string>
     <string name="info_storage_budget_body">Saat unduhan selesai dan antrean mencapai batas, unduhan baru diblokir sampai batas dinaikkan atau dimatikan. Unduhan yang sudah antre tetap berjalan. Batas ini tidak menghapus file sendiri; pembersihan dan retensi yang menangani penghapusan.</string>
     <string name="engine_updates_title">Pembaruan engine</string>

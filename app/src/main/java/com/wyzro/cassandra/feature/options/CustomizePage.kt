@@ -65,7 +65,8 @@ import com.wyzro.cassandra.core.util.DownloadSections
 import com.wyzro.cassandra.core.util.Urls
 import com.wyzro.cassandra.ui.AdaptivePage
 import com.wyzro.cassandra.ui.DropdownField
-import com.wyzro.cassandra.ui.FeatureInfoRow
+import com.wyzro.cassandra.ui.FeatureDocsSummary
+import com.wyzro.cassandra.ui.FeatureInfo
 import com.wyzro.cassandra.ui.OptionTextField
 import com.wyzro.cassandra.ui.PageTopBar
 import com.wyzro.cassandra.ui.SectionTitle
@@ -501,9 +502,11 @@ internal fun CustomizePage(
             title = stringResource(R.string.chip_chapters),
             onDismiss = { openChip = null },
         ) {
-            FeatureInfoRow(
-                title = stringResource(R.string.info_chapters_title),
-                body = stringResource(R.string.info_chapters_body),
+            FeatureDocsSummary(
+                FeatureInfo(
+                    title = stringResource(R.string.info_chapters_title),
+                    body = stringResource(R.string.info_chapters_body),
+                ),
             )
             SwitchOption(
                 title = stringResource(R.string.ui_embed_chapters),
@@ -532,9 +535,11 @@ internal fun CustomizePage(
             title = stringResource(R.string.chip_subtitles),
             onDismiss = { openChip = null },
         ) {
-            FeatureInfoRow(
-                title = stringResource(R.string.info_subtitles_title),
-                body = stringResource(R.string.info_subtitles_body),
+            FeatureDocsSummary(
+                FeatureInfo(
+                    title = stringResource(R.string.info_subtitles_title),
+                    body = stringResource(R.string.info_subtitles_body),
+                ),
             )
             if (metadata != null && metadata.subtitles.isNotEmpty()) {
                 SubtitleLanguagePicker(
@@ -602,10 +607,12 @@ internal fun CustomizePage(
             title = stringResource(R.string.ui_sponsorblock),
             onDismiss = { openChip = null },
         ) {
-            FeatureInfoRow(
-                title = stringResource(R.string.info_sponsorblock_title),
-                body = stringResource(R.string.info_sponsorblock_body),
-                docsUrl = "https://github.com/ajayyy/SponsorBlock",
+            FeatureDocsSummary(
+                FeatureInfo(
+                    title = stringResource(R.string.info_sponsorblock_title),
+                    body = stringResource(R.string.info_sponsorblock_body),
+                    docsUrl = "https://github.com/ajayyy/SponsorBlock",
+                ),
             )
             DropdownField(
                 label = stringResource(R.string.ui_sponsorblock),

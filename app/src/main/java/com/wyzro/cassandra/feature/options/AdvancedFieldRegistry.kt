@@ -3,7 +3,7 @@ package com.wyzro.cassandra.feature.options
 import com.wyzro.cassandra.R
 import com.wyzro.cassandra.core.model.DownloadOptions
 
-/** Groups shown as filter chips on the advanced defaults page. */
+/** Expert option groups, each opened as its own submenu. */
 internal enum class AdvancedCategory(val labelRes: Int) {
     FORMAT(R.string.ui_format_and_processing),
     PLAYLIST(R.string.adv_playlist_and_selection),
