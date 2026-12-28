@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -53,6 +54,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.wyzro.cassandra.ui.theme.CassandraSpacing
 
 /**
@@ -73,7 +75,7 @@ fun AccentIconButton(
 }
 
 /**
- * Plain leading list icon with no container. The fixed 40dp column keeps
+ * Plain leading list icon with no container. The fixed 48dp column keeps
  * row text on one alignment grid; accent stays reserved for selected
  * states and primary actions, so list icons stay quiet. The icon is tinted
  * as supporting content so the row title stays the primary element.
@@ -81,14 +83,23 @@ fun AccentIconButton(
 @Composable
 fun AccentLeadingIcon(icon: ImageVector, toneSeed: String = "", tint: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
     Box(
-        modifier = Modifier.size(40.dp),
+        modifier = Modifier.size(48.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            icon,
-            contentDescription = null,
-            tint = tint,
-        )
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(MaterialTheme.shapes.medium)
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                icon,
+                contentDescription = null,
+                modifier = Modifier.size(26.dp),
+                tint = tint,
+            )
+        }
     }
 }
 
@@ -107,14 +118,14 @@ fun SectionTitle(
     val header: @Composable () -> Unit = {
         Text(
             text = title,
-            style = MaterialTheme.typography.labelLarge,
+            style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp, lineHeight = 22.sp),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         if (subtitle.isNotBlank()) {
             Spacer(Modifier.height(2.dp))
             Text(
                 text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, lineHeight = 22.sp),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
@@ -161,7 +172,7 @@ fun SettingsGroup(content: @Composable () -> Unit) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 4.dp),
+                .padding(vertical = 8.dp),
         ) {
             content()
         }
@@ -183,7 +194,7 @@ fun FloatingActionSurface(
 private val RowValueMaxWidth = 168.dp
 
 /** Leading inset shared by every row in a group: text starts after the icon column. */
-private val RowTextStart = 56.dp
+private val RowTextStart = 80.dp
 
 /** Opacity of text and icons in a disabled row. */
 private const val DISABLED_ALPHA = 0.38f
@@ -196,7 +207,7 @@ private const val DISABLED_ALPHA = 0.38f
 private fun RowValueText(text: String, enabled: Boolean = true) {
     Text(
         text = text,
-        style = MaterialTheme.typography.bodyMedium,
+        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, lineHeight = 22.sp),
         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(
             alpha = if (enabled) 1f else DISABLED_ALPHA,
         ),
@@ -239,7 +250,7 @@ fun SettingListRow(
         headlineContent = {
             Text(
                 title,
-                style = MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, lineHeight = 24.sp),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -253,7 +264,7 @@ fun SettingListRow(
                     if (stackedValue.isNotBlank()) {
                         Text(
                             stackedValue,
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, lineHeight = 22.sp),
                             color = MaterialTheme.colorScheme.primary.copy(
                                 alpha = if (enabled) 1f else DISABLED_ALPHA,
                             ),
@@ -264,7 +275,7 @@ fun SettingListRow(
                     if (subtitle.isNotBlank()) {
                         Text(
                             subtitle,
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, lineHeight = 22.sp),
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -279,11 +290,15 @@ fun SettingListRow(
             headlineColor = headline,
             supportingColor = supporting,
         ),
-        modifier = if (onClick != null) {
-            Modifier.clickable(enabled = enabled, role = role, onClick = onClick)
-        } else {
-            Modifier
-        },
+        modifier = Modifier
+            .heightIn(min = 72.dp)
+            .then(
+                if (onClick != null) {
+                    Modifier.clickable(enabled = enabled, role = role, onClick = onClick)
+                } else {
+                    Modifier
+                },
+            ),
     )
 }
 
@@ -391,22 +406,16 @@ fun <T> SettingDropdown(
     // Rows without an icon keep the same text edge as icon rows.
     val rowLeading: (@Composable () -> Unit) = icon?.let { rowIcon ->
         {
-            Box(
-                modifier = Modifier.size(40.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    rowIcon,
-                    contentDescription = null,
-                    tint = if (enabled) {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = DISABLED_ALPHA)
-                    },
-                )
-            }
+            AccentLeadingIcon(
+                rowIcon,
+                tint = if (enabled) {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = DISABLED_ALPHA)
+                },
+            )
         }
-    } ?: { Box(modifier = Modifier.size(40.dp)) }
+    } ?: { Box(modifier = Modifier.size(48.dp)) }
     val valueColor = if (enabled) {
         MaterialTheme.colorScheme.onSurfaceVariant
     } else {
@@ -433,7 +442,7 @@ fun <T> SettingDropdown(
                 if (!stackValue) {
                     Text(
                         text = currentLabel,
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, lineHeight = 22.sp),
                         color = valueColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -443,7 +452,7 @@ fun <T> SettingDropdown(
                 Icon(
                     Icons.Filled.ArrowDropDown,
                     contentDescription = null,
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(22.dp),
                     tint = valueColor,
                 )
             }
@@ -501,7 +510,7 @@ fun SettingSlider(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, top = 12.dp),
+                .padding(start = 16.dp, end = 16.dp, top = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             AccentLeadingIcon(
@@ -510,9 +519,10 @@ fun SettingSlider(
                     alpha = if (enabled) 1f else DISABLED_ALPHA,
                 ),
             )
+            Spacer(Modifier.width(16.dp))
             Text(
                 title,
-                style = MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, lineHeight = 24.sp),
                 color = MaterialTheme.colorScheme.onSurface.copy(
                     alpha = if (enabled) 1f else DISABLED_ALPHA,
                 ),
@@ -536,7 +546,7 @@ fun SettingSlider(
         if (subtitle.isNotBlank()) {
             Text(
                 subtitle,
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, lineHeight = 22.sp),
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(
                     alpha = if (enabled) 1f else DISABLED_ALPHA,
                 ),
@@ -588,7 +598,7 @@ fun SettingSlider(
 private fun StackedValue(text: String, enabled: Boolean, modifier: Modifier = Modifier) {
     Text(
         text,
-        style = MaterialTheme.typography.bodyMedium,
+        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, lineHeight = 22.sp),
         color = MaterialTheme.colorScheme.primary.copy(
             alpha = if (enabled) 1f else DISABLED_ALPHA,
         ),
@@ -609,7 +619,7 @@ fun SettingNote(
 ) {
     Text(
         text = text,
-        style = MaterialTheme.typography.bodyMedium,
+        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, lineHeight = 22.sp),
         color = color,
         modifier = modifier.padding(start = RowTextStart, end = 16.dp, bottom = 16.dp),
     )

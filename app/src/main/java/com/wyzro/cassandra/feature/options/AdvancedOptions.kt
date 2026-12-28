@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -41,6 +42,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.wyzro.cassandra.R
@@ -53,6 +55,7 @@ import com.wyzro.cassandra.ui.OptionTextField
 import com.wyzro.cassandra.ui.PageTopBar
 import com.wyzro.cassandra.ui.PredictiveBack
 import com.wyzro.cassandra.ui.SectionTitle
+import com.wyzro.cassandra.ui.SettingRow
 import com.wyzro.cassandra.ui.StockSearchField
 import com.wyzro.cassandra.ui.icons.filled.Bolt
 import com.wyzro.cassandra.ui.icons.filled.FolderOpen
@@ -171,22 +174,11 @@ internal fun AdvancedOptions(
         if (category == null) {
             AdvancedCategory.entries.forEach { entry ->
                 val activeCount = activeFields.count { it.category == entry }
-                ListItem(
-                    headlineContent = { Text(stringResource(entry.labelRes)) },
-                    leadingContent = { AccentLeadingIcon(advancedCategoryIcon(entry)) },
-                    trailingContent = if (activeCount > 0) {
-                        {
-                            Text(
-                                activeCount.toString(),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    } else {
-                        null
-                    },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    modifier = Modifier.clickable { categoryName = entry.name },
+                SettingRow(
+                    icon = advancedCategoryIcon(entry),
+                    title = stringResource(entry.labelRes),
+                    value = if (activeCount > 0) activeCount.toString() else "",
+                    onClick = { categoryName = entry.name },
                 )
             }
         }
@@ -314,12 +306,19 @@ private fun AdvancedFieldRow(
     onOpenCategory: () -> Unit,
 ) {
     ListItem(
-        headlineContent = { Text(label) },
+        headlineContent = {
+            Text(
+                label,
+                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, lineHeight = 24.sp),
+            )
+        },
         leadingContent = { AccentLeadingIcon(advancedCategoryIcon(field.category)) },
         supportingContent = {
             Text(
                 field.summary(options),
-                style = MaterialTheme.typography.bodySmall.copy(
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
                     fontFamily = FontFamily.Monospace,
                 ),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -335,7 +334,7 @@ private fun AdvancedFieldRow(
             }
         },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        modifier = Modifier.clickable { onOpenCategory() },
+        modifier = Modifier.heightIn(min = 72.dp).clickable { onOpenCategory() },
     )
 }
 
@@ -350,11 +349,21 @@ internal fun SwitchOption(
     info: FeatureInfo? = null,
 ) {
     ListItem(
-        headlineContent = { Text(title) },
+        headlineContent = {
+            Text(
+                title,
+                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, lineHeight = 24.sp),
+            )
+        },
         supportingContent = if (subtitle.isBlank()) {
             null
         } else {
-            { Text(subtitle) }
+            {
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, lineHeight = 22.sp),
+                )
+            }
         },
         trailingContent = {
             Row {
@@ -363,7 +372,7 @@ internal fun SwitchOption(
             }
         },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        modifier = modifier.clickable(enabled = enabled, role = Role.Switch) {
+        modifier = modifier.heightIn(min = 72.dp).clickable(enabled = enabled, role = Role.Switch) {
             onCheckedChange(!checked)
         },
     )

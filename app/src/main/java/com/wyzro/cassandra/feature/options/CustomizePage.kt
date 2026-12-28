@@ -2,7 +2,6 @@ package com.wyzro.cassandra.feature.options
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,8 +31,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -46,7 +43,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -66,7 +62,6 @@ import com.wyzro.cassandra.core.model.activeAdvancedDefaultCount
 import com.wyzro.cassandra.core.util.Arguments
 import com.wyzro.cassandra.core.util.DownloadSections
 import com.wyzro.cassandra.core.util.Urls
-import com.wyzro.cassandra.ui.AccentLeadingIcon
 import com.wyzro.cassandra.ui.AdaptivePage
 import com.wyzro.cassandra.ui.DropdownField
 import com.wyzro.cassandra.ui.FeatureDocsSummary
@@ -74,6 +69,7 @@ import com.wyzro.cassandra.ui.FeatureInfo
 import com.wyzro.cassandra.ui.OptionTextField
 import com.wyzro.cassandra.ui.PageTopBar
 import com.wyzro.cassandra.ui.SectionTitle
+import com.wyzro.cassandra.ui.SettingRow
 import com.wyzro.cassandra.ui.icons.filled.Bolt
 import com.wyzro.cassandra.ui.icons.filled.Description
 import com.wyzro.cassandra.ui.icons.filled.FolderOpen
@@ -857,24 +853,11 @@ private fun CustomizeMenuRow(
     activeCount: Int,
     onClick: () -> Unit,
 ) {
-    ListItem(
-        headlineContent = { Text(label, maxLines = 1) },
-        leadingContent = {
-            AccentLeadingIcon(icon ?: Icons.Filled.Settings)
-        },
-        trailingContent = if (activeCount > 0) {
-            {
-                Text(
-                    activeCount.toString(),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        } else {
-            null
-        },
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        modifier = Modifier.clickable { onClick() },
+    SettingRow(
+        icon = icon ?: Icons.Filled.Settings,
+        title = label,
+        value = if (activeCount > 0) activeCount.toString() else "",
+        onClick = onClick,
     )
 }
 
