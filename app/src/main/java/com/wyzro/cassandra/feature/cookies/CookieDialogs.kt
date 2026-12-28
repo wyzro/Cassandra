@@ -7,32 +7,31 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
@@ -46,6 +45,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -64,6 +65,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.wyzro.cassandra.R
 import com.wyzro.cassandra.core.model.CookieImportPreview
 import com.wyzro.cassandra.core.model.CookieProfileUi
@@ -72,9 +75,8 @@ import com.wyzro.cassandra.core.util.Urls
 import com.wyzro.cassandra.ui.AdaptivePage
 import com.wyzro.cassandra.ui.OptionTextField
 import com.wyzro.cassandra.ui.PageTopBar
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.wyzro.cassandra.ui.StockSearchField
+import com.wyzro.cassandra.ui.icons.filled.FileUpload
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SiteListPage(
@@ -288,7 +290,7 @@ internal fun CookieProfileRow(
                     ) {
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.ui_sign_in_again)) },
-                            leadingIcon = { Icon(androidx.compose.material.icons.filled.Refresh, contentDescription = null) },
+                            leadingIcon = { Icon(Icons.Filled.Refresh, contentDescription = null) },
                             onClick = {
                                 menuExpanded = false
                                 onSignInAgain()
@@ -296,7 +298,7 @@ internal fun CookieProfileRow(
                         )
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.ui_export)) },
-                            leadingIcon = { Icon(com.wyzro.cassandra.ui.icons.filled.FileUpload, contentDescription = null) },
+                            leadingIcon = { Icon(Icons.Filled.FileUpload, contentDescription = null) },
                             onClick = {
                                 menuExpanded = false
                                 onExport()
@@ -304,7 +306,7 @@ internal fun CookieProfileRow(
                         )
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.ui_delete)) },
-                            leadingIcon = { Icon(androidx.compose.material.icons.filled.Delete, contentDescription = null) },
+                            leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null) },
                             onClick = {
                                 menuExpanded = false
                                 onDelete()

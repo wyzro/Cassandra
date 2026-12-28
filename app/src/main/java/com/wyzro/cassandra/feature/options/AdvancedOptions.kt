@@ -2,27 +2,26 @@ package com.wyzro.cassandra.feature.options
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -42,19 +41,27 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.wyzro.cassandra.R
 import com.wyzro.cassandra.core.model.DownloadOptions
+import com.wyzro.cassandra.ui.AccentLeadingIcon
+import com.wyzro.cassandra.ui.AdaptivePage
 import com.wyzro.cassandra.ui.FeatureInfo
 import com.wyzro.cassandra.ui.FeatureInfoButton
 import com.wyzro.cassandra.ui.OptionTextField
-import com.wyzro.cassandra.ui.PredictiveBack
-import com.wyzro.cassandra.ui.AccentLeadingIcon
-import com.wyzro.cassandra.ui.AdaptivePage
 import com.wyzro.cassandra.ui.PageTopBar
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
+import com.wyzro.cassandra.ui.PredictiveBack
 import com.wyzro.cassandra.ui.SectionTitle
 import com.wyzro.cassandra.ui.StockSearchField
+import com.wyzro.cassandra.ui.icons.filled.Bolt
+import com.wyzro.cassandra.ui.icons.filled.FolderOpen
+import com.wyzro.cassandra.ui.icons.filled.Link
+import com.wyzro.cassandra.ui.icons.filled.Movie
+import com.wyzro.cassandra.ui.icons.filled.Subtitles
+import com.wyzro.cassandra.ui.icons.filled.Terminal
+import com.wyzro.cassandra.ui.icons.filled.ViewAgenda
+import com.wyzro.cassandra.ui.icons.filled.Wifi
 
 /**
  * Flat section header for a group of advanced fields. Groups are shown
@@ -379,13 +386,13 @@ internal fun NumberField(
 }
 
 private fun advancedCategoryIcon(category: AdvancedCategory) = when (category) {
-    AdvancedCategory.FORMAT -> com.wyzro.cassandra.ui.icons.filled.Movie
-    AdvancedCategory.PLAYLIST -> com.wyzro.cassandra.ui.icons.filled.ViewAgenda
-    AdvancedCategory.METADATA -> com.wyzro.cassandra.ui.icons.filled.Subtitles
+    AdvancedCategory.FORMAT -> Icons.Filled.Movie
+    AdvancedCategory.PLAYLIST -> Icons.Filled.ViewAgenda
+    AdvancedCategory.METADATA -> Icons.Filled.Subtitles
     AdvancedCategory.EDITING -> Icons.Filled.Edit
-    AdvancedCategory.SPONSORBLOCK -> com.wyzro.cassandra.ui.icons.filled.Bolt
-    AdvancedCategory.FILE -> com.wyzro.cassandra.ui.icons.filled.FolderOpen
-    AdvancedCategory.NETWORK -> com.wyzro.cassandra.ui.icons.filled.Wifi
-    AdvancedCategory.EXTRACTOR -> com.wyzro.cassandra.ui.icons.filled.Link
-    AdvancedCategory.CUSTOM -> com.wyzro.cassandra.ui.icons.filled.Terminal
+    AdvancedCategory.SPONSORBLOCK -> Icons.Filled.Bolt
+    AdvancedCategory.FILE -> Icons.Filled.FolderOpen
+    AdvancedCategory.NETWORK -> Icons.Filled.Wifi
+    AdvancedCategory.EXTRACTOR -> Icons.Filled.Link
+    AdvancedCategory.CUSTOM -> Icons.Filled.Terminal
 }

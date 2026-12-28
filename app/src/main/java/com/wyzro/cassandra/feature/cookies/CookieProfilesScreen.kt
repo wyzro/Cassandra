@@ -67,7 +67,9 @@ import com.wyzro.cassandra.ui.FeatureDocsSummary
 import com.wyzro.cassandra.ui.FeatureInfo
 import com.wyzro.cassandra.ui.PageTopBar
 import com.wyzro.cassandra.ui.SectionTitle
+import com.wyzro.cassandra.ui.icons.filled.CleaningServices
 import com.wyzro.cassandra.ui.icons.filled.Cookie
+import com.wyzro.cassandra.ui.icons.filled.DeleteSweep
 import com.wyzro.cassandra.ui.icons.filled.FileUpload
 import com.wyzro.cassandra.ui.icons.filled.WarningAmber
 import kotlinx.coroutines.launch
@@ -421,7 +423,7 @@ internal fun CookieProfilesTopBar(
                             text = {
                                 Text(stringResource(R.string.ui_clear_login_browser_data))
                             },
-                            leadingIcon = { Icon(com.wyzro.cassandra.ui.icons.filled.CleaningServices, contentDescription = null) },
+                            leadingIcon = { Icon(Icons.Filled.CleaningServices, contentDescription = null) },
                             onClick = {
                                 menuExpanded = false
                                 actions.clearWebViewData()
@@ -436,7 +438,7 @@ internal fun CookieProfilesTopBar(
                             text = {
                                 Text(stringResource(R.string.ui_delete_all_cookie_profiles))
                             },
-                            leadingIcon = { Icon(com.wyzro.cassandra.ui.icons.filled.DeleteSweep, contentDescription = null) },
+                            leadingIcon = { Icon(Icons.Filled.DeleteSweep, contentDescription = null) },
                             onClick = {
                                 menuExpanded = false
                                 onShowClearAll()

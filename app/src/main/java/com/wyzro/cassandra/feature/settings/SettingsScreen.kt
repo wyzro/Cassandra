@@ -55,9 +55,9 @@ import com.wyzro.cassandra.core.settings.AppSettings
 import com.wyzro.cassandra.core.util.Arguments
 import com.wyzro.cassandra.feature.SettingsRoute
 import com.wyzro.cassandra.feature.SettingsState
+import com.wyzro.cassandra.feature.applyTemplate
 import com.wyzro.cassandra.feature.options.AdvancedOptions
 import com.wyzro.cassandra.feature.options.DownloadOptionsEditor
-import com.wyzro.cassandra.feature.applyTemplate
 import com.wyzro.cassandra.feature.options.DownloadOptionsSaver
 import com.wyzro.cassandra.feature.options.advancedFields
 import com.wyzro.cassandra.ui.AdaptivePage
@@ -616,9 +616,6 @@ fun SettingsScreen(
                     onOpenCookieProfiles = onOpenCookieProfiles,
                     onOpenAdvancedDefaults = {
                         showAdvancedDefaults = true
-                    },
-                    onOpenDefaultOptions = {
-                        showDefaultOptions = true
                     },
                     onOpenFeaturePage = { selectedFeaturePageName = it.name },
                 )

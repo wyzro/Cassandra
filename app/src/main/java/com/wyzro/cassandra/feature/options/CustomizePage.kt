@@ -74,12 +74,12 @@ import com.wyzro.cassandra.ui.FeatureInfo
 import com.wyzro.cassandra.ui.OptionTextField
 import com.wyzro.cassandra.ui.PageTopBar
 import com.wyzro.cassandra.ui.SectionTitle
+import com.wyzro.cassandra.ui.icons.filled.Bolt
+import com.wyzro.cassandra.ui.icons.filled.Description
 import com.wyzro.cassandra.ui.icons.filled.FolderOpen
 import com.wyzro.cassandra.ui.icons.filled.Image
 import com.wyzro.cassandra.ui.icons.filled.Subtitles
 import com.wyzro.cassandra.ui.icons.filled.ViewAgenda
-import com.wyzro.cassandra.ui.icons.filled.Bolt
-import com.wyzro.cassandra.ui.icons.filled.Description
 
 private enum class CustomizeChip {
     THUMBNAIL,

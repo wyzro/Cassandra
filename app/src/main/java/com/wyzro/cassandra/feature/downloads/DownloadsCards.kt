@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
@@ -54,6 +55,10 @@ import com.wyzro.cassandra.ui.MediaThumbnail
 import com.wyzro.cassandra.ui.downloadStatusLabel
 import com.wyzro.cassandra.ui.extractorDisplayName
 import com.wyzro.cassandra.ui.icons.filled.Cancel
+import com.wyzro.cassandra.ui.icons.filled.Checklist
+import com.wyzro.cassandra.ui.icons.filled.ExpandLess
+import com.wyzro.cassandra.ui.icons.filled.ExpandMore
+import com.wyzro.cassandra.ui.icons.filled.History
 import com.wyzro.cassandra.ui.icons.filled.OpenInNew
 import com.wyzro.cassandra.ui.icons.filled.Pause
 @Composable
@@ -133,7 +138,7 @@ internal fun SelectionBar(
             ) {
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.select_all)) },
-                    leadingIcon = { Icon(com.wyzro.cassandra.ui.icons.filled.Checklist, contentDescription = null) },
+                    leadingIcon = { Icon(Icons.Filled.Checklist, contentDescription = null) },
                     enabled = visibleCount > 0,
                     onClick = {
                         menuExpanded = false
@@ -142,7 +147,7 @@ internal fun SelectionBar(
                 )
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.downloads_clear_selection)) },
-                    leadingIcon = { Icon(androidx.compose.material.icons.filled.Close, contentDescription = null) },
+                    leadingIcon = { Icon(Icons.Filled.Close, contentDescription = null) },
                     enabled = selectedCount > 0,
                     onClick = {
                         menuExpanded = false
@@ -151,7 +156,7 @@ internal fun SelectionBar(
                 )
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.ui_retry_selected)) },
-                    leadingIcon = { Icon(androidx.compose.material.icons.filled.Refresh, contentDescription = null) },
+                    leadingIcon = { Icon(Icons.Filled.Refresh, contentDescription = null) },
                     enabled = canRetry,
                     onClick = {
                         menuExpanded = false
@@ -160,7 +165,7 @@ internal fun SelectionBar(
                 )
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.ui_remove_selected)) },
-                    leadingIcon = { Icon(androidx.compose.material.icons.filled.Delete, contentDescription = null) },
+                    leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null) },
                     enabled = selectedCount > 0,
                     onClick = {
                         menuExpanded = false
@@ -170,7 +175,7 @@ internal fun SelectionBar(
                 if (isQueueTab) {
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.ui_move_up)) },
-                        leadingIcon = { Icon(androidx.compose.material.icons.filled.KeyboardArrowUp, contentDescription = null) },
+                        leadingIcon = { Icon(Icons.Filled.ExpandLess, contentDescription = null) },
                         enabled = singleSelectedId != null,
                         onClick = {
                             menuExpanded = false
@@ -179,7 +184,7 @@ internal fun SelectionBar(
                     )
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.ui_move_down)) },
-                        leadingIcon = { Icon(androidx.compose.material.icons.filled.KeyboardArrowDown, contentDescription = null) },
+                        leadingIcon = { Icon(Icons.Filled.ExpandMore, contentDescription = null) },
                         enabled = singleSelectedId != null,
                         onClick = {
                             menuExpanded = false
@@ -190,7 +195,7 @@ internal fun SelectionBar(
                 if (isQueueTab) {
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.downloads_pause_all)) },
-                        leadingIcon = { Icon(com.wyzro.cassandra.ui.icons.filled.Pause, contentDescription = null) },
+                        leadingIcon = { Icon(Icons.Filled.Pause, contentDescription = null) },
                         onClick = {
                             menuExpanded = false
                             onPauseAll()
@@ -198,7 +203,7 @@ internal fun SelectionBar(
                     )
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.downloads_resume_all)) },
-                        leadingIcon = { Icon(androidx.compose.material.icons.filled.PlayArrow, contentDescription = null) },
+                        leadingIcon = { Icon(Icons.Filled.PlayArrow, contentDescription = null) },
                         onClick = {
                             menuExpanded = false
                             onResumeAll()
@@ -206,7 +211,7 @@ internal fun SelectionBar(
                     )
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.ui_cancel_all)) },
-                        leadingIcon = { Icon(com.wyzro.cassandra.ui.icons.filled.Cancel, contentDescription = null) },
+                        leadingIcon = { Icon(Icons.Filled.Cancel, contentDescription = null) },
                         onClick = {
                             menuExpanded = false
                             onCancelAll()
@@ -215,7 +220,7 @@ internal fun SelectionBar(
                 } else {
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.downloads_clear_history)) },
-                        leadingIcon = { Icon(com.wyzro.cassandra.ui.icons.filled.History, contentDescription = null) },
+                        leadingIcon = { Icon(Icons.Filled.History, contentDescription = null) },
                         onClick = {
                             menuExpanded = false
                             onClearHistory()

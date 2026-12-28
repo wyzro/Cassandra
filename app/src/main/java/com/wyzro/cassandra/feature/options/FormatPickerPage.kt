@@ -52,11 +52,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.wyzro.cassandra.R
-import com.wyzro.cassandra.ui.icons.filled.Movie
-import com.wyzro.cassandra.ui.icons.filled.MusicNote
-import com.wyzro.cassandra.ui.icons.filled.Subtitles
-import com.wyzro.cassandra.ui.icons.filled.Terminal
-import com.wyzro.cassandra.ui.icons.filled.ViewAgenda
 import com.wyzro.cassandra.core.model.DownloadMode
 import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.model.MediaFormat
@@ -71,6 +66,11 @@ import com.wyzro.cassandra.ui.FeatureInfoButton
 import com.wyzro.cassandra.ui.MediaThumbnail
 import com.wyzro.cassandra.ui.PageTopBar
 import com.wyzro.cassandra.ui.SectionTitle
+import com.wyzro.cassandra.ui.icons.filled.Movie
+import com.wyzro.cassandra.ui.icons.filled.MusicNote
+import com.wyzro.cassandra.ui.icons.filled.Subtitles
+import com.wyzro.cassandra.ui.icons.filled.Terminal
+import com.wyzro.cassandra.ui.icons.filled.ViewAgenda
 import java.text.NumberFormat
 import java.util.Locale
 
