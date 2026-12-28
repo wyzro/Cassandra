@@ -36,7 +36,7 @@ class TemplatesController(
 ) {
     fun saveTemplate(id: String?, name: String, arguments: String, options: DownloadOptions?) {
         val error = Arguments.validateCustomArgumentText(arguments)
-            ?: options?.let { Arguments.validateOptions(it) }
+            ?: options?.let { Arguments.validateFormOptions(it) }
         if (error != null) {
             messages.show(error)
             return
@@ -86,7 +86,7 @@ class ObservedSourcesController(
             messages.showRes(R.string.msg_could_not_save_observed_source)
             return
         }
-        Arguments.validateOptions(options)?.let { error ->
+        Arguments.validateFormOptions(options)?.let { error ->
             messages.show(error)
             return
         }

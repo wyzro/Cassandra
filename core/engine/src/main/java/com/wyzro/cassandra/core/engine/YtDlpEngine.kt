@@ -436,11 +436,29 @@ class YtDlpEngine constructor(
     suspend fun resetToBundled(): String {
         initialize()
         val permit = gate.acquireExclusive()
+        // The blocking reset runs in an engine-owned job: cancelling
+        // the caller must not release the exclusive permit while the
+        // library thread is still replacing the binary.
+        val resetJob = updateScope.async { gateway.resetToBundled() }
         try {
-            withContext(Dispatchers.IO) { gateway.resetToBundled() }
-        } finally {
+            resetJob.await()
+        } catch (error: CancellationException) {
+            if (!resetJob.isCompleted) {
+                releasePermitWhenUpdateFinishes(
+                    resetJob,
+                    permit,
+                    stuckAfterMillis = CANARY_ROLLBACK_TIMEOUT_MILLIS,
+                    graceMillis = UPDATE_STUCK_GRACE_MILLIS,
+                )
+                throw error
+            }
             permit.release()
+            throw error
+        } catch (error: Exception) {
+            permit.release()
+            throw error
         }
+        permit.release()
         synchronized(versionStateLock) {
             loadVersionStateLocked()
             pendingVersion = ""
@@ -492,9 +510,7 @@ class YtDlpEngine constructor(
             }
         }
         val permit = try {
-            withTimeoutOrNull(ROLLBACK_ACQUIRE_TIMEOUT_MILLIS) {
-                gate.acquireExclusive()
-            }
+            gate.acquireExclusiveOrNull(ROLLBACK_ACQUIRE_TIMEOUT_MILLIS)
         } catch (error: CancellationException) {
             restorePending()
             throw error
@@ -531,6 +547,7 @@ class YtDlpEngine constructor(
         nowMillis: Long = System.currentTimeMillis(),
         stuckGraceMillis: Long = UPDATE_STUCK_GRACE_MILLIS,
         overrideRollbackHold: Boolean = false,
+        canaryTimeoutMillis: Long = CANARY_TIMEOUT_MILLIS,
     ): EngineFreshnessResult {
         initialize()
         val versionBefore = version()
@@ -570,6 +587,10 @@ class YtDlpEngine constructor(
             throw error
         }
         var permitTransferred = false
+        // A canary or rollback job that outlives this call (timeout
+        // or cancellation) takes the exclusive permit with it; the
+        // permit is released only when that job actually finishes.
+        val handoff = PermitHandoff()
         try {
             val currentVersion = version()
             if (!force && !isStale(currentVersion, nowMillis)) {
@@ -637,23 +658,40 @@ class YtDlpEngine constructor(
                 else -> {
                     lastFailedVersion = ""
                     lastFailedAtMillis = 0
-                    if (versionAfter != versionBefore) {
+                    if (versionAfter == versionBefore) {
+                        EngineFreshnessResult(
+                            status = EngineFreshnessStatus.CURRENT,
+                            versionBefore = versionBefore,
+                            versionAfter = versionAfter,
+                            message = "yt-dlp is already up to date ($versionAfter)",
+                        )
+                    } else {
                         recordPendingVersion(versionAfter)
+                        // A freshly installed version must prove it can
+                        // start before any download depends on it. The
+                        // canary runs under the exclusive permit, so no
+                        // task can race the rollback below.
+                        if (runEngineCanary(
+                                versionAfter,
+                                canaryTimeoutMillis,
+                                handoff,
+                            )
+                        ) {
+                            EngineFreshnessResult(
+                                status = EngineFreshnessStatus.UPDATED,
+                                versionBefore = versionBefore,
+                                versionAfter = versionAfter,
+                                message = "yt-dlp updated to $versionAfter",
+                            )
+                        } else {
+                            rollbackAfterFailedCanary(
+                                versionBefore = versionBefore,
+                                badVersion = versionAfter,
+                                nowMillis = nowMillis,
+                                handoff = handoff,
+                            )
+                        }
                     }
-                    EngineFreshnessResult(
-                        status = if (versionAfter == versionBefore) {
-                            EngineFreshnessStatus.CURRENT
-                        } else {
-                            EngineFreshnessStatus.UPDATED
-                        },
-                        versionBefore = versionBefore,
-                        versionAfter = versionAfter,
-                        message = if (versionAfter == versionBefore) {
-                            "yt-dlp is already up to date ($versionAfter)"
-                        } else {
-                            "yt-dlp updated to $versionAfter"
-                        },
-                    )
                 }
             }
         } catch (error: CancellationException) {
@@ -668,12 +706,192 @@ class YtDlpEngine constructor(
                 nowMillis,
             )
         } finally {
-            if (!permitTransferred) {
+            val detached = handoff.detachedJob
+            if (!permitTransferred && detached != null &&
+                !detached.isCompleted
+            ) {
+                // Canary/rollback still running past its timeout or
+                // the caller's cancellation: hand the permit to that
+                // job instead of freeing the binary under it.
+                releasePermitWhenUpdateFinishes(
+                    detached,
+                    permit,
+                    stuckAfterMillis = handoff.stuckAfterMillis,
+                    graceMillis = UPDATE_STUCK_GRACE_MILLIS,
+                )
+            } else if (!permitTransferred) {
                 if (_state.value == EngineState.UPDATING) {
                     _state.value = EngineState.READY
                 }
                 permit.release()
             }
+        }
+    }
+
+    /** Permit ownership transfer to a job that outlives its caller. */
+    private class PermitHandoff {
+        var detachedJob: kotlinx.coroutines.Deferred<*>? = null
+        var stuckAfterMillis: Long = 0
+    }
+
+    /**
+     * Bounded start-up check for a just-installed engine: `--version`
+     * must exit cleanly and report the installed version. No network,
+     * cookies, or user options are involved. A timeout destroys the
+     * canary process; the caller still holds the exclusive permit.
+     */
+    private suspend fun runEngineCanary(
+        expectedVersion: String,
+        timeoutMillis: Long,
+        handoff: PermitHandoff,
+    ): Boolean {
+        val processId = "canary-${UUID.randomUUID()}"
+        val canaryJob = updateScope.async {
+            runCatching {
+                gateway.execute(
+                    EngineCanaryPolicy.CANARY_URL,
+                    EngineCanaryPolicy.ARGUMENTS,
+                    processId,
+                ) { _, _, _ -> }
+            }
+        }
+        val outcome = try {
+            withTimeoutOrNull(timeoutMillis.coerceAtLeast(1)) { canaryJob.await() }
+        } catch (error: CancellationException) {
+            gateway.destroyProcess(processId)
+            if (!canaryJob.isCompleted) {
+                handoff.detachedJob = canaryJob
+                handoff.stuckAfterMillis = CANARY_DESTROY_GRACE_MILLIS
+            }
+            throw error
+        }
+        if (outcome == null) {
+            gateway.destroyProcess(processId)
+            if (!canaryJob.isCompleted) {
+                // The destroyed canary may still be unwinding; the
+                // rollback below and the permit release must wait
+                // for it via the handoff, not race it.
+                handoff.detachedJob = canaryJob
+                handoff.stuckAfterMillis = CANARY_DESTROY_GRACE_MILLIS
+                withContext(NonCancellable) {
+                    withTimeoutOrNull(CANARY_DESTROY_GRACE_MILLIS) {
+                        runCatching { canaryJob.await() }
+                    }
+                }
+                if (canaryJob.isCompleted) handoff.detachedJob = null
+            }
+            return false
+        }
+        val response = outcome.getOrNull() ?: return false
+        return EngineCanaryPolicy.isHealthy(
+            exitCode = response.exitCode,
+            output = response.output,
+            expectedVersion = expectedVersion,
+        )
+    }
+
+    /**
+     * Marks [badVersion] as failed and rolls back to the bundled
+     * engine. CURRENT (not FAILED) when the rollback lands, so a caller
+     * retrying a download proceeds on the bundled version; FAILED only
+     * when the bad version is still active. The rollback hold then
+     * keeps automatic updates from reinstalling the bad version.
+     */
+    private suspend fun rollbackAfterFailedCanary(
+        versionBefore: String,
+        badVersion: String,
+        nowMillis: Long,
+        handoff: PermitHandoff,
+    ): EngineFreshnessResult {
+        // A canary process that survived destroy must finish before
+        // the binary is replaced under it. If it does not, keep the
+        // bad version pending (a later failure retries rollback) and
+        // let the handoff hold the permit until it exits.
+        val detachedCanary = handoff.detachedJob
+        if (detachedCanary != null && !detachedCanary.isCompleted) {
+            withContext(NonCancellable) {
+                withTimeoutOrNull(CANARY_DESTROY_GRACE_MILLIS) {
+                    runCatching { detachedCanary.await() }
+                }
+            }
+            if (!detachedCanary.isCompleted) {
+                synchronized(versionStateLock) {
+                    loadVersionStateLocked()
+                    rolledBackFromVersion = badVersion
+                    rolledBackAtMillis = nowMillis
+                    persistVersionStateLocked()
+                }
+                return failedUpdate(
+                    versionBefore,
+                    version(),
+                    "yt-dlp $badVersion failed its start-up check after " +
+                        "updating and could not be rolled back yet. " +
+                        "Reset the engine in Settings.",
+                    nowMillis,
+                )
+            }
+            handoff.detachedJob = null
+        }
+        val resetJob = updateScope.async { runCatching { gateway.resetToBundled() } }
+        val outcome = withContext(NonCancellable) {
+            withTimeoutOrNull(CANARY_ROLLBACK_TIMEOUT_MILLIS) { resetJob.await() }
+        }
+        if (outcome == null) {
+            // The reset thread is still running and cannot be
+            // interrupted; it takes the exclusive permit with it so
+            // no execution starts on a half-replaced binary, and the
+            // recorded state reconciles when it lands instead of
+            // claiming a rollback that has not happened.
+            handoff.detachedJob = resetJob
+            handoff.stuckAfterMillis = 0
+            updateScope.launch {
+                if (resetJob.await().isSuccess) {
+                    markVersionRolledBack(badVersion, System.currentTimeMillis())
+                }
+            }
+        }
+        val rolledBack = outcome?.isSuccess == true
+        if (rolledBack) {
+            markVersionRolledBack(badVersion, nowMillis)
+        } else {
+            // Still active and still pending: a later engine-class
+            // failure retries the rollback, and the hold below is
+            // recorded so automatic updates do not reinstall it.
+            synchronized(versionStateLock) {
+                loadVersionStateLocked()
+                rolledBackFromVersion = badVersion
+                rolledBackAtMillis = nowMillis
+                persistVersionStateLocked()
+            }
+        }
+        val activeVersion = version()
+        return if (rolledBack) {
+            EngineFreshnessResult(
+                status = EngineFreshnessStatus.CURRENT,
+                versionBefore = versionBefore,
+                versionAfter = activeVersion,
+                message = "yt-dlp $badVersion failed its start-up check after " +
+                    "updating and was rolled back. Bundled version " +
+                    "$activeVersion is active.",
+            )
+        } else {
+            failedUpdate(
+                versionBefore,
+                activeVersion,
+                "yt-dlp $badVersion failed its start-up check after updating " +
+                    "and could not be rolled back. Reset the engine in Settings.",
+                nowMillis,
+            )
+        }
+    }
+
+    private fun markVersionRolledBack(badVersion: String, nowMillis: Long) {
+        synchronized(versionStateLock) {
+            loadVersionStateLocked()
+            if (pendingVersion == badVersion) pendingVersion = ""
+            rolledBackFromVersion = badVersion
+            rolledBackAtMillis = nowMillis
+            persistVersionStateLocked()
         }
     }
 
@@ -885,6 +1103,9 @@ class YtDlpEngine constructor(
         private const val UPDATE_FAILURE_COOLDOWN_MILLIS = 15L * 60 * 1000
         private const val ROLLBACK_HOLD_MILLIS = 24L * 60 * 60 * 1000
         private const val ROLLBACK_ACQUIRE_TIMEOUT_MILLIS = 30_000L
+        private const val CANARY_TIMEOUT_MILLIS = 30_000L
+        private const val CANARY_ROLLBACK_TIMEOUT_MILLIS = 30_000L
+        private const val CANARY_DESTROY_GRACE_MILLIS = 10_000L
         private const val VERSION_STATE_PREFS = "cassandra-engine-state"
         private const val KEY_PENDING_VERSION = "pending_version"
         private const val KEY_KNOWN_GOOD_VERSION = "known_good_version"
@@ -912,6 +1133,35 @@ class YtDlpEngine constructor(
                 set(parts[0], parts[1] - 1, parts[2])
             }
             return nowMillis - calendar.timeInMillis > STALE_AFTER_MILLIS
+        }
+    }
+}
+
+/**
+ * Pure health check for the post-update engine canary. The engine is
+ * healthy only when `--version` exits cleanly and reports the version
+ * the updater installed (a nightly build may append a build suffix to
+ * the same date version). Anything else — a crash signature, a stale
+ * version, empty output — fails the canary.
+ */
+object EngineCanaryPolicy {
+    // yt-dlp prints its version and exits before touching the URL; the
+    // address is never fetched and carries no user data.
+    const val CANARY_URL = "https://example.invalid/"
+    val ARGUMENTS: List<String> = listOf("--ignore-config", "--no-colors", "--version")
+
+    private val versionToken = Regex("""\d{4}\.\d{2}\.\d{2}(?:\.\d+)?""")
+
+    fun isHealthy(exitCode: Int, output: String, expectedVersion: String): Boolean {
+        if (exitCode != 0) return false
+        val expected = expectedVersion.trim().removePrefix("v")
+        if (expected.isBlank()) return false
+        val reported = versionToken.findAll(output).map { it.value }.toList()
+        if (reported.isEmpty()) return false
+        return reported.any { candidate ->
+            candidate == expected ||
+                candidate.startsWith("$expected.") ||
+                expected.startsWith("$candidate.")
         }
     }
 }

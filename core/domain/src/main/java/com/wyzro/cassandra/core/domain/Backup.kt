@@ -3,6 +3,7 @@ package com.wyzro.cassandra.core.domain
 import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.model.LoadCaps
 import com.wyzro.cassandra.core.model.hasSecrets
+import com.wyzro.cassandra.core.model.withNumericRangesClamped
 import com.wyzro.cassandra.core.model.withoutSecrets
 import com.wyzro.cassandra.core.settings.AppSettings
 import com.wyzro.cassandra.core.settings.ONBOARDING_CURRENT_VERSION
@@ -105,8 +106,11 @@ private fun sanitizedTreeUri(uri: String): String {
     if (uri.isEmpty()) return uri
     val valid = runCatching {
         val parsed = java.net.URI(uri)
+        val path = parsed.rawPath.orEmpty()
         parsed.scheme.equals("content", ignoreCase = true) &&
-            !parsed.authority.isNullOrBlank()
+            !parsed.authority.isNullOrBlank() &&
+            (path.startsWith("/tree/") || "/tree/" in path) &&
+            path.substringAfter("/tree/").isNotBlank()
     }.getOrDefault(false)
     return if (valid) uri else ""
 }
@@ -251,6 +255,11 @@ class BackupManager(
                 importedSettings.engineLastCheckedMillis.coerceAtLeast(0),
             engineLastUpdatedMillis =
                 importedSettings.engineLastUpdatedMillis.coerceAtLeast(0),
+            // A backup from an older build may carry numeric options
+            // outside today's form ranges; clamp them like the other
+            // bounded settings instead of refusing the restore.
+            defaultOptions =
+                importedSettings.defaultOptions.withNumericRangesClamped(),
         )
         if (boundedSettings != importedSettings) adjustedSettings = true
         val restoredSettings = if (

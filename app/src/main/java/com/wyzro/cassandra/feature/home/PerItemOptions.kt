@@ -35,7 +35,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -48,6 +47,8 @@ import com.wyzro.cassandra.core.util.Urls
 import com.wyzro.cassandra.feature.options.modeLabel
 import com.wyzro.cassandra.feature.options.presetLabel
 import com.wyzro.cassandra.ui.AdaptivePage
+import com.wyzro.cassandra.ui.ConfigFieldDefault
+import com.wyzro.cassandra.ui.ConfigPopup
 import com.wyzro.cassandra.ui.DropdownField
 import com.wyzro.cassandra.ui.PageTopBar
 
@@ -211,107 +212,74 @@ internal fun PerItemOverridePage(
         it != QualityPreset.CUSTOM_FORMAT
     }
     val presetLabels = presetOptions.associate { it.name to presetLabel(it) }
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+    val draft = PerItemOverride(
+        mode = DownloadMode.entries.firstOrNull { it.name == modeName },
+        preset = presetOptions.firstOrNull { it.name == presetName },
+        audioFormat = audioFormat.takeIf { it.isNotBlank() },
+    )
+    ConfigPopup(
+        title = stringResource(R.string.per_item_edit),
+        subtitle = title,
+        dirty = draft != override,
+        modifiedCount = listOf(
+            draft.mode != null,
+            draft.preset != null,
+            draft.audioFormat != null,
+        ).count { it },
+        resetLabel = stringResource(R.string.per_item_clear),
+        onReset = {
+            modeName = ""
+            presetName = ""
+            audioFormat = ""
+        },
+        onCancel = onDismiss,
+        onSave = { onSave(draft) },
     ) {
-        Scaffold(
-            containerColor = MaterialTheme.colorScheme.background,
-            topBar = {
-                PageTopBar(
-                    title = stringResource(R.string.per_item_edit),
-                    subtitle = title,
-                    navigationIcon = {
-                        IconButton(onClick = onDismiss) {
-                            Icon(
-                                Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = stringResource(R.string.ui_back),
-                            )
-                        }
-                    },
-                )
-            },
-            bottomBar = {
-                Surface(color = MaterialTheme.colorScheme.background) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .navigationBarsPadding()
-                            .imePadding()
-                            .padding(horizontal = 20.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        if (!override.isEmpty) {
-                            FilledTonalButton(
-                                onClick = { onSave(PerItemOverride()) },
-                                modifier = Modifier.weight(1f),
-                            ) {
-                                Text(stringResource(R.string.per_item_clear))
-                            }
-                        }
-                        Button(
-                            onClick = {
-                                onSave(
-                                    PerItemOverride(
-                                        mode = DownloadMode.entries
-                                            .firstOrNull { it.name == modeName },
-                                        preset = presetOptions
-                                            .firstOrNull { it.name == presetName },
-                                        audioFormat = audioFormat
-                                            .takeIf { it.isNotBlank() },
-                                    ),
-                                )
-                            },
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Text(stringResource(R.string.per_item_save))
-                        }
+        DropdownField(
+            label = stringResource(R.string.download_mode),
+            value = modeName,
+            options = listOf("") + DownloadMode.entries.map { it.name },
+            optionLabel = { name -> modeLabels[name] ?: inheritLabel },
+            onValueChange = { modeName = it },
+            fieldDefault = ConfigFieldDefault(
+                text = inheritLabel,
+                modified = modeName.isNotBlank(),
+                onReset = { modeName = "" },
+            ),
+        )
+        if (showPresetAndAudio) {
+            DropdownField(
+                label = stringResource(R.string.quality),
+                value = presetName,
+                options = listOf("") + presetOptions.map { it.name },
+                optionLabel = { name ->
+                    presetLabels[name] ?: inheritLabel
+                },
+                onValueChange = { presetName = it },
+                fieldDefault = ConfigFieldDefault(
+                    text = inheritLabel,
+                    modified = presetName.isNotBlank(),
+                    onReset = { presetName = "" },
+                ),
+            )
+            DropdownField(
+                label = stringResource(R.string.audio_format),
+                value = audioFormat,
+                options = listOf("") + PerItemOverride.AUDIO_FORMATS,
+                optionLabel = { format ->
+                    if (format.isBlank()) {
+                        inheritLabel
+                    } else {
+                        format.uppercase()
                     }
-                }
-            },
-        ) { padding ->
-            AdaptivePage(modifier = Modifier.padding(padding)) { layout ->
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .imePadding()
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = layout.pagePadding, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    DropdownField(
-                        label = stringResource(R.string.download_mode),
-                        value = modeName,
-                        options = listOf("") + DownloadMode.entries.map { it.name },
-                        optionLabel = { name -> modeLabels[name] ?: inheritLabel },
-                        onValueChange = { modeName = it },
-                    )
-                    if (showPresetAndAudio) {
-                        DropdownField(
-                            label = stringResource(R.string.quality),
-                            value = presetName,
-                            options = listOf("") + presetOptions.map { it.name },
-                            optionLabel = { name ->
-                                presetLabels[name] ?: inheritLabel
-                            },
-                            onValueChange = { presetName = it },
-                        )
-                        DropdownField(
-                            label = stringResource(R.string.audio_format),
-                            value = audioFormat,
-                            options = listOf("") + PerItemOverride.AUDIO_FORMATS,
-                            optionLabel = { format ->
-                                if (format.isBlank()) {
-                                    inheritLabel
-                                } else {
-                                    format.uppercase()
-                                }
-                            },
-                            onValueChange = { audioFormat = it },
-                        )
-                    }
-                }
-            }
+                },
+                onValueChange = { audioFormat = it },
+                fieldDefault = ConfigFieldDefault(
+                    text = inheritLabel,
+                    modified = audioFormat.isNotBlank(),
+                    onReset = { audioFormat = "" },
+                ),
+            )
         }
     }
 }
@@ -356,8 +324,6 @@ internal fun BulkPerItemSection(
                         Text(
                             Urls.displayHost(url).ifBlank { url },
                             style = MaterialTheme.typography.titleSmall,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
                         )
                         Text(
                             buildList {
@@ -368,8 +334,6 @@ internal fun BulkPerItemSection(
                             }.joinToString(" · "),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                     Spacer(Modifier.width(8.dp))

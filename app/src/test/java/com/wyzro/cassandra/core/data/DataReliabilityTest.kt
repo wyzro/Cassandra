@@ -65,6 +65,7 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowStatFs
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -770,6 +771,25 @@ class DataReliabilityTest {
                 nowMillis = 1_000,
             ),
         )
+    }
+
+    @Test
+    fun availableBytesTreatsZeroTotalVolumeAsUnknown() {
+        val storage = StoragePublisher(context)
+        // The test environment reports a zero-capacity volume: that
+        // is unmeasured free space, so enqueue preflight must not
+        // refuse downloads for insufficient storage.
+        assertNull(storage.availableBytes())
+
+        // A measured volume with no free blocks is a full disk and
+        // still reports zero.
+        val root = context.getExternalFilesDir(null) ?: context.filesDir
+        ShadowStatFs.registerStats(root, 1_000, 0, 0)
+        try {
+            assertEquals(0L, storage.availableBytes())
+        } finally {
+            ShadowStatFs.unregisterStats(root)
+        }
     }
 
     // Concurrent enqueue dedupes; the archive is Room-owned and the

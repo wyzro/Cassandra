@@ -325,14 +325,12 @@ internal fun FormatSummaryRow(
                 Text(
                     title,
                     style = MaterialTheme.typography.titleMedium,
-                    maxLines = 2,
                 )
                 if (detail.isNotBlank()) {
                     Text(
                         detail,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
                     )
                 }
             }
@@ -621,7 +619,6 @@ private fun FormatChoiceRow(
                     title,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = if (selected) FontWeight.SemiBold else null,
-                    maxLines = 2,
                 )
                 if (detail.isNotBlank()) {
                     Text(
@@ -639,8 +636,6 @@ private fun FormatChoiceRow(
                         technicalId,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
@@ -666,6 +661,7 @@ internal fun FormatPickerPage(
     metadata: MediaMetadata?,
     options: DownloadOptions,
     onOptionsChange: (DownloadOptions) -> Unit,
+    defaultOptions: DownloadOptions = DownloadOptions(),
     onBack: () -> Unit,
     onClose: () -> Unit,
     downloadButton: @Composable () -> Unit,
@@ -767,7 +763,6 @@ internal fun FormatPickerPage(
                                     style = MaterialTheme.typography.bodyMedium,
                                     color =
                                         MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 2,
                                 )
                             }
                         }
@@ -794,6 +789,7 @@ internal fun FormatPickerPage(
                                 tracks = metadata.subtitles,
                                 options = options,
                                 onOptionsChange = onOptionsChange,
+                                defaultOptions = defaultOptions,
                             )
                             Spacer(Modifier.height(12.dp))
                             DropdownField(

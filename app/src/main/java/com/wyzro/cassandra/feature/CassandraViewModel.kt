@@ -10,8 +10,10 @@ import com.wyzro.cassandra.core.domain.CookieRepository
 import com.wyzro.cassandra.core.domain.DownloadGateway
 import com.wyzro.cassandra.core.domain.EngineGateway
 import com.wyzro.cassandra.core.domain.ObservedSourceRepository
+import com.wyzro.cassandra.core.domain.EmptyStabilityGateway
 import com.wyzro.cassandra.core.domain.PlatformActions
 import com.wyzro.cassandra.core.domain.SettingsRepository
+import com.wyzro.cassandra.core.domain.StabilityGateway
 import com.wyzro.cassandra.core.domain.TaskRepository
 import com.wyzro.cassandra.core.domain.TemplateRepository
 import com.wyzro.cassandra.core.domain.TemporaryFileCleaner
@@ -61,6 +63,7 @@ class CassandraViewModel(
         val temporaryFiles: TemporaryFileCleaner,
         val appUpdates: AppUpdateGateway,
         val platform: PlatformActions,
+        val stability: StabilityGateway = EmptyStabilityGateway,
     )
 
     private val platform = dependencies.platform
@@ -95,6 +98,7 @@ class CassandraViewModel(
         appUpdates = dependencies.appUpdates,
         platform = dependencies.platform,
         messages = messageSink,
+        stability = dependencies.stability,
     )
 
     val homeController = HomeController(

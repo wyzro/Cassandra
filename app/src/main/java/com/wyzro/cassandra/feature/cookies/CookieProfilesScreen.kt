@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -496,7 +497,7 @@ internal fun LazyListScope.cookieProfilesSection(
         ) {
             Button(
                 onClick = onShowSiteList,
-                modifier = Modifier.weight(1f).height(48.dp),
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
             ) {
                 Icon(
                     Icons.Filled.Add,
@@ -504,7 +505,7 @@ internal fun LazyListScope.cookieProfilesSection(
                     modifier = Modifier.size(20.dp),
                 )
                 Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.cookies_add_account), maxLines = 1)
+                Text(stringResource(R.string.cookies_add_account))
             }
             FilledTonalButton(
                 onClick = {
@@ -512,7 +513,7 @@ internal fun LazyListScope.cookieProfilesSection(
                         arrayOf("text/plain", "text/*", "application/octet-stream"),
                     )
                 },
-                modifier = Modifier.weight(1f).height(48.dp),
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
             ) {
                 Icon(
                     Icons.Filled.FileUpload,
@@ -520,7 +521,7 @@ internal fun LazyListScope.cookieProfilesSection(
                     modifier = Modifier.size(20.dp),
                 )
                 Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.ui_import_cookies_txt), maxLines = 1)
+                Text(stringResource(R.string.ui_import_cookies_txt))
             }
         }
     }

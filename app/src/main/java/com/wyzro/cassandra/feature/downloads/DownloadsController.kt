@@ -5,6 +5,7 @@ import com.wyzro.cassandra.core.domain.DownloadGateway
 import com.wyzro.cassandra.core.domain.TaskRepository
 import com.wyzro.cassandra.core.model.DownloadPhase
 import com.wyzro.cassandra.core.model.DownloadSpec
+import com.wyzro.cassandra.core.model.PreflightException
 import com.wyzro.cassandra.core.model.StorageCompletedRow
 import com.wyzro.cassandra.core.model.StorageProjection
 import com.wyzro.cassandra.core.model.TaskDetailUi
@@ -12,6 +13,7 @@ import com.wyzro.cassandra.core.model.TaskListCounts
 import com.wyzro.cassandra.core.model.TaskLogUi
 import com.wyzro.cassandra.core.model.TaskStatus
 import com.wyzro.cassandra.core.model.TaskSummary
+import com.wyzro.cassandra.core.model.withNumericRangesClamped
 import com.wyzro.cassandra.core.util.DuplicateGroup
 import com.wyzro.cassandra.core.util.LibraryInsights
 import com.wyzro.cassandra.feature.MessageSink
@@ -143,10 +145,27 @@ class DownloadsController(
                 return@launch
             }
             try {
-                downloads.enqueueNow(listOf(spec), 0, null, null)
+                // A finished download stored by an older build may
+                // carry numeric options outside today's ranges;
+                // clamp them for the fresh copy instead of refusing.
+                val clamped = spec.copy(
+                    options = spec.options.withNumericRangesClamped(),
+                )
+                downloads.enqueueNow(listOf(clamped), 0, null, null)
                 messages.showRes(R.string.home_queued)
+            } catch (error: PreflightException) {
+                messages.showRes(
+                    com.wyzro.cassandra.ui.preflightMessageRes(error.reason),
+                )
             } catch (_: com.wyzro.cassandra.core.util.StorageBudgetExceededException) {
                 messages.showRes(R.string.msg_storage_budget_reached)
+            } catch (error: IllegalArgumentException) {
+                val message = error.message
+                if (message.isNullOrBlank()) {
+                    messages.showRes(R.string.msg_options_not_supported)
+                } else {
+                    messages.show(message)
+                }
             }
         }
     }

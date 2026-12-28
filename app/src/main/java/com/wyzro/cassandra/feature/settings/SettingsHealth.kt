@@ -1,5 +1,9 @@
 package com.wyzro.cassandra.feature.settings
 
+import com.wyzro.cassandra.core.domain.CrashReport
+import com.wyzro.cassandra.core.domain.SelfTestLogic
+import com.wyzro.cassandra.core.domain.SelfTestRecord
+import com.wyzro.cassandra.core.domain.SelfTestStatus
 import com.wyzro.cassandra.core.model.CookieProfileUi
 import com.wyzro.cassandra.core.model.EngineState
 import com.wyzro.cassandra.core.model.StorageProjection
@@ -30,6 +34,8 @@ enum class HealthCheckId {
     COOKIES,
     BATTERY,
     QUEUE,
+    CRASH,
+    SELF_TEST,
 }
 
 /**
@@ -43,6 +49,7 @@ data class HealthCheckResult(
     val detail: String = "",
     val count: Int = -1,
     val secondaryCount: Int = -1,
+    val atMillis: Long = 0,
 )
 
 /** Platform state the UI reads from Android before a health check. */
@@ -99,6 +106,10 @@ data class HealthState(
     val checkedAtMillis: Long = 0,
     val repairReport: String = "",
     val verification: VerificationSummary? = null,
+    /** Stored crash report from an earlier process, if any. */
+    val crashReport: CrashReport? = null,
+    /** Last scheduled self-test result, if it has run. */
+    val selfTest: SelfTestRecord? = null,
 ) {
     val busy: Boolean get() = checking || repairing || verifying
 }
@@ -112,6 +123,8 @@ data class HealthInputs(
     val queueTasks: List<TaskSummary>,
     val runningCount: Int,
     val nowMillis: Long,
+    val crashReport: CrashReport? = null,
+    val selfTest: SelfTestRecord? = null,
 )
 
 /** Pure health evaluation and diagnostic formatting, kept testable. */
@@ -128,7 +141,47 @@ object SettingsHealthLogic {
         cookieResult(inputs.cookies),
         batteryResult(inputs.platform),
         queueResult(inputs),
+        crashResult(inputs.crashReport),
+        selfTestResult(inputs.selfTest, inputs.nowMillis),
     )
+
+    fun crashResult(crash: CrashReport?): HealthCheckResult =
+        if (crash == null) {
+            HealthCheckResult(id = HealthCheckId.CRASH, status = HealthStatus.OK)
+        } else {
+            HealthCheckResult(
+                id = HealthCheckId.CRASH,
+                status = HealthStatus.WARNING,
+                detail = crash.exceptionClass.substringAfterLast('.'),
+                atMillis = crash.atMillis,
+            )
+        }
+
+    fun selfTestResult(
+        selfTest: SelfTestRecord?,
+        nowMillis: Long,
+    ): HealthCheckResult = when {
+        selfTest == null -> HealthCheckResult(
+            id = HealthCheckId.SELF_TEST,
+            status = HealthStatus.UNKNOWN,
+        )
+        SelfTestLogic.isStale(selfTest, nowMillis) -> HealthCheckResult(
+            id = HealthCheckId.SELF_TEST,
+            status = HealthStatus.WARNING,
+            detail = "stale",
+            atMillis = selfTest.atMillis,
+        )
+        else -> HealthCheckResult(
+            id = HealthCheckId.SELF_TEST,
+            status = when (selfTest.status) {
+                SelfTestStatus.PASS -> HealthStatus.OK
+                SelfTestStatus.WARNING -> HealthStatus.WARNING
+                SelfTestStatus.FAILED -> HealthStatus.ERROR
+            },
+            detail = selfTest.problemCodes.joinToString(", "),
+            atMillis = selfTest.atMillis,
+        )
+    }
 
     private fun engineResult(inputs: HealthInputs): HealthCheckResult {
         val status = when (inputs.engineState) {
@@ -285,6 +338,8 @@ object SettingsHealthLogic {
         historyCount: Int,
         projection: StorageProjection,
         recentLogs: List<String>,
+        crashReport: CrashReport? = null,
+        selfTest: SelfTestRecord? = null,
     ): String {
         val verification = verificationSummary(projection)
         val root = buildJsonObject {
@@ -331,6 +386,33 @@ object SettingsHealthLogic {
                 put("checkedCompleted", verification.checkedCompleted)
                 put("missing", verification.missing)
                 put("corruptSuspect", verification.corruptSuspect)
+            }
+            // Crash and self-test records are already redacted and
+            // bounded when stored; sanitize again before export.
+            crashReport?.let { crash ->
+                putJsonObject("lastCrash") {
+                    put("atMillis", crash.atMillis)
+                    put("appVersion", sanitizeLogLine(crash.appVersion))
+                    put("exceptionClass", sanitizeLogLine(crash.exceptionClass))
+                    put("message", sanitizeLogLine(crash.message))
+                    putJsonArray("causes") {
+                        crash.causes.forEach { add(JsonPrimitive(sanitizeLogLine(it))) }
+                    }
+                    putJsonArray("frames") {
+                        crash.frames.forEach { add(JsonPrimitive(sanitizeLogLine(it))) }
+                    }
+                }
+            }
+            selfTest?.let { record ->
+                putJsonObject("lastSelfTest") {
+                    put("atMillis", record.atMillis)
+                    put("status", record.status.name)
+                    putJsonObject("checks") {
+                        record.checks.forEach { check ->
+                            put(check.code, check.status.name)
+                        }
+                    }
+                }
             }
             putJsonArray("recentLogs") {
                 recentLogs.map { sanitizeLogLine(it) }

@@ -6,6 +6,7 @@ import com.wyzro.cassandra.core.data.DownloadTaskEntity
 import com.wyzro.cassandra.core.data.TaskLogEntity
 import com.wyzro.cassandra.core.data.withIncognitoScrub
 import com.wyzro.cassandra.core.model.ClassifiedError
+import com.wyzro.cassandra.core.model.DownloadGuard
 import com.wyzro.cassandra.core.model.DownloadPhase
 import com.wyzro.cassandra.core.model.DownloadSpec
 import com.wyzro.cassandra.core.model.EngineCanceledException
@@ -18,6 +19,7 @@ import com.wyzro.cassandra.core.model.LogLabel
 import com.wyzro.cassandra.core.model.TaskStatus
 import com.wyzro.cassandra.core.model.sanitizedForSafeMode
 import com.wyzro.cassandra.core.model.scrubbedForIncognito
+import com.wyzro.cassandra.core.model.withNumericRangesClamped
 import com.wyzro.cassandra.core.model.withStableSitePreset
 import com.wyzro.cassandra.core.security.CookieVault
 import com.wyzro.cassandra.core.settings.AppSettings
@@ -54,6 +56,25 @@ internal class DownloadAttemptState(var currentSpec: DownloadSpec) {
     var potProviderDisabled = false
     var mediaBytesSeen = false
     var rollbackRetried = false
+
+    // Stages recorded on the stored spec from earlier attempts of
+    // this task, so the fallback bound holds across restarts and
+    // automatic retries instead of resetting per attempt.
+    val fallbackStages: MutableSet<ProviderFallbackPolicy.Stage> =
+        ProviderFallbackPolicy.recordedStages(currentSpec).toMutableSet()
+
+    // In-memory provider-fallback variant, rebuilt from the recorded
+    // stages; the variant options are never persisted over the
+    // stored specification, only the stage names are.
+    var fallbackSpec: DownloadSpec? = if (fallbackStages.isEmpty()) {
+        null
+    } else {
+        ProviderFallbackPolicy.Stage.entries
+            .filter { it in fallbackStages }
+            .fold(currentSpec) { spec, stage ->
+                ProviderFallbackPolicy.applyStage(spec, stage)
+            }
+    }
 }
 
 /**
@@ -103,13 +124,14 @@ internal class TaskExecution(
                 failTask(initialTask, ErrorClassifier.classifyLocal(error))
                 return
             }
-        if (decodedSpec.url.isBlank()) {
-            // A stored specification without a link can never succeed;
-            // fail deterministically instead of burning engine attempts.
+        if (!DownloadGuard.isDownloadableUrl(decodedSpec.url)) {
+            // A stored specification without a usable link can never
+            // succeed; fail deterministically instead of burning
+            // engine attempts.
             failTask(
                 initialTask,
                 ErrorClassifier.classifyLocal(
-                    IllegalArgumentException("Stored download has no link."),
+                    IllegalArgumentException("Stored download has no usable link."),
                 ),
             )
             return
@@ -125,6 +147,14 @@ internal class TaskExecution(
             )
         } else {
             decodedWithIncognito
+        }.let { resolved ->
+            // A task stored by an older build may carry numeric
+            // options outside today's form ranges. Clamp them for
+            // this run instead of refusing the stored download; the
+            // stored specification itself is left unchanged.
+            resolved.copy(
+                options = resolved.options.withNumericRangesClamped(),
+            )
         }
         val attempt = initialTask.attemptCount + 1
         val processId = "$taskId-$attempt-${System.currentTimeMillis()}"
@@ -388,12 +418,15 @@ internal class TaskExecution(
             try {
                 while (true) {
                     val attemptProcessId = when {
+                        attempt.fallbackStages.isNotEmpty() ->
+                            "$processId-fallback${attempt.fallbackStages.size}"
                         attempt.musicMetadataRetried -> "$processId-musicless"
                         attempt.freshRetries > 0 -> "$processId-fresh${attempt.freshRetries}"
                         attempt.engineUpdateRetried -> "$processId-engine"
                         attempt.potProviderRetried -> "$processId-potless"
                         else -> processId
                     }
+                    val attemptSpec = attempt.fallbackSpec ?: attempt.currentSpec
                     // Resolved per attempt from the current settings,
                     // never from the stored specification, so toggling
                     // the provider affects queued tasks when they run.
@@ -409,10 +442,10 @@ internal class TaskExecution(
                     } else {
                         engine.potProviderInjection(
                             settings = attemptSettings,
-                            url = attempt.currentSpec.url,
-                            extractor = attempt.currentSpec.extractor,
-                            options = attempt.currentSpec.options,
-                            incognito = attempt.currentSpec.incognito ||
+                            url = attemptSpec.url,
+                            extractor = attemptSpec.extractor,
+                            options = attemptSpec.options,
+                            incognito = attemptSpec.incognito ||
                                 attemptSettings.incognito,
                         )
                     }
@@ -420,7 +453,7 @@ internal class TaskExecution(
                     try {
                         val result = registry.withActiveProcess(taskId, attemptProcessId) {
                             engine.download(
-                                spec = attempt.currentSpec,
+                                spec = attemptSpec,
                                 processId = attemptProcessId,
                                 context = CommandContext(
                                     outputTemplate = outputTemplate,
@@ -438,7 +471,7 @@ internal class TaskExecution(
                                 onLog = reporter::onLog,
                             )
                         }
-                        return@supervisorScope result to attempt.currentSpec
+                        return@supervisorScope result to (attempt.fallbackSpec ?: attempt.currentSpec)
                     } catch (error: CancellationException) {
                         throw error
                     } catch (error: EngineCanceledException) {
@@ -558,6 +591,21 @@ internal class TaskExecution(
                                     current = attempt.currentSpec,
                                     fresh = fresh,
                                 )
+                                // Keep the fallback variant in sync
+                                // with the refreshed identity instead
+                                // of running the stale variant.
+                                if (attempt.fallbackStages.isNotEmpty()) {
+                                    attempt.fallbackSpec =
+                                        ProviderFallbackPolicy.Stage.entries
+                                            .filter {
+                                                it in attempt.fallbackStages
+                                            }
+                                            .fold(attempt.currentSpec) {
+                                                    spec, stage ->
+                                                ProviderFallbackPolicy
+                                                    .applyStage(spec, stage)
+                                            }
+                                }
                                 val refreshed = attempt.currentSpec.scrubbedForIncognito()
                                 stateStore.updateIfStatus(
                                     taskId,
@@ -581,6 +629,70 @@ internal class TaskExecution(
                                 }
                             }
                             DownloadRetryPolicy.Decision.Fail -> {
+                                // Bounded provider fallback: one alternate
+                                // player client, then one compatible
+                                // format, each at most once per task and
+                                // only before media bytes arrive. The
+                                // variant stays in memory; the stored
+                                // specification is unchanged.
+                                val fallback = ProviderFallbackPolicy.next(
+                                    spec = attempt.fallbackSpec
+                                        ?: attempt.currentSpec,
+                                    classified = classified,
+                                    usedStages = attempt.fallbackStages,
+                                    mediaBytesSeen = attempt.mediaBytesSeen,
+                                    stopRequested =
+                                        registry.desiredTerminalStatus[taskId] != null,
+                                )
+                                if (fallback != null) {
+                                    attempt.fallbackStages += fallback.stage
+                                    attempt.fallbackSpec = fallback.spec
+                                    // Record stage names on the stored
+                                    // spec so a restart or automatic
+                                    // retry cannot spend them again.
+                                    val stageNames = attempt.fallbackStages
+                                        .map { it.name }
+                                    stateStore.updateIfStatus(
+                                        taskId,
+                                        setOf(
+                                            TaskStatus.RUNNING,
+                                            TaskStatus.PROBING,
+                                        ),
+                                    ) { row ->
+                                        val stored = runCatching {
+                                            json.decodeFromString<DownloadSpec>(
+                                                row.specJson,
+                                            )
+                                        }.getOrNull()
+                                        if (stored == null) {
+                                            row
+                                        } else {
+                                            row.withIncognitoScrub(
+                                                json.encodeToString(
+                                                    stored.copy(
+                                                        fallbackStages =
+                                                            stageNames,
+                                                    ).scrubbedForIncognito(),
+                                                ),
+                                                terminal = false,
+                                            )
+                                        }
+                                    }
+                                    log(
+                                        taskId,
+                                        "warning",
+                                        when (fallback.stage) {
+                                            ProviderFallbackPolicy.Stage.CLIENT ->
+                                                "Extraction was rejected. " +
+                                                    "Trying an alternate player client once."
+                                            ProviderFallbackPolicy.Stage.FORMAT ->
+                                                "The selected format is unavailable. " +
+                                                    "Trying a compatible format once."
+                                        },
+                                        spec.incognito,
+                                    )
+                                    continue
+                                }
                                 // The engine rolled a just-updated
                                 // version back during this attempt;
                                 // retry once on the bundled version

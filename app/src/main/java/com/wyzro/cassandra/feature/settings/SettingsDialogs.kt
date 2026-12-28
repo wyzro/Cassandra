@@ -62,6 +62,10 @@ import com.wyzro.cassandra.core.util.Urls
 import com.wyzro.cassandra.feature.applyTemplate
 import com.wyzro.cassandra.feature.options.DownloadOptionsEditor
 import com.wyzro.cassandra.feature.options.DownloadOptionsSaver
+import com.wyzro.cassandra.feature.options.allConfigFields
+import com.wyzro.cassandra.feature.options.modifiedFieldCount
+import com.wyzro.cassandra.ui.ConfigFieldDefault
+import com.wyzro.cassandra.ui.ConfigPopup
 import com.wyzro.cassandra.ui.DropdownField
 import com.wyzro.cassandra.ui.OptionTextField
 import com.wyzro.cassandra.ui.PageTopBar
@@ -99,28 +103,76 @@ internal fun TemplateEditorPage(
     onDismiss: () -> Unit,
     onSave: (name: String, arguments: String, options: DownloadOptions) -> Unit,
 ) {
-    var name by rememberSaveable(template?.id) { mutableStateOf(template?.name.orEmpty()) }
-    var arguments by remember(template?.id) {
-        mutableStateOf(template?.arguments.orEmpty())
+    val initialName = template?.name.orEmpty()
+    val initialArguments = template?.arguments.orEmpty()
+    val initialEditorOptions = template?.options ?: initialOptions
+    // Keyed by the stored baseline and reset on close, so a
+    // discarded draft cannot resurrect on the next open.
+    var name by rememberSaveable(template?.id, initialName) {
+        mutableStateOf(initialName)
     }
-    var options by rememberSaveable(template?.id, stateSaver = DownloadOptionsSaver) {
-        mutableStateOf(
-            template?.options ?: initialOptions,
-        )
+    var arguments by rememberSaveable(template?.id, initialArguments) {
+        mutableStateOf(initialArguments)
     }
-
+    var options by rememberSaveable(
+        template?.id,
+        initialEditorOptions,
+        stateSaver = DownloadOptionsSaver,
+    ) {
+        mutableStateOf(initialEditorOptions)
+    }
+    fun resetDraft() {
+        name = initialName
+        arguments = initialArguments
+        options = initialEditorOptions
+    }
     val argumentsError = Arguments.validateCustomArgumentText(arguments)
-        ?: Arguments.validateOptions(options)
+    val optionsError = Arguments.validateFormOptions(options)
+    val validationError = when {
+        name.isBlank() -> androidx.compose.ui.res.stringResource(
+            R.string.config_name_required,
+        )
+        argumentsError != null -> argumentsError
+        else -> optionsError
+    }
     FullScreenEditorPage(
         title = if (template == null) "New template" else "Edit template",
-        onDismiss = onDismiss,
-        saveEnabled = name.isNotBlank() && argumentsError == null,
-        onSave = { onSave(name.trim(), arguments.trim(), options) },
+        onDismiss = {
+            resetDraft()
+            onDismiss()
+        },
+        dirty = name != initialName ||
+            arguments != initialArguments ||
+            options != initialEditorOptions,
+        // Modified state is judged against this template's stored
+        // baseline, the same baseline dirty and reset use.
+        modifiedCount = modifiedFieldCount(
+            allConfigFields,
+            initialEditorOptions,
+            options,
+        ),
+        validationError = validationError,
+        onReset = { resetDraft() },
+        saveEnabled = validationError == null,
+        onSave = {
+            val savedName = name.trim()
+            val savedArguments = arguments.trim()
+            val savedOptions = options
+            resetDraft()
+            onSave(savedName, savedArguments, savedOptions)
+        },
     ) {
         OptionTextField(
             label = stringResource(R.string.ui_template_name),
             value = name,
             onValueChange = { name = it },
+            fieldDefault = ConfigFieldDefault(
+                text = initialName.ifBlank {
+                    stringResource(R.string.config_value_empty)
+                },
+                modified = name != initialName,
+                onReset = { name = initialName },
+            ),
         )
         OptionTextField(
             label = stringResource(R.string.ui_custom_yt_dlp_arguments),
@@ -130,11 +182,22 @@ internal fun TemplateEditorPage(
                 ?: "Only supported yt-dlp options can be used here.",
             singleLine = false,
             isError = argumentsError != null,
+            fieldDefault = ConfigFieldDefault(
+                text = if (initialArguments.isBlank()) {
+                    stringResource(R.string.config_value_empty)
+                } else {
+                    stringResource(R.string.config_value_hidden)
+                },
+                modified = arguments != initialArguments,
+                onReset = { arguments = initialArguments },
+            ),
         )
         DownloadOptionsEditor(
             options = options,
             onOptionsChange = { options = it },
             cookieProfiles = cookieProfiles,
+            defaultOptions = initialEditorOptions,
+            inlineAdvancedCategory = true,
         )
     }
 }
@@ -156,37 +219,90 @@ internal fun ObservedSourceEditorPage(
         enabled: Boolean,
     ) -> Unit,
 ) {
-    var label by rememberSaveable(source?.id) { mutableStateOf(source?.label.orEmpty()) }
-    var url by rememberSaveable(source?.id) { mutableStateOf(source?.url.orEmpty()) }
-    var intervalMinutes by rememberSaveable(source?.id) {
-        mutableStateOf(source?.intervalMinutes ?: 360L)
+    val initialLabel = source?.label.orEmpty()
+    val initialUrl = source?.url.orEmpty()
+    val initialInterval = source?.intervalMinutes ?: 360L
+    val initialWifiOnly = source?.wifiOnly ?: true
+    val initialChargingOnly = source?.chargingOnly ?: false
+    val initialEnabled = source?.enabled ?: true
+    val initialEditorOptions = source?.options ?: initialOptions
+    var label by rememberSaveable(source?.id, initialLabel) {
+        mutableStateOf(initialLabel)
     }
-    var wifiOnly by rememberSaveable(source?.id) { mutableStateOf(source?.wifiOnly ?: true) }
-    var chargingOnly by rememberSaveable(source?.id) {
-        mutableStateOf(source?.chargingOnly ?: false)
+    var url by rememberSaveable(source?.id, initialUrl) {
+        mutableStateOf(initialUrl)
     }
-    var enabled by rememberSaveable(source?.id) { mutableStateOf(source?.enabled ?: true) }
-    var options by rememberSaveable(source?.id, stateSaver = DownloadOptionsSaver) {
-        mutableStateOf(
-            source?.options ?: initialOptions,
-        )
+    var intervalMinutes by rememberSaveable(source?.id, initialInterval) {
+        mutableStateOf(initialInterval)
     }
-    val valid = Urls.isSupportedInput(url.trim()) &&
-        Arguments.validateOptions(options) == null
+    var wifiOnly by rememberSaveable(source?.id, initialWifiOnly) {
+        mutableStateOf(initialWifiOnly)
+    }
+    var chargingOnly by rememberSaveable(source?.id, initialChargingOnly) {
+        mutableStateOf(initialChargingOnly)
+    }
+    var enabled by rememberSaveable(source?.id, initialEnabled) {
+        mutableStateOf(initialEnabled)
+    }
+    var options by rememberSaveable(
+        source?.id,
+        initialEditorOptions,
+        stateSaver = DownloadOptionsSaver,
+    ) {
+        mutableStateOf(initialEditorOptions)
+    }
+    fun resetDraft() {
+        label = initialLabel
+        url = initialUrl
+        intervalMinutes = initialInterval
+        wifiOnly = initialWifiOnly
+        chargingOnly = initialChargingOnly
+        enabled = initialEnabled
+        options = initialEditorOptions
+    }
+    val optionsError = Arguments.validateFormOptions(options)
+    val validationError = when {
+        !Urls.isSupportedInput(url.trim()) ->
+            androidx.compose.ui.res.stringResource(R.string.config_url_invalid)
+        else -> optionsError
+    }
+    val valid = validationError == null
 
     FullScreenEditorPage(
         title = if (source == null) "Observe source" else "Edit observed source",
-        onDismiss = onDismiss,
+        onDismiss = {
+            resetDraft()
+            onDismiss()
+        },
+        dirty = label != initialLabel || url != initialUrl ||
+            intervalMinutes != initialInterval || wifiOnly != initialWifiOnly ||
+            chargingOnly != initialChargingOnly || enabled != initialEnabled ||
+            options != initialEditorOptions,
+        modifiedCount = modifiedFieldCount(
+            allConfigFields,
+            initialEditorOptions,
+            options,
+        ),
+        validationError = validationError,
+        onReset = { resetDraft() },
         saveEnabled = valid,
         onSave = {
+            val savedLabel = label.trim()
+            val savedUrl = url.trim()
+            val savedOptions = options.copy(downloadArchive = true)
+            val savedInterval = intervalMinutes
+            val savedWifiOnly = wifiOnly
+            val savedChargingOnly = chargingOnly
+            val savedEnabled = enabled
+            resetDraft()
             onSave(
-                label.trim(),
-                url.trim(),
-                options.copy(downloadArchive = true),
-                intervalMinutes,
-                wifiOnly,
-                chargingOnly,
-                enabled,
+                savedLabel,
+                savedUrl,
+                savedOptions,
+                savedInterval,
+                savedWifiOnly,
+                savedChargingOnly,
+                savedEnabled,
             )
         },
     ) {
@@ -201,12 +317,31 @@ internal fun ObservedSourceEditorPage(
             value = label,
             onValueChange = { label = it },
             placeholder = "Channel or playlist name",
+            fieldDefault = ConfigFieldDefault(
+                text = initialLabel.ifBlank {
+                    stringResource(R.string.config_value_empty)
+                },
+                modified = label != initialLabel,
+                onReset = { label = initialLabel },
+            ),
         )
         OptionTextField(
             label = stringResource(R.string.ui_playlist_channel_or_media_url),
             value = url,
             onValueChange = { url = it },
             keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri,
+            isError = url.isNotBlank() && !Urls.isSupportedInput(url.trim()),
+            fieldDefault = ConfigFieldDefault(
+                // A stored source address may be signed; never echo
+                // it back as the default value.
+                text = if (initialUrl.isBlank()) {
+                    stringResource(R.string.config_value_empty)
+                } else {
+                    stringResource(R.string.config_value_hidden)
+                },
+                modified = url != initialUrl,
+                onReset = { url = initialUrl },
+            ),
         )
         DropdownField(
             label = stringResource(R.string.ui_check_interval),
@@ -220,21 +355,33 @@ internal fun ObservedSourceEditorPage(
                 }
             },
             onValueChange = { intervalMinutes = it },
+            fieldDefault = ConfigFieldDefault(
+                text = when (initialInterval) {
+                    60L -> "Every hour"
+                    1440L -> "Every day"
+                    else -> "Every ${initialInterval / 60} hours"
+                },
+                modified = intervalMinutes != initialInterval,
+                onReset = { intervalMinutes = initialInterval },
+            ),
         )
         EditorSwitch(
             title = stringResource(R.string.ui_enabled),
             checked = enabled,
             onCheckedChange = { enabled = it },
+            defaultChecked = initialEnabled,
         )
         EditorSwitch(
             title = stringResource(R.string.wifi_only),
             checked = wifiOnly,
             onCheckedChange = { wifiOnly = it },
+            defaultChecked = initialWifiOnly,
         )
         EditorSwitch(
             title = stringResource(R.string.charging_only),
             checked = chargingOnly,
             onCheckedChange = { chargingOnly = it },
+            defaultChecked = initialChargingOnly,
         )
         DownloadOptionsEditor(
             options = options,
@@ -242,68 +389,41 @@ internal fun ObservedSourceEditorPage(
             cookieProfiles = cookieProfiles,
             templates = templates,
             onApplyTemplate = { template ->
-                options = options.applyTemplate(template)
+                val candidate = options.applyTemplate(template)
+                if (Arguments.validateFormOptions(candidate) == null) {
+                    options = candidate
+                }
             },
+            defaultOptions = initialEditorOptions,
+            inlineAdvancedCategory = true,
         )
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun FullScreenEditorPage(
     title: String,
     onDismiss: () -> Unit,
     saveEnabled: Boolean,
     onSave: () -> Unit,
+    dirty: Boolean = false,
+    modifiedCount: Int = 0,
+    validationError: String? = null,
+    onReset: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        Scaffold(
-            topBar = {
-                PageTopBar(
-                    title = title,
-                    subtitle = stringResource(R.string.settings_advanced),
-                    navigationIcon = {
-                        IconButton(onClick = onDismiss) {
-                            Icon(
-                                Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = stringResource(R.string.ui_back),
-                            )
-                        }
-                    },
-                    actions = {
-                        TextButton(onClick = onSave,
-                            enabled = saveEnabled,
-                        ) {
-                            Text(stringResource(R.string.ui_save))
-                        }
-                    },
-                )
-            },
-        ) { padding ->
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding),
-                contentAlignment = Alignment.TopCenter,
-            ) {
-            Column(
-                modifier = Modifier
-                    .widthIn(max = 720.dp)
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                content()
-                Spacer(Modifier.height(24.dp))
-            }
-            }
-        }
-    }
+    ConfigPopup(
+        title = title,
+        subtitle = stringResource(R.string.settings_advanced),
+        dirty = dirty,
+        modifiedCount = modifiedCount,
+        validationError = validationError,
+        saveEnabled = saveEnabled,
+        onReset = onReset,
+        onCancel = onDismiss,
+        onSave = onSave,
+        content = content,
+    )
 }
 
 @Composable
@@ -312,7 +432,9 @@ internal fun EditorSwitch(
     subtitle: String = "",
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
+    defaultChecked: Boolean = checked,
 ) {
+    Column {
     ListItem(
         headlineContent = { Text(title) },
         supportingContent = if (subtitle.isBlank()) {
@@ -328,6 +450,21 @@ internal fun EditorSwitch(
             .fillMaxWidth()
             .clickable(role = Role.Switch) { onCheckedChange(!checked) },
     )
+    com.wyzro.cassandra.ui.ConfigFieldMeta(
+        label = title,
+        explicit = ConfigFieldDefault(
+            text = stringResource(
+                if (defaultChecked) {
+                    R.string.config_value_on
+                } else {
+                    R.string.config_value_off
+                },
+            ),
+            modified = checked != defaultChecked,
+            onReset = { onCheckedChange(defaultChecked) },
+        ),
+    )
+    }
 }
 
 @Composable

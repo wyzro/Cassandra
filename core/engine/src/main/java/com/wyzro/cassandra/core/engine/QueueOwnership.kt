@@ -8,28 +8,36 @@ import android.database.sqlite.SQLiteConstraintException
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
-import android.os.BatteryManager
+import android.os.Build
+import android.os.PowerManager
 import androidx.room.withTransaction
 import com.wyzro.cassandra.core.data.CassandraDatabase
 import com.wyzro.cassandra.core.data.DownloadTaskEntity
 import com.wyzro.cassandra.core.data.activeIdentityKey
+import com.wyzro.cassandra.core.model.DeviceState
+import com.wyzro.cassandra.core.model.DownloadGuard
 import com.wyzro.cassandra.core.model.DownloadPhase
 import com.wyzro.cassandra.core.model.DownloadSpec
+import com.wyzro.cassandra.core.model.PreflightException
 import com.wyzro.cassandra.core.model.QueueBlockReason
 import com.wyzro.cassandra.core.model.TaskStatus
 import com.wyzro.cassandra.core.model.TaskStatuses
 import com.wyzro.cassandra.core.model.scrubbedForIncognito
+import com.wyzro.cassandra.core.model.withNumericRangesClamped
 import com.wyzro.cassandra.core.model.withoutSecrets
 import com.wyzro.cassandra.core.settings.AppSettings
+import com.wyzro.cassandra.core.storage.StoragePublisher
 import com.wyzro.cassandra.core.util.Arguments
 import com.wyzro.cassandra.core.util.LibraryInsights
 import com.wyzro.cassandra.core.util.StorageBudgetExceededException
 import com.wyzro.cassandra.core.util.redactedMessage
 import com.wyzro.cassandra.core.util.sha256Hex
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
@@ -62,9 +70,13 @@ enum class QueueOutcome {
 
 internal data class NetworkSnapshot(
     val hasInternet: Boolean,
+    val validated: Boolean = false,
     val wifiAvailable: Boolean,
     val metered: Boolean,
     val charging: Boolean,
+    val batteryPercent: Int? = null,
+    val thermalStatus: Int = 0,
+    val availableBytes: Long? = null,
 )
 
 /**
@@ -90,6 +102,10 @@ internal class QueueOwnership(
     ) -> Unit)?,
     private val wakeupCanceler: (() -> Unit)?,
     private val recoveryGate: RecoveryGate,
+    private val storagePublisher: StoragePublisher,
+    private val deviceStateProvider: () -> DeviceState = {
+        readDeviceState(appContext)
+    },
     private val taskRunner: () -> TaskRunner,
     private val recordBackgroundError: (String?) -> Unit,
 ) {
@@ -99,6 +115,49 @@ internal class QueueOwnership(
 
     private companion object {
         const val MAX_SETTINGS_RETRY_DELAY_MILLIS = 30_000L
+
+        /** Recheck delay when battery, heat, storage, or folder blocks. */
+        const val DEVICE_RECHECK_DELAY_MILLIS = 15 * 60_000L
+
+        /** Candidates scanned per page so one blocked head cannot starve. */
+        const val START_CANDIDATE_LIMIT = 50
+
+        /** Pages scanned per start pass before giving up for now. */
+        const val START_CANDIDATE_MAX_SCAN = 500
+
+        /** A manual resume bypasses low battery only while fresh. */
+        const val URGENT_EXPIRY_MILLIS = 30L * 60 * 1000
+    }
+
+    /**
+     * Tasks the user explicitly resumed or retried, with the time of
+     * that action. A manual start bypasses the low-battery deferral
+     * once and only within [URGENT_EXPIRY_MILLIS]; severe heat,
+     * storage, and folder checks still apply. Expired marks are
+     * pruned so a resume from days ago cannot bypass a later deferral
+     * or leak for tasks that left the queue.
+     */
+    private val urgentTaskIds = ConcurrentHashMap<String, Long>()
+
+    private fun isUrgent(taskId: String, nowMillis: Long): Boolean {
+        val markedAt = urgentTaskIds[taskId] ?: return false
+        if (nowMillis - markedAt > URGENT_EXPIRY_MILLIS) {
+            urgentTaskIds.remove(taskId, markedAt)
+            return false
+        }
+        return true
+    }
+
+    /** Why the last start pass deferred work, for wakeup timing. */
+    @Volatile
+    private var lastStartBlock: QueueBlockReason? = null
+
+    fun markUrgent(taskId: String) {
+        val now = System.currentTimeMillis()
+        urgentTaskIds.entries.removeIf {
+            now - it.value > URGENT_EXPIRY_MILLIS
+        }
+        urgentTaskIds[taskId] = now
     }
     private val queueHalted = AtomicBoolean(false)
 
@@ -113,6 +172,8 @@ internal class QueueOwnership(
 
     private val constraintWakeupsRegistered = AtomicBoolean(false)
     private val wakeCheckInFlight = AtomicBoolean(false)
+    private val lastNetworkReleaseAtMillis =
+        java.util.concurrent.atomic.AtomicLong(0)
 
     fun notifyQueueChanged() {
         _queueGeneration.update { it + 1 }
@@ -162,12 +223,20 @@ internal class QueueOwnership(
         chargingOnly: Boolean?,
     ): List<String> {
         recoveryGate.ensureRecovered()
-        specs.forEach { spec ->
-            Arguments.validateOptions(spec.options)?.let {
+        // Stored defaults or a template may carry numeric options
+        // outside today's form ranges; clamp them for the queued
+        // task (as execution does for stored tasks) instead of
+        // refusing the whole enqueue. Unsafe arguments still fail.
+        val clampedSpecs = specs.map { spec ->
+            spec.copy(options = spec.options.withNumericRangesClamped())
+        }
+        clampedSpecs.forEach { spec ->
+            Arguments.validateFormOptions(spec.options)?.let {
                 throw IllegalArgumentException(it)
             }
         }
         val settings = currentSettings()
+        preflightEnqueue(clampedSpecs, settings)
         if (settings.storageBudgetGb > 0) {
             val totals = database.downloadTasks().getStorageTotals()
             if (LibraryInsights.storageBudgetExceeded(
@@ -184,7 +253,7 @@ internal class QueueOwnership(
             var sortOrder = database.downloadTasks().maxSortOrder()
             val resultIds = mutableListOf<String>()
             val batchIdentities = mutableMapOf<String, String>()
-            for (originalSpec in specs) {
+            for (originalSpec in clampedSpecs) {
                 val spec = originalSpec.copy(
                     destinationUri = when {
                         originalSpec.destinationUri.isBlank() ->
@@ -205,7 +274,10 @@ internal class QueueOwnership(
                     if (spec.options.breakOnExisting) break
                     continue
                 }
-                val persistedSpec = spec.scrubbedForIncognito()
+                // A fresh enqueue starts with a fresh fallback
+                // budget, whatever the source spec recorded.
+                val persistedSpec = spec.copy(fallbackStages = emptyList())
+                    .scrubbedForIncognito()
                 val specJson = json.encodeToString(persistedSpec)
                 val specHash = sha256Hex(
                     json.encodeToString(
@@ -214,6 +286,7 @@ internal class QueueOwnership(
                             // An estimate is accounting, not identity:
                             // the same download must dedupe regardless.
                             estimatedBytes = 0,
+                            fallbackStages = emptyList(),
                         ),
                     ),
                 )
@@ -295,6 +368,62 @@ internal class QueueOwnership(
             refreshQueueWakeup()
         }
         return ids
+    }
+
+    /**
+     * Refuses a batch before it enters the queue when a link cannot
+     * be downloaded, the destination folder is gone or unwritable,
+     * or free space cannot hold the estimated downloads plus the
+     * storage reserve. Network, battery, and heat do not refuse
+     * enqueue; they defer the start with a visible queue reason.
+     */
+    private suspend fun preflightEnqueue(
+        specs: List<DownloadSpec>,
+        settings: AppSettings,
+    ) {
+        if (specs.isEmpty()) return
+        // Dedupe the batch (first occurrence wins, order kept)
+        // before accounting: copies that will resolve to one task
+        // must not double-count against the storage reserve.
+        val deduped = specs.distinctBy { spec ->
+            listOf(
+                spec.url,
+                spec.extractor,
+                spec.mediaId,
+                spec.destinationUri,
+                spec.options.withoutSecrets().toString(),
+            )
+        }
+        val destinations = deduped.map { spec ->
+            when {
+                spec.destinationUri.isBlank() ->
+                    settings.destinationFor(spec.options.mode)
+                spec.destinationUri == settings.destinationUri ->
+                    settings.destinationFor(spec.options.mode)
+                else -> spec.destinationUri
+            }
+        }.distinct()
+        val (destinationWritable, availableBytes) =
+            withContext(Dispatchers.IO) {
+                val writable = destinations
+                    .map { storagePublisher.destinationWritable(it) }
+                    .let { results ->
+                        when {
+                            results.any { it == false } -> false
+                            results.all { it == true } -> true
+                            else -> null
+                        }
+                    }
+                writable to storagePublisher.availableBytes()
+            }
+        DownloadGuard.enqueueRejection(
+            urls = deduped.map { it.url },
+            totalEstimatedBytes = DownloadGuard.totalEstimatedBytes(
+                deduped.map { it.estimatedBytes },
+            ),
+            destinationWritable = destinationWritable,
+            availableBytes = availableBytes,
+        )?.let { throw PreflightException(it) }
     }
 
     /**
@@ -405,8 +534,19 @@ internal class QueueOwnership(
                 // network/charging allows, even after process death; the
                 // in-process callbacks cover the live case.
                 val needs = database.downloadTasks().queueConstraintNeeds()
+                // Battery, heat, storage, and folder blocks have no
+                // platform constraint to wake on, so recheck on a
+                // delay instead of spinning the persistent worker;
+                // live battery and thermal listeners wake sooner.
+                val deviceBlocked = lastStartBlock in setOf(
+                    QueueBlockReason.LOW_BATTERY,
+                    QueueBlockReason.THERMAL,
+                    QueueBlockReason.INSUFFICIENT_STORAGE,
+                    QueueBlockReason.DESTINATION_UNAVAILABLE,
+                )
                 wakeupScheduler?.invoke(
-                    System.currentTimeMillis(),
+                    System.currentTimeMillis() +
+                        if (deviceBlocked) DEVICE_RECHECK_DELAY_MILLIS else 0,
                     needs.needsWifi || !settings.meteredAllowed,
                     needs.needsCharging,
                 )
@@ -442,6 +582,7 @@ internal class QueueOwnership(
 
     private fun launchTask(taskId: String): Boolean = synchronized(queueStateLock) {
         if (queueHalted.get()) return false
+        urgentTaskIds.remove(taskId)
         if (registry.jobs[taskId]?.isActive == true) return false
         lateinit var job: Job
         job = scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
@@ -544,12 +685,13 @@ internal class QueueOwnership(
         val connectivity = appContext.getSystemService(ConnectivityManager::class.java)
         if (connectivity != null) {
             val callback = object : ConnectivityManager.NetworkCallback() {
-                override fun onAvailable(network: Network) = wakeIfQueued()
+                override fun onAvailable(network: Network) =
+                    wakeIfQueued(releaseNetworkPaused = true)
                 override fun onLost(network: Network) = notifyQueueChanged()
                 override fun onCapabilitiesChanged(
                     network: Network,
                     capabilities: NetworkCapabilities,
-                ) = wakeIfQueued()
+                ) = wakeIfQueued(releaseNetworkPaused = true)
             }
             runCatching { connectivity.registerDefaultNetworkCallback(callback) }
         }
@@ -562,6 +704,7 @@ internal class QueueOwnership(
             val filter = IntentFilter().apply {
                 addAction(Intent.ACTION_POWER_CONNECTED)
                 addAction(Intent.ACTION_POWER_DISCONNECTED)
+                addAction(Intent.ACTION_BATTERY_CHANGED)
             }
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
                 appContext.registerReceiver(
@@ -572,6 +715,12 @@ internal class QueueOwnership(
             } else {
                 @Suppress("UnspecifiedRegisterReceiverFlag")
                 appContext.registerReceiver(chargingReceiver, filter)
+            }
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            runCatching {
+                appContext.getSystemService(PowerManager::class.java)
+                    ?.addThermalStatusListener { wakeIfQueued() }
             }
         }
         scope.launch { collectSettingsWakeups(settingsFlow) }
@@ -598,21 +747,76 @@ internal class QueueOwnership(
         }
     }
 
-    private fun wakeIfQueued() {
+    private fun wakeIfQueued(releaseNetworkPaused: Boolean = false) {
         notifyQueueChanged()
-        if (queueOwners == 0 &&
-            wakeCheckInFlight.compareAndSet(false, true)
-        ) {
-            scope.launch {
-                try {
-                    if (database.downloadTasks().countQueued() > 0) {
-                        startService()
-                    }
-                } finally {
-                    wakeCheckInFlight.set(false)
+        if (!wakeCheckInFlight.compareAndSet(false, true)) return
+        scope.launch {
+            try {
+                if (releaseNetworkPaused) {
+                    releaseNetworkPausedTasks()
                 }
+                if (queueOwners == 0 &&
+                    database.downloadTasks().countQueued() > 0 &&
+                    DownloadGuard.deviceBlock(deviceStateProvider()) == null
+                ) {
+                    startService()
+                } else {
+                    // An owner may already be waiting on the generation
+                    // bump above; bump again after the release so it
+                    // cannot miss newly queued work.
+                    notifyQueueChanged()
+                }
+            } finally {
+                wakeCheckInFlight.set(false)
             }
         }
+    }
+
+    /**
+     * Connectivity returned: release tasks parked by a network
+     * failure ahead of their retry time, bounded per event and
+     * debounced against a flapping network. User-paused tasks are a
+     * different status and are never released here. Returns how many
+     * tasks were released.
+     */
+    internal suspend fun releaseNetworkPausedTasks(
+        nowMillis: Long = System.currentTimeMillis(),
+    ): Int {
+        val snapshot = networkSnapshot()
+        if (!snapshot.hasInternet || !snapshot.validated) return 0
+        val lastRelease = lastNetworkReleaseAtMillis.get()
+        val debounce = NetworkResumePolicy.debounceDelayMillis(
+            lastRelease,
+            nowMillis,
+        )
+        if (debounce > 0) {
+            // Wait out the debounce instead of dropping the event:
+            // a flapping network's last callback must still release.
+            delay(debounce)
+            val after = networkSnapshot()
+            if (!after.hasInternet || !after.validated) return 0
+        }
+        if (!NetworkResumePolicy.shouldRelease(
+                hasInternet = true,
+                validated = true,
+                lastReleaseAtMillis = lastNetworkReleaseAtMillis.get(),
+                nowMillis = System.currentTimeMillis(),
+            )
+        ) {
+            return 0
+        }
+        val released = database.downloadTasks().releaseNetworkScheduled(
+            now = System.currentTimeMillis(),
+            limit = NetworkResumePolicy.MAX_RELEASE_PER_EVENT,
+            horizonMillis = System.currentTimeMillis() +
+                NetworkResumePolicy.MAX_EARLY_RELEASE_HORIZON_MILLIS,
+        )
+        // Stamp only a release that moved work, so an event with
+        // nothing parked cannot debounce the next real release.
+        if (released > 0) {
+            lastNetworkReleaseAtMillis.set(System.currentTimeMillis())
+        }
+        return released
     }
 
     /**
@@ -667,10 +871,13 @@ internal class QueueOwnership(
         val connectivity = appContext.getSystemService(ConnectivityManager::class.java)
         val network = connectivity?.activeNetwork
         val capabilities = network?.let { connectivity.getNetworkCapabilities(it) }
-        val battery = appContext.getSystemService(BatteryManager::class.java)
+        val device = deviceStateProvider()
         return NetworkSnapshot(
             hasInternet = capabilities?.hasCapability(
                 NetworkCapabilities.NET_CAPABILITY_INTERNET,
+            ) == true,
+            validated = capabilities?.hasCapability(
+                NetworkCapabilities.NET_CAPABILITY_VALIDATED,
             ) == true,
             // wifiOnly also accepts Ethernet: WorkManager's UNMETERED
             // constraint already allows it, and rejecting it here only
@@ -682,7 +889,10 @@ internal class QueueOwnership(
             metered = capabilities?.hasCapability(
                 NetworkCapabilities.NET_CAPABILITY_NOT_METERED,
             ) != true,
-            charging = battery?.isCharging == true,
+            charging = device.charging,
+            batteryPercent = device.batteryPercent,
+            thermalStatus = device.thermalStatus,
+            availableBytes = storagePublisher.availableBytes(),
         )
     }
 
@@ -692,6 +902,8 @@ internal class QueueOwnership(
         meteredAllowed: Boolean,
         snapshot: NetworkSnapshot,
         nowMillis: Long = System.currentTimeMillis(),
+        destinationWritable: Boolean? = true,
+        urgent: Boolean = false,
     ): QueueBlockReason? = when {
         task.status == TaskStatus.SCHEDULED.name &&
             task.scheduledAtMillis > nowMillis -> QueueBlockReason.SCHEDULED
@@ -699,7 +911,20 @@ internal class QueueOwnership(
         task.wifiOnly && !snapshot.wifiAvailable -> QueueBlockReason.WAITING_FOR_WIFI
         !meteredAllowed && snapshot.metered -> QueueBlockReason.METERED_NETWORK
         task.chargingOnly && !snapshot.charging -> QueueBlockReason.WAITING_FOR_CHARGING
-        else -> null
+        destinationWritable == false -> QueueBlockReason.DESTINATION_UNAVAILABLE
+        !DownloadGuard.hasStorageReserve(
+            snapshot.availableBytes,
+            task.estimatedBytes,
+            maxOf(task.downloadedBytes, task.partialBytes),
+        ) -> QueueBlockReason.INSUFFICIENT_STORAGE
+        else -> DownloadGuard.deviceBlock(
+            DeviceState(
+                batteryPercent = snapshot.batteryPercent,
+                charging = snapshot.charging,
+                thermalStatus = snapshot.thermalStatus,
+            ),
+            urgent = urgent,
+        )
     }
 
     private suspend fun runnableQueued(
@@ -713,12 +938,79 @@ internal class QueueOwnership(
                 .take(limit)
         }
         val snapshot = networkSnapshot()
-        return database.downloadTasks().getRunnableQueued(
-            limit = limit,
-            hasInternet = snapshot.hasInternet,
-            wifiAvailable = snapshot.wifiAvailable,
-            charging = snapshot.charging,
-            meteredBlocked = !settings.meteredAllowed && snapshot.metered,
-        )
+        // Start preflight: folder, storage reserve, battery, and
+        // heat defer a task without failing it, and a deferred head
+        // of queue does not starve runnable work behind it. Folder
+        // probes are cached per destination for this pass. Candidates
+        // page until the slots fill or the scan bound is reached, so
+        // a page of storage-blocked tasks cannot hide runnable work.
+        val destinationChecks = mutableMapOf<String, Boolean?>()
+        val runnable = mutableListOf<DownloadTaskEntity>()
+        var firstBlock: QueueBlockReason? = null
+        // Storage is judged cumulatively for the tasks starting in
+        // this pass: each fitting alone does not mean all of them
+        // fit together above the reserve. An unknown estimate adds
+        // nothing beyond the reserve, which is counted once.
+        var committedBytes = 0L
+        var scanned = 0
+        while (runnable.size < limit && scanned < START_CANDIDATE_MAX_SCAN) {
+            val candidates = database.downloadTasks().getRunnableQueued(
+                limit = START_CANDIDATE_LIMIT,
+                hasInternet = snapshot.hasInternet,
+                wifiAvailable = snapshot.wifiAvailable,
+                charging = snapshot.charging,
+                meteredBlocked = !settings.meteredAllowed && snapshot.metered,
+                offset = scanned,
+            )
+            if (candidates.isEmpty()) break
+            scanned += candidates.size
+            for (task in candidates) {
+                if (runnable.size >= limit) break
+                val destinationUri = runCatching {
+                    json.decodeFromString<DownloadSpec>(task.specJson)
+                        .destinationUri
+                }.getOrNull()
+                // An undecodable stored spec stays runnable so
+                // execution fails it deterministically instead of
+                // blocking forever.
+                val destinationWritable = destinationUri?.let { uri ->
+                    destinationChecks.getOrPut(uri) {
+                        withContext(Dispatchers.IO) {
+                            storagePublisher.destinationWritable(uri)
+                        }
+                    }
+                }
+                val remainingEstimate = (
+                    task.estimatedBytes -
+                        maxOf(task.downloadedBytes, task.partialBytes)
+                    ).coerceAtLeast(0)
+                val cumulativeSnapshot = if (
+                    snapshot.availableBytes != null && committedBytes > 0
+                ) {
+                    snapshot.copy(
+                        availableBytes = snapshot.availableBytes -
+                            committedBytes,
+                    )
+                } else {
+                    snapshot
+                }
+                val block = blockedReason(
+                    task = task,
+                    meteredAllowed = settings.meteredAllowed,
+                    snapshot = cumulativeSnapshot,
+                    destinationWritable = destinationWritable,
+                    urgent = isUrgent(task.id, System.currentTimeMillis()),
+                )
+                if (block == null) {
+                    runnable += task
+                    committedBytes += remainingEstimate
+                } else if (firstBlock == null) {
+                    firstBlock = block
+                }
+            }
+            if (candidates.size < START_CANDIDATE_LIMIT) break
+        }
+        lastStartBlock = if (runnable.isEmpty()) firstBlock else null
+        return runnable
     }
 }

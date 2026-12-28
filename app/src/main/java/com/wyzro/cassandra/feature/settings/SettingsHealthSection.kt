@@ -44,6 +44,7 @@ import com.wyzro.cassandra.ui.icons.filled.FileUpload
 import com.wyzro.cassandra.ui.icons.filled.FolderOpen
 import com.wyzro.cassandra.ui.icons.filled.Movie
 import com.wyzro.cassandra.ui.icons.filled.Storage
+import com.wyzro.cassandra.ui.icons.filled.WarningAmber
 import com.wyzro.cassandra.ui.icons.filled.Wifi
 
 /**
@@ -118,6 +119,8 @@ internal fun SettingsHealthSection(
                         HealthCheckId.FFMPEG,
                         HealthCheckId.ARIA2C,
                         HealthCheckId.QUEUE,
+                        HealthCheckId.CRASH,
+                        HealthCheckId.SELF_TEST,
                         -> showRepairConfirm = true
                         HealthCheckId.STORAGE -> onOpenCategory(SettingsCategory.STORAGE)
                         HealthCheckId.NETWORK -> onOpenCategory(SettingsCategory.DOWNLOADS)
@@ -126,6 +129,25 @@ internal fun SettingsHealthSection(
                     }
                 },
             )
+        }
+        // A stored crash or self-test result is shown even before the
+        // first manual health check of this launch.
+        if (state.results.isEmpty()) {
+            state.crashReport?.let { crash ->
+                HealthResultRow(
+                    result = SettingsHealthLogic.crashResult(crash),
+                    onFix = { showRepairConfirm = true },
+                )
+            }
+            state.selfTest?.let { selfTest ->
+                HealthResultRow(
+                    result = SettingsHealthLogic.selfTestResult(
+                        selfTest,
+                        System.currentTimeMillis(),
+                    ),
+                    onFix = { showRepairConfirm = true },
+                )
+            }
         }
         SettingRow(
             icon = Icons.Filled.CleaningServices,
@@ -227,6 +249,8 @@ private fun HealthResultRow(result: HealthCheckResult, onFix: () -> Unit) {
                 HealthCheckId.COOKIES -> R.string.health_cookies
                 HealthCheckId.BATTERY -> R.string.health_battery
                 HealthCheckId.QUEUE -> R.string.health_queue
+                HealthCheckId.CRASH -> R.string.health_crash
+                HealthCheckId.SELF_TEST -> R.string.health_self_test
             },
         ),
         subtitle = healthSubtitle(result),
@@ -307,6 +331,48 @@ private fun healthSubtitle(result: HealthCheckResult): String = when (result.id)
             result.secondaryCount.coerceAtLeast(0),
         )
     }
+    HealthCheckId.CRASH -> if (result.status == HealthStatus.OK) {
+        stringResource(R.string.health_crash_none)
+    } else {
+        stringResource(
+            R.string.health_crash_found,
+            Formatting.dateTime(result.atMillis),
+            result.detail,
+        )
+    }
+    HealthCheckId.SELF_TEST -> when {
+        result.status == HealthStatus.UNKNOWN ->
+            stringResource(R.string.health_self_test_pending)
+        result.detail == "stale" -> stringResource(
+            R.string.health_self_test_stale,
+            Formatting.dateTime(result.atMillis),
+        )
+        result.status == HealthStatus.OK -> stringResource(
+            R.string.health_self_test_passed,
+            Formatting.dateTime(result.atMillis),
+        )
+        else -> {
+            val problems = result.detail.split(", ").map { code ->
+                stringResource(
+                    when (code) {
+                        "engine" -> R.string.health_engine
+                        "ffmpeg" -> R.string.health_ffmpeg
+                        "aria2c" -> R.string.health_aria2c
+                        "database" -> R.string.health_database
+                        "storage" -> R.string.health_storage
+                        "queue" -> R.string.health_queue
+                        "crash" -> R.string.health_crash
+                        else -> R.string.health_self_test
+                    },
+                )
+            }
+            stringResource(
+                R.string.health_self_test_problem,
+                Formatting.dateTime(result.atMillis),
+                problems.joinToString(", "),
+            )
+        }
+    }
 }
 
 private fun healthIcon(id: HealthCheckId): ImageVector = when (id) {
@@ -318,6 +384,8 @@ private fun healthIcon(id: HealthCheckId): ImageVector = when (id) {
     HealthCheckId.COOKIES -> Icons.Filled.Cookie
     HealthCheckId.BATTERY -> Icons.Filled.BatteryChargingFull
     HealthCheckId.QUEUE -> Icons.Filled.Checklist
+    HealthCheckId.CRASH -> Icons.Filled.WarningAmber
+    HealthCheckId.SELF_TEST -> Icons.Filled.Checklist
 }
 
 /** Read network, battery, and destination state from Android. */

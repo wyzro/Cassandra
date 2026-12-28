@@ -5,6 +5,7 @@ import android.content.Context
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.os.StatFs
 import android.provider.MediaStore
 import android.webkit.MimeTypeMap
 import androidx.core.content.ContextCompat
@@ -36,6 +37,42 @@ class StoragePublisher(private val context: Context) {
     fun taskDirectory(taskId: String): File {
         return File(appContext.getExternalFilesDir(null) ?: appContext.filesDir, "downloads/$taskId")
             .apply { mkdirs() }
+    }
+
+    /**
+     * Measured free bytes on the volume downloads are staged on, or
+     * null when the platform cannot report it. Callers treat null as
+     * unknown and never block on it.
+     */
+    fun availableBytes(): Long? = runCatching {
+        val root = appContext.getExternalFilesDir(null) ?: appContext.filesDir
+        val stats = StatFs(root.absolutePath)
+        // A volume reporting zero total capacity was not measured at
+        // all; that is unknown free space, not a full disk. A real
+        // full volume still reports its capacity with zero available.
+        if (stats.totalBytes <= 0) null else stats.availableBytes
+    }.getOrNull()?.takeIf { it >= 0 }
+
+    /**
+     * Whether the destination can be written now: the default
+     * download folder needs staging storage, a chosen folder must
+     * still exist as a writable directory. Null means the folder
+     * could not be probed, which callers treat as unknown rather
+     * than unavailable.
+     */
+    fun destinationWritable(destinationUri: String): Boolean? {
+        if (destinationUri.isBlank()) {
+            val root = appContext.getExternalFilesDir(null)
+                ?: appContext.filesDir
+            return root.exists() || root.mkdirs()
+        }
+        return runCatching {
+            val root = DocumentFile.fromTreeUri(
+                appContext,
+                Uri.parse(destinationUri),
+            ) ?: return@runCatching false
+            root.exists() && root.isDirectory && root.canWrite()
+        }.getOrNull()
     }
 
     fun outputTemplate(taskId: String, filenameTemplate: String): String {

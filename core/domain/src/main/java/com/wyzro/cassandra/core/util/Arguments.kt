@@ -132,6 +132,129 @@ object Arguments {
         return null
     }
 
+
+    fun validateNumericRanges(options: DownloadOptions): String? {
+        fun range(
+            label: String,
+            value: Long,
+            min: Long,
+            max: Long,
+            unit: String,
+        ): String? = if (value in min..max) {
+            null
+        } else {
+            "$label must be from $min to $max $unit."
+        }
+        return range(
+            "aria2c connections",
+            options.aria2cConnections.toLong(),
+            1,
+            16,
+            "connections",
+        ) ?: range(
+            "Concurrent fragments",
+            options.concurrentFragments.toLong(),
+            1,
+            16,
+            "fragments",
+        ) ?: range(
+            "Socket timeout",
+            options.socketTimeoutSeconds.toLong(),
+            1,
+            600,
+            "seconds",
+        ) ?: range("Retries", options.retries.toLong(), 0, 100, "retries")
+            ?: range(
+                "Fragment retries",
+                options.fragmentRetries.toLong(),
+                0,
+                100,
+                "retries",
+            )
+            ?: range(
+                "Extractor retries",
+                options.extractorRetries.toLong(),
+                0,
+                100,
+                "retries",
+            )
+            ?: range(
+                "File access retries",
+                options.fileAccessRetries.toLong(),
+                0,
+                100,
+                "retries",
+            )
+            ?: range(
+                "Sleep requests",
+                options.sleepRequestsSeconds.toLong(),
+                0,
+                3600,
+                "seconds",
+            )
+            ?: range(
+                "Sleep interval",
+                options.sleepIntervalSeconds.toLong(),
+                0,
+                3600,
+                "seconds",
+            )
+            ?: range(
+                "Max sleep interval",
+                options.maxSleepIntervalSeconds.toLong(),
+                0,
+                3600,
+                "seconds",
+            )
+            ?: range(
+                "Trim filename length",
+                options.trimFilenames.toLong(),
+                0,
+                255,
+                "characters",
+            )
+            ?: range(
+                "Max downloads",
+                options.maxDownloads.toLong(),
+                0,
+                10000,
+                "downloads",
+            )
+            ?: range(
+                "Skip after errors",
+                options.skipPlaylistAfterErrors.toLong(),
+                0,
+                1000,
+                "errors",
+            )
+            ?: range("Min views", options.minViews, 0, 1000000000, "views")
+            ?: range("Max views", options.maxViews, 0, 1000000000, "views")
+            ?: range("Age limit", options.ageLimit.toLong(), 0, 99, "years")
+            ?: range(
+                "Wait for video",
+                options.waitForVideoSeconds.toLong(),
+                0,
+                86400,
+                "seconds",
+            )
+            ?: if (
+                options.maxSleepIntervalSeconds > 0 &&
+                options.maxSleepIntervalSeconds < options.sleepIntervalSeconds
+            ) {
+                "Max sleep interval must be at least the sleep interval."
+            } else if (
+                options.maxViews > 0 && options.maxViews < options.minViews
+            ) {
+                "Max views must be at least min views."
+            } else {
+                null
+            }
+    }
+
+    /** Form validation: numeric ranges plus stored-option safety rules. */
+    fun validateFormOptions(options: DownloadOptions): String? =
+        validateNumericRanges(options) ?: validateOptions(options)
+
     fun validateCustomArgumentText(
         text: String,
         allowUrlPlaceholder: Boolean = false,

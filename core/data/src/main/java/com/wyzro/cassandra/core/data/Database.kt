@@ -646,8 +646,8 @@ interface DownloadTaskDao {
         AND :meteredBlocked = 0
         AND (wifiOnly = 0 OR :wifiAvailable = 1)
         AND (chargingOnly = 0 OR :charging = 1)
-        ORDER BY sortOrder ASC, createdAtMillis ASC
-        LIMIT :limit
+        ORDER BY sortOrder ASC, createdAtMillis ASC, id ASC
+        LIMIT :limit OFFSET :offset
         """,
     )
     suspend fun getRunnableQueued(
@@ -656,6 +656,7 @@ interface DownloadTaskDao {
         wifiAvailable: Boolean,
         charging: Boolean,
         meteredBlocked: Boolean,
+        offset: Int = 0,
     ): List<DownloadTaskEntity>
 
     @Query("SELECT COUNT(*) FROM download_tasks WHERE status = 'QUEUED'")
@@ -921,6 +922,31 @@ interface DownloadTaskDao {
     )
     suspend fun releaseDueScheduled(now: Long): Int
 
+    /**
+     * Releases tasks parked by a network failure ahead of their retry
+     * time when connectivity returns. Only SCHEDULED rows whose last
+     * error was a network error qualify — a user-paused task is PAUSED
+     * and is never touched — and at most [limit] oldest rows move.
+     */
+    @Query(
+        """
+        UPDATE download_tasks
+        SET status = 'QUEUED', scheduledAtMillis = 0, updatedAtMillis = :now
+        WHERE id IN (
+            SELECT id FROM download_tasks
+            WHERE status = 'SCHEDULED' AND errorKind = 'NETWORK'
+            AND scheduledAtMillis <= :horizonMillis
+            ORDER BY scheduledAtMillis ASC, sortOrder ASC
+            LIMIT :limit
+        )
+        """,
+    )
+    suspend fun releaseNetworkScheduled(
+        now: Long,
+        limit: Int,
+        horizonMillis: Long = Long.MAX_VALUE,
+    ): Int
+
     @Query(
         """
         UPDATE download_tasks
@@ -932,6 +958,64 @@ interface DownloadTaskDao {
 
     @Query("SELECT COALESCE(MAX(sortOrder), 0) FROM download_tasks")
     suspend fun maxSortOrder(): Long
+
+    /**
+     * Rows queue integrity repair may judge: everything unfinished,
+     * plus finished rows still holding an active identity. Callers
+     * page with [offset] until a short page, so rows past the first
+     * page are repaired in the same pass instead of starving behind
+     * healthy rows that sort earlier.
+     */
+    @Query(
+        "SELECT * FROM download_tasks WHERE " +
+            "status NOT IN ('COMPLETED', 'CANCELED', 'FAILED') " +
+            "OR activeKey IS NOT NULL " +
+            "ORDER BY sortOrder ASC, createdAtMillis ASC, id ASC " +
+            "LIMIT :limit OFFSET :offset",
+    )
+    suspend fun getQueueIntegrityCandidates(
+        limit: Int = 500,
+        offset: Int = 0,
+    ): List<DownloadTaskEntity>
+
+    /**
+     * Applies one integrity repair only while the row still holds
+     * the status and update stamp the repair was planned from, so a
+     * task that started, finished, or was edited in the meantime is
+     * never overwritten. The active identity trigger recomputes the
+     * key from the repaired status.
+     */
+    @Query(
+        """
+        UPDATE download_tasks
+        SET status = :status, phase = :phase, processId = :processId,
+            scheduledAtMillis = :scheduledAtMillis, sortOrder = :sortOrder,
+            progressPercent = :progressPercent,
+            downloadedBytes = :downloadedBytes, totalBytes = :totalBytes,
+            speedBytesPerSecond = :speedBytesPerSecond,
+            etaSeconds = :etaSeconds, attemptCount = :attemptCount,
+            updatedAtMillis = :now
+        WHERE id = :id AND status = :expectedStatus
+            AND updatedAtMillis = :expectedUpdatedAtMillis
+        """,
+    )
+    suspend fun repairTaskState(
+        id: String,
+        expectedStatus: String,
+        status: String,
+        phase: String,
+        processId: String,
+        scheduledAtMillis: Long,
+        sortOrder: Long,
+        progressPercent: Float,
+        downloadedBytes: Long,
+        totalBytes: Long,
+        speedBytesPerSecond: Long,
+        etaSeconds: Long,
+        attemptCount: Int,
+        now: Long,
+        expectedUpdatedAtMillis: Long,
+    ): Int
 }
 
 @Dao
@@ -971,6 +1055,13 @@ interface TaskLogDao {
 
     @Query("DELETE FROM task_logs")
     suspend fun clearAll()
+
+    /** Logs whose task row is gone; the cascade should prevent these. */
+    @Query(
+        "DELETE FROM task_logs WHERE taskId NOT IN " +
+            "(SELECT id FROM download_tasks)",
+    )
+    suspend fun deleteOrphanLogs(): Int
 }
 
 @Dao

@@ -60,6 +60,12 @@ import com.wyzro.cassandra.feature.options.AdvancedOptions
 import com.wyzro.cassandra.feature.options.DownloadOptionsEditor
 import com.wyzro.cassandra.feature.options.DownloadOptionsSaver
 import com.wyzro.cassandra.feature.options.advancedFields
+import com.wyzro.cassandra.feature.options.allConfigFields
+import com.wyzro.cassandra.feature.options.commonFields
+import com.wyzro.cassandra.feature.options.resetFields
+import com.wyzro.cassandra.feature.options.validateFullOptions
+import com.wyzro.cassandra.feature.options.modifiedFieldCount
+import com.wyzro.cassandra.ui.ConfigPopup
 import com.wyzro.cassandra.ui.AdaptivePage
 import com.wyzro.cassandra.ui.PageTopBar
 
@@ -172,6 +178,7 @@ fun SettingsScreen(
     var showAdvancedDefaults by showAdvancedDefaultsState
     val showDefaultOptionsState = rememberSaveable { mutableStateOf(false) }
     var showDefaultOptions by showDefaultOptionsState
+    var confirmResetAdvanced by rememberSaveable { mutableStateOf(false) }
     val templateEditorIdState = rememberSaveable { mutableStateOf<String?>(null) }
     var templateEditorId by templateEditorIdState
     val creatingTemplateState = rememberSaveable { mutableStateOf(false) }
@@ -276,7 +283,10 @@ fun SettingsScreen(
                             actions.updateSettings {
                                 it.copy(defaultOptions = defaultOptions)
                             }
-                            syncedOptions = defaultOptions
+                            // syncedOptions catches up from the
+                            // stored settings once the write lands;
+                            // claiming it now would hide a failed
+                            // save behind a clean baseline.
                             finishPendingExit()
                         }
                     },
@@ -315,91 +325,50 @@ fun SettingsScreen(
     val normalizedQuery = searchQuery.trim().lowercase()
 
     if (showDefaultOptions) {
-        Scaffold(
-            topBar = {
-                PageTopBar(
-                    title = stringResource(R.string.ui_default_download_options),
-                    subtitle = stringResource(R.string.cat_downloads),
-                    navigationIcon = {
-                        IconButton(onClick = { requestExitDefaultOptions() }) {
-                            Icon(
-                                Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = stringResource(R.string.ui_back),
-                            )
-                        }
-                    },
-                )
+        ConfigPopup(
+            title = stringResource(R.string.ui_default_download_options),
+            subtitle = stringResource(R.string.cat_downloads),
+            dirty = defaultOptions != syncedOptions,
+            modifiedCount = modifiedFieldCount(
+                commonFields,
+                DownloadOptions(),
+                defaultOptions,
+            ),
+            validationError = validateFullOptions(defaultOptions, syncedOptions),
+            saveLabel = stringResource(R.string.ui_save_defaults),
+            resetLabel = stringResource(R.string.ui_reset),
+            onReset = { defaultOptions = resetFields(commonFields, DownloadOptions(), defaultOptions) },
+            onCancel = {
+                defaultOptions = syncedOptions
+                showDefaultOptions = false
             },
-            bottomBar = {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .navigationBarsPadding()
-                        .imePadding()
-                        .padding(horizontal = 20.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    FilledTonalButton(
-                        onClick = { defaultOptions = DownloadOptions() },
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Text(stringResource(R.string.ui_reset))
-                    }
-                    Button(
-                        onClick = {
-                            val error = Arguments.validateOptions(defaultOptions)
-                            if (error != null) {
-                                actions.showMessage(error)
-                            } else {
-                                actions.updateSettings {
-                                    it.copy(defaultOptions = defaultOptions)
-                                }
-                                syncedOptions = defaultOptions
-                                actions.showMessage(
-                                    resources.getString(
-                                        R.string.ui_default_options_saved,
-                                    ),
-                                )
-                            }
-                        },
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Text(stringResource(R.string.ui_save_defaults))
-                    }
+            onSave = {
+                // No optimistic baseline or success message: the
+                // stored settings flow confirms the save, and a
+                // rejected write leaves the draft visibly dirty.
+                actions.updateSettings {
+                    it.copy(defaultOptions = defaultOptions)
                 }
+                showDefaultOptions = false
             },
-        ) { padding ->
-            AdaptivePage(modifier = Modifier.padding(padding)) { layout ->
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize().imePadding(),
-                    contentPadding = PaddingValues(
-                        horizontal = layout.pagePadding,
-                        vertical = 16.dp,
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    item {
-                        DownloadOptionsEditor(
-                            options = defaultOptions,
-                            onOptionsChange = { defaultOptions = it },
-                            cookieProfiles = cookieProfiles,
-                            templates = templates,
-                            showAdvanced = false,
-                            onApplyTemplate = { template ->
-                                val candidate = defaultOptions.applyTemplate(template)
-                                val error = Arguments.validateOptions(candidate)
-                                if (error != null) {
-                                    actions.showMessage(error)
-                                } else {
-                                    defaultOptions = candidate
-                                }
-                            },
-                        )
+        ) {
+            DownloadOptionsEditor(
+                options = defaultOptions,
+                onOptionsChange = { defaultOptions = it },
+                cookieProfiles = cookieProfiles,
+                templates = templates,
+                showAdvanced = false,
+                onApplyTemplate = { template ->
+                    val candidate = defaultOptions.applyTemplate(template)
+                    val error = Arguments.validateFormOptions(candidate)
+                    if (error != null) {
+                        actions.showMessage(error)
+                    } else {
+                        defaultOptions = candidate
                     }
-                }
-            }
+                },
+            )
         }
-        return
     }
 
     if (showAdvancedDefaults) {
@@ -422,61 +391,6 @@ fun SettingsScreen(
                     },
                 )
             },
-            bottomBar = {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .navigationBarsPadding()
-                        .imePadding()
-                        .padding(horizontal = 20.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    FilledTonalButton(
-                        onClick = {
-                            // Reset only advanced fields; common mode,
-                            // quality, and container choices stay.
-                            val stock = DownloadOptions()
-                            defaultOptions = defaultOptions.copy(
-                                filenameTemplate = stock.filenameTemplate,
-                                customArguments = stock.customArguments,
-                                formatSelector = stock.formatSelector,
-                            ).let { kept ->
-                                var reset = kept
-                                advancedFields.forEach { field ->
-                                    reset = field.reset(reset)
-                                }
-                                reset
-                            }
-                        },
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Text(stringResource(R.string.ui_reset))
-                    }
-                    Button(
-                        onClick = {
-                            val error = Arguments.validateOptions(
-                                defaultOptions,
-                            )
-                            if (error != null) {
-                                actions.showMessage(error)
-                            } else {
-                                actions.updateSettings {
-                                    it.copy(defaultOptions = defaultOptions)
-                                }
-                                syncedOptions = defaultOptions
-                                actions.showMessage(
-                                    resources.getString(
-                                        R.string.ui_default_options_saved,
-                                    ),
-                                )
-                            }
-                        },
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Text(stringResource(R.string.ui_save_defaults))
-                    }
-                }
-            },
         ) { padding ->
             AdaptivePage(modifier = Modifier.padding(padding)) { layout ->
                 LazyColumn(
@@ -498,13 +412,65 @@ fun SettingsScreen(
                         )
                     }
                     item {
+                        FilledTonalButton(
+                            onClick = { confirmResetAdvanced = true },
+                        ) {
+                            Text(stringResource(R.string.ui_reset))
+                        }
+                    }
+                    item {
                         AdvancedOptions(
                             options = defaultOptions,
-                            onOptionsChange = { defaultOptions = it },
+                            onOptionsChange = { saved ->
+                                defaultOptions = saved
+                                actions.updateSettings {
+                                    it.copy(defaultOptions = saved)
+                                }
+                            },
+                            onSaveOptions = { saved ->
+                                defaultOptions = saved
+                                actions.updateSettings {
+                                    it.copy(defaultOptions = saved)
+                                }
+                            },
                         )
                     }
                 }
             }
+        }
+        if (confirmResetAdvanced) {
+            AlertDialog(
+                onDismissRequest = { confirmResetAdvanced = false },
+                title = { Text(stringResource(R.string.config_reset_group)) },
+                text = { Text(stringResource(R.string.config_discard_body)) },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            val stock = DownloadOptions()
+                            var reset = defaultOptions.copy(
+                                filenameTemplate = stock.filenameTemplate,
+                                customArguments = stock.customArguments,
+                                formatSelector = stock.formatSelector,
+                            )
+                            advancedFields.forEach { field ->
+                                reset = field.reset(reset)
+                            }
+                            defaultOptions = reset
+                            actions.updateSettings {
+                                it.copy(defaultOptions = reset)
+                            }
+                            confirmResetAdvanced = false
+                        },
+                    ) {
+                        Text(stringResource(R.string.ui_reset))
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { confirmResetAdvanced = false }) {
+                        Text(stringResource(R.string.cancel))
+                    }
+                },
+            )
         }
         return
     }

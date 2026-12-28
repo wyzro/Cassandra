@@ -342,6 +342,33 @@
     <string name="ui_remux_to">Remux to</string>
     <string name="ui_requires_an_engine_build_with_curl_cffi_support">Needs an engine build with curl_cffi.</string>
     <string name="ui_reset">Reset</string>
+    <string name="config_default_value">Default: %1$s</string>
+    <string name="config_modified">Modified</string>
+    <string name="config_modified_count">%1$d modified</string>
+    <string name="config_reset_field">Reset</string>
+    <string name="config_reset_group">Reset group</string>
+    <string name="config_discard_title">Discard changes?</string>
+    <string name="config_discard_body">Changes in this form have not been saved.</string>
+    <string name="config_discard">Discard</string>
+    <string name="config_keep_editing">Keep editing</string>
+    <string name="config_value_empty">Empty</string>
+    <string name="config_value_hidden">Hidden</string>
+    <string name="config_value_on">On</string>
+    <string name="config_value_off">Off</string>
+    <string name="config_range">Range: %1$s</string>
+    <string name="config_unit_seconds">seconds</string>
+    <string name="config_unit_connections">connections</string>
+    <string name="config_unit_fragments">fragments</string>
+    <string name="config_unit_retries">retries</string>
+    <string name="config_unit_characters">characters</string>
+    <string name="config_unit_years">years</string>
+    <string name="config_unit_views">views</string>
+    <string name="config_unit_downloads">downloads</string>
+    <string name="config_unit_errors">errors</string>
+    <string name="config_zero_no_limit">0 = no limit</string>
+    <string name="config_name_required">Enter a name.</string>
+    <string name="config_url_invalid">Enter a supported URL.</string>
+    <string name="config_zero_off">0 = off</string>
     <string name="ui_restore_backup">Restore backup</string>
     <string name="ui_restrict_filenames_to_ascii">Restrict filenames to ASCII</string>
     <string name="ui_resume_download">Resume download</string>
@@ -615,6 +642,9 @@
     </plurals>
     <string name="msg_options_not_supported">These options aren\'t supported.</string>
     <string name="msg_could_not_queue">Couldn\'t queue the download securely.</string>
+    <string name="msg_preflight_invalid_url">This link cannot be downloaded. Check the address and try again.</string>
+    <string name="msg_preflight_destination">The download folder is unavailable. Choose it again in Settings.</string>
+    <string name="msg_preflight_storage">Not enough free storage for this download.</string>
     <string name="msg_could_not_save_settings">Couldn\'t save settings securely.</string>
     <string name="msg_could_not_save_cookie_profile">Couldn\'t save the cookie profile.</string>
     <string name="msg_could_not_import_cookies">Couldn\'t import cookies.</string>
@@ -680,6 +710,10 @@
     <string name="queue_blocked_wifi">Waiting for Wi-Fi</string>
     <string name="queue_blocked_metered">Waiting for unmetered network</string>
     <string name="queue_blocked_charging">Waiting for charging</string>
+    <string name="queue_blocked_low_battery">Waiting for battery</string>
+    <string name="queue_blocked_thermal">Waiting for device to cool down</string>
+    <string name="queue_blocked_storage">Waiting for free storage</string>
+    <string name="queue_blocked_destination">Download folder unavailable</string>
     <string name="settings_recovery_title">Settings could not be read</string>
     <string name="settings_recovery_body">Your previous settings were kept. Restore them, or discard the copy and keep the current settings.</string>
     <string name="settings_recovery_restore">Restore preserved settings</string>
@@ -1036,6 +1070,16 @@
     <string name="health_diagnostics_sub">Versions and counts with secrets removed</string>
     <string name="health_diagnostics_exported">Diagnostics exported.</string>
     <string name="health_diagnostics_failed">Diagnostics export failed.</string>
+    <string name="health_crash">Last crash</string>
+    <string name="health_crash_none">No crash recorded</string>
+    <string name="health_crash_found">Crashed %1$s (%2$s). Tap to repair and clear the report.</string>
+    <string name="health_self_test">Scheduled self-test</string>
+    <string name="health_self_test_pending">Runs while charging on Wi-Fi</string>
+    <string name="health_self_test_passed">Passed %1$s</string>
+    <string name="health_self_test_stale">Last run %1$s. It runs while charging on Wi-Fi.</string>
+    <string name="health_self_test_problem">Problems on %1$s: %2$s. Tap to repair.</string>
+    <string name="health_repair_crash_cleared">Crash report cleared.</string>
+    <string name="health_database">Database</string>
     <string name="settings_safe_mode">Safe mode</string>
     <string name="settings_safe_mode_sub">Ignore advanced defaults, custom arguments, aria2c, cookies, and PO tokens</string>
     <string name="preset_youtube_compatible_mp4">YouTube compatible MP4</string>

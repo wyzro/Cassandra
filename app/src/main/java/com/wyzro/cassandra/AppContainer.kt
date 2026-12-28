@@ -30,7 +30,10 @@ import com.wyzro.cassandra.core.storage.StoragePublisher
 import com.wyzro.cassandra.feature.CassandraViewModel
 import com.wyzro.cassandra.notification.NotificationHelper
 import com.wyzro.cassandra.service.DownloadService
+import com.wyzro.cassandra.stability.StabilityFiles
+import com.wyzro.cassandra.stability.StabilityRuntime
 import com.wyzro.cassandra.worker.WorkScheduler
+import java.io.File
 import kotlinx.serialization.json.Json
 
 /**
@@ -38,7 +41,12 @@ import kotlinx.serialization.json.Json
  * types are wired here; feature code receives only the repository and
  * gateway seams in [CassandraViewModel.Dependencies].
  */
-class AppContainer(context: Context) {
+class AppContainer(
+    context: Context,
+    val stabilityFiles: StabilityFiles = StabilityFiles(
+        File(context.applicationContext.filesDir, "stability"),
+    ),
+) {
     private val appContext = context.applicationContext
 
     val secretVault: SecretVault = SecretVault.keystore()
@@ -87,6 +95,21 @@ class AppContainer(context: Context) {
         wakeupCanceler = { WorkScheduler.cancelScheduledDownload(appContext) },
     )
 
+    val stabilityRuntime = StabilityRuntime(
+        context = appContext,
+        files = stabilityFiles,
+        database = database,
+        downloadManager = downloadManager,
+        engine = engine,
+    )
+
+    private val backupManager = BackupManager(
+        settings = SettingsRepositoryAdapter(settingsStore),
+        templates = TemplateRepositoryAdapter(database, json, secretVault),
+        observedSources = ObservedSourceRepositoryAdapter(database, json),
+        json = json,
+    )
+
     val viewModelDependencies = CassandraViewModel.Dependencies(
         settings = SettingsRepositoryAdapter(settingsStore),
         tasks = TaskRepositoryAdapter(appContext, database, storagePublisher, json),
@@ -95,15 +118,11 @@ class AppContainer(context: Context) {
         observedSources = ObservedSourceRepositoryAdapter(database, json),
         engine = EngineGatewayAdapter(engine),
         downloads = DownloadGatewayAdapter(downloadManager),
-        backupManager = BackupManager(
-            settings = SettingsRepositoryAdapter(settingsStore),
-            templates = TemplateRepositoryAdapter(database, json, secretVault),
-            observedSources = ObservedSourceRepositoryAdapter(database, json),
-            json = json,
-        ),
+        backupManager = backupManager,
         backupFiles = AndroidBackupFileStore(appContext),
         temporaryFiles = AndroidTemporaryFileCleaner(appContext),
-        appUpdates = AppUpdateGatewayAdapter(appContext),
+        appUpdates = AppUpdateGatewayAdapter(appContext, backupManager),
         platform = AndroidPlatformActions(appContext),
+        stability = stabilityFiles,
     )
 }

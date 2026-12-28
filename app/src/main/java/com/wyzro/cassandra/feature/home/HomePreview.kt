@@ -260,6 +260,7 @@ internal fun PreviewContent(
             metadata = effectiveMetadata,
             options = options,
             onOptionsChange = { options = it },
+            defaultOptions = defaultOptions,
             onBack = { onPageChange(DownloadFlowPage.PREVIEW) },
             onClose = onDismiss,
             downloadButton = downloadButton,
@@ -278,7 +279,7 @@ internal fun PreviewContent(
             templates = templates,
             onApplyTemplate = { template ->
                 val candidate = options.applyTemplate(template)
-                val error = Arguments.validateOptions(candidate)
+                val error = Arguments.validateFormOptions(candidate)
                 if (error != null) {
                     onMessage(error)
                 } else {

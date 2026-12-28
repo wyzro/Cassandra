@@ -32,7 +32,14 @@ fun DownloadOptionsEditor(
     onApplyTemplate: (TemplateUi) -> Unit = {},
     showModeAndPreset: Boolean = true,
     showAdvanced: Boolean = true,
+    defaultOptions: DownloadOptions = DownloadOptions(),
+    inlineAdvancedCategory: Boolean = false,
 ) {
+    DownloadOptionsDefaultScope(
+        defaults = defaultOptions,
+        current = options,
+        onCurrentChange = onOptionsChange,
+    ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         CommonOptions(
             options = options,
@@ -40,6 +47,7 @@ fun DownloadOptionsEditor(
             metadata = metadata,
             showModeAndPreset = showModeAndPreset,
             showEstimate = true,
+            defaultOptions = defaultOptions,
         )
         AccountAndTemplates(
             options = options,
@@ -47,13 +55,17 @@ fun DownloadOptionsEditor(
             cookieProfiles = cookieProfiles,
             templates = templates,
             onApplyTemplate = onApplyTemplate,
+            defaultOptions = defaultOptions,
         )
         if (showAdvanced) {
             AdvancedOptions(
                 options = options,
                 onOptionsChange = onOptionsChange,
+                defaultOptions = defaultOptions,
+                inlineCategory = inlineAdvancedCategory,
             )
         }
+    }
     }
 }
 

@@ -312,6 +312,10 @@ object AppUpdater {
                 part.copyTo(target, overwrite = true)
                 part.delete()
             }
+            // Record the verified digest next to the APK so the
+            // installer path can re-verify the exact file it hands
+            // over, even if the staged file changed in between.
+            UpdateLogic.checksumSidecar(target).writeText(expectedSha256 + "\n")
             session.ensureActive()
             onProgress(1f)
             return target
@@ -597,6 +601,21 @@ object AppUpdater {
 
     fun installIntent(context: Context, apk: File): Intent {
         require(apk.isFile) { "Update APK is missing." }
+        val sidecarVerdict = UpdateLogic.verifyChecksumSidecar(apk)
+        val appLastUpdate = runCatching {
+            context.packageManager
+                .getPackageInfo(context.packageName, 0)
+                .lastUpdateTime
+        }.getOrDefault(0L)
+        if (sidecarVerdict == false ||
+            (sidecarVerdict == null &&
+                UpdateLogic.sidecarRequired(apk.lastModified(), appLastUpdate))
+        ) {
+            throw UpdateException(
+                UpdateErrorKind.CHECKSUM,
+                "Update checksum mismatch. Download the update again.",
+            )
+        }
         verifyInstallable(context, apk)
         val uri = FileProvider.getUriForFile(
             context,

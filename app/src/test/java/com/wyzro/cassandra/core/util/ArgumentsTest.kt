@@ -312,9 +312,17 @@ class ArgumentsTest {
             DownloadOptions(filenameTemplate = "..\\%(title)s.%(ext)s"),
             DownloadOptions(poToken = "token;player_client=android"),
             DownloadOptions(poToken = "token with spaces"),
+            DownloadOptions(aria2cConnections = 0),
+            DownloadOptions(aria2cConnections = 17),
+            DownloadOptions(concurrentFragments = 0),
+            DownloadOptions(socketTimeoutSeconds = 0),
+            DownloadOptions(retries = 101),
+            DownloadOptions(sleepIntervalSeconds = 10, maxSleepIntervalSeconds = 5),
+            DownloadOptions(minViews = 100, maxViews = 50),
+            DownloadOptions(ageLimit = 100),
         )
         rejected.forEach { options ->
-            assertNotNull("Expected rejection: $options", Arguments.validateOptions(options))
+            assertNotNull("Expected rejection: $options", Arguments.validateFormOptions(options))
         }
     }
 

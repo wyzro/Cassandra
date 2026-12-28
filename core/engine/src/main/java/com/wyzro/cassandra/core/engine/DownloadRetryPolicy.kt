@@ -3,7 +3,9 @@ package com.wyzro.cassandra.core.engine
 import com.wyzro.cassandra.core.model.ClassifiedError
 import com.wyzro.cassandra.core.model.DownloadSpec
 import com.wyzro.cassandra.core.model.ErrorKind
+import com.wyzro.cassandra.core.model.DownloadMode
 import com.wyzro.cassandra.core.model.MediaMetadata
+import com.wyzro.cassandra.core.model.QualityPreset
 import kotlin.math.pow
 
 /**
@@ -176,4 +178,210 @@ object ResumeIntegrity {
             Action.KEEP
         }
     }
+}
+
+/**
+ * Bounded provider fallback for one download: at most [MAX_STAGES]
+ * alternate attempts, each strictly after the previous one, never a
+ * loop. Stage 1 switches the YouTube player client when extraction
+ * was rejected; stage 2 drops a preset format selector that the site
+ * no longer offers for a single-file selector inside the same preset
+ * quality cap and container. Used stages are recorded on the stored
+ * spec (names only) so the bound holds per task across restarts and
+ * automatic retries; the variant options themselves are never
+ * persisted over the user's stored specification, and it never
+ * rewrites user-supplied extractor
+ * arguments (which may carry secrets) — the client stage only runs
+ * when that field is empty. No fallback runs once media bytes have
+ * arrived, because partial files belong to the original format.
+ */
+object ProviderFallbackPolicy {
+    const val MAX_STAGES = 2
+
+    enum class Stage { CLIENT, FORMAT }
+
+    data class Fallback(val stage: Stage, val spec: DownloadSpec)
+
+    private val clientKinds = setOf(
+        ErrorKind.EXTRACTOR,
+        ErrorKind.FORBIDDEN,
+        ErrorKind.BOT_CHECK,
+        ErrorKind.PO_TOKEN_REQUIRED,
+        ErrorKind.FORMAT_UNAVAILABLE,
+    )
+
+    /**
+     * The next fallback after [usedStages] already ran for this task,
+     * or null when the chain is exhausted or does not apply. Each stage
+     * runs at most once and stages are considered in order; a skipped
+     * stage does not consume the budget, so a non-YouTube format
+     * failure still gets the format stage.
+     */
+    fun next(
+        spec: DownloadSpec,
+        classified: ClassifiedError,
+        usedStages: Set<Stage>,
+        mediaBytesSeen: Boolean,
+        stopRequested: Boolean,
+    ): Fallback? {
+        if (stopRequested || mediaBytesSeen || usedStages.size >= MAX_STAGES) {
+            return null
+        }
+        if (Stage.CLIENT !in usedStages) {
+            clientFallback(spec, classified)?.let { return it }
+        }
+        if (Stage.FORMAT !in usedStages) {
+            return formatFallback(spec, classified)
+        }
+        return null
+    }
+
+    private fun clientFallback(
+        spec: DownloadSpec,
+        classified: ClassifiedError,
+    ): Fallback? {
+        if (classified.kind !in clientKinds) return null
+        if (spec.options.extractorArguments.isNotBlank()) return null
+        if (!isYouTube(spec)) return null
+        return Fallback(Stage.CLIENT, applyStage(spec, Stage.CLIENT))
+    }
+
+    private fun formatFallback(
+        spec: DownloadSpec,
+        classified: ClassifiedError,
+    ): Fallback? {
+        if (classified.kind != ErrorKind.FORMAT_UNAVAILABLE) return null
+        // An explicit user selector is never replaced; only a preset
+        // selector the site stopped offering falls back.
+        if (spec.options.formatSelector.isNotBlank()) return null
+        val selector = fallbackSelector(spec) ?: return null
+        if (CommandBuilder.formatSelector(spec.options) == selector) return null
+        return Fallback(Stage.FORMAT, applyStage(spec, Stage.FORMAT))
+    }
+
+    /**
+     * Re-applies an already-used [stage] to a refreshed spec, so a
+     * fresh-format retry keeps the fallback variant in sync with the
+     * new media identity instead of running the stale variant.
+     */
+    fun applyStage(spec: DownloadSpec, stage: Stage): DownloadSpec =
+        when (stage) {
+            Stage.CLIENT -> if (spec.options.extractorArguments.isBlank()) {
+                spec.copy(
+                    options = spec.options.copy(
+                        extractorArguments =
+                            "youtube:player_client=default,android",
+                    ),
+                )
+            } else {
+                spec
+            }
+            Stage.FORMAT -> fallbackSelector(
+                spec.copy(options = spec.options.copy(formatSelector = "")),
+            )?.let { selector ->
+                spec.copy(
+                    options = spec.options.copy(formatSelector = selector),
+                )
+            } ?: spec
+        }
+
+    /** Stages recorded on a stored spec, unknown names ignored. */
+    fun recordedStages(spec: DownloadSpec): Set<Stage> =
+        spec.fallbackStages.mapNotNull { name ->
+            Stage.entries.firstOrNull { it.name == name }
+        }.toSet()
+
+    /**
+     * Single-file selector that preserves the preset quality cap and
+     * the chosen container: a P360 download must never fall back to
+     * an uncapped best, and an MP4 merge target prefers MP4 streams.
+     * The preset selector usually needs separate video+audio streams
+     * to merge; when the site offers none, one combined file inside
+     * the same cap is the honest fallback.
+     */
+    internal fun fallbackSelector(spec: DownloadSpec): String? {
+        val options = spec.options
+        return when (options.mode) {
+            DownloadMode.AUDIO -> {
+                val target = options.audioFormat.trim().lowercase()
+                if (target.isBlank() || target == "best" ||
+                    !target.all { it.isLetterOrDigit() }
+                ) {
+                    "b"
+                } else {
+                    "b[ext=$target]/ba/b"
+                }
+            }
+            DownloadMode.VIDEO -> {
+                val container = options.mergeOutputFormat.trim().lowercase()
+                    .takeIf { it.isNotBlank() && it.all(Char::isLetterOrDigit) }
+                val heightCap = when (options.preset) {
+                    QualityPreset.P2160 -> 2160
+                    QualityPreset.P1440 -> 1440
+                    QualityPreset.P1080 -> 1080
+                    QualityPreset.P720 -> 720
+                    QualityPreset.P480, QualityPreset.DATA_SAVER -> 480
+                    QualityPreset.P360 -> 360
+                    QualityPreset.BEST, QualityPreset.COMPATIBILITY,
+                    QualityPreset.CUSTOM_FORMAT,
+                    -> null
+                }
+                val cap = heightCap?.let { "[height<=$it]" }.orEmpty()
+                if (options.preset == QualityPreset.COMPATIBILITY) {
+                    "b[ext=mp4]/b"
+                } else if (container != null) {
+                    "b$cap[ext=$container]/b$cap/bv*$cap+ba/b$cap"
+                } else {
+                    "b$cap/bv*$cap+ba/b$cap"
+                }
+            }
+            else -> null
+        }
+    }
+
+    private fun isYouTube(spec: DownloadSpec): Boolean {
+        if (spec.extractor.startsWith("youtube", ignoreCase = true)) return true
+        val host = runCatching { java.net.URI(spec.url).host }
+            .getOrNull()?.lowercase().orEmpty()
+        return host == "youtu.be" || host.endsWith(".youtube.com") ||
+            host == "youtube.com" || host.endsWith(".youtube-nocookie.com")
+    }
+}
+
+/**
+ * Connectivity-regain resume rules. Only tasks the queue itself parked
+ * for a network failure (SCHEDULED with a network error) are released
+ * early; a task the user paused is never resumed by a network change.
+ * Releases are debounced and capped per event so a flapping network
+ * cannot churn the queue; execution stays bounded by the configured
+ * download concurrency either way.
+ */
+object NetworkResumePolicy {
+    const val MAX_RELEASE_PER_EVENT = 50
+    const val MIN_RELEASE_INTERVAL_MILLIS = 5_000L
+
+    /**
+     * Only auto-retry parks are released early. Their delay is at
+     * most the network backoff cap, so a schedule further out than
+     * this horizon is a manual schedule and is never pulled in.
+     */
+    const val MAX_EARLY_RELEASE_HORIZON_MILLIS = 30L * 60 * 1000
+
+    fun shouldRelease(
+        hasInternet: Boolean,
+        validated: Boolean,
+        lastReleaseAtMillis: Long,
+        nowMillis: Long,
+    ): Boolean =
+        // INTERNET alone can be a captive portal or a network still
+        // coming up; only a validated network proves reachability.
+        hasInternet && validated &&
+            nowMillis - lastReleaseAtMillis >= MIN_RELEASE_INTERVAL_MILLIS
+
+    /** Milliseconds until a debounced release may run, 0 when due. */
+    fun debounceDelayMillis(
+        lastReleaseAtMillis: Long,
+        nowMillis: Long,
+    ): Long = (MIN_RELEASE_INTERVAL_MILLIS -
+        (nowMillis - lastReleaseAtMillis)).coerceAtLeast(0)
 }

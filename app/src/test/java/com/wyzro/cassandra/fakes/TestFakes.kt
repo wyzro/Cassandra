@@ -578,6 +578,15 @@ class FakeBlockingEngineGateway : BlockingEngineGateway {
         processId: String,
         onProgress: (Float, Long, String) -> Unit,
     ): GatewayResponse {
+        if ("--version" in arguments) {
+            // Post-update canary: report the installed version
+            // without blocking or counting as a download execution.
+            return GatewayResponse(
+                exitCode = 0,
+                output = currentVersion,
+                elapsedMillis = 1,
+            )
+        }
         if ("--dump-single-json" in arguments) {
             probeFailure?.let { throw it }
             return GatewayResponse(

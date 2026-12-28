@@ -52,6 +52,9 @@ import com.wyzro.cassandra.core.model.MediaFormat
 import com.wyzro.cassandra.core.model.SubtitleTrack
 import com.wyzro.cassandra.core.model.TemplateUi
 import com.wyzro.cassandra.ui.AdaptivePage
+import com.wyzro.cassandra.ui.ConfigFieldMeta
+import com.wyzro.cassandra.ui.LocalInConfigPopup
+import com.wyzro.cassandra.ui.ConfigPopup
 import com.wyzro.cassandra.ui.DropdownField
 import com.wyzro.cassandra.ui.PageTopBar
 import com.wyzro.cassandra.ui.SectionTitle
@@ -64,8 +67,14 @@ internal fun AccountAndTemplates(
     cookieProfiles: List<CookieProfileUi>,
     templates: List<TemplateUi>,
     onApplyTemplate: (TemplateUi) -> Unit,
+    defaultOptions: DownloadOptions = DownloadOptions(),
 ) {
     if (cookieProfiles.isEmpty() && templates.isEmpty()) return
+    DownloadOptionsDefaultScope(
+        defaults = defaultOptions,
+        current = options,
+        onCurrentChange = onOptionsChange,
+    ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (cookieProfiles.isNotEmpty()) {
             val selectedProfile = cookieProfiles.firstOrNull { it.id == options.cookieProfileId }
@@ -110,6 +119,7 @@ internal fun AccountAndTemplates(
                 }
             }
         }
+    }
     }
 }
 
@@ -157,8 +167,14 @@ internal fun SubtitleLanguagePicker(
     tracks: List<SubtitleTrack>,
     options: DownloadOptions,
     onOptionsChange: (DownloadOptions) -> Unit,
+    defaultOptions: DownloadOptions = DownloadOptions(),
+    inlinePicker: Boolean = false,
 ) {
     var pageOpen by remember { mutableStateOf(false) }
+    // Inside a config popup the list expands inline: a second
+    // nested popup would fight the outer sheet's scroll, discard
+    // guard, and save/cancel semantics.
+    val effectiveInline = inlinePicker || LocalInConfigPopup.current
     val selectedLanguages = selectedSubtitleLanguages(options)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SectionTitle(stringResource(R.string.subtitles))
@@ -228,12 +244,41 @@ internal fun SubtitleLanguagePicker(
                 }
             }
         }
+        val languageField = allConfigFields.first {
+            it.labelRes == R.string.ui_subtitle_languages
+        }
+        ConfigFieldMeta(
+            label = stringResource(R.string.ui_subtitle_languages),
+            explicit = com.wyzro.cassandra.ui.ConfigFieldDefault(
+                text = formatConfigDefault(languageField, defaultOptions),
+                modified = options.subtitleLanguages !=
+                    defaultOptions.subtitleLanguages,
+                onReset = {
+                    onOptionsChange(
+                        options.copy(
+                            subtitleLanguages =
+                                defaultOptions.subtitleLanguages,
+                        ),
+                    )
+                },
+            ),
+        )
     }
-    if (pageOpen) {
+    if (pageOpen && effectiveInline) {
+        SubtitleLanguageList(
+            tracks = tracks,
+            options = options,
+            onOptionsChange = onOptionsChange,
+        )
+        TextButton(onClick = { pageOpen = false }) {
+            Text(stringResource(R.string.done))
+        }
+    } else if (pageOpen) {
         SubtitleLanguagePage(
             tracks = tracks,
             options = options,
             onOptionsChange = onOptionsChange,
+            defaultOptions = defaultOptions,
             onDismiss = { pageOpen = false },
         )
     }
@@ -245,6 +290,41 @@ internal fun SubtitleLanguagePage(
     options: DownloadOptions,
     onOptionsChange: (DownloadOptions) -> Unit,
     onDismiss: () -> Unit,
+    defaultOptions: DownloadOptions = DownloadOptions(),
+) {
+    var draft by remember(options) { mutableStateOf(options) }
+    val fields = allConfigFields.filter {
+        it.labelRes in setOf(
+            R.string.download_subtitles,
+            R.string.ui_download_automatic_captions,
+            R.string.ui_subtitle_languages,
+        )
+    }
+    ConfigPopup(
+        title = stringResource(R.string.subtitles),
+        subtitle = stringResource(R.string.customize_title),
+        dirty = draft != options,
+        modifiedCount = modifiedFieldCount(fields, defaultOptions, draft),
+        onReset = { draft = resetFields(fields, defaultOptions, draft) },
+        onCancel = onDismiss,
+        onSave = {
+            onOptionsChange(draft)
+            onDismiss()
+        },
+    ) {
+        SubtitleLanguageList(
+            tracks = tracks,
+            options = draft,
+            onOptionsChange = { draft = it },
+        )
+    }
+}
+
+@Composable
+private fun SubtitleLanguageList(
+    tracks: List<SubtitleTrack>,
+    options: DownloadOptions,
+    onOptionsChange: (DownloadOptions) -> Unit,
 ) {
     var query by remember { mutableStateOf("") }
     val selectedLanguages = selectedSubtitleLanguages(options)
@@ -265,103 +345,55 @@ internal fun SubtitleLanguagePage(
             track.language.contains(query, ignoreCase = true) ||
             track.name.contains(query, ignoreCase = true)
     }
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        Scaffold(
-            containerColor = MaterialTheme.colorScheme.background,
-            topBar = {
-                PageTopBar(
-                    title = stringResource(R.string.subtitles),
-                    subtitle = stringResource(R.string.customize_title),
-                    navigationIcon = {
-                        IconButton(onClick = onDismiss) {
-                            Icon(
-                                Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = stringResource(R.string.ui_back),
-                            )
-                        }
-                    },
-                )
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        StockSearchField(
+            value = query,
+            onValueChange = { query = it },
+            placeholder = stringResource(R.string.search_languages),
+            leadingIcon = {
+                Icon(Icons.Filled.Search, contentDescription = null)
             },
-            bottomBar = {
-                Surface(color = MaterialTheme.colorScheme.background) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .navigationBarsPadding()
-                            .imePadding()
-                            .padding(horizontal = 20.dp, vertical = 12.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        TextButton(
-                            onClick = onDismiss,
-                            modifier = Modifier.widthIn(max = 680.dp).fillMaxWidth(),
-                        ) {
-                            Text(stringResource(R.string.done))
-                        }
-                    }
-                }
-            },
-        ) { padding ->
-            AdaptivePage(modifier = Modifier.padding(padding)) { layout ->
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .imePadding()
-                    .padding(horizontal = layout.pagePadding, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        if (filtered.isEmpty()) {
+            Text(
+                stringResource(R.string.no_languages_found),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            LazyColumn(
+                modifier = Modifier.heightIn(max = 420.dp),
             ) {
-                StockSearchField(
-                    value = query,
-                    onValueChange = { query = it },
-                    placeholder = stringResource(R.string.search_languages),
-                    leadingIcon = {
-                        Icon(Icons.Filled.Search, contentDescription = null)
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                if (filtered.isEmpty()) {
-                    Text(
-                        stringResource(R.string.no_languages_found),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                } else {
-                    LazyColumn(modifier = Modifier.weight(1f)) {
-                        items(filtered, key = { "${it.language}-${it.automatic}" }) { track ->
-                            val selected = track.language in selectedLanguages
-                            ListItem(
-                                headlineContent = {
-                                    Text(track.name.ifBlank { track.language })
-                                },
-                                supportingContent = {
-                                    Text(
-                                        if (track.automatic) {
-                                            stringResource(
-                                                R.string.subtitle_auto,
-                                                track.language,
-                                            )
-                                        } else {
-                                            track.language
-                                        },
+                items(filtered, key = { "${it.language}-${it.automatic}" }) { track ->
+                    val selected = track.language in selectedLanguages
+                    ListItem(
+                        headlineContent = {
+                            Text(track.name.ifBlank { track.language })
+                        },
+                        supportingContent = {
+                            Text(
+                                if (track.automatic) {
+                                    stringResource(
+                                        R.string.subtitle_auto,
+                                        track.language,
                                     )
-                                },
-                                leadingContent = {
-                                    Checkbox(
-                                        checked = selected,
-                                        onCheckedChange = null,
-                                    )
-                                },
-                                modifier = Modifier.clickable {
-                                    toggleSubtitleLanguage(track, options, onOptionsChange)
+                                } else {
+                                    track.language
                                 },
                             )
-                        }
-                    }
+                        },
+                        leadingContent = {
+                            Checkbox(
+                                checked = selected,
+                                onCheckedChange = null,
+                            )
+                        },
+                        modifier = Modifier.clickable {
+                            toggleSubtitleLanguage(track, options, onOptionsChange)
+                        },
+                    )
                 }
-            }
             }
         }
     }

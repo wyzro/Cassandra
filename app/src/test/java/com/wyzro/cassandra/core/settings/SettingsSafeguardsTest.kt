@@ -87,4 +87,38 @@ class SettingsSafeguardsTest {
         dataStore.edit { it[key] = """{"searchHistory":[$entries]}""" }
         assertEquals(12, store.current().searchHistory.size)
     }
+
+    @Test
+    fun outOfRangeUpdateIsRejectedAndNothingIsWritten() = runTest {
+        val dataStore = PreferenceDataStoreFactory.create(
+            produceFile = { File(tempFolder.root, "guarded.preferences_pb") },
+        )
+        val store = SettingsStore(dataStore, json)
+        store.update { it.copy(maxConcurrentDownloads = 3) }
+        var rejected = false
+        try {
+            store.update { it.copy(maxConcurrentDownloads = 99) }
+        } catch (_: IllegalArgumentException) {
+            rejected = true
+        }
+        assertTrue(rejected)
+        assertEquals(3, store.current().maxConcurrentDownloads)
+    }
+
+    @Test
+    fun storedOutOfRangeValueDoesNotTrapUnrelatedUpdates() = runTest {
+        val dataStore = PreferenceDataStoreFactory.create(
+            produceFile = { File(tempFolder.root, "legacy-range.preferences_pb") },
+        )
+        val store = SettingsStore(dataStore, json)
+        val key = stringPreferencesKey("app_settings_json")
+        dataStore.edit { it[key] = """{"maxConcurrentDownloads":99}""" }
+        // The stored value is preserved and unrelated edits still save.
+        store.update { it.copy(safeMode = true) }
+        assertEquals(99, store.current().maxConcurrentDownloads)
+        assertTrue(store.current().safeMode)
+        // Fixing the value saves; another invalid value does not.
+        store.update { it.copy(maxConcurrentDownloads = 2) }
+        assertEquals(2, store.current().maxConcurrentDownloads)
+    }
 }

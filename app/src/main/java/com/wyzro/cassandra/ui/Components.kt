@@ -49,7 +49,6 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -181,7 +180,7 @@ fun FloatingActionSurface(
 }
 
 /** Widest a trailing value may get, so it never squeezes the row title. */
-private val RowValueMaxWidth = 168.dp
+private val RowValueMaxWidth = 144.dp
 
 /** Leading inset shared by every row in a group: text starts after the icon column. */
 private val RowTextStart = 80.dp
@@ -201,8 +200,7 @@ private fun RowValueText(text: String, enabled: Boolean = true) {
         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(
             alpha = if (enabled) 1f else DISABLED_ALPHA,
         ),
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
+        textAlign = TextAlign.End,
         modifier = Modifier.widthIn(max = RowValueMaxWidth),
     )
 }
@@ -241,8 +239,6 @@ fun SettingListRow(
             Text(
                 title,
                 style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, lineHeight = 24.sp),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
             )
         },
         supportingContent = if (subtitle.isBlank() && stackedValue.isBlank()) {
@@ -258,16 +254,12 @@ fun SettingListRow(
                             color = MaterialTheme.colorScheme.primary.copy(
                                 alpha = if (enabled) 1f else DISABLED_ALPHA,
                             ),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                     if (subtitle.isNotBlank()) {
                         Text(
                             subtitle,
                             style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, lineHeight = 22.sp),
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
@@ -305,7 +297,7 @@ fun SettingRow(
 ) {
     // With an enlarged system font the trailing value would squeeze the
     // title into a column too narrow for its words, so it moves under it.
-    val stackValue = value.isNotBlank() && LocalDensity.current.fontScale >= 1.3f
+    val stackValue = value.isNotBlank() && LocalDensity.current.fontScale >= 1.15f
     SettingListRow(
         title = title,
         subtitle = subtitle,
@@ -413,7 +405,7 @@ fun <T> SettingDropdown(
     }
     val currentLabel = valueLabel ?: optionLabel(value)
     // An enlarged system font moves the value under the title, as in [SettingRow].
-    val stackValue = LocalDensity.current.fontScale >= 1.3f
+    val stackValue = LocalDensity.current.fontScale >= 1.15f
     Box {
         SettingListRow(
             title = title,
@@ -434,8 +426,7 @@ fun <T> SettingDropdown(
                         text = currentLabel,
                         style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, lineHeight = 22.sp),
                         color = valueColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.End,
                         modifier = Modifier.widthIn(max = RowValueMaxWidth),
                     )
                 }
@@ -493,7 +484,7 @@ fun SettingSlider(
     subtitle: String = "",
     enabled: Boolean = true,
 ) {
-    val stackValue = LocalDensity.current.fontScale >= 1.3f
+    val stackValue = LocalDensity.current.fontScale >= 1.15f
     Column {
         // The header is laid out by hand instead of as a list row: a list
         // row adds 16dp below its text, which pushes the track too far down.
@@ -516,8 +507,6 @@ fun SettingSlider(
                 color = MaterialTheme.colorScheme.onSurface.copy(
                     alpha = if (enabled) 1f else DISABLED_ALPHA,
                 ),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
             if (!stackValue) {
@@ -592,7 +581,6 @@ private fun StackedValue(text: String, enabled: Boolean, modifier: Modifier = Mo
         color = MaterialTheme.colorScheme.primary.copy(
             alpha = if (enabled) 1f else DISABLED_ALPHA,
         ),
-        maxLines = 1,
         modifier = modifier,
     )
 }
@@ -719,7 +707,7 @@ fun EmptyState(
         if (primaryActionLabel != null && onPrimaryAction != null) {
             Spacer(Modifier.height(24.dp))
             Button(onClick = onPrimaryAction) {
-                Text(primaryActionLabel, maxLines = 1)
+                Text(primaryActionLabel, textAlign = TextAlign.Center)
             }
         }
         if (secondaryActionLabel != null && onSecondaryAction != null) {
@@ -727,7 +715,7 @@ fun EmptyState(
             FilledTonalButton(
                 onClick = onSecondaryAction,
                 ) {
-                Text(secondaryActionLabel, maxLines = 1)
+                Text(secondaryActionLabel, textAlign = TextAlign.Center)
             }
         }
     }

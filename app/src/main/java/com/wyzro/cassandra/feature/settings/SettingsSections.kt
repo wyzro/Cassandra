@@ -284,13 +284,11 @@ internal fun StorageStat(label: String, value: String, modifier: Modifier = Modi
             value,
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
         )
         Text(
             label,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 2,
         )
     }
 }
