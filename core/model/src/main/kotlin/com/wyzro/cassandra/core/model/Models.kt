@@ -141,6 +141,12 @@ data class DownloadSpec(
     val incognito: Boolean = false,
     /** Preview size estimate at enqueue time; 0 when unknown. */
     val estimatedBytes: Long = 0,
+    /**
+     * Provider-fallback stages already used for this task (stage
+     * names only). Persisted so the fallback bound holds across
+     * restarts and automatic retries; a manual resume clears it.
+     */
+    val fallbackStages: List<String> = emptyList(),
 )
 
 /**
@@ -273,6 +279,10 @@ enum class QueueBlockReason {
     METERED_NETWORK,
     WAITING_FOR_CHARGING,
     SCHEDULED,
+    LOW_BATTERY,
+    THERMAL,
+    INSUFFICIENT_STORAGE,
+    DESTINATION_UNAVAILABLE,
 }
 
 @Serializable

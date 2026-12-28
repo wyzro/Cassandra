@@ -62,6 +62,8 @@ import com.wyzro.cassandra.core.util.Arguments
 import com.wyzro.cassandra.core.util.DownloadSections
 import com.wyzro.cassandra.core.util.Urls
 import com.wyzro.cassandra.ui.AdaptivePage
+import com.wyzro.cassandra.ui.ConfigFieldDefault
+import com.wyzro.cassandra.ui.ConfigPopup
 import com.wyzro.cassandra.ui.DropdownField
 import com.wyzro.cassandra.ui.FeatureDocsSummary
 import com.wyzro.cassandra.ui.FeatureInfo
@@ -144,6 +146,9 @@ internal fun CustomizePage(
     downloadButton: @Composable () -> Unit,
 ) {
     var openChip by rememberSaveable { mutableStateOf<String?>(null) }
+    var chipDraft by rememberSaveable(stateSaver = DownloadOptionsSaver) {
+        mutableStateOf(options)
+    }
     com.wyzro.cassandra.ui.PredictiveBack(enabled = openChip == null) { onBack() }
     val context = LocalContext.current
     val folderLauncher = rememberLauncherForActivityResult(
@@ -227,6 +232,16 @@ internal fun CustomizePage(
                                 ),
                             )
                         },
+                        fieldDefault = ConfigFieldDefault(
+                            text = metadata.title,
+                            modified = titleText != metadata.title,
+                            onReset = {
+                                titleText = metadata.title
+                                onOptionsChange(
+                                    options.copy(metadataTitle = ""),
+                                )
+                            },
+                        ),
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         var creatorText by rememberSaveable(metadata.id) {
@@ -254,6 +269,20 @@ internal fun CustomizePage(
                                 )
                             },
                             modifier = Modifier.weight(1f),
+                            fieldDefault = ConfigFieldDefault(
+                                text = metadata.uploader
+                                    .ifBlank { metadata.channel },
+                                modified = creatorText != metadata.uploader
+                                    .ifBlank { metadata.channel },
+                                onReset = {
+                                    val source = metadata.uploader
+                                        .ifBlank { metadata.channel }
+                                    creatorText = source
+                                    onOptionsChange(
+                                        options.copy(metadataArtist = ""),
+                                    )
+                                },
+                            ),
                         )
                         ContainerField(
                             options = options,
@@ -286,6 +315,24 @@ internal fun CustomizePage(
                             )
                         },
                         supportingText = stringResource(R.string.filename_hint),
+                        fieldDefault = ConfigFieldDefault(
+                            text = literalFilename(
+                                defaultOptions.filenameTemplate,
+                            ) ?: defaultOptions.filenameTemplate,
+                            modified = options.filenameTemplate !=
+                                defaultOptions.filenameTemplate,
+                            onReset = {
+                                filenameText = literalFilename(
+                                    defaultOptions.filenameTemplate,
+                                ) ?: metadata.title
+                                onOptionsChange(
+                                    options.copy(
+                                        filenameTemplate =
+                                            defaultOptions.filenameTemplate,
+                                    ),
+                                )
+                            },
+                        ),
                     )
                 } else {
                     ContainerField(
@@ -346,7 +393,7 @@ internal fun CustomizePage(
                             options.writeThumbnail,
                             options.convertThumbnails.isNotBlank(),
                         ).count { it },
-                        onClick = { openChip = CustomizeChip.THUMBNAIL.name },
+                        onClick = { chipDraft = options; openChip = CustomizeChip.THUMBNAIL.name },
                     )
                     CustomizeMenuRow(
                         label = stringResource(R.string.chip_chapters),
@@ -356,7 +403,7 @@ internal fun CustomizePage(
                             options.splitChapters,
                             options.removeChapters.isNotBlank(),
                         ).count { it },
-                        onClick = { openChip = CustomizeChip.CHAPTERS.name },
+                        onClick = { chipDraft = options; openChip = CustomizeChip.CHAPTERS.name },
                     )
                     CustomizeMenuRow(
                         label = stringResource(R.string.chip_subtitles),
@@ -369,7 +416,7 @@ internal fun CustomizePage(
                             options.convertSubtitles.isNotBlank(),
                             options.burnSubtitles,
                         ).count { it },
-                        onClick = { openChip = CustomizeChip.SUBTITLES.name },
+                        onClick = { chipDraft = options; openChip = CustomizeChip.SUBTITLES.name },
                     )
                     CustomizeMenuRow(
                         label = stringResource(R.string.ui_sponsorblock),
@@ -378,7 +425,7 @@ internal fun CustomizePage(
                             options.sponsorBlockMode != SponsorBlockMode.OFF,
                             options.sponsorBlockApi.isNotBlank(),
                         ).count { it },
-                        onClick = { openChip = CustomizeChip.SPONSORBLOCK.name },
+                        onClick = { chipDraft = options; openChip = CustomizeChip.SPONSORBLOCK.name },
                     )
                     CustomizeMenuRow(
                         label = stringResource(R.string.chip_trim),
@@ -388,7 +435,7 @@ internal fun CustomizePage(
                             options.cropAspect != CropAspect.OFF,
                             options.forceKeyframesAtCuts,
                         ).count { it },
-                        onClick = { openChip = CustomizeChip.TRIM.name },
+                        onClick = { chipDraft = options; openChip = CustomizeChip.TRIM.name },
                     )
                     CustomizeMenuRow(
                         label = stringResource(R.string.ui_filename_template),
@@ -401,7 +448,7 @@ internal fun CustomizePage(
                         } else {
                             0
                         },
-                        onClick = { openChip = CustomizeChip.TEMPLATE.name },
+                        onClick = { chipDraft = options; openChip = CustomizeChip.TEMPLATE.name },
                     )
                 }
 
@@ -409,6 +456,7 @@ internal fun CustomizePage(
                     AudioMetadataFields(
                         options = options,
                         onOptionsChange = onOptionsChange,
+                        defaultOptions = defaultOptions,
                     )
                 }
 
@@ -418,6 +466,7 @@ internal fun CustomizePage(
                     cookieProfiles = cookieProfiles,
                     templates = templates,
                     onApplyTemplate = onApplyTemplate,
+                    defaultOptions = defaultOptions,
                 )
 
                 if (whenContent != null) {
@@ -464,7 +513,13 @@ internal fun CustomizePage(
         CustomizeChip.THUMBNAIL.name -> CustomizeConfigPage(
             title = stringResource(R.string.chip_thumbnail),
             onDismiss = { openChip = null },
-        ) {
+            options = chipDraft,
+            initialOptions = options,
+            defaultOptions = defaultOptions,
+            fieldLabelRes = listOf(R.string.ui_embed_thumbnail, R.string.ui_save_thumbnail_file, R.string.adv_convert_thumbnails),
+            onDraftChange = { chipDraft = it },
+            onSave = { saved -> onOptionsChange(saved); openChip = null },
+        ) { val options = chipDraft; val onOptionsChange: (DownloadOptions) -> Unit = { chipDraft = it }
             SwitchOption(
                 title = stringResource(R.string.ui_embed_thumbnail),
                 checked = options.embedThumbnail,
@@ -493,7 +548,13 @@ internal fun CustomizePage(
         CustomizeChip.CHAPTERS.name -> CustomizeConfigPage(
             title = stringResource(R.string.chip_chapters),
             onDismiss = { openChip = null },
-        ) {
+            options = chipDraft,
+            initialOptions = options,
+            defaultOptions = defaultOptions,
+            fieldLabelRes = listOf(R.string.ui_embed_chapters, R.string.ui_split_by_chapters, R.string.ui_remove_chapters),
+            onDraftChange = { chipDraft = it },
+            onSave = { saved -> onOptionsChange(saved); openChip = null },
+        ) { val options = chipDraft; val onOptionsChange: (DownloadOptions) -> Unit = { chipDraft = it }
             FeatureDocsSummary(
                 FeatureInfo(
                     title = stringResource(R.string.info_chapters_title),
@@ -526,7 +587,13 @@ internal fun CustomizePage(
         CustomizeChip.SUBTITLES.name -> CustomizeConfigPage(
             title = stringResource(R.string.chip_subtitles),
             onDismiss = { openChip = null },
-        ) {
+            options = chipDraft,
+            initialOptions = options,
+            defaultOptions = defaultOptions,
+            fieldLabelRes = listOf(R.string.download_subtitles, R.string.ui_download_automatic_captions, R.string.ui_embed_subtitles, R.string.ui_subtitle_languages, R.string.ui_subtitle_format, R.string.ui_convert_subtitles, R.string.edit_burn_subtitles),
+            onDraftChange = { chipDraft = it },
+            onSave = { saved -> onOptionsChange(saved); openChip = null },
+        ) { val options = chipDraft; val onOptionsChange: (DownloadOptions) -> Unit = { chipDraft = it }
             FeatureDocsSummary(
                 FeatureInfo(
                     title = stringResource(R.string.info_subtitles_title),
@@ -538,6 +605,8 @@ internal fun CustomizePage(
                     tracks = metadata.subtitles,
                     options = options,
                     onOptionsChange = onOptionsChange,
+                    defaultOptions = defaultOptions,
+                    inlinePicker = true,
                 )
             }
             SwitchOption(
@@ -598,7 +667,13 @@ internal fun CustomizePage(
         CustomizeChip.SPONSORBLOCK.name -> CustomizeConfigPage(
             title = stringResource(R.string.ui_sponsorblock),
             onDismiss = { openChip = null },
-        ) {
+            options = chipDraft,
+            initialOptions = options,
+            defaultOptions = defaultOptions,
+            fieldLabelRes = listOf(R.string.ui_sponsorblock, R.string.ui_sponsorblock_categories, R.string.ui_sponsorblock_api, R.string.adv_sponsorblock_chapter_title, R.string.edit_preview_segments),
+            onDraftChange = { chipDraft = it },
+            onSave = { saved -> onOptionsChange(saved); openChip = null },
+        ) { val options = chipDraft; val onOptionsChange: (DownloadOptions) -> Unit = { chipDraft = it }
             FeatureDocsSummary(
                 FeatureInfo(
                     title = stringResource(R.string.info_sponsorblock_title),
@@ -656,7 +731,13 @@ internal fun CustomizePage(
         CustomizeChip.TRIM.name -> CustomizeConfigPage(
             title = stringResource(R.string.chip_trim),
             onDismiss = { openChip = null },
-        ) {
+            options = chipDraft,
+            initialOptions = options,
+            defaultOptions = defaultOptions,
+            fieldLabelRes = listOf(R.string.edit_trim_ranges, R.string.edit_crop, R.string.ui_force_keyframes_at_cuts),
+            onDraftChange = { chipDraft = it },
+            onSave = { saved -> onOptionsChange(saved); openChip = null },
+        ) { val options = chipDraft; val onOptionsChange: (DownloadOptions) -> Unit = { chipDraft = it }
             val trimError = DownloadSections.validationError(
                 options.downloadSections,
             )
@@ -702,7 +783,13 @@ internal fun CustomizePage(
         CustomizeChip.TEMPLATE.name -> CustomizeConfigPage(
             title = stringResource(R.string.ui_filename_template),
             onDismiss = { openChip = null },
-        ) {
+            options = chipDraft,
+            initialOptions = options,
+            defaultOptions = defaultOptions,
+            fieldLabelRes = listOf(R.string.ui_filename_template),
+            onDraftChange = { chipDraft = it },
+            onSave = { saved -> onOptionsChange(saved); openChip = null },
+        ) { val options = chipDraft; val onOptionsChange: (DownloadOptions) -> Unit = { chipDraft = it }
             val templateError = Arguments.validateFilenameTemplate(
                 options.filenameTemplate,
             )
@@ -754,6 +841,15 @@ private fun ContainerField(
             optionLabel = { it.uppercase() },
             onValueChange = { onOptionsChange(options.copy(audioFormat = it)) },
             modifier = modifier,
+            fieldDefault = ConfigFieldDefault(
+                text = defaultOptions.audioFormat.uppercase(),
+                modified = options.audioFormat != defaultOptions.audioFormat,
+                onReset = {
+                    onOptionsChange(
+                        options.copy(audioFormat = defaultOptions.audioFormat),
+                    )
+                },
+            ),
         )
         DownloadMode.SUBTITLES -> DropdownField(
             label = stringResource(R.string.ui_subtitle_format),
@@ -764,6 +860,18 @@ private fun ContainerField(
                 onOptionsChange(options.copy(subtitleFormat = it))
             },
             modifier = modifier,
+            fieldDefault = ConfigFieldDefault(
+                text = defaultOptions.subtitleFormat,
+                modified = options.subtitleFormat !=
+                    defaultOptions.subtitleFormat,
+                onReset = {
+                    onOptionsChange(
+                        options.copy(
+                            subtitleFormat = defaultOptions.subtitleFormat,
+                        ),
+                    )
+                },
+            ),
         )
         else -> {
             val defaultLabel = stringResource(R.string.container_default)
@@ -790,6 +898,19 @@ private fun ContainerField(
                     )
                 },
                 modifier = modifier,
+                fieldDefault = ConfigFieldDefault(
+                    text = defaultOptions.mergeOutputFormat.uppercase(),
+                    modified = options.mergeOutputFormat !=
+                        defaultOptions.mergeOutputFormat,
+                    onReset = {
+                        onOptionsChange(
+                            options.copy(
+                                mergeOutputFormat =
+                                    defaultOptions.mergeOutputFormat,
+                            ),
+                        )
+                    },
+                ),
             )
         }
     }
@@ -799,6 +920,7 @@ private fun ContainerField(
 private fun AudioMetadataFields(
     options: DownloadOptions,
     onOptionsChange: (DownloadOptions) -> Unit,
+    defaultOptions: DownloadOptions,
 ) {
     val lyricsLabels = mapOf(
         LyricsMode.OFF to stringResource(R.string.music_lyrics_off),
@@ -806,6 +928,11 @@ private fun AudioMetadataFields(
         LyricsMode.SIDECAR to stringResource(R.string.music_lyrics_sidecar),
         LyricsMode.BOTH to stringResource(R.string.music_lyrics_both),
     )
+    DownloadOptionsDefaultScope(
+        defaults = defaultOptions,
+        current = options,
+        onCurrentChange = onOptionsChange,
+    ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SectionTitle(stringResource(R.string.music_section))
         DropdownField(
@@ -839,6 +966,7 @@ private fun AudioMetadataFields(
             isError = coverInvalid,
         )
     }
+    }
 }
 
 @Composable
@@ -860,57 +988,31 @@ private fun CustomizeMenuRow(
 private fun CustomizeConfigPage(
     title: String,
     onDismiss: () -> Unit,
+    options: DownloadOptions,
+    initialOptions: DownloadOptions,
+    defaultOptions: DownloadOptions,
+    fieldLabelRes: List<Int>,
+    onDraftChange: (DownloadOptions) -> Unit,
+    onSave: (DownloadOptions) -> Unit,
     content: @Composable () -> Unit,
 ) {
-    com.wyzro.cassandra.ui.PredictiveBack { onDismiss() }
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            PageTopBar(
-                title = title,
-                subtitle = stringResource(R.string.customize_title),
-                navigationIcon = {
-                    IconButton(onClick = onDismiss) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.ui_back),
-                        )
-                    }
-                },
-            )
-        },
-        bottomBar = {
-            Surface(color = MaterialTheme.colorScheme.background) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .navigationBarsPadding()
-                        .imePadding()
-                        .padding(horizontal = 20.dp, vertical = 12.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    TextButton(
-                        onClick = onDismiss,
-                        modifier = Modifier.widthIn(max = 680.dp).fillMaxWidth(),
-                    ) {
-                        Text(stringResource(R.string.done))
-                    }
-                }
-            }
-        },
-    ) { padding ->
-        AdaptivePage(modifier = Modifier.padding(padding)) { layout ->
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .imePadding()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = layout.pagePadding, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                content()
-                Spacer(Modifier.height(8.dp))
-            }
+    val fields = allConfigFields.filter { it.labelRes in fieldLabelRes }
+    ConfigPopup(
+        title = title,
+        subtitle = stringResource(R.string.customize_title),
+        dirty = options != initialOptions,
+        modifiedCount = modifiedFieldCount(fields, defaultOptions, options),
+        validationError = validateFullOptions(options, initialOptions),
+        onReset = { onDraftChange(resetFields(fields, defaultOptions, options)) },
+        onCancel = onDismiss,
+        onSave = { onSave(options) },
+    ) {
+        DownloadOptionsDefaultScope(
+            defaults = defaultOptions,
+            current = options,
+            onCurrentChange = onDraftChange,
+        ) {
+            content()
         }
     }
 }

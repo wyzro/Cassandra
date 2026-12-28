@@ -231,6 +231,61 @@ class WorkSchedulerTest {
     }
 
     @Test
+    fun schedulePeriodicEnqueuesWatchdogAndChargingWifiSelfTest() {
+        WorkScheduler.schedulePeriodic(context)
+        WorkScheduler.schedulePeriodic(context)
+
+        val watchdog = activeWork("cassandra_watchdog")
+        assertEquals(1, watchdog.size)
+        assertTrue(watchdog.single().constraints.requiresBatteryNotLow())
+
+        val selfTest = activeWork("cassandra_self_test")
+        assertEquals(1, selfTest.size)
+        assertEquals(
+            NetworkType.UNMETERED,
+            selfTest.single().constraints.requiredNetworkType,
+        )
+        assertTrue(selfTest.single().constraints.requiresCharging())
+    }
+
+    @Test
+    fun watchdogRequeuesInterruptedAndSelfTestRecordsResult() = runTest {
+        val app = context as CassandraApplication
+        val database = app.container.database
+        val now = System.currentTimeMillis()
+        database.downloadTasks().insert(
+            DownloadTaskEntity(
+                id = "watchdog-interrupted",
+                url = "https://example.com/watchdog-interrupted",
+                title = "watchdog-interrupted",
+                specJson = "{}",
+                specHash = "watchdog-interrupted",
+                status = "INTERRUPTED",
+                phase = "QUEUED",
+                createdAtMillis = now,
+                updatedAtMillis = now,
+            ),
+        )
+
+        val watchdog = TestListenableWorkerBuilder<WatchdogWorker>(context).build()
+        assertEquals(ListenableWorker.Result.success(), watchdog.doWork())
+        assertEquals(
+            "QUEUED",
+            database.downloadTasks().getById("watchdog-interrupted")?.status,
+        )
+
+        val selfTest = TestListenableWorkerBuilder<SelfTestWorker>(context).build()
+        assertEquals(ListenableWorker.Result.success(), selfTest.doWork())
+        val record = app.container.stabilityFiles.latestSelfTest()
+        assertNotNull(record)
+        assertTrue(record!!.checks.isNotEmpty())
+        assertTrue(record.atMillis > 0)
+
+        // Keep the shared test database clean for other worker tests.
+        database.downloadTasks().deleteById("watchdog-interrupted")
+    }
+
+    @Test
     fun downloadServiceStopsItselfWhenQueueIsEmpty() {
         val controller = Robolectric.buildService(DownloadService::class.java)
         val service = controller.create().get()

@@ -342,6 +342,33 @@
     <string name="ui_remux_to">Remux ke</string>
     <string name="ui_requires_an_engine_build_with_curl_cffi_support">Butuh build engine dengan curl_cffi.</string>
     <string name="ui_reset">Atur ulang</string>
+    <string name="config_default_value">Bawaan: %1$s</string>
+    <string name="config_modified">Diubah</string>
+    <string name="config_modified_count">%1$d diubah</string>
+    <string name="config_reset_field">Atur ulang</string>
+    <string name="config_reset_group">Atur ulang grup</string>
+    <string name="config_discard_title">Buang perubahan?</string>
+    <string name="config_discard_body">Perubahan pada form ini belum disimpan.</string>
+    <string name="config_discard">Buang</string>
+    <string name="config_keep_editing">Lanjut edit</string>
+    <string name="config_value_empty">Kosong</string>
+    <string name="config_value_hidden">Disembunyikan</string>
+    <string name="config_value_on">Aktif</string>
+    <string name="config_value_off">Nonaktif</string>
+    <string name="config_range">Rentang: %1$s</string>
+    <string name="config_unit_seconds">detik</string>
+    <string name="config_unit_connections">koneksi</string>
+    <string name="config_unit_fragments">fragmen</string>
+    <string name="config_unit_retries">percobaan ulang</string>
+    <string name="config_unit_characters">karakter</string>
+    <string name="config_unit_years">tahun</string>
+    <string name="config_unit_views">penayangan</string>
+    <string name="config_unit_downloads">unduhan</string>
+    <string name="config_unit_errors">error</string>
+    <string name="config_zero_no_limit">0 = tanpa batas</string>
+    <string name="config_name_required">Isi nama.</string>
+    <string name="config_url_invalid">Isi URL yang didukung.</string>
+    <string name="config_zero_off">0 = nonaktif</string>
     <string name="ui_restore_backup">Pulihkan cadangan</string>
     <string name="ui_restrict_filenames_to_ascii">Batasi nama file ke ASCII</string>
     <string name="ui_resume_download">Lanjutkan unduhan</string>
@@ -615,6 +642,9 @@
     </plurals>
     <string name="msg_options_not_supported">Opsi ini tidak didukung.</string>
     <string name="msg_could_not_queue">Gagal mengantrekan unduhan dengan aman.</string>
+    <string name="msg_preflight_invalid_url">Tautan ini tidak bisa diunduh. Periksa alamatnya lalu coba lagi.</string>
+    <string name="msg_preflight_destination">Folder unduhan tidak tersedia. Pilih lagi di Pengaturan.</string>
+    <string name="msg_preflight_storage">Ruang penyimpanan bebas tidak cukup untuk unduhan ini.</string>
     <string name="msg_could_not_save_settings">Gagal menyimpan pengaturan dengan aman.</string>
     <string name="msg_could_not_save_cookie_profile">Gagal menyimpan profil Cookies.</string>
     <string name="msg_could_not_import_cookies">Gagal mengimpor Cookies.</string>
@@ -680,6 +710,10 @@
     <string name="queue_blocked_wifi">Menunggu Wi-Fi</string>
     <string name="queue_blocked_metered">Menunggu jaringan non-metered</string>
     <string name="queue_blocked_charging">Menunggu pengisian daya</string>
+    <string name="queue_blocked_low_battery">Menunggu baterai</string>
+    <string name="queue_blocked_thermal">Menunggu perangkat dingin</string>
+    <string name="queue_blocked_storage">Menunggu ruang penyimpanan bebas</string>
+    <string name="queue_blocked_destination">Folder unduhan tidak tersedia</string>
     <string name="settings_recovery_title">Pengaturan tidak dapat dibaca</string>
     <string name="settings_recovery_body">Pengaturan sebelumnya masih tersimpan. Pulihkan, atau buang salinannya dan pakai pengaturan saat ini.</string>
     <string name="settings_recovery_restore">Pulihkan pengaturan tersimpan</string>
@@ -1036,6 +1070,16 @@
     <string name="health_diagnostics_sub">Versi dan jumlah dengan rahasia dihapus</string>
     <string name="health_diagnostics_exported">Diagnostik diekspor.</string>
     <string name="health_diagnostics_failed">Ekspor diagnostik gagal.</string>
+    <string name="health_crash">Crash terakhir</string>
+    <string name="health_crash_none">Tidak ada crash tercatat</string>
+    <string name="health_crash_found">Crash pada %1$s (%2$s). Ketuk untuk memperbaiki dan menghapus laporan.</string>
+    <string name="health_self_test">Tes mandiri terjadwal</string>
+    <string name="health_self_test_pending">Berjalan saat mengisi daya lewat Wi-Fi</string>
+    <string name="health_self_test_passed">Lulus %1$s</string>
+    <string name="health_self_test_stale">Terakhir berjalan %1$s. Berjalan saat mengisi daya lewat Wi-Fi.</string>
+    <string name="health_self_test_problem">Masalah pada %1$s: %2$s. Ketuk untuk memperbaiki.</string>
+    <string name="health_repair_crash_cleared">Laporan crash dihapus.</string>
+    <string name="health_database">Basis data</string>
     <string name="settings_safe_mode">Mode aman</string>
     <string name="settings_safe_mode_sub">Abaikan default lanjutan, argumen kustom, aria2c, cookie, dan token PO</string>
     <string name="preset_youtube_compatible_mp4">MP4 kompatibel YouTube</string>

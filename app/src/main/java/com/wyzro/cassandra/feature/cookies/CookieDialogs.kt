@@ -72,6 +72,9 @@ import com.wyzro.cassandra.core.model.CookieProfileUi
 import com.wyzro.cassandra.core.util.Formatting
 import com.wyzro.cassandra.core.util.Urls
 import com.wyzro.cassandra.ui.AdaptivePage
+import com.wyzro.cassandra.ui.ConfigFieldDefault
+import com.wyzro.cassandra.ui.ConfigFieldMeta
+import com.wyzro.cassandra.ui.ConfigPopup
 import com.wyzro.cassandra.ui.OptionTextField
 import com.wyzro.cassandra.ui.PageTopBar
 import com.wyzro.cassandra.ui.StockSearchField
@@ -340,23 +343,56 @@ internal fun LoginSetupPage(
         siteKey.isNotBlank() &&
         Urls.host(normalizedUrl).isNotBlank()
 
+    fun resetDraft() {
+        label = initialLabel
+        url = initialUrl
+        captureMode = "snapshot"
+        isDefault = true
+    }
     CookieConfigPage(
         title = stringResource(R.string.ui_sign_in_to_capture_cookies),
-        onDismiss = onDismiss,
+        onDismiss = {
+            resetDraft()
+            onDismiss()
+        },
         actionLabel = stringResource(R.string.ui_open_login),
         actionEnabled = valid,
+        dirty = label != initialLabel || url != initialUrl ||
+            captureMode != "snapshot" || !isDefault,
+        modifiedCount = listOf(
+            label != initialLabel,
+            url != initialUrl,
+            captureMode != "snapshot",
+            !isDefault,
+        ).count { it },
+        validationError = when {
+            label.isBlank() -> stringResource(R.string.config_name_required)
+            !valid -> stringResource(R.string.config_url_invalid)
+            else -> null
+        },
+        onReset = { resetDraft() },
         onAction = {
-            onStart(label.trim(), normalizedUrl, siteKey, captureMode, isDefault)
+            val savedLabel = label.trim()
+            val savedMode = captureMode
+            val savedDefault = isDefault
+            resetDraft()
+            onStart(savedLabel, normalizedUrl, siteKey, savedMode, savedDefault)
         },
     ) {
             Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 OptionTextField(
                     label = stringResource(R.string.ui_profile_name),
                     value = label,
                     onValueChange = { label = it },
+                    fieldDefault = ConfigFieldDefault(
+                        text = initialLabel.ifBlank {
+                            stringResource(R.string.config_value_empty)
+                        },
+                        modified = label != initialLabel,
+                        onReset = { label = initialLabel },
+                    ),
                 )
                 OptionTextField(
                     label = stringResource(R.string.ui_login_url),
@@ -364,6 +400,14 @@ internal fun LoginSetupPage(
                     onValueChange = { url = it },
                     supportingText = stringResource(R.string.ui_check_the_domain_before_entering_credentials),
                     keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri,
+                    isError = url.isNotBlank() && !valid,
+                    fieldDefault = ConfigFieldDefault(
+                        text = initialUrl.ifBlank {
+                            stringResource(R.string.config_value_empty)
+                        },
+                        modified = url != initialUrl,
+                        onReset = { url = initialUrl },
+                    ),
                 )
                 Text(
                     stringResource(R.string.ui_capture_mode),
@@ -451,15 +495,48 @@ internal fun ImportCookiesPage(
     }
     var isDefault by remember { mutableStateOf(true) }
 
+    val initialLabel = preview.domains.firstOrNull().orEmpty()
+    val initialDomainFilter = preview.domains.firstOrNull()
+        ?.let { Urls.registrableDomain("https://$it") }.orEmpty()
+    val domainValid = domainFilter.isBlank() ||
+        domainFilter.trim().matches(
+            Regex("[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)+"),
+        )
+    fun resetDraft() {
+        label = initialLabel
+        domainFilter = initialDomainFilter
+        isDefault = true
+    }
     CookieConfigPage(
         title = stringResource(R.string.ui_import_cookie_profile),
-        onDismiss = onDismiss,
+        onDismiss = {
+            resetDraft()
+            onDismiss()
+        },
         actionLabel = stringResource(R.string.ui_import),
-        actionEnabled = label.isNotBlank(),
-        onAction = { onImport(label.trim(), domainFilter.trim(), isDefault) },
+        actionEnabled = label.isNotBlank() && domainValid,
+        dirty = label != initialLabel ||
+            domainFilter != initialDomainFilter || !isDefault,
+        modifiedCount = listOf(
+            label != initialLabel,
+            domainFilter != initialDomainFilter,
+            !isDefault,
+        ).count { it },
+        validationError = when {
+            label.isBlank() -> stringResource(R.string.config_name_required)
+            !domainValid -> stringResource(R.string.config_url_invalid)
+            else -> null
+        },
+        onReset = { resetDraft() },
+        onAction = {
+            val savedLabel = label.trim()
+            val savedFilter = domainFilter.trim()
+            val savedDefault = isDefault
+            resetDraft()
+            onImport(savedLabel, savedFilter, savedDefault)
+        },
     ) {
             Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(
@@ -482,12 +559,27 @@ internal fun ImportCookiesPage(
                     label = stringResource(R.string.ui_profile_name),
                     value = label,
                     onValueChange = { label = it },
+                    fieldDefault = ConfigFieldDefault(
+                        text = initialLabel.ifBlank {
+                            stringResource(R.string.config_value_empty)
+                        },
+                        modified = label != initialLabel,
+                        onReset = { label = initialLabel },
+                    ),
                 )
                 OptionTextField(
                     label = stringResource(R.string.ui_only_import_domain),
                     value = domainFilter,
                     onValueChange = { domainFilter = it },
                     supportingText = stringResource(R.string.ui_leave_blank_to_import_every_domain_in_the_file),
+                    isError = !domainValid,
+                    fieldDefault = ConfigFieldDefault(
+                        text = initialDomainFilter.ifBlank {
+                            stringResource(R.string.config_value_empty)
+                        },
+                        modified = domainFilter != initialDomainFilter,
+                        onReset = { domainFilter = initialDomainFilter },
+                    ),
                 )
                 ListItem(
                     headlineContent = {
@@ -512,8 +604,28 @@ private fun CookieConfigPage(
     actionLabel: String? = null,
     actionEnabled: Boolean = true,
     onAction: (() -> Unit)? = null,
+    dirty: Boolean = false,
+    modifiedCount: Int = 0,
+    validationError: String? = null,
+    onReset: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
+    if (actionLabel != null && onAction != null) {
+        ConfigPopup(
+            title = title,
+            subtitle = stringResource(R.string.nav_cookies),
+            dirty = dirty,
+            modifiedCount = modifiedCount,
+            validationError = validationError,
+            saveEnabled = actionEnabled,
+            saveLabel = actionLabel,
+            onReset = onReset,
+            onCancel = onDismiss,
+            onSave = onAction,
+            content = content,
+        )
+        return
+    }
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),

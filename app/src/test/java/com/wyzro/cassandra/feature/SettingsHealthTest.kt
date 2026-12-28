@@ -1,5 +1,7 @@
 package com.wyzro.cassandra.feature
 
+import com.wyzro.cassandra.core.domain.SelfTestInputs
+import com.wyzro.cassandra.core.domain.SelfTestLogic
 import com.wyzro.cassandra.core.model.CookieProfileUi
 import com.wyzro.cassandra.core.model.DownloadPhase
 import com.wyzro.cassandra.core.model.EngineState
@@ -60,6 +62,18 @@ class SettingsHealthTest {
         queueTasks = queueTasks,
         runningCount = runningCount,
         nowMillis = now,
+        selfTest = SelfTestLogic.evaluate(
+            SelfTestInputs(
+                engineVersion = "2026.01.01",
+                ffmpegAvailable = true,
+                aria2cAvailable = true,
+                databaseReadable = true,
+                storageWritable = true,
+                stuckCount = 0,
+                crashPresent = false,
+            ),
+            now,
+        ),
     )
 
     @Test

@@ -14,6 +14,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.wyzro.cassandra.core.model.LoadCaps
 import com.wyzro.cassandra.core.model.SecretProtection
 import com.wyzro.cassandra.core.model.shouldSnapshotBeforeMigration
+import com.wyzro.cassandra.core.util.guardedSettingsUpdate
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
@@ -111,12 +112,22 @@ class SettingsStore(
         }
     }
 
+    /**
+     * Stores an update after configuration validation: a newly
+     * introduced out-of-range or unsafe value is rejected and
+     * nothing is written, while a value already stored out of range
+     * may be carried over unchanged by an unrelated edit.
+     */
     suspend fun update(transform: (AppSettings) -> AppSettings) {
         dataStore.edit { preferences ->
             val decoded = decodePreferences(preferences)
+            val guarded = guardedSettingsUpdate(
+                decoded.settings,
+                transform(decoded.settings),
+            )
             preserveCorrupt(preferences, decoded)
             preservePreMigrationSnapshot(preferences)
-            preferences[settingsKey] = encodeEnvelope(transform(decoded.settings))
+            preferences[settingsKey] = encodeEnvelope(guarded)
         }
     }
 
@@ -143,9 +154,11 @@ class SettingsStore(
 
     suspend fun replace(settings: AppSettings) {
         dataStore.edit { preferences ->
-            preserveCorrupt(preferences, decodePreferences(preferences))
+            val decoded = decodePreferences(preferences)
+            val guarded = guardedSettingsUpdate(decoded.settings, settings)
+            preserveCorrupt(preferences, decoded)
             preservePreMigrationSnapshot(preferences)
-            preferences[settingsKey] = encodeEnvelope(settings)
+            preferences[settingsKey] = encodeEnvelope(guarded)
         }
     }
 

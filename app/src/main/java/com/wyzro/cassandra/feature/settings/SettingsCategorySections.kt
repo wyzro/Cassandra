@@ -76,6 +76,8 @@ import com.wyzro.cassandra.core.util.Formatting
 import com.wyzro.cassandra.feature.applyTemplate
 import com.wyzro.cassandra.feature.options.DownloadOptionsEditor
 import com.wyzro.cassandra.ui.BackgroundActivity
+import com.wyzro.cassandra.ui.ConfigFieldDefault
+import com.wyzro.cassandra.ui.ConfigPopup
 import com.wyzro.cassandra.ui.FeatureDocsSummary
 import com.wyzro.cassandra.ui.FeatureInfo
 import com.wyzro.cassandra.ui.OptionTextField
@@ -1066,30 +1068,7 @@ internal fun PotProviderSettings(
     engine: EngineSettings,
     actions: SettingsActions,
 ) {
-    var baseUrlText by rememberSaveable { mutableStateOf(engine.potProviderBaseUrl) }
-    var baseUrlDirty by rememberSaveable { mutableStateOf(false) }
-    var lastSyncedUrl by rememberSaveable {
-        mutableStateOf(engine.potProviderBaseUrl)
-    }
-    var pingState by rememberSaveable { mutableStateOf("idle") }
-    // Follow external changes (initial load, backup import) unless the
-    // user is mid-edit; local edits persist after a short pause.
-    LaunchedEffect(engine.potProviderBaseUrl) {
-        if (engine.potProviderBaseUrl != lastSyncedUrl && !baseUrlDirty) {
-            baseUrlText = engine.potProviderBaseUrl
-            lastSyncedUrl = engine.potProviderBaseUrl
-        }
-    }
-    LaunchedEffect(baseUrlText) {
-        if (!baseUrlDirty) return@LaunchedEffect
-        delay(500)
-        val value = baseUrlText.trim()
-        lastSyncedUrl = value
-        baseUrlDirty = false
-        actions.updateSettings { it.copy(potProviderBaseUrl = value) }
-    }
-    val normalizedUrl = actions.normalizePotProviderUrl(baseUrlText)
-    val urlInvalid = baseUrlText.isNotBlank() && normalizedUrl == null
+    var showPopup by rememberSaveable { mutableStateOf(false) }
     FeatureDocsSummary(
         FeatureInfo(
             title = stringResource(R.string.info_po_token_title),
@@ -1097,95 +1076,170 @@ internal fun PotProviderSettings(
             docsUrl = "https://github.com/yt-dlp/yt-dlp/wiki/PO-Token-Guide",
         ),
     )
-    SettingSwitch(
+    SettingRow(
         icon = Icons.Filled.Link,
         title = stringResource(R.string.pot_provider_title),
         subtitle = stringResource(R.string.pot_provider_subtitle),
-        checked = engine.potProviderEnabled,
-        onCheckedChange = { checked ->
-            val value = baseUrlText.trim()
+        value = stringResource(
+            if (engine.potProviderEnabled) {
+                R.string.config_value_on
+            } else {
+                R.string.config_value_off
+            },
+        ),
+        onClick = { showPopup = true },
+    )
+    if (!showPopup) return
+
+    var enabled by rememberSaveable(engine.potProviderEnabled) {
+        mutableStateOf(engine.potProviderEnabled)
+    }
+    var baseUrlText by rememberSaveable(engine.potProviderBaseUrl) {
+        mutableStateOf(engine.potProviderBaseUrl)
+    }
+    var pingState by rememberSaveable { mutableStateOf("idle") }
+    val normalizedUrl = actions.normalizePotProviderUrl(baseUrlText)
+    val urlInvalid = baseUrlText.isNotBlank() && normalizedUrl == null
+    val validationError = when {
+        urlInvalid -> stringResource(R.string.pot_provider_url_invalid)
+        enabled && normalizedUrl == null ->
+            stringResource(R.string.pot_status_needs_url)
+        else -> null
+    }
+    // Dirty, modified count, and reset all judge against the
+    // stored baseline, and closing resets the draft to it so a
+    // discarded edit cannot resurrect on the next open.
+    fun resetDraft() {
+        enabled = engine.potProviderEnabled
+        baseUrlText = engine.potProviderBaseUrl
+        pingState = "idle"
+    }
+    ConfigPopup(
+        title = stringResource(R.string.pot_provider_title),
+        subtitle = stringResource(R.string.pot_provider_subtitle),
+        dirty = enabled != engine.potProviderEnabled ||
+            baseUrlText.trim() != engine.potProviderBaseUrl,
+        modifiedCount = listOf(
+            enabled != engine.potProviderEnabled,
+            baseUrlText.trim() != engine.potProviderBaseUrl,
+        ).count { it },
+        validationError = validationError,
+        onReset = { resetDraft() },
+        onCancel = {
+            resetDraft()
+            showPopup = false
+        },
+        onSave = {
+            val savedEnabled = enabled
+            val savedUrl = baseUrlText.trim()
+            resetDraft()
             actions.updateSettings {
                 it.copy(
-                    potProviderEnabled = checked,
-                    potProviderBaseUrl = value,
+                    potProviderEnabled = savedEnabled,
+                    potProviderBaseUrl = savedUrl,
                 )
             }
+            showPopup = false
         },
-    )
-    if (engine.potProviderEnabled) {
-    SettingField {
-        OptionTextField(
-            label = stringResource(R.string.pot_provider_url_label),
-            value = baseUrlText,
-            onValueChange = {
-                baseUrlText = it
-                baseUrlDirty = true
-                pingState = "idle"
-            },
-            placeholder = "http://127.0.0.1:4416",
-            supportingText = stringResource(
-                if (urlInvalid) {
-                    R.string.pot_provider_url_invalid
-                } else {
-                    R.string.pot_provider_url_hint
-                },
-            ),
-            isError = urlInvalid,
-            keyboardType = KeyboardType.Uri,
+    ) {
+        SettingSwitch(
+            icon = Icons.Filled.Link,
+            title = stringResource(R.string.pot_provider_title),
+            subtitle = stringResource(R.string.pot_provider_subtitle),
+            checked = enabled,
+            onCheckedChange = { enabled = it },
         )
-    }
-    SettingField {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            FilledTonalButton(
-                onClick = {
-                    val value = baseUrlText.trim()
-                    actions.updateSettings {
-                        it.copy(potProviderBaseUrl = value)
-                    }
-                    pingState = "testing"
-                    actions.pingPotProvider(value) { result ->
-                        pingState = when (result) {
-                            PotPingResult.OK -> "ok"
-                            PotPingResult.INVALID_URL -> "invalid"
-                            PotPingResult.UNREACHABLE -> "unreachable"
-                            PotPingResult.BAD_RESPONSE -> "bad"
-                        }
-                    }
-                },
-                enabled = normalizedUrl != null && pingState != "testing",
-            ) {
-                Text(stringResource(R.string.pot_provider_test))
-            }
-            val statusText = when {
-                engine.potProviderEnabled && normalizedUrl == null ->
-                    stringResource(R.string.pot_status_needs_url)
-                pingState == "testing" ->
-                    stringResource(R.string.pot_status_testing)
-                pingState == "ok" -> stringResource(R.string.pot_status_ok)
-                pingState == "unreachable" ->
-                    stringResource(R.string.pot_status_unreachable)
-                pingState == "bad" -> stringResource(R.string.pot_status_bad)
-                pingState == "invalid" ->
-                    stringResource(R.string.pot_provider_url_invalid)
-                else -> ""
-            }
-            if (statusText.isNotBlank()) {
-                Text(
-                    statusText,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (pingState == "ok") {
-                        MaterialTheme.colorScheme.primary
+        com.wyzro.cassandra.ui.ConfigFieldMeta(
+            label = stringResource(R.string.pot_provider_title),
+            explicit = ConfigFieldDefault(
+                text = stringResource(
+                    if (engine.potProviderEnabled) {
+                        R.string.config_value_on
                     } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
+                        R.string.config_value_off
                     },
-                )
+                ),
+                modified = enabled != engine.potProviderEnabled,
+                onReset = { enabled = engine.potProviderEnabled },
+            ),
+        )
+        if (enabled) {
+            OptionTextField(
+                label = stringResource(R.string.pot_provider_url_label),
+                value = baseUrlText,
+                onValueChange = {
+                    baseUrlText = it
+                    pingState = "idle"
+                },
+                placeholder = "http://127.0.0.1:4416",
+                supportingText = stringResource(
+                    if (urlInvalid) {
+                        R.string.pot_provider_url_invalid
+                    } else {
+                        R.string.pot_provider_url_hint
+                    },
+                ),
+                isError = urlInvalid,
+                keyboardType = KeyboardType.Uri,
+                fieldDefault = ConfigFieldDefault(
+                    // The stored provider address stays hidden.
+                    text = if (engine.potProviderBaseUrl.isBlank()) {
+                        stringResource(R.string.config_value_empty)
+                    } else {
+                        stringResource(R.string.config_value_hidden)
+                    },
+                    modified = baseUrlText.trim() !=
+                        engine.potProviderBaseUrl,
+                    onReset = {
+                        baseUrlText = engine.potProviderBaseUrl
+                        pingState = "idle"
+                    },
+                ),
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                FilledTonalButton(
+                    onClick = {
+                        pingState = "testing"
+                        actions.pingPotProvider(baseUrlText.trim()) { result ->
+                            pingState = when (result) {
+                                PotPingResult.OK -> "ok"
+                                PotPingResult.INVALID_URL -> "invalid"
+                                PotPingResult.UNREACHABLE -> "unreachable"
+                                PotPingResult.BAD_RESPONSE -> "bad"
+                            }
+                        }
+                    },
+                    enabled = normalizedUrl != null && pingState != "testing",
+                ) {
+                    Text(stringResource(R.string.pot_provider_test))
+                }
+                val statusText = when (pingState) {
+                    "testing" -> stringResource(R.string.pot_status_testing)
+                    "ok" -> stringResource(R.string.pot_status_ok)
+                    "unreachable" ->
+                        stringResource(R.string.pot_status_unreachable)
+                    "bad" -> stringResource(R.string.pot_status_bad)
+                    "invalid" ->
+                        stringResource(R.string.pot_provider_url_invalid)
+                    else -> ""
+                }
+                if (statusText.isNotBlank()) {
+                    Text(
+                        statusText,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (pingState == "ok") {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                }
             }
+            SettingNote(stringResource(R.string.pot_provider_disclosure))
         }
-    }
-    SettingNote(stringResource(R.string.pot_provider_disclosure))
     }
 }
 

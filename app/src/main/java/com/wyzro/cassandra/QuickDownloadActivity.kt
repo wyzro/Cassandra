@@ -235,7 +235,7 @@ private fun QuickDownloadSheet(
 
     fun submit() {
         if (submitting || urls.isEmpty()) return
-        Arguments.validateOptions(options)?.let { error ->
+        Arguments.validateFormOptions(options)?.let { error ->
             Toast.makeText(context, error, Toast.LENGTH_LONG).show()
             return
         }
@@ -325,6 +325,7 @@ private fun QuickDownloadSheet(
             metadata = null,
             options = options,
             onOptionsChange = { options = it },
+            defaultOptions = settings.defaultOptions,
             onBack = { pageName = DownloadFlowPage.PREVIEW.name },
             onClose = onDismiss,
             downloadButton = quickDownloadButton,
@@ -348,7 +349,7 @@ private fun QuickDownloadSheet(
             },
             onApplyTemplate = { template ->
                 val candidate = options.applyTemplate(template)
-                val error = Arguments.validateOptions(candidate)
+                val error = Arguments.validateFormOptions(candidate)
                 if (error != null) {
                     Toast.makeText(context, error, Toast.LENGTH_LONG).show()
                 } else {

@@ -313,4 +313,20 @@ class YtDlpEngineConcurrencyTest {
         val result = withTimeout(5_000) { update.await() }
         assertEquals(EngineFreshnessStatus.UPDATED, result.status)
     }
+
+    @Test
+    fun timedExclusiveAcquireTimesOutWithoutLeaking() = runTest {
+        val gate = EngineGate()
+        val shared = gate.acquireShared()
+        // Times out while a reader holds the gate; the waiter is
+        // removed, so releasing the reader does not grant a ghost.
+        assertEquals(null, gate.acquireExclusiveOrNull(1_000))
+        shared.release()
+        val exclusive = gate.acquireExclusiveOrNull(1_000)
+        assertTrue(exclusive != null)
+        exclusive!!.release()
+        // Gate is fully free afterwards.
+        gate.acquireShared().release()
+    }
+
 }

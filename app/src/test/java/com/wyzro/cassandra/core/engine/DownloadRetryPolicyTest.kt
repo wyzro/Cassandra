@@ -359,4 +359,252 @@ class DownloadRetryPolicyTest {
         assertEquals("137+140", refreshed.options.formatSelector)
         assertTrue(refreshed.options.useAria2c)
     }
+
+    @Test
+    fun providerFallbackClientThenFormatBoundedNoLoop() {
+        val spec = DownloadSpec(
+            url = "https://www.youtube.com/watch?v=abc123",
+            extractor = "youtube",
+            options = DownloadOptions(
+                preset = com.wyzro.cassandra.core.model.QualityPreset.P720,
+            ),
+        )
+        val used = mutableSetOf<ProviderFallbackPolicy.Stage>()
+
+        val client = ProviderFallbackPolicy.next(
+            spec,
+            classified(ErrorKind.EXTRACTOR),
+            used,
+            mediaBytesSeen = false,
+            stopRequested = false,
+        )
+        assertEquals(ProviderFallbackPolicy.Stage.CLIENT, client?.stage)
+        assertEquals(
+            "youtube:player_client=default,android",
+            client?.spec?.options?.extractorArguments,
+        )
+        // The stored specification object is unchanged.
+        assertEquals("", spec.options.extractorArguments)
+        used += client!!.stage
+
+        val format = ProviderFallbackPolicy.next(
+            client.spec,
+            classified(ErrorKind.FORMAT_UNAVAILABLE),
+            used,
+            mediaBytesSeen = false,
+            stopRequested = false,
+        )
+        assertEquals(ProviderFallbackPolicy.Stage.FORMAT, format?.stage)
+        assertEquals("b[ext=mp4]/b/bv*+ba/b", format?.spec?.options?.formatSelector)
+        // The client stage carries into the format stage.
+        assertEquals(
+            "youtube:player_client=default,android",
+            format?.spec?.options?.extractorArguments,
+        )
+        used += format!!.stage
+
+        // Chain exhausted: no third attempt, whatever the failure.
+        assertEquals(
+            null,
+            ProviderFallbackPolicy.next(
+                format.spec,
+                classified(ErrorKind.FORMAT_UNAVAILABLE),
+                used,
+                mediaBytesSeen = false,
+                stopRequested = false,
+            ),
+        )
+        assertEquals(
+            null,
+            ProviderFallbackPolicy.next(
+                format.spec,
+                classified(ErrorKind.EXTRACTOR),
+                used,
+                mediaBytesSeen = false,
+                stopRequested = false,
+            ),
+        )
+    }
+
+    @Test
+    fun providerFallbackRespectsSecretsMediaAndStop() {
+        val withUserArgs = DownloadSpec(
+            url = "https://www.youtube.com/watch?v=abc123",
+            extractor = "youtube",
+            options = DownloadOptions(
+                extractorArguments = "youtube:po_token=secret-value",
+            ),
+        )
+        // User extractor arguments may carry secrets and are never
+        // rewritten or replaced by the client fallback.
+        assertEquals(
+            null,
+            ProviderFallbackPolicy.next(
+                withUserArgs,
+                classified(ErrorKind.BOT_CHECK),
+                emptySet(),
+                mediaBytesSeen = false,
+                stopRequested = false,
+            ),
+        )
+
+        val plain = DownloadSpec(
+            url = "https://www.youtube.com/watch?v=abc123",
+            extractor = "youtube",
+        )
+        assertEquals(
+            null,
+            ProviderFallbackPolicy.next(
+                plain,
+                classified(ErrorKind.EXTRACTOR),
+                emptySet(),
+                mediaBytesSeen = true,
+                stopRequested = false,
+            ),
+        )
+        assertEquals(
+            null,
+            ProviderFallbackPolicy.next(
+                plain,
+                classified(ErrorKind.EXTRACTOR),
+                emptySet(),
+                mediaBytesSeen = false,
+                stopRequested = true,
+            ),
+        )
+        // Network and auth failures are not provider-fallback cases.
+        assertEquals(
+            null,
+            ProviderFallbackPolicy.next(
+                plain,
+                classified(ErrorKind.NETWORK),
+                emptySet(),
+                mediaBytesSeen = false,
+                stopRequested = false,
+            ),
+        )
+        // An explicit user format selector is never replaced.
+        val explicitFormat = plain.copy(
+            options = DownloadOptions(formatSelector = "137+140"),
+        )
+        assertEquals(
+            null,
+            ProviderFallbackPolicy.next(
+                explicitFormat,
+                classified(ErrorKind.FORMAT_UNAVAILABLE),
+                setOf(ProviderFallbackPolicy.Stage.CLIENT),
+                mediaBytesSeen = false,
+                stopRequested = false,
+            ),
+        )
+        // A non-YouTube format failure still gets the format stage.
+        val otherSite = DownloadSpec(
+            url = "https://example.test/watch/1",
+            extractor = "example",
+            options = DownloadOptions(
+                preset = com.wyzro.cassandra.core.model.QualityPreset.P480,
+            ),
+        )
+        assertEquals(
+            ProviderFallbackPolicy.Stage.FORMAT,
+            ProviderFallbackPolicy.next(
+                otherSite,
+                classified(ErrorKind.FORMAT_UNAVAILABLE),
+                emptySet(),
+                mediaBytesSeen = false,
+                stopRequested = false,
+            )?.stage,
+        )
+    }
+
+    @Test
+    fun networkResumePolicyDebouncesAndRequiresInternet() {
+        assertFalse(
+            NetworkResumePolicy.shouldRelease(
+                hasInternet = false,
+                validated = true,
+                lastReleaseAtMillis = 0,
+                nowMillis = 100_000,
+            ),
+        )
+        assertTrue(
+            NetworkResumePolicy.shouldRelease(
+                hasInternet = true,
+                validated = true,
+                lastReleaseAtMillis = 0,
+                nowMillis = 100_000,
+            ),
+        )
+        assertFalse(
+            NetworkResumePolicy.shouldRelease(
+                hasInternet = true,
+                validated = true,
+                lastReleaseAtMillis = 100_000,
+                nowMillis = 102_000,
+            ),
+        )
+        assertTrue(
+            NetworkResumePolicy.shouldRelease(
+                hasInternet = true,
+                validated = true,
+                lastReleaseAtMillis = 100_000,
+                nowMillis = 105_000,
+            ),
+        )
+    }
+
+    @Test
+    fun formatFallbackPreservesPresetCapAndContainer() {
+        val capped = DownloadSpec(
+            url = "https://example.test/watch/1",
+            extractor = "example",
+            options = DownloadOptions(
+                preset = com.wyzro.cassandra.core.model.QualityPreset.P360,
+                mergeOutputFormat = "mkv",
+            ),
+        )
+        val fallback = ProviderFallbackPolicy.next(
+            capped,
+            classified(ErrorKind.FORMAT_UNAVAILABLE),
+            emptySet(),
+            mediaBytesSeen = false,
+            stopRequested = false,
+        )
+        assertEquals(
+            "b[height<=360][ext=mkv]/b[height<=360]/" +
+                "bv*[height<=360]+ba/b[height<=360]",
+            fallback?.spec?.options?.formatSelector,
+        )
+        // Recorded stages bound the chain across attempts and
+        // re-apply cleanly to a refreshed spec.
+        val recorded = capped.copy(fallbackStages = listOf("CLIENT", "FORMAT"))
+        assertEquals(
+            setOf(
+                ProviderFallbackPolicy.Stage.CLIENT,
+                ProviderFallbackPolicy.Stage.FORMAT,
+            ),
+            ProviderFallbackPolicy.recordedStages(recorded),
+        )
+        val refreshed = capped.copy(url = "https://example.test/watch/2")
+        val synced = ProviderFallbackPolicy.applyStage(
+            refreshed,
+            ProviderFallbackPolicy.Stage.FORMAT,
+        )
+        assertEquals(refreshed.url, synced.url)
+        assertTrue(synced.options.formatSelector.contains("height<=360"))
+        // Unvalidated networks never release parked tasks.
+        assertFalse(
+            NetworkResumePolicy.shouldRelease(
+                hasInternet = true,
+                validated = false,
+                lastReleaseAtMillis = 0,
+                nowMillis = 100_000,
+            ),
+        )
+        assertEquals(
+            3_000L,
+            NetworkResumePolicy.debounceDelayMillis(100_000, 102_000),
+        )
+    }
+
 }

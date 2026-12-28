@@ -187,6 +187,7 @@ fun OptionTextField(
     focusRequester: FocusRequester? = null,
     visualTransformation: VisualTransformation = VisualTransformation.None,
     trailingIcon: (@Composable () -> Unit)? = null,
+    fieldDefault: ConfigFieldDefault? = null,
 ) {
     // The label sits above the field so long localized labels wrap in
     // full instead of truncating inside the filled field.
@@ -249,6 +250,7 @@ fun OptionTextField(
             shape = MaterialTheme.shapes.small,
             colors = flatTextFieldColors(),
         )
+        ConfigFieldMeta(label = label, explicit = fieldDefault)
     }
 }
 
@@ -264,6 +266,7 @@ fun <T> DropdownField(
     supportingText: String? = null,
     optionSupporting: ((T) -> String?)? = null,
     info: FeatureInfo? = null,
+    fieldDefault: ConfigFieldDefault? = null,
 ) {
     var expanded by remember { mutableStateOf(false) }
     // Stock exposed dropdown menu: read-only filled tonal field with
@@ -341,5 +344,6 @@ fun <T> DropdownField(
             }
             if (info != null) FeatureInfoButton(info)
         }
+        ConfigFieldMeta(label = label, explicit = fieldDefault)
     }
 }

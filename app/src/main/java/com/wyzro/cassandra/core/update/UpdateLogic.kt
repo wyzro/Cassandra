@@ -200,6 +200,38 @@ object UpdateLogic {
         return hex.takeIf { sha256Pattern.matches(it) }
     }
 
+    /** Sidecar written next to a verified APK with its SHA-256. */
+    fun checksumSidecar(apk: File): File = File(apk.parentFile, apk.name + ".sha256")
+
+    /** A sidecar holds exactly one SHA-256 hex digest. */
+    fun parseChecksumSidecar(text: String): String? =
+        text.trim().lowercase().takeIf { sha256Pattern.matches(it) }
+
+    /**
+     * Re-verifies a staged APK against its checksum sidecar before the
+     * installer sees it, so a file replaced after the verified
+     * download is rejected. Null when no sidecar exists (an APK staged
+     * by an older version); package, version, and signer checks still
+     * apply in that case.
+     */
+    /**
+     * Whether a missing sidecar must reject [apk]. An APK staged
+     * after this app version was installed was staged by a build
+     * that writes sidecars, so a missing one means the staged file
+     * was replaced or the write failed. An older staged APK predates
+     * sidecars and keeps the package/version/signer checks only.
+     */
+    fun sidecarRequired(apkModifiedMillis: Long, appLastUpdateMillis: Long): Boolean =
+        appLastUpdateMillis > 0 && apkModifiedMillis > appLastUpdateMillis
+
+    fun verifyChecksumSidecar(apk: File): Boolean? {
+        val sidecar = checksumSidecar(apk)
+        if (!sidecar.isFile) return null
+        val expected = runCatching { parseChecksumSidecar(sidecar.readText()) }
+            .getOrNull() ?: return false
+        return verifyChecksum(apk, expected)
+    }
+
     fun verifyChecksum(file: File, expectedSha256: String): Boolean {
         val expected = expectedSha256.trim().lowercase()
         if (!sha256Pattern.matches(expected) || !file.isFile) return false

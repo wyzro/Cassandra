@@ -609,6 +609,66 @@ class CleanupWorker(
     }
 }
 
+/**
+ * Settles downloads that cannot make progress: interrupted work is
+ * requeued within its attempt budget, orphaned running work is settled
+ * and requeued, and live work with no progress update is paused.
+ * Each run acts on a bounded number of tasks.
+ */
+class WatchdogWorker(
+    appContext: Context,
+    params: WorkerParameters,
+) : CoroutineWorker(appContext, params) {
+    override suspend fun doWork(): Result {
+        val container = (applicationContext as CassandraApplication).container
+        return try {
+            container.stabilityRuntime.runWatchdog()
+            Result.success()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            when (error.errorCategory()) {
+                ErrorCategory.TRANSIENT ->
+                    retryWithinBudget(runAttemptCount, MAX_WORKER_RETRIES)
+                else -> Result.failure()
+            }
+        }
+    }
+}
+
+/**
+ * Light local self-test, scheduled only while charging on an
+ * unmetered network. It records its result for Health and never
+ * probes or downloads anything.
+ */
+class SelfTestWorker(
+    appContext: Context,
+    params: WorkerParameters,
+) : CoroutineWorker(appContext, params) {
+    override suspend fun doWork(): Result {
+        val container = (applicationContext as CassandraApplication).container
+        return try {
+            try {
+                container.stabilityRuntime.runWatchdog()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                // The self-test still records the resulting queue state.
+            }
+            container.stabilityRuntime.runSelfTest()
+            Result.success()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            when (error.errorCategory()) {
+                ErrorCategory.TRANSIENT ->
+                    retryWithinBudget(runAttemptCount, MAX_WORKER_RETRIES)
+                else -> Result.failure()
+            }
+        }
+    }
+}
+
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == Intent.ACTION_BOOT_COMPLETED ||
@@ -629,6 +689,8 @@ object WorkScheduler {
     private const val OBSERVED_WORK = "cassandra_observed_sources"
     private const val ENGINE_UPDATE_WORK = "cassandra_engine_updates"
     private const val CLEANUP_WORK = "cassandra_cleanup"
+    private const val WATCHDOG_WORK = "cassandra_watchdog"
+    private const val SELF_TEST_WORK = "cassandra_self_test"
 
     fun schedulePeriodic(context: Context) {
         val workManager = WorkManager.getInstance(context)
@@ -655,6 +717,33 @@ object WorkScheduler {
             CLEANUP_WORK,
             ExistingPeriodicWorkPolicy.UPDATE,
             PeriodicWorkRequestBuilder<CleanupWorker>(1, TimeUnit.DAYS)
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.HOURS)
+                .build(),
+        )
+        workManager.enqueueUniquePeriodicWork(
+            WATCHDOG_WORK,
+            ExistingPeriodicWorkPolicy.UPDATE,
+            PeriodicWorkRequestBuilder<WatchdogWorker>(1, TimeUnit.HOURS)
+                .setConstraints(
+                    Constraints.Builder()
+                        .setRequiresBatteryNotLow(true)
+                        .build(),
+                )
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.MINUTES)
+                .build(),
+        )
+        // The self-test only runs while charging on an unmetered
+        // network, so it never spends battery or mobile data.
+        workManager.enqueueUniquePeriodicWork(
+            SELF_TEST_WORK,
+            ExistingPeriodicWorkPolicy.UPDATE,
+            PeriodicWorkRequestBuilder<SelfTestWorker>(1, TimeUnit.DAYS)
+                .setConstraints(
+                    Constraints.Builder()
+                        .setRequiredNetworkType(NetworkType.UNMETERED)
+                        .setRequiresCharging(true)
+                        .build(),
+                )
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.HOURS)
                 .build(),
         )

@@ -1,7 +1,11 @@
 package com.wyzro.cassandra.core.engine
 
+import android.database.sqlite.SQLiteConstraintException
 import com.wyzro.cassandra.core.data.CassandraDatabase
+import com.wyzro.cassandra.core.data.DownloadTaskEntity
 import com.wyzro.cassandra.core.data.DownloadArchiveEntity
+import com.wyzro.cassandra.core.model.QueueIntegrity
+import com.wyzro.cassandra.core.model.QueueRowSnapshot
 import com.wyzro.cassandra.core.model.TaskStatus
 import com.wyzro.cassandra.core.storage.StoragePublisher
 import com.wyzro.cassandra.core.util.MediaTitles
@@ -29,6 +33,10 @@ internal class TaskRecovery(
     private val storagePublisher: StoragePublisher,
     private val localThumbnails: LocalThumbnailStore,
 ) : RecoveryGate {
+    private companion object {
+        const val INTEGRITY_PAGE_SIZE = 500
+    }
+
     private val recoveryMutex = Mutex()
     private val recoveryDone = AtomicBoolean(false)
 
@@ -62,8 +70,88 @@ internal class TaskRecovery(
             database.downloadTasks().markActiveInterruptedExcluding(now, liveTaskIds)
         }
         database.downloadTasks().clearFinishedIncognito()
+        val repaired = repairQueueIntegrity(liveTaskIds.toSet(), now)
         reconcileLegacyArchive()
-        return recovered
+        return recovered + repaired
+    }
+
+    /**
+     * Settles queue rows into states the user can act on: unknown or
+     * ownerless active statuses become interrupted, duplicate active
+     * copies are canceled down to one, due schedules release, stale
+     * process and progress values clear, and orphan logs drop.
+     * Finished history and live tasks are never touched.
+     */
+    private suspend fun repairQueueIntegrity(
+        liveTaskIds: Set<String>,
+        now: Long,
+    ): Int {
+        // Page through every candidate before planning: duplicate
+        // and sort-order decisions need the whole queue, and a
+        // single bounded page would leave later rows unrepaired
+        // forever behind healthy rows that sort earlier.
+        val rows = mutableListOf<DownloadTaskEntity>()
+        while (true) {
+            val page = database.downloadTasks().getQueueIntegrityCandidates(
+                limit = INTEGRITY_PAGE_SIZE,
+                offset = rows.size,
+            )
+            rows += page
+            if (page.size < INTEGRITY_PAGE_SIZE) break
+        }
+        val snapshots = rows.map { row ->
+            QueueRowSnapshot(
+                id = row.id,
+                status = row.status,
+                phase = row.phase,
+                processId = row.processId,
+                scheduledAtMillis = row.scheduledAtMillis,
+                sortOrder = row.sortOrder,
+                createdAtMillis = row.createdAtMillis,
+                extractor = row.extractor,
+                mediaId = row.mediaId,
+                specHash = row.specHash,
+                incognito = row.incognito,
+                activeKey = row.activeKey,
+                progressPercent = row.progressPercent,
+                downloadedBytes = row.downloadedBytes,
+                totalBytes = row.totalBytes,
+                speedBytesPerSecond = row.speedBytesPerSecond,
+                etaSeconds = row.etaSeconds,
+                attemptCount = row.attemptCount,
+            )
+        }
+        val plannedFrom = rows.associateBy { it.id }
+        var repaired = 0
+        for (repair in QueueIntegrity.plan(snapshots, liveTaskIds, now)) {
+            val source = plannedFrom.getValue(repair.id)
+            // One row tripping the unique active-identity index must
+            // not abort recovery for every other row; the next pass
+            // re-plans it once the keeper settles.
+            repaired += try {
+                database.downloadTasks().repairTaskState(
+                    id = repair.id,
+                    expectedStatus = source.status,
+                    status = repair.status,
+                    phase = repair.phase,
+                    processId = repair.processId,
+                    scheduledAtMillis = repair.scheduledAtMillis,
+                    sortOrder = repair.sortOrder,
+                    progressPercent = repair.progressPercent,
+                    downloadedBytes = repair.downloadedBytes,
+                    totalBytes = repair.totalBytes,
+                    speedBytesPerSecond = repair.speedBytesPerSecond,
+                    etaSeconds = repair.etaSeconds,
+                    attemptCount = repair.attemptCount,
+                    now = now,
+                    expectedUpdatedAtMillis = source.updatedAtMillis,
+                )
+            } catch (_: SQLiteConstraintException) {
+                0
+            }
+        }
+        repaired += database.taskLogs().deleteOrphanLogs()
+        return repaired
     }
 
     /**

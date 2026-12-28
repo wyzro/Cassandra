@@ -67,6 +67,19 @@ object SearchMetadataEnricher {
                                     delay(300L * attempt)
                                 }
                             }
+                            // Official fallback: when the metadata
+                            // provider failed or returned no thumbnail,
+                            // YouTube's image CDN serves the thumbnail
+                            // for a known video id without another
+                            // request. Bounded by the retry loop above;
+                            // this adds no fetch and cannot loop.
+                            if (source == SearchSource.YOUTUBE_MUSIC &&
+                                result.thumbnailUrl.isBlank()
+                            ) {
+                                officialYouTubeThumbnail(result.id)?.let { thumbnail ->
+                                    result = result.copy(thumbnailUrl = thumbnail)
+                                }
+                            }
                             if (isComplete(result)) store(key, result)
                             result
                         }
@@ -128,6 +141,19 @@ object SearchMetadataEnricher {
             }
             else -> entry
         }
+    }
+
+    /**
+     * Thumbnail on YouTube's official image CDN for a video id, or
+     * null when the id is not a plausible video id. The id is strictly
+     * validated so it can never alter the URL path.
+     */
+    fun officialYouTubeThumbnail(videoId: String): String? {
+        val id = videoId.trim()
+        if (id.length !in 6..20 || !id.all { it.isLetterOrDigit() || it == '-' || it == '_' }) {
+            return null
+        }
+        return "https://i.ytimg.com/vi/$id/hqdefault.jpg"
     }
 
     fun applyYouTubeOEmbed(entry: PlaylistEntry, body: String): PlaylistEntry {

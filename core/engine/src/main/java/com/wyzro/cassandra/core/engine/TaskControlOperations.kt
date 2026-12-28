@@ -121,6 +121,7 @@ internal class TaskControlOperations(
         if (task.incognito && task.url.isBlank()) return
         val status = TaskTransitions.parse(task.status) ?: return
         if (status == TaskStatus.QUEUED) {
+            queue.markUrgent(taskId)
             queue.startService()
             return
         }
@@ -128,19 +129,30 @@ internal class TaskControlOperations(
         registry.desiredTerminalStatus.remove(taskId)
         registry.deletePartialRequests.remove(taskId)
         registry.retryJobs.remove(taskId)?.cancel()
-        val updated = stateStore.updateIfStatus(taskId, TaskTransitions.resumable) {
-            it.copy(
+        val updated = stateStore.updateIfStatus(taskId, TaskTransitions.resumable) { row ->
+            // A manual resume also starts a fresh provider-fallback
+            // budget; automatic retries keep the recorded stages.
+            val clearedSpecJson = runCatching {
+                val stored = json.decodeFromString<DownloadSpec>(row.specJson)
+                json.encodeToString(
+                    stored.copy(fallbackStages = emptyList())
+                        .scrubbedForIncognito(),
+                )
+            }.getOrDefault(row.specJson)
+            row.copy(
                 status = TaskStatus.QUEUED.name,
                 phase = DownloadPhase.QUEUED.name,
                 scheduledAtMillis = 0,
                 errorKind = ErrorKind.NONE.name,
                 errorMessage = "",
+                specJson = clearedSpecJson,
                 // A manual resume starts a fresh retry budget; claim
                 // increments alone must not consume it across pauses.
                 attemptCount = 0,
             )
         }
         if (updated != null) {
+            queue.markUrgent(taskId)
             queue.refreshQueueWakeup()
             queue.startService()
         }
@@ -190,6 +202,59 @@ internal class TaskControlOperations(
         registry.desiredTerminalStatus.remove(taskId, TaskStatus.CANCELED)
         queue.notifyQueueChanged()
         queue.refreshQueueWakeup()
+    }
+
+    /**
+     * Watchdog requeue of one interrupted task. Unlike a manual resume
+     * the attempt count is preserved, so repeated interruptions cannot
+     * loop forever; the watchdog pauses the task once its budget ends.
+     */
+    suspend fun requeueInterrupted(taskId: String): Boolean {
+        recoveryGate.ensureRecovered()
+        if (registry.jobs[taskId]?.isActive == true) return false
+        val task = database.downloadTasks().getById(taskId) ?: return false
+        if (task.incognito) return false
+        val updated = stateStore.updateIfStatus(
+            taskId,
+            setOf(TaskStatus.INTERRUPTED),
+        ) {
+            it.copy(
+                status = TaskStatus.QUEUED.name,
+                phase = DownloadPhase.QUEUED.name,
+                processId = "",
+                scheduledAtMillis = 0,
+                errorKind = ErrorKind.NONE.name,
+                errorMessage = "",
+                speedBytesPerSecond = 0,
+                etaSeconds = 0,
+            )
+        }
+        if (updated == null) return false
+        queue.notifyQueueChanged()
+        queue.refreshQueueWakeup()
+        return true
+    }
+
+    /** Settles one interrupted task to paused, keeping partial files. */
+    suspend fun pauseInterrupted(taskId: String): Boolean {
+        recoveryGate.ensureRecovered()
+        if (registry.jobs[taskId]?.isActive == true) return false
+        val updated = stateStore.updateIfStatus(
+            taskId,
+            setOf(TaskStatus.INTERRUPTED),
+        ) {
+            it.copy(
+                status = TaskStatus.PAUSED.name,
+                phase = DownloadPhase.QUEUED.name,
+                processId = "",
+                speedBytesPerSecond = 0,
+                etaSeconds = 0,
+            )
+        }
+        if (updated == null) return false
+        queue.notifyQueueChanged()
+        queue.refreshQueueWakeup()
+        return true
     }
 
     fun retry(taskId: String) = resume(taskId)

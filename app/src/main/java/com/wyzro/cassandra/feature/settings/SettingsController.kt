@@ -5,11 +5,13 @@ import com.wyzro.cassandra.core.domain.AppUpdateGateway
 import com.wyzro.cassandra.core.domain.BackupFileStore
 import com.wyzro.cassandra.core.domain.BackupManager
 import com.wyzro.cassandra.core.domain.DownloadGateway
+import com.wyzro.cassandra.core.domain.EmptyStabilityGateway
 import com.wyzro.cassandra.core.domain.EngineGateway
 import com.wyzro.cassandra.core.domain.ObservedSourceRepository
 import com.wyzro.cassandra.core.domain.PlatformActions
 import com.wyzro.cassandra.core.domain.SettingsRepository
 import com.wyzro.cassandra.core.domain.SettingsUpdater
+import com.wyzro.cassandra.core.domain.StabilityGateway
 import com.wyzro.cassandra.core.domain.TaskRepository
 import com.wyzro.cassandra.core.domain.TemplateRepository
 import com.wyzro.cassandra.core.domain.TemporaryFileCleaner
@@ -61,6 +63,7 @@ class SettingsController(
     appUpdates: AppUpdateGateway,
     private val platform: PlatformActions,
     private val messages: MessageSink,
+    stability: StabilityGateway = EmptyStabilityGateway,
 ) : SettingsUpdater {
     private val templatesController = TemplatesController(
         scope, templatesRepository, platform, messages,
@@ -87,6 +90,7 @@ class SettingsController(
         backupFiles = backupFiles,
         platform = platform,
         messages = messages,
+        stability = stability,
     )
 
     val settingsState: StateFlow<SettingsState> = settingsRepository.settings

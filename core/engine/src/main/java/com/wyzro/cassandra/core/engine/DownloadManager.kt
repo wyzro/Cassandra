@@ -3,6 +3,7 @@ package com.wyzro.cassandra.core.engine
 import android.content.Context
 import com.wyzro.cassandra.core.data.CassandraDatabase
 import com.wyzro.cassandra.core.data.DownloadTaskEntity
+import com.wyzro.cassandra.core.model.DeviceState
 import com.wyzro.cassandra.core.model.DownloadSpec
 import com.wyzro.cassandra.core.model.QueueBlockReason
 import com.wyzro.cassandra.core.security.CookieVault
@@ -51,6 +52,7 @@ class DownloadManager(
         chargingOnly: Boolean,
     ) -> Unit)? = null,
     wakeupCanceler: (() -> Unit)? = null,
+    deviceStateProvider: (() -> DeviceState)? = null,
     lyricsFetcher: LyricsFetcher = LyricsFetcher(),
     localThumbnails: LocalThumbnailStore = LocalThumbnailStore(context),
 ) {
@@ -97,6 +99,9 @@ class DownloadManager(
         wakeupScheduler = wakeupScheduler,
         wakeupCanceler = wakeupCanceler,
         recoveryGate = recovery,
+        storagePublisher = storagePublisher,
+        deviceStateProvider = deviceStateProvider
+            ?: { readDeviceState(appContext) },
         taskRunner = { execution },
         recordBackgroundError = ::recordBackgroundError,
     )
@@ -197,6 +202,10 @@ class DownloadManager(
 
     fun liveRunningCount(): Int = registry.jobs.values.count { it.isActive }
 
+    /** Tasks a live job in this process owns right now. */
+    fun liveTaskIds(): Set<String> =
+        registry.jobs.filterValues { it.isActive }.keys.toSet()
+
     suspend fun repairQueue(): Int {
         val recovered = recovery.recoverInterrupted()
         val requeued = stateStore.requeueInterrupted()
@@ -237,6 +246,12 @@ class DownloadManager(
         controls.removeNow(taskId, deleteDownloadedFile)
 
     fun reorder(taskId: String, direction: Int) = controls.reorder(taskId, direction)
+
+    suspend fun requeueInterrupted(taskId: String): Boolean =
+        controls.requeueInterrupted(taskId)
+
+    suspend fun pauseInterrupted(taskId: String): Boolean =
+        controls.pauseInterrupted(taskId)
 
     suspend fun ensureRecovered() = recovery.ensureRecovered()
 

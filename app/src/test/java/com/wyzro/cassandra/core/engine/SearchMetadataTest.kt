@@ -236,6 +236,48 @@ class SearchMetadataTest {
     }
 
     @Test
+    fun youtubeMetadataProviderFailureFallsBackToOfficialThumbnail() = runTest {
+        // Primary provider (oEmbed) fails on every bounded attempt and
+        // the entry has no thumbnail; the official image CDN fallback
+        // supplies it without another request.
+        val entry = PlaylistEntry(
+            id = "dQw4w9WgXcQ",
+            title = "Song",
+            url = "https://music.youtube.com/watch?v=dQw4w9WgXcQ",
+        )
+        var attempts = 0
+        val result = SearchMetadataEnricher.enrich(
+            SearchSource.YOUTUBE_MUSIC,
+            listOf(entry),
+            dispatcher = StandardTestDispatcher(testScheduler),
+        ) { _, _ ->
+            attempts++
+            null
+        }.single()
+        assertEquals(3, attempts)
+        assertEquals(
+            "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg",
+            result.thumbnailUrl,
+        )
+        assertEquals("Song", result.title)
+    }
+
+    @Test
+    fun officialThumbnailRejectsImplausibleVideoIds() {
+        assertEquals(
+            "https://i.ytimg.com/vi/abc-DEF_123/hqdefault.jpg",
+            SearchMetadataEnricher.officialYouTubeThumbnail("abc-DEF_123"),
+        )
+        assertEquals(null, SearchMetadataEnricher.officialYouTubeThumbnail("../etc"))
+        assertEquals(null, SearchMetadataEnricher.officialYouTubeThumbnail("a/b"))
+        assertEquals(null, SearchMetadataEnricher.officialYouTubeThumbnail(""))
+        assertEquals(
+            null,
+            SearchMetadataEnricher.officialYouTubeThumbnail("x".repeat(21)),
+        )
+    }
+
+    @Test
     fun genericProviderEntriesTolerateNullAndMissingFields() {
         val metadata = ProbeParser(Json { ignoreUnknownKeys = true }).parse(
             """

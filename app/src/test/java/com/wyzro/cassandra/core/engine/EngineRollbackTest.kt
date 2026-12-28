@@ -17,6 +17,9 @@ class EngineRollbackTest {
         var versionAfterUpdate: String = UPDATED_VERSION
         var nextExitCode: Int = 0
         var nextOutput: String = ""
+        var canaryExitCode: Int = 0
+        var canaryOutput: String? = null
+        var resetFails: Boolean = false
         var resetCount: Int = 0
         var updateCount: Int = 0
 
@@ -32,11 +35,17 @@ class EngineRollbackTest {
             arguments: List<String>,
             processId: String,
             onProgress: (Float, Long, String) -> Unit,
-        ): GatewayResponse = GatewayResponse(nextExitCode, nextOutput, 1)
+        ): GatewayResponse =
+            if ("--version" in arguments) {
+                GatewayResponse(canaryExitCode, canaryOutput ?: currentVersion, 1)
+            } else {
+                GatewayResponse(nextExitCode, nextOutput, 1)
+            }
 
         override fun destroyProcess(processId: String): Boolean = true
 
         override fun resetToBundled() {
+            if (resetFails) throw IllegalStateException("reset failed")
             resetCount++
             currentVersion = YtDlpEngine.BUNDLED_YTDLP_VERSION
         }
@@ -189,6 +198,75 @@ class EngineRollbackTest {
         assertEquals(YtDlpEngine.BUNDLED_YTDLP_VERSION, active)
         assertEquals(1, gateway.resetCount)
         assertEquals("", engine.pendingEngineVersion())
+    }
+
+    @Test
+    fun canaryFailureRollsBackImmediatelyAndMarksVersionBad(): Unit = runBlocking {
+        val gateway = FakeGateway().apply {
+            canaryExitCode = 1
+            canaryOutput = "Traceback (most recent call last): ImportError"
+        }
+        val engine = engine(gateway)
+        val freshness = engine.ensureFresh(UpdateChannel.STABLE, force = true)
+
+        // Rolled back before any download ran; CURRENT so a retrying
+        // caller proceeds on the bundled engine.
+        assertEquals(EngineFreshnessStatus.CURRENT, freshness.status)
+        assertTrue(freshness.canRetryAfterEngineUpdate)
+        assertEquals(1, gateway.resetCount)
+        assertEquals(YtDlpEngine.BUNDLED_YTDLP_VERSION, engine.version())
+        assertEquals("", engine.pendingEngineVersion())
+        assertEquals(UPDATED_VERSION, engine.rolledBackEngineVersion())
+
+        // The bad version is held from automatic reinstall.
+        val updatesBefore = gateway.updateCount
+        engine.ensureFresh(UpdateChannel.STABLE, force = true)
+        assertEquals(updatesBefore, gateway.updateCount)
+    }
+
+    @Test
+    fun canaryReportingWrongVersionFails(): Unit = runBlocking {
+        val gateway = FakeGateway().apply {
+            canaryOutput = YtDlpEngine.BUNDLED_YTDLP_VERSION
+        }
+        val engine = engine(gateway)
+        val freshness = engine.ensureFresh(UpdateChannel.STABLE, force = true)
+        assertEquals(EngineFreshnessStatus.CURRENT, freshness.status)
+        assertEquals(1, gateway.resetCount)
+        assertEquals(UPDATED_VERSION, engine.rolledBackEngineVersion())
+    }
+
+    @Test
+    fun canaryFailureWithFailedRollbackReportsFailedAndKeepsPending(): Unit =
+        runBlocking {
+            val gateway = FakeGateway().apply {
+                canaryExitCode = 1
+                canaryOutput = "boom"
+                resetFails = true
+            }
+            val engine = engine(gateway)
+            val freshness = engine.ensureFresh(UpdateChannel.STABLE, force = true)
+            assertEquals(EngineFreshnessStatus.FAILED, freshness.status)
+            assertEquals(UPDATED_VERSION, engine.version())
+            assertEquals(UPDATED_VERSION, engine.pendingEngineVersion())
+            assertEquals(UPDATED_VERSION, engine.rolledBackEngineVersion())
+        }
+
+    @Test
+    fun canaryPolicyAcceptsNightlySuffixAndRejectsCrashOutput() {
+        assertTrue(
+            EngineCanaryPolicy.isHealthy(0, "2999.01.01.123456", UPDATED_VERSION),
+        )
+        assertTrue(EngineCanaryPolicy.isHealthy(0, UPDATED_VERSION, UPDATED_VERSION))
+        assertEquals(
+            false,
+            EngineCanaryPolicy.isHealthy(1, UPDATED_VERSION, UPDATED_VERSION),
+        )
+        assertEquals(false, EngineCanaryPolicy.isHealthy(0, "", UPDATED_VERSION))
+        assertEquals(
+            false,
+            EngineCanaryPolicy.isHealthy(0, "2025.11.12", UPDATED_VERSION),
+        )
     }
 
     private companion object {

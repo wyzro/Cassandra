@@ -661,6 +661,7 @@ internal fun FormatPickerPage(
     metadata: MediaMetadata?,
     options: DownloadOptions,
     onOptionsChange: (DownloadOptions) -> Unit,
+    defaultOptions: DownloadOptions = DownloadOptions(),
     onBack: () -> Unit,
     onClose: () -> Unit,
     downloadButton: @Composable () -> Unit,
@@ -788,6 +789,7 @@ internal fun FormatPickerPage(
                                 tracks = metadata.subtitles,
                                 options = options,
                                 onOptionsChange = onOptionsChange,
+                                defaultOptions = defaultOptions,
                             )
                             Spacer(Modifier.height(12.dp))
                             DropdownField(

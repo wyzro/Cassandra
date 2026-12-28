@@ -33,6 +33,7 @@ fun CommonOptions(
     showModeAndPreset: Boolean,
     showEstimate: Boolean,
     showMusic: Boolean = true,
+    defaultOptions: DownloadOptions = DownloadOptions(),
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (showModeAndPreset) {
@@ -113,6 +114,7 @@ fun CommonOptions(
                 tracks = metadata.subtitles,
                 options = options,
                 onOptionsChange = onOptionsChange,
+                defaultOptions = defaultOptions,
             )
         }
     }

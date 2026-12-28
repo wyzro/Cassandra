@@ -12,8 +12,9 @@ import com.wyzro.cassandra.core.model.DownloadSpec
 import com.wyzro.cassandra.core.model.EngineCanceledException
 import com.wyzro.cassandra.core.model.EngineExecutionException
 import com.wyzro.cassandra.core.model.MediaMetadata
-import com.wyzro.cassandra.core.model.PlaylistEntry
 import com.wyzro.cassandra.core.model.LoadCaps
+import com.wyzro.cassandra.core.model.PlaylistEntry
+import com.wyzro.cassandra.core.model.PreflightException
 import com.wyzro.cassandra.core.model.QualityPreset
 import com.wyzro.cassandra.core.model.sanitizedForSafeMode
 import com.wyzro.cassandra.core.util.SearchSource
@@ -809,6 +810,10 @@ class HomeController(
     private fun reportEnqueueError(error: Throwable) {
         when (error) {
             is kotlinx.coroutines.CancellationException -> throw error
+            is PreflightException ->
+                messages.showRes(
+                    com.wyzro.cassandra.ui.preflightMessageRes(error.reason),
+                )
             is com.wyzro.cassandra.core.util.StorageBudgetExceededException ->
                 messages.showRes(R.string.msg_storage_budget_reached)
             is IllegalArgumentException ->

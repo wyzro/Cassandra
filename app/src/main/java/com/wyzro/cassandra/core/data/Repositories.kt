@@ -640,7 +640,10 @@ class AndroidBackupFileStore(context: Context) : BackupFileStore {
     }
 }
 
-class AppUpdateGatewayAdapter(context: Context) : AppUpdateGateway {
+class AppUpdateGatewayAdapter(
+    context: Context,
+    private val backupManager: com.wyzro.cassandra.core.domain.BackupManager? = null,
+) : AppUpdateGateway {
     private val appContext = context.applicationContext
 
     override suspend fun check(
@@ -653,5 +656,58 @@ class AppUpdateGatewayAdapter(context: Context) : AppUpdateGateway {
     override suspend fun download(
         info: UpdateInfo,
         onProgress: (Float) -> Unit,
-    ): File = AppUpdater.downloadApkCancellable(appContext, info, onProgress)
+    ): File {
+        // Checksum, package, version, and signer are verified inside
+        // the download; the snapshot below is taken from that verified
+        // state, before the file is handed to the installer.
+        val apk = AppUpdater.downloadApkCancellable(appContext, info, onProgress)
+        capturePreUpdateSnapshot(info, apk)
+        return apk
+    }
+
+    /**
+     * Saves the redacted settings backup and database metadata in
+     * app-private storage before an update is offered to the
+     * installer. Best effort: the snapshot is a recovery aid, so a
+     * failure to write it (full storage, oversized backup) must not
+     * block an otherwise verified update.
+     */
+    private suspend fun capturePreUpdateSnapshot(info: UpdateInfo, apk: File) {
+        val manager = backupManager ?: return
+        try {
+            val settingsBackup = manager.export()
+            withContext(Dispatchers.IO) {
+                val sidecar = com.wyzro.cassandra.core.update.UpdateLogic
+                    .checksumSidecar(apk)
+                com.wyzro.cassandra.core.update.PreUpdateSnapshots.write(
+                    directory = File(appContext.filesDir, "update-snapshots"),
+                    snapshot = com.wyzro.cassandra.core.update.PreUpdateSnapshot(
+                        capturedAtMillis = System.currentTimeMillis(),
+                        fromVersion = runCatching {
+                            appContext.packageManager
+                                .getPackageInfo(appContext.packageName, 0)
+                                .versionName.orEmpty()
+                        }.getOrDefault(""),
+                        toVersion = info.version,
+                        apkName = apk.name,
+                        apkSha256 = if (sidecar.isFile) {
+                            com.wyzro.cassandra.core.update.UpdateLogic
+                                .parseChecksumSidecar(sidecar.readText())
+                        } else {
+                            null
+                        },
+                        settingsBackupJson = settingsBackup,
+                        database = com.wyzro.cassandra.core.update
+                            .PreUpdateSnapshots.databaseMetadata(
+                                appContext.getDatabasePath("cassandra.db"),
+                            ),
+                    ),
+                )
+            }
+        } catch (error: kotlinx.coroutines.CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            // Backup attempt made; proceed with the verified update.
+        }
+    }
 }

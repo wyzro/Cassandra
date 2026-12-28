@@ -3,9 +3,11 @@ package com.wyzro.cassandra.feature.settings
 import com.wyzro.cassandra.R
 import com.wyzro.cassandra.core.domain.BackupFileStore
 import com.wyzro.cassandra.core.domain.DownloadGateway
+import com.wyzro.cassandra.core.domain.EmptyStabilityGateway
 import com.wyzro.cassandra.core.domain.EngineGateway
 import com.wyzro.cassandra.core.domain.PlatformActions
 import com.wyzro.cassandra.core.domain.SettingsRepository
+import com.wyzro.cassandra.core.domain.StabilityGateway
 import com.wyzro.cassandra.core.domain.TaskRepository
 import com.wyzro.cassandra.core.domain.TemporaryFileCleaner
 import com.wyzro.cassandra.core.model.TaskStatus
@@ -36,9 +38,22 @@ class SettingsHealthController(
     private val backupFiles: BackupFileStore,
     private val platform: PlatformActions,
     private val messages: MessageSink,
+    private val stability: StabilityGateway = EmptyStabilityGateway,
 ) {
     private val _state = MutableStateFlow(HealthState())
     val state: StateFlow<HealthState> = _state.asStateFlow()
+
+    init {
+        // Surface a stored crash report and the last self-test result
+        // as soon as Health opens, without waiting for a manual check.
+        scope.launch {
+            val crash = runCatching { stability.latestCrash() }.getOrNull()
+            val selfTest = runCatching { stability.latestSelfTest() }.getOrNull()
+            if (crash != null || selfTest != null) {
+                _state.update { it.copy(crashReport = crash, selfTest = selfTest) }
+            }
+        }
+    }
 
     /** Diagnostic text held across the document-picker round trip. */
     private var pendingDiagnosticsText: String? = null
@@ -72,6 +87,9 @@ class SettingsHealthController(
     ): List<HealthCheckResult> {
         val settings = settingsRepository.current()
         val tools = runCatching { engine.toolAvailability() }.getOrDefault(emptyMap())
+        val crash = runCatching { stability.latestCrash() }.getOrNull()
+        val selfTest = runCatching { stability.latestSelfTest() }.getOrNull()
+        _state.update { it.copy(crashReport = crash, selfTest = selfTest) }
         return SettingsHealthLogic.evaluate(
             HealthInputs(
                 engineVersion = engine.version().ifBlank { settings.engineVersion },
@@ -82,6 +100,8 @@ class SettingsHealthController(
                 queueTasks = tasks.queueSummaries().first(),
                 runningCount = downloads.runningCount(),
                 nowMillis = System.currentTimeMillis(),
+                crashReport = crash,
+                selfTest = selfTest,
             ),
         )
     }
@@ -146,6 +166,19 @@ class SettingsHealthController(
                         platform.string(R.string.health_repair_queue_failed)
                     },
                 )
+
+                // The crash report is the evidence repair was
+                // needed; clear it only when every repair step
+                // succeeded, never on a partial repair.
+                val repairSucceeded = engineResult.isSuccess &&
+                    cleaned.isSuccess && recovered.isSuccess
+                if (repairSucceeded && _state.value.crashReport != null) {
+                    val cleared = runCatching { stability.clearCrash() }
+                    if (cleared.isSuccess) {
+                        lines += platform.string(R.string.health_repair_crash_cleared)
+                        _state.update { it.copy(crashReport = null) }
+                    }
+                }
 
                 val report = lines.joinToString("\n")
                 _state.update { it.copy(repairing = false, repairReport = report) }
@@ -247,6 +280,8 @@ class SettingsHealthController(
             historyCount = counts.history,
             projection = tasks.storageProjection().first(),
             recentLogs = recentLogs,
+            crashReport = runCatching { stability.latestCrash() }.getOrNull(),
+            selfTest = runCatching { stability.latestSelfTest() }.getOrNull(),
         )
     }
 }

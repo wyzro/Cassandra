@@ -178,4 +178,95 @@ class AppUpdaterTest {
         assertTrue(long.length <= 601)
         assertTrue(long.endsWith("…"))
     }
+
+    @Test
+    fun checksumSidecarReverifiesStagedApk() {
+        val directory = java.nio.file.Files.createTempDirectory("cassandra-sidecar")
+            .toFile()
+        try {
+            val apk = File(directory, "app-arm64-v8a-release.apk")
+            apk.writeBytes("verified-apk".toByteArray())
+            // No sidecar: an APK staged by an older version.
+            assertNull(UpdateLogic.verifyChecksumSidecar(apk))
+
+            UpdateLogic.checksumSidecar(apk)
+                .writeText(sha256Hex(apk) + "\n")
+            assertEquals(true, UpdateLogic.verifyChecksumSidecar(apk))
+
+            // A file replaced after the verified download is rejected.
+            apk.writeBytes("tampered-apk".toByteArray())
+            assertEquals(false, UpdateLogic.verifyChecksumSidecar(apk))
+
+            // A malformed sidecar never passes.
+            UpdateLogic.checksumSidecar(apk).writeText("not-a-hash\n")
+            assertEquals(false, UpdateLogic.verifyChecksumSidecar(apk))
+            assertNull(UpdateLogic.parseChecksumSidecar("xyz"))
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun preUpdateSnapshotWritesPrunesAndRoundTrips() {
+        val directory = java.nio.file.Files.createTempDirectory("cassandra-snapshot")
+            .toFile()
+        try {
+            var last: File? = null
+            repeat(5) { index ->
+                last = PreUpdateSnapshots.write(
+                    directory,
+                    PreUpdateSnapshot(
+                        capturedAtMillis = 1_000L + index,
+                        fromVersion = "1.4.4",
+                        toVersion = "1.5.0",
+                        apkName = "app-arm64-v8a-release.apk",
+                        apkSha256 = "a".repeat(64),
+                        settingsBackupJson = """{"schemaVersion":1}""",
+                        database = DatabaseMetadataSnapshot(
+                            databaseName = "cassandra.db",
+                            schemaVersion = 5,
+                            fileBytes = 4096,
+                            walBytes = 0,
+                            lastModifiedMillis = 999,
+                        ),
+                    ),
+                )
+            }
+            val remaining = directory.listFiles()
+                ?.filter { it.name.endsWith(".json") }
+                .orEmpty()
+            assertEquals(PreUpdateSnapshots.MAX_SNAPSHOTS, remaining.size)
+            assertTrue(directory.listFiles()?.none { it.name.endsWith(".part") } == true)
+
+            val restored = PreUpdateSnapshots.read(last!!)
+            assertEquals("1.4.4", restored?.fromVersion)
+            assertEquals("1.5.0", restored?.toVersion)
+            assertEquals(5, restored?.database?.schemaVersion)
+            assertEquals("""{"schemaVersion":1}""", restored?.settingsBackupJson)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun sqliteUserVersionReadsHeaderOnly() {
+        val header = ByteArray(100)
+        "SQLite format 3\u0000".toByteArray(Charsets.US_ASCII)
+            .copyInto(header)
+        header[63] = 5
+        assertEquals(5, PreUpdateSnapshots.sqliteUserVersion(header))
+        assertNull(PreUpdateSnapshots.sqliteUserVersion(ByteArray(100)))
+        assertNull(PreUpdateSnapshots.sqliteUserVersion(ByteArray(10)))
+        assertNull(
+            PreUpdateSnapshots.databaseMetadata(File("/nonexistent/cassandra.db")),
+        )
+    }
+
+    @Test
+    fun sidecarRequiredOnlyForNewlyStagedApk() {
+        assertTrue(UpdateLogic.sidecarRequired(2_000, 1_000))
+        assertFalse(UpdateLogic.sidecarRequired(500, 1_000))
+        assertFalse(UpdateLogic.sidecarRequired(2_000, 0))
+    }
+
 }

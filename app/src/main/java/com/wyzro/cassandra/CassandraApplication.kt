@@ -2,7 +2,10 @@ package com.wyzro.cassandra
 
 import android.app.Application
 import androidx.work.Configuration
+import com.wyzro.cassandra.stability.CrashHandler
+import com.wyzro.cassandra.stability.StabilityFiles
 import com.wyzro.cassandra.worker.WorkScheduler
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -21,13 +24,22 @@ class CassandraApplication : Application(), Configuration.Provider {
 
     override fun onCreate() {
         super.onCreate()
-        container = AppContainer(this)
+        // Record crashes before anything else can fail; the report is
+        // surfaced in Health on the next launch.
+        val stabilityFiles = StabilityFiles(File(filesDir, "stability"))
+        CrashHandler.install(stabilityFiles, CrashHandler.appVersion(this))
+        container = AppContainer(this, stabilityFiles)
         container.notifications.createChannels()
         WorkScheduler.schedulePeriodic(this)
         WorkScheduler.enqueueEngineCheck(this)
         applicationScope.launch {
             container.privacyMigration.run()
             container.downloadManager.recoverInterrupted()
+            // Settle or requeue work that cannot make progress, bounded
+            // per run; queued and paused downloads are left alone.
+            runCatching {
+                container.stabilityRuntime.runWatchdog()
+            }
             container.database.downloadTasks().releaseDueScheduled(System.currentTimeMillis())
             runCatching {
                 container.downloadManager.backfillCompletedMetadata()

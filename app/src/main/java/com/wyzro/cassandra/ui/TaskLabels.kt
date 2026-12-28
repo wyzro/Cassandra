@@ -9,6 +9,8 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.os.BatteryManager
 import android.os.Build
+import android.os.PowerManager
+import android.os.StatFs
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -18,7 +20,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import com.wyzro.cassandra.R
+import com.wyzro.cassandra.core.model.DeviceState
+import com.wyzro.cassandra.core.model.DownloadGuard
 import com.wyzro.cassandra.core.model.DownloadPhase
+import com.wyzro.cassandra.core.model.PreflightRejection
 import com.wyzro.cassandra.core.model.QueueBlockReason
 import com.wyzro.cassandra.core.model.TaskStatus
 import com.wyzro.cassandra.core.model.TaskSummary
@@ -88,9 +93,22 @@ fun queueBlockReasonLabel(reason: QueueBlockReason): String = stringResource(
         QueueBlockReason.WAITING_FOR_WIFI -> R.string.queue_blocked_wifi
         QueueBlockReason.METERED_NETWORK -> R.string.queue_blocked_metered
         QueueBlockReason.WAITING_FOR_CHARGING -> R.string.queue_blocked_charging
+        QueueBlockReason.LOW_BATTERY -> R.string.queue_blocked_low_battery
+        QueueBlockReason.THERMAL -> R.string.queue_blocked_thermal
+        QueueBlockReason.INSUFFICIENT_STORAGE -> R.string.queue_blocked_storage
+        QueueBlockReason.DESTINATION_UNAVAILABLE ->
+            R.string.queue_blocked_destination
         QueueBlockReason.SCHEDULED -> R.string.downloads_status_scheduled
     },
 )
+
+/** Localized message for a preflight refusal at enqueue. */
+fun preflightMessageRes(reason: PreflightRejection): Int = when (reason) {
+    PreflightRejection.INVALID_URL -> R.string.msg_preflight_invalid_url
+    PreflightRejection.DESTINATION_UNAVAILABLE ->
+        R.string.msg_preflight_destination
+    PreflightRejection.INSUFFICIENT_STORAGE -> R.string.msg_preflight_storage
+}
 
 /** Live network/charging snapshot for explaining blocked queue items. */
 data class QueueEnvironment(
@@ -98,6 +116,9 @@ data class QueueEnvironment(
     val wifiAvailable: Boolean,
     val metered: Boolean,
     val charging: Boolean,
+    val batteryPercent: Int? = null,
+    val thermalStatus: Int = 0,
+    val availableBytes: Long? = null,
 )
 
 private fun Context.queueEnvironment(): QueueEnvironment {
@@ -106,6 +127,22 @@ private fun Context.queueEnvironment(): QueueEnvironment {
         connectivity.getNetworkCapabilities(it)
     }
     val battery = getSystemService(BatteryManager::class.java)
+    val sticky = runCatching {
+        registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+    }.getOrNull()
+    val level = sticky?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+    val scale = sticky?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
+    val thermal = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        runCatching {
+            getSystemService(PowerManager::class.java)?.currentThermalStatus
+        }.getOrNull() ?: 0
+    } else {
+        0
+    }
+    val availableBytes = runCatching {
+        val root = getExternalFilesDir(null) ?: filesDir
+        StatFs(root.absolutePath).availableBytes
+    }.getOrNull()?.takeIf { it >= 0 }
     return QueueEnvironment(
         hasInternet = capabilities?.hasCapability(
             NetworkCapabilities.NET_CAPABILITY_INTERNET,
@@ -117,6 +154,13 @@ private fun Context.queueEnvironment(): QueueEnvironment {
             NetworkCapabilities.NET_CAPABILITY_NOT_METERED,
         ) != true,
         charging = battery?.isCharging == true,
+        batteryPercent = if (level >= 0 && scale > 0) {
+            (level * 100 / scale).coerceIn(0, 100)
+        } else {
+            null
+        },
+        thermalStatus = thermal,
+        availableBytes = availableBytes,
     )
 }
 
@@ -158,6 +202,7 @@ fun rememberQueueEnvironment(): QueueEnvironment {
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_POWER_CONNECTED)
             addAction(Intent.ACTION_POWER_DISCONNECTED)
+            addAction(Intent.ACTION_BATTERY_CHANGED)
         }
         runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -193,5 +238,16 @@ fun queueBlockReason(
     task.wifiOnly && !environment.wifiAvailable -> QueueBlockReason.WAITING_FOR_WIFI
     !meteredAllowed && environment.metered -> QueueBlockReason.METERED_NETWORK
     task.chargingOnly && !environment.charging -> QueueBlockReason.WAITING_FOR_CHARGING
-    else -> null
+    !DownloadGuard.hasStorageReserve(
+        environment.availableBytes,
+        task.estimatedBytes,
+        maxOf(task.downloadedBytes, task.partialBytes),
+    ) -> QueueBlockReason.INSUFFICIENT_STORAGE
+    else -> DownloadGuard.deviceBlock(
+        DeviceState(
+            batteryPercent = environment.batteryPercent,
+            charging = environment.charging,
+            thermalStatus = environment.thermalStatus,
+        ),
+    )
 }
