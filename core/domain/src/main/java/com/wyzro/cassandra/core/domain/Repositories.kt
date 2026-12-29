@@ -68,6 +68,7 @@ interface TaskRepository {
     fun observeTask(taskId: String): Flow<TaskDetailUi?>
     fun observeLogs(taskId: String): Flow<List<TaskLogUi>>
     suspend fun protectedTaskIds(): Set<String>
+
     /** Bounded disk reconciliation for storage accounting. */
     suspend fun verifyStoredOutputs()
     suspend fun provenanceJson(taskId: String): String
