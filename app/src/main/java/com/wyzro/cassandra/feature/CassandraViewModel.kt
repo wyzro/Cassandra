@@ -66,9 +66,7 @@ class CassandraViewModel(
         val appUpdates: AppUpdateGateway,
         val platform: PlatformActions,
         val stability: StabilityGateway = EmptyStabilityGateway,
-        val updateBannerStore:
-            UpdateBannerStore =
-            InMemoryUpdateBannerStore(),
+        val updateBannerStore: UpdateBannerStore = InMemoryUpdateBannerStore(),
     )
 
     private val platform = dependencies.platform
