@@ -61,5 +61,15 @@ class DownloadFlowTest {
         assertFalse(logMatchesFilter(error, LogFilter.PROGRESS))
         assertFalse(logMatchesFilter(other, LogFilter.PROGRESS))
         assertTrue(logMatchesFilter(other, LogFilter.ALL))
+
+        val encodingNoise = log(
+            "yt-dlp|download|error",
+            "[debug] Encodings: locale utf-8, error utf-8 (No ANSI)",
+        )
+        assertFalse(logMatchesFilter(encodingNoise, LogFilter.ALL))
+        assertFalse(logMatchesFilter(encodingNoise, LogFilter.ERRORS))
+        assertFalse(
+            logMatchesFilter(encodingNoise, LogFilter.ALL, "Encodings"),
+        )
     }
 }

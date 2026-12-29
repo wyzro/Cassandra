@@ -1154,7 +1154,7 @@ internal class TaskExecution(
         val now = System.currentTimeMillis()
         val logs = messages.mapNotNull { message ->
             val clean = Redaction.redact(message.trim()).take(4000)
-            if (clean.isBlank()) {
+            if (clean.isBlank() || LogLabel.isVerboseNoise(clean)) {
                 null
             } else {
                 TaskLogEntity(

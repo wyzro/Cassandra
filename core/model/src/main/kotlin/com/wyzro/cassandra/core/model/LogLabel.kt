@@ -35,10 +35,23 @@ data class LogLabel(
             severity: String = "info",
         ): LogLabel = LogLabel("app", stageFor(line, severity), severity)
 
+        /**
+         * Verbose engine diagnostics with no user value. The encoding
+         * banner mentions the error stream by name, so without this it
+         * also classified as an error. Kept out of stored and shown
+         * logs; real errors and warnings are never matched.
+         */
+        fun isVerboseNoise(line: String): Boolean {
+            val lower = line.trim().lowercase()
+            return lower.startsWith("[debug]") &&
+                "encodings:" in lower
+        }
+
         /** Classifies one raw yt-dlp/ffmpeg/aria2c output line. */
         fun classifyEngineLine(line: String): LogLabel {
             val lower = line.lowercase()
             val severity = when {
+                lower.trimStart().startsWith("[debug]") -> "debug"
                 "error" in lower || "failed" in lower || "traceback" in lower -> "error"
                 "warning" in lower || "warn" in lower -> "warning"
                 else -> "info"
@@ -63,6 +76,7 @@ data class LogLabel(
         private fun stageFor(line: String, severity: String): String {
             val lower = line.lowercase()
             return when {
+                severity == "debug" -> "setup"
                 "cookie" in lower -> "setup"
                 "merging" in lower || "post-process" in lower ||
                     "postprocess" in lower || "[ffmpeg]" in lower ||

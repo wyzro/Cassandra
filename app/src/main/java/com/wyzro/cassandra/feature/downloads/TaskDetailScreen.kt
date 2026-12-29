@@ -134,13 +134,24 @@ fun TaskDetailScreen(
     var showRemoveDialog by showRemoveDialogState
     var removeModeName by rememberSaveable { mutableStateOf("") }
 
+    fun logText(): String = logs
+        .filterNot {
+            com.wyzro.cassandra.core.model.LogLabel
+                .isVerboseNoise(it.message)
+        }
+        .joinToString("\n") { log ->
+            val label = com.wyzro.cassandra.core.model.LogLabel
+                .parse(log.level, log.message)
+            "${Formatting.dateTime(log.createdAtMillis)} " +
+                "[${label.source}/${label.stage}] ${log.message}"
+        }
+
+
     val exportLogLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("text/plain"),
     ) { uri ->
         if (uri != null) {
-            val text = logs.joinToString("\n") { log ->
-                "${Formatting.dateTime(log.createdAtMillis)} [${log.level}] ${log.message}"
-            }
+            val text = logText()
             scope.launch {
                 viewModel.exportLog(uri.toString(), text)
                 viewModel.showMessage(resources.getString(R.string.ui_task_log_exported))
@@ -210,11 +221,6 @@ fun TaskDetailScreen(
                 ),
             )
         }
-    }
-
-    fun logText(): String = logs.joinToString("\n") { log ->
-        "${Formatting.dateTime(log.createdAtMillis)} " +
-            "[${log.level}] ${log.message}"
     }
 
     fun copyLog() {
