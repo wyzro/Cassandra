@@ -118,10 +118,16 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        // Consume incoming extras exactly once: recreation (locale or
-        // font-scale change, process-death restore) must not replay them.
+        // Consume incoming extras exactly once. On recreation, restore
+        // only what is still pending: handled extras were cleared
+        // before saving, so they never replay, while a share or task
+        // request that arrived before process death is not lost.
         if (savedInstanceState == null) {
             consumeIntentExtras(intent)
+        } else {
+            requestedTaskId = savedInstanceState.getString(STATE_TASK_ID)
+            requestedSharedText = savedInstanceState.getString(STATE_SHARED_TEXT)
+            updateBannerPreview = savedInstanceState.getString(STATE_UPDATE_PREVIEW)
         }
         setContent {
             val viewModel: CassandraViewModel = viewModel(
@@ -162,15 +168,33 @@ class MainActivity : ComponentActivity() {
         consumeIntentExtras(intent)
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(STATE_TASK_ID, requestedTaskId)
+        // Oversized shares stay out of the saved-state bundle, which
+        // shares a ~1 MB binder limit.
+        if ((requestedSharedText?.length ?: 0) <= MAX_SAVED_SHARED_TEXT) {
+            outState.putString(STATE_SHARED_TEXT, requestedSharedText)
+        }
+        outState.putString(STATE_UPDATE_PREVIEW, updateBannerPreview)
+    }
+
     private fun consumeIntentExtras(source: Intent) {
-        requestedTaskId = source.getStringExtra(NotificationActions.EXTRA_TASK_ID)
+        // Only overwrite pending values the new intent actually
+        // carries, so an unrelated intent cannot wipe a share or task
+        // request that is still waiting to be handled.
+        source.getStringExtra(NotificationActions.EXTRA_TASK_ID)?.let {
+            requestedTaskId = it
+        }
         source.removeExtra(NotificationActions.EXTRA_TASK_ID)
-        requestedSharedText = source.getStringExtra(QuickDownloadActivity.EXTRA_SHARED_TEXT)
+        source.getStringExtra(QuickDownloadActivity.EXTRA_SHARED_TEXT)?.let {
+            requestedSharedText = it
+        }
         source.removeExtra(QuickDownloadActivity.EXTRA_SHARED_TEXT)
         // Debug builds only: preview the update banner without a
         // newer release, for screenshots and layout checks.
         if (BuildConfig.DEBUG) {
-            updateBannerPreview = source
+            val preview = source
                 .getStringExtra("update_banner_preview")
                 ?.takeIf { it == "normal" || it == "very_old" }
                 ?: source.data
@@ -180,8 +204,16 @@ class MainActivity : ComponentActivity() {
                     }
                     ?.lastPathSegment
                     ?.takeIf { it == "normal" || it == "very_old" }
+            if (preview != null) updateBannerPreview = preview
             source.removeExtra("update_banner_preview")
         }
+    }
+
+    private companion object {
+        const val STATE_TASK_ID = "pending_task_id"
+        const val STATE_SHARED_TEXT = "pending_shared_text"
+        const val STATE_UPDATE_PREVIEW = "pending_update_preview"
+        const val MAX_SAVED_SHARED_TEXT = 100_000
     }
 }
 
