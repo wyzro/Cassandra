@@ -425,7 +425,10 @@ class AppUpdateController(
         }
         val due = record.channel != channel ||
             logic.isCheckDue(record.lastCheckMillis, clock())
-        if (!due || _appUpdateState.value.busy) return
+        // A check may run while an update downloads; presentInfo
+        // keeps the banner on the APK in flight and the newer
+        // release takes over when the download finishes.
+        if (!due || _appUpdateState.value.phase == "checking") return
         runCatching { appUpdates.check(currentVersion, channel) }
             .onSuccess { info -> recordCheck(channel, info, currentVersion) }
             .onFailure { recordCheckFailure(channel) }
