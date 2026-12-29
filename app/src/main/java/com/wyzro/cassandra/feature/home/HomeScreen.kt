@@ -1189,8 +1189,15 @@ internal fun HomePreviewSheet(
             communitySegments = actions.communitySegments,
             communityBranding = actions.communityBranding,
             onDownload = {
-                selectedEntries, selectedOptions, scheduledAt, wifiOnly,
-                chargingOnly, effectiveMetadata, perItem, destination ->
+                    selectedEntries,
+                    selectedOptions,
+                    scheduledAt,
+                    wifiOnly,
+                    chargingOnly,
+                    effectiveMetadata,
+                    perItem,
+                    destination,
+                ->
                 onOptionsChange(selectedOptions)
                 actions.enqueueMetadata(
                     readyState.url,

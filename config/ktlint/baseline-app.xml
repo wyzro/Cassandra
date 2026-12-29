@@ -240,24 +240,26 @@
         <error line="893" column="13" source="standard:backing-property-naming" />
         <error line="931" column="13" source="standard:backing-property-naming" />
         <error line="962" column="13" source="standard:backing-property-naming" />
-        <error line="1006" column="13" source="standard:backing-property-naming" />
-        <error line="1041" column="13" source="standard:backing-property-naming" />
-        <error line="1066" column="13" source="standard:backing-property-naming" />
-        <error line="1091" column="13" source="standard:backing-property-naming" />
-        <error line="1131" column="13" source="standard:backing-property-naming" />
-        <error line="1180" column="13" source="standard:backing-property-naming" />
-        <error line="1206" column="13" source="standard:backing-property-naming" />
-        <error line="1241" column="13" source="standard:backing-property-naming" />
-        <error line="1290" column="13" source="standard:backing-property-naming" />
-        <error line="1340" column="13" source="standard:backing-property-naming" />
-        <error line="1388" column="13" source="standard:backing-property-naming" />
-        <error line="1427" column="13" source="standard:backing-property-naming" />
-        <error line="1471" column="13" source="standard:backing-property-naming" />
-        <error line="1507" column="13" source="standard:backing-property-naming" />
-        <error line="1539" column="13" source="standard:backing-property-naming" />
-        <error line="1591" column="13" source="standard:backing-property-naming" />
-        <error line="1629" column="13" source="standard:backing-property-naming" />
-        <error line="1660" column="13" source="standard:backing-property-naming" />
+        <error line="990" column="121" source="standard:max-line-length" />
+        <error line="996" column="13" source="standard:backing-property-naming" />
+        <error line="1040" column="13" source="standard:backing-property-naming" />
+        <error line="1075" column="13" source="standard:backing-property-naming" />
+        <error line="1100" column="13" source="standard:backing-property-naming" />
+        <error line="1125" column="13" source="standard:backing-property-naming" />
+        <error line="1165" column="13" source="standard:backing-property-naming" />
+        <error line="1214" column="13" source="standard:backing-property-naming" />
+        <error line="1240" column="13" source="standard:backing-property-naming" />
+        <error line="1275" column="13" source="standard:backing-property-naming" />
+        <error line="1324" column="13" source="standard:backing-property-naming" />
+        <error line="1374" column="13" source="standard:backing-property-naming" />
+        <error line="1422" column="13" source="standard:backing-property-naming" />
+        <error line="1461" column="13" source="standard:backing-property-naming" />
+        <error line="1505" column="13" source="standard:backing-property-naming" />
+        <error line="1541" column="13" source="standard:backing-property-naming" />
+        <error line="1573" column="13" source="standard:backing-property-naming" />
+        <error line="1625" column="13" source="standard:backing-property-naming" />
+        <error line="1663" column="13" source="standard:backing-property-naming" />
+        <error line="1694" column="13" source="standard:backing-property-naming" />
     </file>
     <file name="src/main/java/com/wyzro/cassandra/ui/icons/outlined/OutlinedIcons.kt">
         <error line="63" column="13" source="standard:backing-property-naming" />
