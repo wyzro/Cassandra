@@ -328,5 +328,4 @@ class YtDlpEngineConcurrencyTest {
         // Gate is fully free afterwards.
         gate.acquireShared().release()
     }
-
 }

@@ -574,8 +574,6 @@ internal fun SettingsStorageSection(
     }
 }
 
-
-
 @Composable
 internal fun SettingsBackupSection(
     backupExportLauncher: ManagedActivityResultLauncher<String, Uri?>,

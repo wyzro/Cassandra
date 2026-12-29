@@ -453,7 +453,6 @@ private fun BackgroundActivityRow() {
     )
 }
 
-
 @Composable
 internal fun SettingsDownloadsBehaviorSection(
     queue: QueueSettings,

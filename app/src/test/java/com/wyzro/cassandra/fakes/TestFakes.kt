@@ -430,7 +430,6 @@ class FakePlatformActions(
 
     override fun isMeteredNetwork(): Boolean = false
 
-
     override fun schedulePeriodic() = Unit
 
     override fun checkObservedSourcesNow() = Unit

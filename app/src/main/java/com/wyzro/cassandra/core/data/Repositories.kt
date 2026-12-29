@@ -518,7 +518,6 @@ class AndroidPlatformActions(context: Context) : PlatformActions {
         return connectivity?.isActiveNetworkMetered == true
     }
 
-
     override fun cancelScheduledDownload() =
         WorkScheduler.cancelScheduledDownload(appContext)
 

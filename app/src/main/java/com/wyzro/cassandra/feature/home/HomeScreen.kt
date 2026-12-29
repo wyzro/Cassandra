@@ -1320,7 +1320,6 @@ internal fun HomePreviewSheet(
     }
 }
 
-
 internal fun destinationLabels(
     settings: AppSettings,
 ): Map<DownloadMode, String> = mapOf(

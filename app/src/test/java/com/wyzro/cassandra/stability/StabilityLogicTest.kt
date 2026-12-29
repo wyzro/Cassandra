@@ -428,5 +428,4 @@ class StabilityLogicTest {
         assertFalse(report.message.contains("private-cdn"))
         assertFalse(report.message.contains("example.com"))
     }
-
 }

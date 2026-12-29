@@ -400,7 +400,6 @@ class StoragePublisher(private val context: Context) {
         return PublishedFile(document.uri, document.name ?: file.name, mimeType, file.length())
     }
 
-
     private fun copyChunked(
         input: InputStream,
         output: OutputStream,

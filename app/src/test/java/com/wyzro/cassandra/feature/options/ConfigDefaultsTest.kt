@@ -92,5 +92,4 @@ class ConfigDefaultsTest {
             ) != null,
         )
     }
-
 }

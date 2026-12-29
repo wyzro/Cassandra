@@ -206,7 +206,6 @@ private fun RowValueText(text: String, enabled: Boolean = true) {
     )
 }
 
-
 /**
  * One list row in a settings group: body-large title, body-medium
  * description in the supporting color, a leading icon on the alignment

@@ -141,5 +141,4 @@ class NetworkResumeTest {
         assertEquals(TaskStatus.SCHEDULED.name, status("manual"))
         assertEquals(TaskStatus.QUEUED.name, status("parked"))
     }
-
 }

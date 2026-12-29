@@ -132,7 +132,6 @@ object Arguments {
         return null
     }
 
-
     fun validateNumericRanges(options: DownloadOptions): String? {
         fun range(
             label: String,
@@ -801,5 +800,4 @@ object Arguments {
         '6' to "--force-ipv6",
         't' to "--preset-alias",
     )
-
 }
