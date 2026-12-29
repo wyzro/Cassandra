@@ -388,6 +388,7 @@ internal fun SettingsStorageSection(
                     )
                     FilledTonalButton(
                         onClick = { showMissingConfirm = true },
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text(
                             stringResource(
