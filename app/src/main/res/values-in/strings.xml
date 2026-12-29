@@ -435,6 +435,13 @@
     <string name="update_checking">Memeriksa…</string>
     <string name="update_latest">Versi terbaru sudah terpasang.</string>
     <string name="update_available">Pembaruan tersedia: %1$s</string>
+    <string name="update_banner_title">Pembaruan tersedia</string>
+    <string name="update_banner_body">Cassandra %1$s sudah siap. Kamu memakai %2$s.</string>
+    <string name="update_banner_old_title">Saatnya memperbarui</string>
+    <string name="update_banner_old_body">Cassandra %1$s sudah keluar dan %2$s tertinggal jauh. Perbarui untuk perbaikan dan peningkatan terbaru.</string>
+    <string name="update_banner_action">Perbarui</string>
+    <string name="update_banner_later">Nanti</string>
+    <string name="update_banner_downloading">Mengunduh pembaruan… %1$d%%</string>
     <string name="update_download_install">Unduh dan pasang</string>
     <string name="update_downloading">Mengunduh pembaruan…</string>
     <string name="update_allow_install">Izinkan pemasangan</string>
@@ -699,6 +706,8 @@
     <string name="queue_blocked_destination">Folder unduhan tidak tersedia</string>
     <string name="settings_recovery_title">Pengaturan tidak dapat dibaca</string>
     <string name="settings_recovery_body">Pengaturan sebelumnya masih tersimpan. Pulihkan, atau buang salinannya dan pakai pengaturan saat ini.</string>
+    <string name="settings_recovery_file_body">Berkas pengaturan sebelumnya tidak bisa dibaca, jadi aplikasi mulai dengan pengaturan bawaan. Berkas yang rusak itu tidak bisa dipulihkan otomatis.</string>
+    <string name="settings_recovery_dismiss">Abaikan</string>
     <string name="settings_recovery_restore">Pulihkan pengaturan tersimpan</string>
     <string name="settings_recovery_discard">Buang salinan tersimpan</string>
     <string name="settings_recovery_restored">Pengaturan tersimpan dipulihkan</string>
@@ -899,6 +908,7 @@
         <item quantity="other">%1$d bawaan aktif</item>
     </plurals>
     <string name="customize_defaults_note">Opsi yang jarang dipakai diatur sekali di Pengaturan › Opsi lanjutan dan berlaku untuk semua unduhan.</string>
+    <string name="customize_open_advanced">Buka opsi lanjutan</string>
     <string name="format_title">Pilihan format</string>
     <string name="format_recommended">Disarankan</string>
     <string name="format_audio_only">Audio saja</string>

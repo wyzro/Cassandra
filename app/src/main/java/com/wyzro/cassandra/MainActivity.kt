@@ -69,6 +69,7 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.metadata
 import androidx.navigation3.runtime.rememberNavBackStack
+import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import com.wyzro.cassandra.core.settings.ONBOARDING_CURRENT_VERSION
 import com.wyzro.cassandra.core.util.AppLanguage
@@ -97,7 +98,7 @@ data class SearchRoute(val initialQuery: String = "") : NavKey
 data object DownloadsRoute : NavKey
 
 @Serializable
-data object SettingsRoute : NavKey
+data class SettingsRoute(val openAdvancedOptions: Boolean = false) : NavKey
 
 @Serializable
 data object CookieProfilesRoute : NavKey
@@ -112,6 +113,7 @@ class MainActivity : ComponentActivity() {
 
     private var requestedTaskId by mutableStateOf<String?>(null)
     private var requestedSharedText by mutableStateOf<String?>(null)
+    private var updateBannerPreview by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -145,6 +147,7 @@ class MainActivity : ComponentActivity() {
                         requestedSharedText = requestedSharedText,
                         onRequestedTaskHandled = { requestedTaskId = null },
                         onRequestedSharedTextHandled = { requestedSharedText = null },
+                        updateBannerPreview = updateBannerPreview,
                         onExit = ::finish,
                     )
                 }
@@ -164,6 +167,21 @@ class MainActivity : ComponentActivity() {
         source.removeExtra(NotificationActions.EXTRA_TASK_ID)
         requestedSharedText = source.getStringExtra(QuickDownloadActivity.EXTRA_SHARED_TEXT)
         source.removeExtra(QuickDownloadActivity.EXTRA_SHARED_TEXT)
+        // Debug builds only: preview the update banner without a
+        // newer release, for screenshots and layout checks.
+        if (BuildConfig.DEBUG) {
+            updateBannerPreview = source
+                .getStringExtra("update_banner_preview")
+                ?.takeIf { it == "normal" || it == "very_old" }
+                ?: source.data
+                    ?.takeIf {
+                        it.scheme == "cassandra-preview" &&
+                            it.host == "update-banner"
+                    }
+                    ?.lastPathSegment
+                    ?.takeIf { it == "normal" || it == "very_old" }
+            source.removeExtra("update_banner_preview")
+        }
     }
 }
 
@@ -175,6 +193,7 @@ fun CassandraApp(
     onRequestedTaskHandled: () -> Unit,
     onRequestedSharedTextHandled: () -> Unit,
     onExit: () -> Unit,
+    updateBannerPreview: String? = null,
 ) {
     val settingsState by viewModel.settingsState.collectAsStateWithLifecycle()
     val secureScreen by viewModel.secureScreen.collectAsStateWithLifecycle()
@@ -410,11 +429,17 @@ fun CassandraApp(
                         activeCount = activeCount,
                         onHome = ::goHome,
                         onDownloads = { openPage(DownloadsRoute) },
-                        onSettings = { openPage(SettingsRoute) },
+                        onSettings = { openPage(SettingsRoute()) },
                     )
                 }
                 NavDisplay(
                     backStack = backStack,
+                    // Retain each entry's rememberSaveable state while
+                    // it sits under another destination, so returning
+                    // from Settings restores the download flow as left.
+                    entryDecorators = listOf(
+                        rememberSaveableStateHolderNavEntryDecorator(),
+                    ),
                     onBack = ::goBack,
                     modifier = Modifier
                         .weight(1f)
@@ -427,12 +452,23 @@ fun CassandraApp(
                                 onInitialInputHandled = onRequestedSharedTextHandled,
                                 activeCount = activeCount,
                                 showNavigationActions = !showNavigationRail,
-                                onOpenSettings = { openPage(SettingsRoute) },
+                                onOpenSettings = { openPage(SettingsRoute()) },
+                                onOpenAdvancedOptions = {
+                                    // Push, never replace: Back pops
+                                    // back to this exact download flow.
+                                    val route = SettingsRoute(
+                                        openAdvancedOptions = true,
+                                    )
+                                    if (backStack.lastOrNull() != route) {
+                                        backStack.add(route)
+                                    }
+                                },
                                 onOpenDownloads = { openPage(DownloadsRoute) },
                                 onOpenTask = { taskId ->
                                     backStack.add(TaskDetailRoute(taskId))
                                 },
                                 onOpenSearch = { query -> openSearch(query) },
+                                updateBannerPreview = updateBannerPreview,
                             )
                         }
                         entry<SearchRoute>(
@@ -512,13 +548,15 @@ fun CassandraApp(
                         }
                         entry<SettingsRoute>(
                             metadata = sharedAxisMetadata(reduceMotion),
-                        ) {
+                        ) { route ->
                             SettingsScreen(
                                 viewModel = viewModel,
                                 onBack = ::goBack,
                                 onOpenCookieProfiles = {
                                     backStack.add(CookieProfilesRoute)
                                 },
+                                openAdvancedOptions =
+                                    route.openAdvancedOptions,
                             )
                         }
                         entry<CookieProfilesRoute>(
@@ -561,7 +599,7 @@ private fun CassandraNavigationRail(
     val homeSelected = currentRoute == HomeRoute || currentRoute is SearchRoute
     val downloadsSelected = currentRoute == DownloadsRoute ||
         currentRoute is TaskDetailRoute
-    val settingsSelected = currentRoute == SettingsRoute ||
+    val settingsSelected = currentRoute is SettingsRoute ||
         currentRoute == CookieProfilesRoute
     NavigationRail(
         header = {

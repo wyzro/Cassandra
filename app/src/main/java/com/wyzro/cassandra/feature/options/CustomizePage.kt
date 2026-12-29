@@ -2,6 +2,8 @@ package com.wyzro.cassandra.feature.options
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,12 +14,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -47,6 +49,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.documentfile.provider.DocumentFile
 import com.wyzro.cassandra.R
@@ -71,7 +74,6 @@ import com.wyzro.cassandra.ui.FeatureInfo
 import com.wyzro.cassandra.ui.OptionTextField
 import com.wyzro.cassandra.ui.PageTopBar
 import com.wyzro.cassandra.ui.SectionTitle
-import com.wyzro.cassandra.ui.SettingRow
 import com.wyzro.cassandra.ui.icons.filled.Bolt
 import com.wyzro.cassandra.ui.icons.filled.Description
 import com.wyzro.cassandra.ui.icons.filled.FolderOpen
@@ -144,10 +146,17 @@ internal fun CustomizePage(
     onBack: () -> Unit,
     onClose: () -> Unit,
     onOpenFormat: () -> Unit,
+    onOpenAdvancedOptions: () -> Unit,
+    stateKey: String = "",
     downloadButton: @Composable () -> Unit,
 ) {
-    var openChip by rememberSaveable { mutableStateOf<String?>(null) }
-    var chipDraft by rememberSaveable(stateSaver = DownloadOptionsSaver) {
+    var openChip by rememberSaveable(stateKey) {
+        mutableStateOf<String?>(null)
+    }
+    var chipDraft by rememberSaveable(
+        stateKey,
+        stateSaver = DownloadOptionsSaver,
+    ) {
         mutableStateOf(options)
     }
     com.wyzro.cassandra.ui.PredictiveBack(enabled = openChip == null) { onBack() }
@@ -204,16 +213,20 @@ internal fun CustomizePage(
         },
     ) { padding ->
         AdaptivePage(modifier = Modifier.padding(padding)) { layout ->
+            val scrollState = rememberSaveable(
+                stateKey,
+                saver = ScrollState.Saver,
+            ) { ScrollState(0) }
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .imePadding()
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(scrollState)
                     .padding(horizontal = layout.pagePadding, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 if (metadata != null && !metadata.isPlaylist) {
-                    var titleText by rememberSaveable(metadata.id) {
+                    var titleText by rememberSaveable(stateKey, metadata.id) {
                         mutableStateOf(
                             options.metadataTitle.ifBlank { metadata.title },
                         )
@@ -245,7 +258,7 @@ internal fun CustomizePage(
                         ),
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        var creatorText by rememberSaveable(metadata.id) {
+                        var creatorText by rememberSaveable(stateKey, metadata.id) {
                             mutableStateOf(
                                 options.metadataArtist.ifBlank {
                                     metadata.uploader.ifBlank { metadata.channel }
@@ -292,7 +305,7 @@ internal fun CustomizePage(
                             modifier = Modifier.weight(1f),
                         )
                     }
-                    var filenameText by rememberSaveable(metadata.id) {
+                    var filenameText by rememberSaveable(stateKey, metadata.id) {
                         mutableStateOf(
                             literalFilename(options.filenameTemplate)
                                 ?: metadata.title,
@@ -524,6 +537,12 @@ internal fun CustomizePage(
                         }
                     }
                 }
+                CustomizeMenuRow(
+                    label = stringResource(R.string.customize_open_advanced),
+                    icon = Icons.Filled.Settings,
+                    activeCount = 0,
+                    onClick = onOpenAdvancedOptions,
+                )
                 Spacer(Modifier.height(8.dp))
             }
         }
@@ -1048,12 +1067,37 @@ private fun CustomizeMenuRow(
     activeCount: Int,
     onClick: () -> Unit,
 ) {
-    SettingRow(
-        icon = icon ?: Icons.Filled.Settings,
-        title = label,
-        value = if (activeCount > 0) activeCount.toString() else "",
-        onClick = onClick,
-    )
+    // Denser than the large Settings rows: the icon sits on the page
+    // margin and the row stays a comfortable 56dp touch target, growing
+    // with wrapped text at large font scales.
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            icon ?: Icons.Filled.Settings,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.width(16.dp))
+        Text(
+            label,
+            style = MaterialTheme.typography.bodyLarge,
+            modifier = Modifier.weight(1f),
+        )
+        if (activeCount > 0) {
+            Spacer(Modifier.width(16.dp))
+            Text(
+                activeCount.toString(),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+    }
 }
 
 @Composable

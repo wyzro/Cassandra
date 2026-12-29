@@ -200,6 +200,14 @@ class CookieLeaseTest {
         assertTrue(file.exists())
         assertFalse(stale.exists())
 
+        // An explicit clear removes fresh unleased leftovers too,
+        // but never a file leased to a running job.
+        val fresh = File(file.parentFile, "fresh-job-v1.txt")
+            .apply { writeText("fresh") }
+        assertTrue(vault.clearUnleasedMaterializedFiles() >= 1)
+        assertTrue(file.exists())
+        assertFalse(fresh.exists())
+
         vault.readBackAndDelete(profile.id, file)
         assertFalse(file.exists())
         database.close()

@@ -46,6 +46,7 @@ import com.wyzro.cassandra.core.util.sha256Hex
 import com.wyzro.cassandra.worker.WorkScheduler
 import java.io.File
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -63,6 +64,10 @@ class SettingsRepositoryAdapter(
     override suspend fun update(transform: (AppSettings) -> AppSettings) =
         store.update(transform)
     override suspend fun replace(settings: AppSettings) = store.replace(settings)
+    override suspend fun restoreIfCurrent(
+        expected: AppSettings,
+        restored: AppSettings,
+    ): Boolean = store.restoreIfCurrent(expected, restored)
     override suspend fun restoreCorruptSettings(): Boolean =
         store.restoreCorruptPayload()
     override suspend fun discardCorruptSettings() = store.discardCorruptPayload()
@@ -322,6 +327,29 @@ class TemplateRepositoryAdapter(
 
     override suspend fun delete(id: String) =
         database.commandTemplates().deleteById(id)
+
+    override suspend fun deleteIfMatches(
+        id: String,
+        name: String,
+        arguments: String,
+        options: DownloadOptions?,
+    ): Boolean {
+        val stored = database.commandTemplates().getById(id) ?: return false
+        if (stored.name != name ||
+            stored.decryptedArguments(secretVault) != arguments ||
+            stored.toUi(json, secretVault).options != options
+        ) {
+            return false
+        }
+        // The stored ciphertext is part of the condition, so an edit
+        // landing after the read above cannot be deleted either.
+        return database.commandTemplates().deleteIfUnchanged(
+            id = id,
+            name = stored.name,
+            arguments = stored.arguments,
+            optionsJson = stored.optionsJson,
+        ) > 0
+    }
 }
 
 fun CommandTemplateEntity.decryptedArguments(secretVault: SecretVault): String {
@@ -390,6 +418,40 @@ class ObservedSourceRepositoryAdapter(
 
     override suspend fun delete(id: String) =
         database.observedSources().deleteById(id)
+
+    override suspend fun deleteIfMatches(
+        id: String,
+        label: String,
+        url: String,
+        options: DownloadOptions,
+        destinationUri: String,
+        intervalMinutes: Long,
+        wifiOnly: Boolean,
+        chargingOnly: Boolean,
+        enabled: Boolean,
+    ): Boolean {
+        val stored = database.observedSources().getById(id) ?: return false
+        val ui = stored.toUi(json)
+        if (ui.label != label || ui.url != url || ui.options != options ||
+            ui.destinationUri != destinationUri ||
+            ui.intervalMinutes != intervalMinutes ||
+            ui.wifiOnly != wifiOnly || ui.chargingOnly != chargingOnly ||
+            ui.enabled != enabled
+        ) {
+            return false
+        }
+        return database.observedSources().deleteIfUnchanged(
+            id = id,
+            label = stored.label,
+            url = stored.url,
+            optionsJson = stored.optionsJson,
+            destinationUri = stored.destinationUri,
+            enabled = stored.enabled,
+            intervalMinutes = stored.intervalMinutes,
+            wifiOnly = stored.wifiOnly,
+            chargingOnly = stored.chargingOnly,
+        ) > 0
+    }
 }
 
 fun ObservedSourceEntity.toUi(json: Json): ObservedSourceUi = ObservedSourceUi(
@@ -576,26 +638,98 @@ class AndroidPlatformActions(context: Context) : PlatformActions {
     }
 }
 
-class AndroidTemporaryFileCleaner(context: Context) : TemporaryFileCleaner {
+class AndroidTemporaryFileCleaner(
+    context: Context,
+    private val clearCookieJobFiles: suspend () -> Unit = {},
+) : TemporaryFileCleaner {
     private val appContext = context.applicationContext
 
-    override suspend fun clear(protectedTaskIds: Set<String>) {
+    override suspend fun clear(protectedTaskIds: suspend () -> Set<String>) {
+        // Materialized cookie files are cleared through the vault so
+        // a file leased to a running job is never deleted under it.
+        // Best effort: a cookie failure must not block the rest.
+        try {
+            clearCookieJobFiles()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            // Retried by the next clear or the stale sweep.
+        }
         withContext(Dispatchers.IO) {
-            appContext.cacheDir.listFiles()?.forEach { it.deleteRecursively() }
+            // The in-app updater owns cache/updates; deleting it here
+            // could remove an update that is downloading or waiting
+            // to install.
+            appContext.cacheDir.listFiles()
+                ?.filter { it.name != "updates" }
+                ?.forEach { it.deleteRecursively() }
             appContext.externalCacheDir?.listFiles()?.forEach { it.deleteRecursively() }
             val downloadsRoot = File(
                 appContext.getExternalFilesDir(null) ?: appContext.filesDir,
                 "downloads",
             )
-            downloadsRoot.listFiles()
-                ?.filter { it.name !in protectedTaskIds }
-                ?.forEach { it.deleteRecursively() }
-            if (protectedTaskIds.isEmpty()) {
-                File(appContext.noBackupFilesDir, "cookie-jobs")
-                    .listFiles()
-                    ?.forEach { it.delete() }
+            // A snapshot taken before clearing starts goes stale:
+            // a finished task can be retried, or a new task queued,
+            // while earlier directories are still being deleted.
+            // Filter by the snapshot, then claim each candidate by
+            // renaming it aside and rechecking protection before
+            // anything is deleted. A task that became active in the
+            // meantime gets its directory back; a task that starts
+            // after the claim recreates its own directory and is
+            // never deleted under.
+            val snapshot = try {
+                protectedTaskIds()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                return@withContext
+            }
+            val candidates = downloadsRoot.listFiles().orEmpty()
+                .filter { it.name !in snapshot }
+            candidates.forEach { directory ->
+                clearCandidate(directory, protectedTaskIds)
             }
         }
+    }
+
+    private suspend fun clearCandidate(
+        directory: File,
+        protectedTaskIds: suspend () -> Set<String>,
+    ) {
+        suspend fun isProtected(): Boolean? = try {
+            directory.name in protectedTaskIds()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            null
+        }
+        if (isProtected() != false) return
+        val claimed = File(
+            directory.parentFile,
+            ".clearing-" + UUID.randomUUID(),
+        )
+        if (!directory.renameTo(claimed)) return
+        if (isProtected() == false) {
+            claimed.deleteRecursively()
+        } else {
+            restoreClaimed(claimed, directory)
+        }
+    }
+
+    /** Puts a claimed directory back without overwriting newer files. */
+    private fun restoreClaimed(claimed: File, directory: File) {
+        if (!directory.exists() && claimed.renameTo(directory)) return
+        claimed.walkTopDown().forEach { file ->
+            if (!file.isFile) return@forEach
+            val target = File(
+                directory,
+                file.relativeTo(claimed).path,
+            )
+            if (!target.exists()) {
+                target.parentFile?.mkdirs()
+                file.renameTo(target)
+            }
+        }
+        claimed.deleteRecursively()
     }
 }
 
@@ -671,7 +805,7 @@ class AppUpdateGatewayAdapter(
         try {
             val settingsBackup = manager.export()
             withContext(Dispatchers.IO) {
-                val sidecar = com.wyzro.cassandra.core.update.UpdateLogic
+                val sidecar = com.wyzro.cassandra.core.domain.UpdateLogic
                     .checksumSidecar(apk)
                 com.wyzro.cassandra.core.update.PreUpdateSnapshots.write(
                     directory = File(appContext.filesDir, "update-snapshots"),
@@ -685,7 +819,7 @@ class AppUpdateGatewayAdapter(
                         toVersion = info.version,
                         apkName = apk.name,
                         apkSha256 = if (sidecar.isFile) {
-                            com.wyzro.cassandra.core.update.UpdateLogic
+                            com.wyzro.cassandra.core.domain.UpdateLogic
                                 .parseChecksumSidecar(sidecar.readText())
                         } else {
                             null

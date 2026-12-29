@@ -53,6 +53,21 @@ interface SettingsRepository {
     suspend fun current(): AppSettings
     suspend fun update(transform: (AppSettings) -> AppSettings)
     suspend fun replace(settings: AppSettings)
+
+    /**
+     * Atomically restores [restored] only when the stored settings
+     * still equal [expected], so rolling back a failed write never
+     * overwrites a newer concurrent change. Returns true when the
+     * restore was applied.
+     */
+    suspend fun restoreIfCurrent(
+        expected: AppSettings,
+        restored: AppSettings,
+    ): Boolean {
+        if (current() != expected) return false
+        replace(restored)
+        return true
+    }
     suspend fun restoreCorruptSettings(): Boolean = false
     suspend fun discardCorruptSettings() = Unit
 }
@@ -111,6 +126,19 @@ interface TemplateRepository {
         options: DownloadOptions?,
     )
     suspend fun delete(id: String)
+
+    /**
+     * Deletes the template only while it still matches the given
+     * content, checked and deleted atomically where the store
+     * allows, so rolling back a failed import cannot delete a
+     * version the user edited in the meantime.
+     */
+    suspend fun deleteIfMatches(
+        id: String,
+        name: String,
+        arguments: String,
+        options: DownloadOptions?,
+    ): Boolean
 }
 
 interface ObservedSourceRepository {
@@ -128,6 +156,19 @@ interface ObservedSourceRepository {
         enabled: Boolean,
     )
     suspend fun delete(id: String)
+
+    /** Source counterpart of [TemplateRepository.deleteIfMatches]. */
+    suspend fun deleteIfMatches(
+        id: String,
+        label: String,
+        url: String,
+        options: DownloadOptions,
+        destinationUri: String,
+        intervalMinutes: Long,
+        wifiOnly: Boolean,
+        chargingOnly: Boolean,
+        enabled: Boolean,
+    ): Boolean
 }
 
 interface EngineGateway {
@@ -266,7 +307,13 @@ interface SettingsUpdater {
 
 /** Deletes cache/temp files while protecting active task directories. */
 interface TemporaryFileCleaner {
-    suspend fun clear(protectedTaskIds: Set<String>)
+    /**
+     * Clears cache and finished temporary files. [protectedTaskIds]
+     * is re-queried immediately before each task directory is
+     * deleted, so work that became active after clearing started
+     * keeps its files.
+     */
+    suspend fun clear(protectedTaskIds: suspend () -> Set<String>)
 }
 
 /** Backup document IO through the system file picker URIs. */

@@ -7,6 +7,7 @@ import com.wyzro.cassandra.core.domain.BackupManager
 import com.wyzro.cassandra.core.domain.DownloadGateway
 import com.wyzro.cassandra.core.domain.EmptyStabilityGateway
 import com.wyzro.cassandra.core.domain.EngineGateway
+import com.wyzro.cassandra.core.domain.InMemoryUpdateBannerStore
 import com.wyzro.cassandra.core.domain.ObservedSourceRepository
 import com.wyzro.cassandra.core.domain.PlatformActions
 import com.wyzro.cassandra.core.domain.SettingsRepository
@@ -15,6 +16,8 @@ import com.wyzro.cassandra.core.domain.StabilityGateway
 import com.wyzro.cassandra.core.domain.TaskRepository
 import com.wyzro.cassandra.core.domain.TemplateRepository
 import com.wyzro.cassandra.core.domain.TemporaryFileCleaner
+import com.wyzro.cassandra.core.domain.UpdateBannerStore
+import com.wyzro.cassandra.core.domain.UpdateSeverity
 import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.model.ObservedSourceUi
 import com.wyzro.cassandra.core.model.PotPingResult
@@ -45,6 +48,13 @@ data class AppUpdateState(
     val busy: Boolean get() = phase == "checking" || phase == "downloading"
 }
 
+/** Home update banner; null state means no banner is shown. */
+data class UpdateBannerState(
+    val version: String,
+    val currentVersion: String,
+    val severity: UpdateSeverity,
+)
+
 /**
  * Settings state and coordination. Templates, observed sources, engine
  * maintenance, backup, and app updates live in focused controllers.
@@ -64,6 +74,9 @@ class SettingsController(
     private val platform: PlatformActions,
     private val messages: MessageSink,
     stability: StabilityGateway = EmptyStabilityGateway,
+    updateBannerStore: UpdateBannerStore =
+        InMemoryUpdateBannerStore(),
+    updateClock: () -> Long = System::currentTimeMillis,
 ) : SettingsUpdater {
     private val templatesController = TemplatesController(
         scope, templatesRepository, platform, messages,
@@ -78,7 +91,7 @@ class SettingsController(
         scope, backupManager, backupFiles, platform, messages,
     )
     private val appUpdateController = AppUpdateController(
-        scope, settingsRepository, appUpdates,
+        scope, settingsRepository, appUpdates, updateBannerStore, updateClock,
     )
     private val healthController = SettingsHealthController(
         scope = scope,
@@ -125,6 +138,8 @@ class SettingsController(
     val healthState: StateFlow<HealthState> = healthController.state
     val settingsRecovery = settingsRepository.recoveryState
     val appUpdateState: StateFlow<AppUpdateState> = appUpdateController.appUpdateState
+    val updateBannerState: StateFlow<UpdateBannerState?> =
+        appUpdateController.updateBannerState
 
     fun restoreCorruptSettings() {
         scope.launch {
@@ -199,8 +214,7 @@ class SettingsController(
 
     fun clearTemporaryFiles() {
         scope.launch {
-            val protectedTaskIds = tasks.protectedTaskIds()
-            temporaryFiles.clear(protectedTaskIds)
+            temporaryFiles.clear { tasks.protectedTaskIds() }
             messages.showRes(R.string.ui_cache_and_finished_temporary_files_cleared)
         }
     }
@@ -221,13 +235,16 @@ class SettingsController(
     fun checkForAppUpdate(currentVersion: String) =
         appUpdateController.checkForAppUpdate(currentVersion)
     fun downloadAppUpdate(
-        canInstall: Boolean,
+        canInstall: () -> Boolean,
         onInstallReady: (File) -> Unit,
         onInstallPermissionNeeded: () -> Unit,
     ) = appUpdateController.downloadAppUpdate(
         canInstall, onInstallReady, onInstallPermissionNeeded,
     )
     fun markAppUpdateInstallFailed() = appUpdateController.markAppUpdateInstallFailed()
+    fun refreshUpdateBanner(currentVersion: String) =
+        appUpdateController.refreshUpdateBanner(currentVersion)
+    fun dismissUpdateBanner() = appUpdateController.dismissUpdateBanner()
 
     fun runHealthCheck(snapshot: HealthPlatformSnapshot, cookies: HealthCookieSummary) =
         healthController.runHealthCheck(snapshot, cookies)

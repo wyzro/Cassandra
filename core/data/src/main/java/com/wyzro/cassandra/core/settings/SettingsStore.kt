@@ -15,6 +15,7 @@ import com.wyzro.cassandra.core.model.LoadCaps
 import com.wyzro.cassandra.core.model.SecretProtection
 import com.wyzro.cassandra.core.model.shouldSnapshotBeforeMigration
 import com.wyzro.cassandra.core.util.guardedSettingsUpdate
+import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
@@ -35,10 +36,76 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
-private val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(
-    name = "cassandra_settings",
-    corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
+private const val SETTINGS_DATASTORE_NAME = "cassandra_settings"
+
+/**
+ * Files directory of the running app, registered by [SettingsStore]
+ * before the store is first read so the corruption handler below can
+ * preserve the unreadable file. The handler receives no file handle,
+ * so the path is derived from the well-known DataStore location.
+ */
+@Volatile
+private var settingsFilesDir: File? = null
+
+/**
+ * Recorded by the corruption handler before it tries to preserve the
+ * unreadable file, so the incident is surfaced even when the
+ * preservation copy itself fails. Scoped to one datastore directory.
+ */
+@Volatile
+private var corruptFileSeen: CorruptFileSeen? = null
+
+private data class CorruptFileSeen(
+    val datastoreDirPath: String,
+    val atMillis: Long,
+    val fileBytes: Long,
 )
+
+/**
+ * Preserved copies of an unreadable settings file, oldest first.
+ * Order comes from the incident timestamp encoded in the file name
+ * not from
+ * modification times, which copies and restores can rewrite.
+ */
+private fun listQuarantineFiles(datastoreDir: File): List<File> {
+    val prefix = "$SETTINGS_DATASTORE_NAME.corrupt"
+    return datastoreDir.listFiles { file ->
+        file.isFile && file.name.startsWith(prefix) &&
+            file.name.endsWith(".preferences_pb")
+    }?.sortedWith(
+        compareBy<File> { quarantineIncidentMillis(it.name, prefix) }
+            .thenBy { it.name },
+    ) ?: emptyList()
+}
+
+private fun quarantineIncidentMillis(name: String, prefix: String): Long {
+    val suffix = name.removePrefix(prefix)
+        .removeSuffix(".preferences_pb")
+        .removePrefix("-")
+    return suffix.substringBefore("-").toLongOrNull() ?: 0L
+}
+
+private val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = SETTINGS_DATASTORE_NAME,
+    corruptionHandler = ReplaceFileCorruptionHandler {
+        // File-level corruption (unreadable preferences file): copy
+        // the original bytes aside before DataStore replaces the file
+        // with empty preferences, so settings are never silently wiped
+        // without a preserved copy. SettingsStore surfaces the copy
+        // through its recovery state.
+        settingsFilesDir?.let { filesDir ->
+            SettingsStore.quarantineCorruptFile(File(filesDir, "datastore"))
+        }
+        emptyPreferences()
+    },
+)
+
+private fun settingsDataStoreFor(context: Context): DataStore<Preferences> {
+    // Register before the store can be read, so the corruption
+    // handler can always locate the file it must preserve.
+    settingsFilesDir = context.applicationContext.filesDir
+    return context.applicationContext.settingsDataStore
+}
 
 /**
  * Versioned settings storage.
@@ -48,15 +115,19 @@ private val Context.settingsDataStore: DataStore<Preferences> by preferencesData
  * are rewritten as an envelope on the next update. A payload that fails
  * to decode is preserved verbatim under a backup key before anything
  * else is written; the app runs on salvaged or default values meanwhile
- * and surfaces [recoveryState] instead of silently resetting.
+ * and surfaces [recoveryState] instead of silently resetting. An
+ * unreadable settings file is likewise copied aside before it is
+ * replaced and surfaced the same way.
  */
 class SettingsStore(
     private val dataStore: DataStore<Preferences>,
     private val json: Json,
+    private val datastoreDir: File? = null,
 ) {
     constructor(context: Context, json: Json) : this(
-        context.applicationContext.settingsDataStore,
+        settingsDataStoreFor(context),
         json,
+        File(context.applicationContext.filesDir, "datastore"),
     )
 
     private val settingsKey = stringPreferencesKey("app_settings_json")
@@ -74,6 +145,22 @@ class SettingsStore(
     private val _recoveryState =
         MutableStateFlow<SettingsRecoveryState>(SettingsRecoveryState.None)
     val recoveryState: StateFlow<SettingsRecoveryState> = _recoveryState.asStateFlow()
+
+    // Preserved-file listing is cached so healthy emissions do not
+    // scan the directory; a newly seen corrupt file invalidates it.
+    @Volatile
+    private var quarantineCache: List<File>? = null
+
+    @Volatile
+    private var quarantineCacheFlagAtMillis = 0L
+
+    // What the user already discarded, so a stale in-flight decode of
+    // the pre-discard snapshot cannot resurrect the recovery banner.
+    @Volatile
+    private var dismissedPayload: String? = null
+
+    @Volatile
+    private var dismissedQuarantineNames: Set<String> = emptySet()
 
     val settings: Flow<AppSettings> = dataStore.data
         .catch { error ->
@@ -180,17 +267,75 @@ class SettingsStore(
             preferences.remove(corruptAtKey)
             restored = true
         }
-        if (restored) _recoveryState.value = SettingsRecoveryState.None
+        if (restored) {
+            quarantineCache = null
+            // A preserved unreadable file may still be waiting behind
+            // the restored payload; surface it instead of going quiet.
+            _recoveryState.value = fileRecoveryState()
+                ?: SettingsRecoveryState.None
+        }
         return restored
     }
 
-    /** Discards the preserved corrupt payload at the user's request. */
-    suspend fun discardCorruptPayload() {
+    /**
+     * Atomically restores [restored] only when the stored settings
+     * still equal [expected]. The check and the write happen in one
+     * DataStore edit, which runs after any already-queued edit, so a
+     * concurrent write that landed in between is never overwritten.
+     * Returns true when the restore was applied.
+     */
+    suspend fun restoreIfCurrent(
+        expected: AppSettings,
+        restored: AppSettings,
+    ): Boolean {
+        var applied = false
         dataStore.edit { preferences ->
-            preferences.remove(corruptKey)
-            preferences.remove(corruptAtKey)
+            val decoded = decodePreferences(preferences)
+            if (decoded.settings != expected) return@edit
+            val guarded = guardedSettingsUpdate(decoded.settings, restored)
+            preserveCorrupt(preferences, decoded)
+            preservePreMigrationSnapshot(preferences)
+            preferences[settingsKey] = encodeEnvelope(guarded)
+            applied = true
         }
-        _recoveryState.value = SettingsRecoveryState.None
+        return applied
+    }
+
+    /**
+     * Discards the preserved corrupt copy the user was shown, and
+     * only that kind: discarding a payload copy leaves a preserved
+     * unreadable file (which then surfaces next), and discarding
+     * the file copy leaves a payload copy the user has not seen.
+     */
+    suspend fun discardCorruptPayload() {
+        val surfaced = _recoveryState.value as? SettingsRecoveryState.Corrupt
+            ?: return
+        when (surfaced.kind) {
+            SettingsRecoveryState.Corrupt.Kind.PAYLOAD -> {
+                var discardedPayload: String? = null
+                dataStore.edit { preferences ->
+                    discardedPayload = preferences[corruptKey]
+                    preferences.remove(corruptKey)
+                    preferences.remove(corruptAtKey)
+                }
+                dismissedPayload = discardedPayload ?: dismissedPayload
+                quarantineCache = null
+                _recoveryState.value = fileRecoveryState()
+                    ?: SettingsRecoveryState.None
+            }
+            SettingsRecoveryState.Corrupt.Kind.FILE -> {
+                val quarantined = quarantinedFiles()
+                dismissedQuarantineNames =
+                    dismissedQuarantineNames + quarantined.map { it.name }
+                quarantined.forEach { it.delete() }
+                clearCorruptFileSeen()
+                quarantineCache = null
+                // A payload copy that arrived unseen surfaces now
+                // instead of being discarded with the file copy.
+                _recoveryState.value = SettingsRecoveryState.None
+                decodePreferences(dataStore.data.first())
+            }
+        }
     }
 
     /**
@@ -201,8 +346,72 @@ class SettingsStore(
         dataStore.data.first()[preMigrationVersionKey]
 
     suspend fun clear() {
-        dataStore.edit { it.clear() }
+        var discardedPayload: String? = null
+        dataStore.edit { preferences ->
+            discardedPayload = preferences[corruptKey]
+            preferences.clear()
+        }
+        val quarantined = quarantinedFiles()
+        dismissedPayload = discardedPayload ?: dismissedPayload
+        dismissedQuarantineNames =
+            dismissedQuarantineNames + quarantined.map { it.name }
+        quarantined.forEach { it.delete() }
+        clearCorruptFileSeen()
+        quarantineCache = null
         _recoveryState.value = SettingsRecoveryState.None
+    }
+
+    private fun clearCorruptFileSeen() {
+        val dir = datastoreDir ?: return
+        if (corruptFileSeen?.datastoreDirPath == dir.absolutePath) {
+            corruptFileSeen = null
+        }
+    }
+
+    /** Preserved copies of an unreadable settings file, oldest first. */
+    private fun quarantinedFiles(): List<File> {
+        val dir = datastoreDir ?: return emptyList()
+        return listQuarantineFiles(dir)
+    }
+
+    private fun cachedQuarantinedFiles(): List<File> {
+        val seenAt = corruptFileSeen?.atMillis ?: 0L
+        quarantineCache?.let { cached ->
+            if (seenAt <= quarantineCacheFlagAtMillis) return cached
+        }
+        val files = quarantinedFiles()
+        quarantineCache = files
+        quarantineCacheFlagAtMillis = seenAt
+        return files
+    }
+
+    /**
+     * Recovery state for a preserved unreadable settings file, or
+     * null when there is none. Falls back to the handler's record
+     * when the preservation copy failed, so the incident is still
+     * surfaced instead of silently running on defaults.
+     */
+    private fun fileRecoveryState(): SettingsRecoveryState.Corrupt? {
+        cachedQuarantinedFiles()
+            .firstOrNull { it.name !in dismissedQuarantineNames }
+            ?.let { quarantined ->
+                return SettingsRecoveryState.Corrupt(
+                    preservedAtMillis = quarantined.lastModified(),
+                    payloadBytes = quarantined.length().toInt(),
+                    salvaged = false,
+                    kind = SettingsRecoveryState.Corrupt.Kind.FILE,
+                )
+            }
+        val dir = datastoreDir ?: return null
+        val seen = corruptFileSeen
+            ?.takeIf { it.datastoreDirPath == dir.absolutePath }
+            ?: return null
+        return SettingsRecoveryState.Corrupt(
+            preservedAtMillis = seen.atMillis,
+            payloadBytes = seen.fileBytes.toInt(),
+            salvaged = false,
+            kind = SettingsRecoveryState.Corrupt.Kind.FILE,
+        )
     }
 
     private data class Decoded(
@@ -212,26 +421,42 @@ class SettingsStore(
     )
 
     private fun decodePreferences(preferences: Preferences): Decoded {
-        val preserved = preferences[corruptKey]
-        if (preserved != null && _recoveryState.value is SettingsRecoveryState.None) {
-            _recoveryState.value = SettingsRecoveryState.Corrupt(
-                preservedAtMillis = preferences[corruptAtKey] ?: 0,
-                payloadBytes = preserved.toByteArray(Charsets.UTF_8).size,
-                salvaged = decodePayload(preserved).salvaged,
-            )
-        }
-        val encoded = preferences[settingsKey] ?: return Decoded(AppSettings())
-        val decoded = decodePayload(encoded)
-        if (decoded.corruptPayload != null &&
-            _recoveryState.value is SettingsRecoveryState.None
-        ) {
-            _recoveryState.value = SettingsRecoveryState.Corrupt(
-                preservedAtMillis = preferences[corruptAtKey] ?: 0,
-                payloadBytes = encoded.toByteArray(Charsets.UTF_8).size,
-                salvaged = decoded.salvaged,
-            )
-        }
+        val encoded = preferences[settingsKey]
+        val decoded = encoded?.let { decodePayload(it) } ?: Decoded(AppSettings())
+        surfaceRecovery(preferences, decoded)
         return decoded
+    }
+
+    /**
+     * Surfaces preserved corrupt settings, payload copies first: they
+     * can be restored, while a preserved unreadable file can only be
+     * discarded, so a mixed state offers the restore first and the
+     * file copy surfaces after it is resolved.
+     */
+    private fun surfaceRecovery(preferences: Preferences, decoded: Decoded) {
+        val current = _recoveryState.value
+        val preserved = preferences[corruptKey]
+        val payload = preserved ?: decoded.corruptPayload
+        if (payload != null && payload != dismissedPayload) {
+            val alreadyPayload = current is SettingsRecoveryState.Corrupt &&
+                current.kind == SettingsRecoveryState.Corrupt.Kind.PAYLOAD
+            if (!alreadyPayload) {
+                _recoveryState.value = SettingsRecoveryState.Corrupt(
+                    preservedAtMillis = preferences[corruptAtKey] ?: 0,
+                    payloadBytes = payload.toByteArray(Charsets.UTF_8).size,
+                    salvaged = if (preserved != null) {
+                        decodePayload(preserved).salvaged
+                    } else {
+                        decoded.salvaged
+                    },
+                    kind = SettingsRecoveryState.Corrupt.Kind.PAYLOAD,
+                )
+            }
+            return
+        }
+        if (current is SettingsRecoveryState.None) {
+            fileRecoveryState()?.let { _recoveryState.value = it }
+        }
     }
 
     /**
@@ -352,6 +577,10 @@ class SettingsStore(
      */
     private fun preserveCorrupt(preferences: MutablePreferences, decoded: Decoded) {
         val payload = decoded.corruptPayload ?: return
+        // The user already discarded this exact payload; a later
+        // write must not preserve or surface it again.
+        if (payload == dismissedPayload) return
+        dismissedPayload = null
         if (preferences[corruptKey] == null) {
             preferences[corruptKey] = payload
             preferences[corruptAtKey] = System.currentTimeMillis()
@@ -361,10 +590,95 @@ class SettingsStore(
             payloadBytes = (preferences[corruptKey] ?: payload)
                 .toByteArray(Charsets.UTF_8).size,
             salvaged = decoded.salvaged,
+            kind = SettingsRecoveryState.Corrupt.Kind.PAYLOAD,
         )
     }
 
     companion object {
+        /**
+         * Copies an unreadable settings file aside before it is
+         * replaced, returning the preserved copy. An earlier preserved
+         * copy is never overwritten; each incident gets a
+         * timestamped name, identical bytes are not copied twice, and
+         * at most [MAX_QUARANTINE_FILES] copies are kept so repeated
+         * failures cannot fill the directory. The incident is
+         * recorded before copying, so it is surfaced even when the
+         * copy fails. Returns null when there is nothing to preserve
+         * or the copy fails.
+         */
+        fun quarantineCorruptFile(
+            datastoreDir: File,
+            nowMillis: Long = System.currentTimeMillis(),
+        ): File? {
+            val source = File(
+                datastoreDir,
+                "$SETTINGS_DATASTORE_NAME.preferences_pb",
+            )
+            if (!source.isFile) return null
+            corruptFileSeen = CorruptFileSeen(
+                datastoreDirPath = datastoreDir.absolutePath,
+                atMillis = nowMillis,
+                fileBytes = source.length(),
+            )
+            val existing = listQuarantineFiles(datastoreDir)
+            existing.firstOrNull { sameContent(it, source) }?.let { duplicate ->
+                pruneQuarantineFiles(datastoreDir, keep = duplicate)
+                return duplicate
+            }
+            // Always timestamped: reusing a fixed name after pruning
+            // would make the newest copy look like the oldest.
+            var target = File(
+                datastoreDir,
+                "$SETTINGS_DATASTORE_NAME.corrupt-$nowMillis.preferences_pb",
+            )
+            var suffix = 1
+            while (target.exists()) {
+                target = File(
+                    datastoreDir,
+                    "$SETTINGS_DATASTORE_NAME.corrupt-$nowMillis-$suffix" +
+                        ".preferences_pb",
+                )
+                suffix++
+            }
+            val staging = File(target.path + ".tmp")
+            val preserved = runCatching {
+                source.copyTo(staging, overwrite = true)
+                check(staging.renameTo(target)) {
+                    "Could not preserve the corrupt settings file."
+                }
+                target
+            }.getOrElse {
+                staging.delete()
+                null
+            }
+            if (preserved != null) {
+                pruneQuarantineFiles(datastoreDir, keep = preserved)
+            }
+            return preserved
+        }
+
+        private fun sameContent(first: File, second: File): Boolean {
+            if (first.length() != second.length()) return false
+            if (first.length() > MAX_DEDUPE_BYTES) return false
+            return runCatching {
+                first.readBytes().contentEquals(second.readBytes())
+            }.getOrDefault(false)
+        }
+
+        private fun pruneQuarantineFiles(datastoreDir: File, keep: File) {
+            val files = listQuarantineFiles(datastoreDir)
+            var excess = files.size - MAX_QUARANTINE_FILES
+            for (file in files) {
+                if (excess <= 0) break
+                if (file == keep) continue
+                if (file.delete()) excess--
+            }
+        }
+
+        const val MAX_QUARANTINE_FILES = 3
+
+        private const val MAX_DEDUPE_BYTES = 16L * 1024 * 1024
+
         const val CURRENT_VERSION = 2
 
         /** Bare settings object written before the versioned envelope. */

@@ -107,6 +107,15 @@ class FakeSettingsRepository(
     var replacements = 0
         private set
 
+    /** When set, the next replace fails once and the flag clears itself. */
+    var failNextReplace = false
+
+    /**
+     * When set, the next replace writes the new value and only then
+     * fails, like a store error reported after the write landed.
+     */
+    var landThenThrowNextReplace = false
+
     override val settings: Flow<AppSettings> = state
 
     override suspend fun current(): AppSettings = state.value
@@ -116,13 +125,40 @@ class FakeSettingsRepository(
     }
 
     override suspend fun replace(settings: AppSettings) {
+        if (failNextReplace) {
+            failNextReplace = false
+            throw IllegalStateException("replace failed")
+        }
         replacements++
         state.value = settings
+        if (landThenThrowNextReplace) {
+            landThenThrowNextReplace = false
+            throw IllegalStateException("replace landed then failed")
+        }
+    }
+
+    override suspend fun restoreIfCurrent(
+        expected: AppSettings,
+        restored: AppSettings,
+    ): Boolean {
+        if (state.value != expected) return false
+        replacements++
+        state.value = restored
+        return true
     }
 }
 
 class FakeTemplateRepository : TemplateRepository {
     val saved = mutableListOf<TemplateUi>()
+
+    /** When set, the next save fails once and the flag clears itself. */
+    var failNextSave = false
+
+    /** Runs inside save, after the item is stored. */
+    var onSave: (() -> Unit)? = null
+
+    /** When set, save suspends on it after storing the item. */
+    var saveGate: CompletableDeferred<Unit>? = null
 
     override fun observeAll(): Flow<List<TemplateUi>> = flowOf(saved)
 
@@ -134,13 +170,29 @@ class FakeTemplateRepository : TemplateRepository {
         arguments: String,
         options: DownloadOptions?,
     ) {
+        if (failNextSave) {
+            failNextSave = false
+            throw IllegalStateException("save failed")
+        }
         val item = TemplateUi(id ?: "t${saved.size}", name, arguments, options, 1, 1)
         saved.removeAll { it.id == item.id }
         saved += item
+        onSave?.invoke()
+        saveGate?.await()
     }
 
     override suspend fun delete(id: String) {
         saved.removeAll { it.id == id }
+    }
+
+    override suspend fun deleteIfMatches(
+        id: String,
+        name: String,
+        arguments: String,
+        options: DownloadOptions?,
+    ): Boolean = saved.removeAll {
+        it.id == id && it.name == name && it.arguments == arguments &&
+            it.options == options
     }
 }
 
@@ -149,6 +201,9 @@ class FakeObservedSourceRepository : ObservedSourceRepository {
 
     /** When set, the next save fails once and the flag clears itself. */
     var failNextSave = false
+
+    /** Runs inside save, before the item is stored. */
+    var onSave: (() -> Unit)? = null
 
     override fun observeAll(): Flow<List<ObservedSourceUi>> = flowOf(saved)
 
@@ -165,6 +220,7 @@ class FakeObservedSourceRepository : ObservedSourceRepository {
         chargingOnly: Boolean,
         enabled: Boolean,
     ) {
+        onSave?.invoke()
         if (failNextSave) {
             failNextSave = false
             throw IllegalStateException("save failed")
@@ -188,6 +244,23 @@ class FakeObservedSourceRepository : ObservedSourceRepository {
 
     override suspend fun delete(id: String) {
         saved.removeAll { it.id == id }
+    }
+
+    override suspend fun deleteIfMatches(
+        id: String,
+        label: String,
+        url: String,
+        options: DownloadOptions,
+        destinationUri: String,
+        intervalMinutes: Long,
+        wifiOnly: Boolean,
+        chargingOnly: Boolean,
+        enabled: Boolean,
+    ): Boolean = saved.removeAll {
+        it.id == id && it.label == label && it.url == url &&
+            it.options == options && it.destinationUri == destinationUri &&
+            it.intervalMinutes == intervalMinutes && it.wifiOnly == wifiOnly &&
+            it.chargingOnly == chargingOnly && it.enabled == enabled
     }
 }
 
@@ -465,27 +538,42 @@ class FakeBackupFileStore(
 }
 
 class FakeTemporaryFileCleaner : TemporaryFileCleaner {
-    override suspend fun clear(protectedTaskIds: Set<String>) = Unit
+    override suspend fun clear(protectedTaskIds: suspend () -> Set<String>) = Unit
 }
 
 class FakeAppUpdateGateway(
-    private val updateInfo: UpdateInfo? = UpdateInfo(
+    var updateInfo: UpdateInfo? = UpdateInfo(
         version = "2.0.0",
         notes = "notes",
         apkUrl = "https://example.com/app.apk",
         apkName = "app.apk",
     ),
+    var checkFailure: Exception? = null,
 ) : AppUpdateGateway {
+    var checkCalls = 0
+        private set
+
+    /** When set, download suspends on it before returning. */
+    var downloadGate: CompletableDeferred<Unit>? = null
+
+    val downloadedVersions = mutableListOf<String>()
+
     override suspend fun check(
         currentVersion: String,
         channel: AppUpdateChannel,
-    ): UpdateInfo? = updateInfo
+    ): UpdateInfo? {
+        checkCalls++
+        checkFailure?.let { throw it }
+        return updateInfo
+    }
 
     override suspend fun download(
         info: UpdateInfo,
         onProgress: (Float) -> Unit,
     ): File {
+        downloadedVersions += info.version
         onProgress(0.5f)
+        downloadGate?.await()
         return File.createTempFile("update", ".apk").apply { writeText("apk") }
     }
 }

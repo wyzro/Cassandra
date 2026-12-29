@@ -1,4 +1,4 @@
-package com.wyzro.cassandra.core.update
+package com.wyzro.cassandra.core.domain
 
 import com.wyzro.cassandra.core.model.AppUpdateChannel
 import com.wyzro.cassandra.core.util.sha256Hex
@@ -12,7 +12,15 @@ data class ReleaseCandidate(
     val draft: Boolean,
     val notes: String,
     val assets: List<ReleaseAsset>,
+    /** When the release was published; 0 when unknown. */
+    val publishedAtMillis: Long = 0,
 )
+
+/** How far behind the installed version is, for update prompts. */
+enum class UpdateSeverity {
+    NORMAL,
+    VERY_OLD,
+}
 
 data class ReleaseAsset(
     val name: String,
@@ -67,6 +75,95 @@ object UpdateLogic {
         val comparison = compareVersions(latest, current) ?: return false
         return comparison > 0
     }
+
+    /** Automatic update checks run at most this often. */
+    const val CHECK_INTERVAL_MILLIS = 24L * 60 * 60 * 1000
+
+    /** After a failed automatic check, wait this long before retrying. */
+    const val CHECK_RETRY_MILLIS = 60L * 60 * 1000
+
+    /** Dismissing a normal update prompt snoozes that version this long. */
+    const val SNOOZE_MILLIS = 7L * 24 * 60 * 60 * 1000
+
+    /** An installed release older than this counts as very old. */
+    const val VERY_OLD_AGE_MILLIS = 90L * 24 * 60 * 60 * 1000
+
+    /** Minor versions behind (same major) that count as very old. */
+    const val VERY_OLD_MINOR_DISTANCE = 3
+
+    /**
+     * Whether an automatic check is due. A last-check time in the
+     * future (clock moved backwards) also counts as due, so a wrong
+     * clock cannot suppress checks indefinitely.
+     */
+    fun isCheckDue(lastCheckMillis: Long, nowMillis: Long): Boolean =
+        lastCheckMillis <= 0 ||
+            nowMillis < lastCheckMillis ||
+            nowMillis - lastCheckMillis >= CHECK_INTERVAL_MILLIS
+
+    /** Whether [version] is still inside its dismissal snooze. */
+    fun isSnoozed(
+        snoozedVersion: String,
+        snoozedUntilMillis: Long,
+        version: String,
+        nowMillis: Long,
+    ): Boolean =
+        snoozedVersion.isNotBlank() &&
+            compareVersions(snoozedVersion, version) == 0 &&
+            nowMillis < snoozedUntilMillis
+
+    /**
+     * Very old means at least [VERY_OLD_MINOR_DISTANCE] minor
+     * versions behind within the same major version, or an installed
+     * release published more than [VERY_OLD_AGE_MILLIS] ago. A major
+     * version step alone is not very old: 1.9 to 2.0 can be a single
+     * release, so it needs the age evidence like any other update.
+     * The age rule only applies when the installed release date is
+     * known ([installedPublishedAtMillis] > 0). Anything not newer
+     * than the installed version is [UpdateSeverity.NORMAL] and
+     * never prompted.
+     */
+    fun severity(
+        currentVersion: String,
+        latestVersion: String,
+        installedPublishedAtMillis: Long,
+        nowMillis: Long,
+    ): UpdateSeverity {
+        if (!isNewer(latestVersion, currentVersion)) {
+            return UpdateSeverity.NORMAL
+        }
+        val current = parseVersion(currentVersion) ?: return UpdateSeverity.NORMAL
+        val latest = parseVersion(latestVersion) ?: return UpdateSeverity.NORMAL
+        val sameMajor = current.core.getOrElse(0) { 0 } ==
+            latest.core.getOrElse(0) { 0 }
+        val minorDistance = latest.core.getOrElse(1) { 0 } -
+            current.core.getOrElse(1) { 0 }
+        if (sameMajor && minorDistance >= VERY_OLD_MINOR_DISTANCE) {
+            return UpdateSeverity.VERY_OLD
+        }
+        if (installedPublishedAtMillis > 0 &&
+            nowMillis - installedPublishedAtMillis > VERY_OLD_AGE_MILLIS
+        ) {
+            return UpdateSeverity.VERY_OLD
+        }
+        return UpdateSeverity.NORMAL
+    }
+
+    /**
+     * When the installed version was published, from the release list;
+     * 0 when it is not listed (for example a local build, or a release
+     * older than the fetched page).
+     */
+    fun installedReleasePublishedAt(
+        candidates: List<ReleaseCandidate>,
+        currentVersion: String,
+    ): Long = candidates
+        .filter { candidate ->
+            !candidate.draft &&
+                candidate.publishedAtMillis > 0 &&
+                compareVersions(candidate.tag, currentVersion) == 0
+        }
+        .maxOfOrNull { it.publishedAtMillis } ?: 0
 
     /** Semantic-version ordering; null when either core version is malformed. */
     fun compareVersions(first: String, second: String): Int? {

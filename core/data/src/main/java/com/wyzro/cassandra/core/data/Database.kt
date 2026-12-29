@@ -1171,6 +1171,18 @@ interface CommandTemplateDao {
     @Query("DELETE FROM command_templates WHERE id = :id")
     suspend fun deleteById(id: String)
 
+    /** Deletes only while the stored row is still the one that was read. */
+    @Query(
+        "DELETE FROM command_templates WHERE id = :id AND name = :name " +
+            "AND arguments = :arguments AND optionsJson = :optionsJson",
+    )
+    suspend fun deleteIfUnchanged(
+        id: String,
+        name: String,
+        arguments: String,
+        optionsJson: String,
+    ): Int
+
     @Query("SELECT * FROM command_templates")
     suspend fun getAll(): List<CommandTemplateEntity>
 
@@ -1213,10 +1225,14 @@ interface ObservedSourceDao {
     @Query("SELECT * FROM observed_sources WHERE id = :id")
     suspend fun getById(id: String): ObservedSourceEntity?
 
+    // Sources another run currently claims are excluded here, not just
+    // at claim time: otherwise they fill the per-run limit and starve
+    // claimable sources behind them until the next periodic run.
     @Query(
         "SELECT * FROM observed_sources WHERE enabled = 1 " +
-            "AND nextCheckAtMillis <= :now ORDER BY nextCheckAtMillis ASC " +
-            "LIMIT :limit",
+            "AND nextCheckAtMillis <= :now " +
+            "AND claimExpiresAtMillis <= :now " +
+            "ORDER BY nextCheckAtMillis ASC LIMIT :limit",
     )
     suspend fun getDue(
         now: Long,
@@ -1288,6 +1304,29 @@ interface ObservedSourceDao {
 
     @Query("DELETE FROM observed_sources WHERE id = :id")
     suspend fun deleteById(id: String)
+
+    /**
+     * Deletes only while every user-visible field is still the one
+     * that was read; worker bookkeeping columns are not compared.
+     */
+    @Query(
+        "DELETE FROM observed_sources WHERE id = :id AND label = :label " +
+            "AND url = :url AND optionsJson = :optionsJson " +
+            "AND destinationUri = :destinationUri AND enabled = :enabled " +
+            "AND intervalMinutes = :intervalMinutes " +
+            "AND wifiOnly = :wifiOnly AND chargingOnly = :chargingOnly",
+    )
+    suspend fun deleteIfUnchanged(
+        id: String,
+        label: String,
+        url: String,
+        optionsJson: String,
+        destinationUri: String,
+        enabled: Boolean,
+        intervalMinutes: Long,
+        wifiOnly: Boolean,
+        chargingOnly: Boolean,
+    ): Int
 
     @Query("SELECT * FROM observed_sources")
     suspend fun getAll(): List<ObservedSourceEntity>

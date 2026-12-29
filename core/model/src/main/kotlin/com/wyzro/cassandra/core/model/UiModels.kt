@@ -282,6 +282,10 @@ data class UpdateInfo(
     val apkName: String,
     val checksumUrl: String? = null,
     val expectedSha256: String? = null,
+    /** When this release was published; 0 when unknown. */
+    val publishedAtMillis: Long = 0,
+    /** When the installed version was published; 0 when unknown. */
+    val installedPublishedAtMillis: Long = 0,
 )
 
 enum class UpdateErrorKind {

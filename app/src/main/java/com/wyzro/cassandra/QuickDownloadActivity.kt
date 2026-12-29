@@ -59,6 +59,7 @@ import com.wyzro.cassandra.core.util.Arguments
 import com.wyzro.cassandra.core.util.Urls
 import com.wyzro.cassandra.feature.CassandraViewModel
 import com.wyzro.cassandra.feature.QuickRoute
+import com.wyzro.cassandra.feature.SettingsRoute
 import com.wyzro.cassandra.feature.SettingsState
 import com.wyzro.cassandra.feature.applyTemplate
 import com.wyzro.cassandra.feature.home.destinationLabels
@@ -69,6 +70,7 @@ import com.wyzro.cassandra.feature.options.DownloadOptionsSaver
 import com.wyzro.cassandra.feature.options.FormatPickerPage
 import com.wyzro.cassandra.feature.options.FormatSummaryRow
 import com.wyzro.cassandra.feature.options.ModeSegmentedControl
+import com.wyzro.cassandra.feature.settings.SettingsScreen
 import com.wyzro.cassandra.ui.icons.filled.Download
 import com.wyzro.cassandra.ui.icons.filled.OpenInNew
 import com.wyzro.cassandra.ui.rememberNotificationPermissionRequester
@@ -120,6 +122,7 @@ class QuickDownloadActivity : ComponentActivity() {
                 if (onboardingComplete) {
                 QuickDownloadSheet(
                     viewModel = viewModel,
+                    settingsRoute = viewModel,
                     sharedText = sharedText,
                     onDismiss = ::finish,
                     onOpenApp = {
@@ -204,6 +207,7 @@ internal fun quickDownloadOptions(
 @Composable
 private fun QuickDownloadSheet(
     viewModel: QuickRoute,
+    settingsRoute: SettingsRoute,
     sharedText: String,
     onDismiss: () -> Unit,
     onOpenApp: () -> Unit,
@@ -228,6 +232,9 @@ private fun QuickDownloadSheet(
         ?: DownloadFlowPage.PREVIEW
     var destinationUri by rememberSaveable(sharedText) { mutableStateOf("") }
     var destinationLabel by rememberSaveable(sharedText) { mutableStateOf("") }
+    var showAdvancedOptions by rememberSaveable(sharedText) {
+        mutableStateOf(false)
+    }
     val submitKey = remember(sharedText) { sharedText.hashCode().toString() }
 
     val urls = remember(sharedText) { quickDownloadUrls(sharedText) }
@@ -321,6 +328,17 @@ private fun QuickDownloadSheet(
         }
     }
 
+    if (loaded && showAdvancedOptions) {
+        // Same composition as the download flow: Back returns to the
+        // exact Customize state, with no activity hop in between.
+        SettingsScreen(
+            viewModel = settingsRoute,
+            onBack = { showAdvancedOptions = false },
+            onOpenCookieProfiles = {},
+            openAdvancedOptions = true,
+        )
+        return
+    }
     if (loaded && page == DownloadFlowPage.FORMAT) {
         FormatPickerPage(
             metadata = null,
@@ -361,6 +379,8 @@ private fun QuickDownloadSheet(
             onBack = { pageName = DownloadFlowPage.PREVIEW.name },
             onClose = onDismiss,
             onOpenFormat = { pageName = DownloadFlowPage.FORMAT.name },
+            onOpenAdvancedOptions = { showAdvancedOptions = true },
+            stateKey = sharedText,
             downloadButton = quickDownloadButton,
         )
         return

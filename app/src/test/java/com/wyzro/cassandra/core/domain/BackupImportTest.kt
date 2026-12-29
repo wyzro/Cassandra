@@ -6,14 +6,15 @@ import com.wyzro.cassandra.core.model.TemplateUi
 import com.wyzro.cassandra.core.security.PrivacyMigration
 import com.wyzro.cassandra.core.security.shouldRunPrivacyMigration
 import com.wyzro.cassandra.core.settings.AppSettings
-import com.wyzro.cassandra.core.update.DownloadProgressState
-import com.wyzro.cassandra.core.update.DownloadProgressTracker
-import com.wyzro.cassandra.core.update.UpdateLogic
 import com.wyzro.cassandra.fakes.FakeObservedSourceRepository
 import com.wyzro.cassandra.fakes.FakeSettingsRepository
 import com.wyzro.cassandra.fakes.FakeTemplateRepository
 import com.wyzro.cassandra.fakes.testJson
 import com.wyzro.cassandra.fakes.testSecretVault
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.encodeToString
 import org.junit.Assert.assertEquals
@@ -255,7 +256,7 @@ class BackupImportTest {
     }
 
     @Test
-    fun failedImportLeavesSettingsUntouchedAndRetryCompletesWithoutDuplicates() =
+    fun failedImportRollsBackAndRetryCompletesWithoutDuplicates() =
         runTest {
             val settings = FakeSettingsRepository()
             val templates = FakeTemplateRepository()
@@ -269,8 +270,10 @@ class BackupImportTest {
             } catch (expected: IllegalStateException) {
                 assertEquals("save failed", expected.message)
             }
+            // The template written before the failure is rolled back,
+            // so nothing from the failed import remains.
             assertEquals(0, settings.replacements)
-            assertEquals(1, templates.saved.size)
+            assertTrue(templates.saved.isEmpty())
             assertTrue(sources.saved.isEmpty())
 
             manager.import(text, "Template", "Source")
@@ -279,6 +282,161 @@ class BackupImportTest {
             assertEquals(1, sources.saved.size)
             assertEquals(3, settings.value.maxConcurrentDownloads)
         }
+
+    @Test
+    fun failedSettingsReplaceRollsBackTemplatesAndSources() = runTest {
+        val settings = FakeSettingsRepository(
+            AppSettings(maxConcurrentDownloads = 2),
+        )
+        val templates = FakeTemplateRepository()
+        val sources = FakeObservedSourceRepository()
+        settings.failNextReplace = true
+        val manager = BackupManager(settings, templates, sources, json)
+        try {
+            manager.import(backupText(), "Template", "Source")
+            fail("Expected the import to fail.")
+        } catch (expected: IllegalStateException) {
+            assertEquals("replace failed", expected.message)
+        }
+        assertTrue(templates.saved.isEmpty())
+        assertTrue(sources.saved.isEmpty())
+        assertEquals(2, settings.value.maxConcurrentDownloads)
+    }
+
+    @Test
+    fun existingTemplateWithSameIdIsNeverOverwritten() = runTest {
+        val settings = FakeSettingsRepository()
+        val templates = FakeTemplateRepository()
+        val sources = FakeObservedSourceRepository()
+        val manager = BackupManager(settings, templates, sources, json)
+        val text = backupText()
+        manager.import(text, "Template", "Source")
+        // The user later adds arguments to the imported template; its
+        // content-derived ID no longer matches its content.
+        val edited = templates.saved.single().copy(arguments = "--no-playlist")
+        templates.saved.clear()
+        templates.saved += edited
+        val result = manager.import(text, "Template", "Source")
+        assertEquals(listOf("Audio"), result.skipped)
+        assertEquals("--no-playlist", templates.saved.single().arguments)
+    }
+
+    @Test
+    fun settingsReplaceThatLandsThenFailsIsRolledBack() = runTest {
+        val settings = FakeSettingsRepository(
+            AppSettings(maxConcurrentDownloads = 2),
+        )
+        val templates = FakeTemplateRepository()
+        val sources = FakeObservedSourceRepository()
+        settings.landThenThrowNextReplace = true
+        val manager = BackupManager(settings, templates, sources, json)
+        try {
+            manager.import(backupText(), "Template", "Source")
+            fail("Expected the import to fail.")
+        } catch (expected: IllegalStateException) {
+            assertEquals("replace landed then failed", expected.message)
+        }
+        // The imported settings landed before the failure, so the
+        // rollback restores the previous settings instead of leaving
+        // the half-finished import in place.
+        assertEquals(2, settings.value.maxConcurrentDownloads)
+        assertTrue(templates.saved.isEmpty())
+        assertTrue(sources.saved.isEmpty())
+    }
+
+    @Test
+    fun cancellingMidImportRollsBackWhatWasWritten() = runTest {
+        val settings = FakeSettingsRepository(
+            AppSettings(maxConcurrentDownloads = 2),
+        )
+        val templates = FakeTemplateRepository()
+        val sources = FakeObservedSourceRepository()
+        templates.saveGate = CompletableDeferred()
+        val manager = BackupManager(settings, templates, sources, json)
+        val importing = async { manager.import(backupText(), "Template", "Source") }
+        runCurrent()
+        // The template write landed and the import is suspended in it.
+        assertEquals(1, templates.saved.size)
+        importing.cancel()
+        try {
+            importing.await()
+            fail("Expected the import to be cancelled.")
+        } catch (expected: CancellationException) {
+            // Expected: cancellation still rolls back.
+        }
+        assertTrue(templates.saved.isEmpty())
+        assertTrue(sources.saved.isEmpty())
+        assertEquals(2, settings.value.maxConcurrentDownloads)
+        assertEquals(0, settings.replacements)
+    }
+
+    @Test
+    fun concurrentImportsRunOneAtATimeWithoutDuplicates() = runTest {
+        val settings = FakeSettingsRepository()
+        val templates = FakeTemplateRepository()
+        val sources = FakeObservedSourceRepository()
+        val gate = CompletableDeferred<Unit>()
+        templates.saveGate = gate
+        val manager = BackupManager(settings, templates, sources, json)
+        val text = backupText()
+        val first = async { manager.import(text, "Template", "Source") }
+        runCurrent()
+        val second = async { manager.import(text, "Template", "Source") }
+        runCurrent()
+        // The second import waits instead of racing the first one's
+        // existing-item checks.
+        assertFalse(second.isCompleted)
+        gate.complete(Unit)
+        first.await()
+        second.await()
+        assertEquals(1, templates.saved.size)
+        assertEquals(1, sources.saved.size)
+    }
+
+    @Test
+    fun rollbackKeepsImportedItemEditedDuringTheImport() = runTest {
+        val settings = FakeSettingsRepository()
+        val templates = FakeTemplateRepository()
+        val sources = FakeObservedSourceRepository()
+        // While the import runs, the user edits the template it just
+        // wrote; the source write then fails and rolls back.
+        sources.onSave = {
+            val edited = templates.saved.single()
+                .copy(arguments = "--no-playlist")
+            templates.saved.clear()
+            templates.saved += edited
+        }
+        sources.failNextSave = true
+        val manager = BackupManager(settings, templates, sources, json)
+        try {
+            manager.import(backupText(), "Template", "Source")
+            fail("Expected the import to fail.")
+        } catch (expected: IllegalStateException) {
+            assertEquals("save failed", expected.message)
+        }
+        // The edited template no longer matches what the import
+        // wrote, so rollback leaves the user's version alone.
+        assertEquals("--no-playlist", templates.saved.single().arguments)
+        assertTrue(sources.saved.isEmpty())
+    }
+
+    @Test
+    fun existingObservedSourceWithSameIdIsNeverOverwritten() = runTest {
+        val settings = FakeSettingsRepository()
+        val templates = FakeTemplateRepository()
+        val sources = FakeObservedSourceRepository()
+        val manager = BackupManager(settings, templates, sources, json)
+        val text = backupText()
+        manager.import(text, "Template", "Source")
+        // The user later renames the imported source; its
+        // content-derived ID no longer matches its content.
+        val edited = sources.saved.single().copy(label = "Renamed")
+        sources.saved.clear()
+        sources.saved += edited
+        val result = manager.import(text, "Template", "Source")
+        assertEquals(listOf("Channel"), result.skipped)
+        assertEquals("Renamed", sources.saved.single().label)
+    }
 
     @Test
     fun privacyMigrationRunsOnlyUntilItsVersionIsRecorded() {

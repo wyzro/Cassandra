@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.os.SystemClock
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
@@ -30,6 +31,9 @@ import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.model.DownloadSpec
 import com.wyzro.cassandra.core.model.LoadCaps
 import com.wyzro.cassandra.core.model.PlaylistEntry
+import com.wyzro.cassandra.core.model.nextObservedContinuationStage
+import com.wyzro.cassandra.core.model.observedContinuationAllowed
+import com.wyzro.cassandra.core.model.observedRunCanStartAnotherSource
 import com.wyzro.cassandra.core.model.sanitizedForSafeMode
 import com.wyzro.cassandra.core.model.shouldRetryWorker
 import com.wyzro.cassandra.core.model.withStableSitePreset
@@ -180,17 +184,45 @@ class ObservedSourcesWorker(
     override suspend fun doWork(): Result {
         val container = (applicationContext as CassandraApplication).container
         val runId = UUID.randomUUID().toString()
+        val startedAtMillis = SystemClock.elapsedRealtime()
         val safeMode = container.settingsStore.current().safeMode
         val dueSources = container.database.observedSources()
             .getDue(System.currentTimeMillis())
         var enqueued = 0
         var sawProgrammingError = false
         var lostOwnership = false
-        for (source in dueSources) {
+        var deferred = 0
+        for ((index, source) in dueSources.withIndex()) {
+            // Ten due sources at the full probe timeout would run
+            // twice WorkManager's limit and be stopped mid-probe.
+            // Defer the rest to a continuation run instead; they stay
+            // due and unclaimed, so nothing is lost.
+            // The first source always runs, so every run makes
+            // progress even after a slow start.
+            if (index > 0 && !observedRunCanStartAnotherSource(
+                    elapsedMillis = SystemClock.elapsedRealtime() -
+                        startedAtMillis,
+                    budgetMillis = RUN_BUDGET_MILLIS,
+                    reserveMillis = SOURCE_RESERVE_MILLIS,
+                )
+            ) {
+                deferred = dueSources.size - index
+                break
+            }
             val outcome = checkSource(container, source, runId, safeMode)
             enqueued += outcome.enqueued
             sawProgrammingError = sawProgrammingError || outcome.programmingError
             lostOwnership = lostOwnership || outcome.lostOwnership
+        }
+        val depth = inputData.getInt(WorkScheduler.OBSERVED_DEPTH_KEY, 0)
+        if (deferred > 0 && observedContinuationAllowed(depth)) {
+            WorkScheduler.enqueueObservedContinuation(
+                context = applicationContext,
+                stage = nextObservedContinuationStage(
+                    inputData.getInt(WorkScheduler.OBSERVED_STAGE_KEY, 0),
+                ),
+                depth = depth + 1,
+            )
         }
         if (enqueued > 0) container.downloadManager.startService()
         return when {
@@ -455,6 +487,12 @@ class ObservedSourcesWorker(
         const val CLAIM_LEASE_MILLIS = 10 * 60_000L
         const val SOURCE_TIMEOUT_MILLIS = 120_000L
         const val ENQUEUE_CHUNK_SIZE = 100
+
+        // Stay well inside WorkManager's roughly ten-minute limit:
+        // a source only starts when its probe timeout plus enqueue
+        // headroom still fits the budget.
+        const val RUN_BUDGET_MILLIS = 8 * 60_000L
+        const val SOURCE_RESERVE_MILLIS = SOURCE_TIMEOUT_MILLIS + 30_000L
     }
 }
 
@@ -695,6 +733,8 @@ private const val MAX_WORKER_RETRIES = 5
 private const val MAX_SCHEDULED_RETRIES = 20
 
 object WorkScheduler {
+    const val OBSERVED_STAGE_KEY = "observed_stage"
+    const val OBSERVED_DEPTH_KEY = "observed_depth"
     private const val RECOVERY_WORK = "cassandra_recovery"
     private const val SCHEDULED_WORK = "cassandra_queue_wakeup"
     private const val IMMEDIATE_WORK = "cassandra_queue_wakeup_now"
@@ -856,6 +896,35 @@ object WorkScheduler {
                         .build(),
                 )
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.MINUTES)
+                .build(),
+        )
+    }
+
+    /**
+     * Continuation for due sources a run deferred to stay inside
+     * WorkManager's time limit. Stages alternate between two unique
+     * names so a run never enqueues under its own name, and
+     * APPEND_OR_REPLACE queues the successor after any same-stage
+     * run already pending or running instead of dropping the
+     * wakeup; claim leases prevent double-processing.
+     */
+    fun enqueueObservedContinuation(context: Context, stage: Int, depth: Int) {
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            OBSERVED_WORK + "_continue_" + stage,
+            ExistingWorkPolicy.APPEND_OR_REPLACE,
+            OneTimeWorkRequestBuilder<ObservedSourcesWorker>()
+                .setConstraints(
+                    Constraints.Builder()
+                        .setRequiredNetworkType(NetworkType.CONNECTED)
+                        .build(),
+                )
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.MINUTES)
+                .setInputData(
+                    workDataOf(
+                        OBSERVED_STAGE_KEY to stage,
+                        OBSERVED_DEPTH_KEY to depth,
+                    ),
+                )
                 .build(),
         )
     }

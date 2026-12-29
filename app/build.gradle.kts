@@ -86,8 +86,8 @@ android {
         applicationId = "com.wyzro.cassandra"
         minSdk = 26
         targetSdk = 37
-        versionCode = 25
-        versionName = "1.6.0"
+        versionCode = 26
+        versionName = "1.7.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
     }
@@ -209,6 +209,16 @@ tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
     systemProperty(
         "robolectric.dependency.repo.url",
         "https://maven-central.storage-download.googleapis.com/maven2",
+    )
+}
+
+// TaskSummary is an immutable data class from the pure Kotlin model
+// module, which has no Compose compiler to infer stability from.
+// Declaring it stable keeps unchanged download cards skippable on
+// progress ticks without relying on lambda memoization alone.
+composeCompiler {
+    stabilityConfigurationFiles.add(
+        layout.projectDirectory.file("stability_config.conf"),
     )
 }
 

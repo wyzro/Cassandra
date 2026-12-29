@@ -1,6 +1,12 @@
 package com.wyzro.cassandra.feature.home
 
 import android.net.Uri
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.activity.compose.ManagedActivityResultLauncher
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -76,6 +82,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wyzro.cassandra.R
+import com.wyzro.cassandra.core.domain.UpdateSeverity
 import com.wyzro.cassandra.core.model.CookieProfileUi
 import com.wyzro.cassandra.core.model.DeArrowBranding
 import com.wyzro.cassandra.core.model.DownloadMode
@@ -101,6 +108,8 @@ import com.wyzro.cassandra.feature.SettingsState
 import com.wyzro.cassandra.feature.options.CommonOptions
 import com.wyzro.cassandra.feature.options.DownloadFlowPage
 import com.wyzro.cassandra.feature.options.DownloadOptionsSaver
+import com.wyzro.cassandra.feature.settings.AppUpdateState
+import com.wyzro.cassandra.feature.settings.UpdateBannerState
 import com.wyzro.cassandra.ui.AccentIconButton
 import com.wyzro.cassandra.ui.AdaptivePage
 import com.wyzro.cassandra.ui.DropdownField
@@ -182,9 +191,12 @@ fun HomeScreen(
     activeCount: Int = 0,
     showNavigationActions: Boolean = true,
     onOpenSettings: () -> Unit = {},
+    onOpenAdvancedOptions: () -> Unit = {},
     onOpenDownloads: () -> Unit,
     onOpenTask: (String) -> Unit,
     onOpenSearch: (String) -> Unit = {},
+    /** Debug-only banner preview: "normal" or "very_old". */
+    updateBannerPreview: String? = null,
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val activeTasks by viewModel.activeQueueTasks.collectAsStateWithLifecycle()
@@ -194,11 +206,55 @@ fun HomeScreen(
     val searchState by viewModel.searchState.collectAsStateWithLifecycle()
     val cookieProfiles by viewModel.cookieProfiles.collectAsStateWithLifecycle()
     val templates by viewModel.templates.collectAsStateWithLifecycle()
+    val updateBanner by viewModel.updateBannerState.collectAsStateWithLifecycle()
+    val appUpdate by viewModel.appUpdateState.collectAsStateWithLifecycle()
     val clipboard = LocalClipboardManager.current
     val actions = rememberHomeActions(viewModel)
     val context = LocalContext.current
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
+    val appVersion = remember(context) {
+        runCatching {
+            context.packageManager
+                .getPackageInfo(context.packageName, 0)
+                .versionName.orEmpty()
+        }.getOrDefault("")
+    }
+    // Automatic update check: throttled and fail-soft in the
+    // controller, so entering Home (or switching channel) is enough.
+    val loadedChannel = (settingsState as? SettingsState.Loaded)
+        ?.settings?.appUpdateChannel
+    LaunchedEffect(loadedChannel, updateBannerPreview) {
+        if (loadedChannel != null && updateBannerPreview == null &&
+            appVersion.isNotBlank()
+        ) {
+            viewModel.refreshUpdateBanner(appVersion)
+        }
+    }
+    val previewBanner = remember(updateBannerPreview, appVersion) {
+        updateBannerPreview?.let { preview ->
+            val parts = appVersion.substringBefore("-").split(".")
+                .map { it.toIntOrNull() ?: 0 }
+            val minor = parts.getOrElse(1) { 0 }
+            val ahead = if (preview == "very_old") 3 else 1
+            UpdateBannerState(
+                version = "${parts.getOrElse(0) { 0 }}.${minor + ahead}.0",
+                currentVersion = appVersion,
+                severity = if (preview == "very_old") {
+                    UpdateSeverity.VERY_OLD
+                } else {
+                    UpdateSeverity.NORMAL
+                },
+            )
+        }
+    }
+    val visibleBanner = previewBanner ?: updateBanner
+    // Kept during the exit animation so dismissal shrinks the banner
+    // instead of snapping the content below it upward.
+    var lastBanner by remember { mutableStateOf<UpdateBannerState?>(null) }
+    LaunchedEffect(visibleBanner) {
+        if (visibleBanner != null) lastBanner = visibleBanner
+    }
 
     val inputState = rememberSaveable { mutableStateOf("") }
     var input by inputState
@@ -368,7 +424,58 @@ fun HomeScreen(
         ),
         verticalArrangement = Arrangement.spacedBy(if (layout.isCompact) 12.dp else 16.dp),
     ) {
-        item {
+        item(key = "update-banner-and-input") {
+            Column {
+            AnimatedVisibility(
+                visible = visibleBanner != null,
+                enter = if (effectiveReduceMotion) {
+                    fadeIn(tween(0))
+                } else {
+                    expandVertically(tween(220)) + fadeIn(tween(220))
+                },
+                exit = if (effectiveReduceMotion) {
+                    fadeOut(tween(0))
+                } else {
+                    shrinkVertically(tween(220)) + fadeOut(tween(220))
+                },
+            ) {
+                Column {
+                (visibleBanner ?: lastBanner)?.let { banner ->
+                UpdateBanner(
+                    banner = banner,
+                    appUpdate = if (previewBanner != null) {
+                        AppUpdateState()
+                    } else {
+                        appUpdate
+                    },
+                    onLater = {
+                        if (previewBanner == null) {
+                            viewModel.dismissUpdateBanner()
+                        }
+                    },
+                    onDownload = { canInstall, onReady, onPermission ->
+                        if (previewBanner == null) {
+                            viewModel.downloadAppUpdate(
+                                canInstall,
+                                onReady,
+                                onPermission,
+                            )
+                        }
+                    },
+                    onInstallFailed = viewModel::markAppUpdateInstallFailed,
+                    canInstallPackages = viewModel::canInstallPackages,
+                    openPackageInstaller = viewModel::openPackageInstaller,
+                    openInstallPermissionSettings =
+                        viewModel::openInstallPermissionSettings,
+                )
+                Spacer(
+                    Modifier.height(
+                        if (layout.isCompact) 12.dp else 16.dp,
+                    ),
+                )
+                }
+                }
+            }
             HomeInputSection(
                 probeState = probeState,
                 searchState = searchState,
@@ -389,6 +496,7 @@ fun HomeScreen(
                 onOpenSearch = onOpenSearch,
                 batchImportLauncher = batchImportLauncher,
             )
+            }
         }
 
         homeProbeSection(
@@ -437,6 +545,7 @@ fun HomeScreen(
         onOptionsChange = { options = it },
         actions = actions,
         onOpenDownloads = onOpenDownloads,
+        onOpenAdvancedOptions = onOpenAdvancedOptions,
     )
 
     importPreview?.let { preview ->
@@ -1159,6 +1268,7 @@ internal fun HomePreviewSheet(
     onOptionsChange: (DownloadOptions) -> Unit,
     actions: HomeActions,
     onOpenDownloads: () -> Unit,
+    onOpenAdvancedOptions: () -> Unit = {},
 ) {
     val readyState = probeState as? ProbeState.Ready
     val analyzingEntry = (probeState as? ProbeState.Analyzing)?.previewEntry
@@ -1182,6 +1292,7 @@ internal fun HomePreviewSheet(
             templates = templates,
             page = page,
             onPageChange = { pageName = it.name },
+            onOpenAdvancedOptions = onOpenAdvancedOptions,
             reduceMotion = reduceMotion,
             onDismiss = actions.clearProbe,
             onMessage = actions.showMessage,

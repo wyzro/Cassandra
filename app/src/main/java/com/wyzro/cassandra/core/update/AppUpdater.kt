@@ -7,6 +7,11 @@ import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
+import com.wyzro.cassandra.core.domain.DownloadProgressState
+import com.wyzro.cassandra.core.domain.DownloadProgressTracker
+import com.wyzro.cassandra.core.domain.ReleaseAsset
+import com.wyzro.cassandra.core.domain.ReleaseCandidate
+import com.wyzro.cassandra.core.domain.UpdateLogic
 import com.wyzro.cassandra.core.model.AppUpdateChannel
 import com.wyzro.cassandra.core.model.UpdateErrorKind
 import com.wyzro.cassandra.core.model.UpdateException
@@ -83,6 +88,9 @@ object AppUpdater {
                 draft = release["draft"]?.jsonPrimitive
                     ?.content?.toBooleanStrictOrNull() ?: false,
                 notes = release["body"]?.jsonPrimitive?.content.orEmpty(),
+                publishedAtMillis = parsePublishedAt(
+                    release["published_at"]?.jsonPrimitive?.content,
+                ),
                 assets = release["assets"]?.jsonArray.orEmpty().map { assetElement ->
                     val asset = assetElement.jsonObject
                     ReleaseAsset(
@@ -127,8 +135,18 @@ object AppUpdater {
             apkName = apkName,
             checksumUrl = checksumUrl,
             expectedSha256 = digest,
+            publishedAtMillis = selected.publishedAtMillis,
+            installedPublishedAtMillis = UpdateLogic
+                .installedReleasePublishedAt(candidates, currentVersion),
         )
     }
+
+    /** GitHub timestamps are ISO-8601 instants; unknown stays 0. */
+    private fun parsePublishedAt(raw: String?): Long =
+        raw?.let {
+            runCatching { java.time.Instant.parse(it).toEpochMilli() }
+                .getOrDefault(0L)
+        } ?: 0L
 
     fun downloadApk(
         context: Context,

@@ -10,6 +10,7 @@ import com.wyzro.cassandra.core.domain.CookieRepository
 import com.wyzro.cassandra.core.domain.DownloadGateway
 import com.wyzro.cassandra.core.domain.EmptyStabilityGateway
 import com.wyzro.cassandra.core.domain.EngineGateway
+import com.wyzro.cassandra.core.domain.InMemoryUpdateBannerStore
 import com.wyzro.cassandra.core.domain.ObservedSourceRepository
 import com.wyzro.cassandra.core.domain.PlatformActions
 import com.wyzro.cassandra.core.domain.SettingsRepository
@@ -17,6 +18,7 @@ import com.wyzro.cassandra.core.domain.StabilityGateway
 import com.wyzro.cassandra.core.domain.TaskRepository
 import com.wyzro.cassandra.core.domain.TemplateRepository
 import com.wyzro.cassandra.core.domain.TemporaryFileCleaner
+import com.wyzro.cassandra.core.domain.UpdateBannerStore
 import com.wyzro.cassandra.core.model.CookieRecord
 import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.model.DownloadSpec
@@ -64,6 +66,7 @@ class CassandraViewModel(
         val appUpdates: AppUpdateGateway,
         val platform: PlatformActions,
         val stability: StabilityGateway = EmptyStabilityGateway,
+        val updateBannerStore: UpdateBannerStore = InMemoryUpdateBannerStore(),
     )
 
     private val platform = dependencies.platform
@@ -99,6 +102,7 @@ class CassandraViewModel(
         platform = dependencies.platform,
         messages = messageSink,
         stability = dependencies.stability,
+        updateBannerStore = dependencies.updateBannerStore,
     )
 
     val homeController = HomeController(
@@ -145,6 +149,10 @@ class CassandraViewModel(
     override val observedSources get() = settingsController.observedSources
     override val engineState get() = settingsController.engineState
     override val appUpdateState: StateFlow<AppUpdateState> get() = settingsController.appUpdateState
+    override val updateBannerState get() = settingsController.updateBannerState
+    override fun refreshUpdateBanner(currentVersion: String) =
+        settingsController.refreshUpdateBanner(currentVersion)
+    override fun dismissUpdateBanner() = settingsController.dismissUpdateBanner()
     override suspend fun currentSettings(): AppSettings = settingsController.currentSettings()
     override fun updateSettings(transform: (AppSettings) -> AppSettings) =
         settingsController.updateSettings(transform)
@@ -192,7 +200,7 @@ class CassandraViewModel(
     override fun checkForAppUpdate(currentVersion: String) =
         settingsController.checkForAppUpdate(currentVersion)
     override fun downloadAppUpdate(
-        canInstall: Boolean,
+        canInstall: () -> Boolean,
         onInstallReady: (File) -> Unit,
         onInstallPermissionNeeded: () -> Unit,
     ) = settingsController.downloadAppUpdate(

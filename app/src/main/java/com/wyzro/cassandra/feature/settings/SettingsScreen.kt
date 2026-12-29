@@ -57,6 +57,7 @@ import com.wyzro.cassandra.R
 import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.model.PotPingResult
 import com.wyzro.cassandra.core.settings.AppSettings
+import com.wyzro.cassandra.core.settings.SettingsRecoveryState
 import com.wyzro.cassandra.core.util.Arguments
 import com.wyzro.cassandra.feature.SettingsRoute
 import com.wyzro.cassandra.feature.SettingsState
@@ -112,6 +113,7 @@ fun SettingsScreen(
     viewModel: SettingsRoute,
     onBack: () -> Unit = {},
     onOpenCookieProfiles: () -> Unit,
+    openAdvancedOptions: Boolean = false,
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val settingsState by viewModel.settingsState.collectAsStateWithLifecycle()
@@ -181,7 +183,9 @@ fun SettingsScreen(
         }
         if (defaultOptionsLoaded) syncedOptions = settings.defaultOptions
     }
-    val showAdvancedDefaultsState = rememberSaveable { mutableStateOf(false) }
+    val showAdvancedDefaultsState = rememberSaveable {
+        mutableStateOf(openAdvancedOptions)
+    }
     var showAdvancedDefaults by showAdvancedDefaultsState
     val showDefaultOptionsState = rememberSaveable { mutableStateOf(false) }
     var showDefaultOptions by showDefaultOptionsState
@@ -231,7 +235,14 @@ fun SettingsScreen(
         defaultOptions != syncedOptions
     var pendingExit by rememberSaveable { mutableStateOf<String?>(null) }
     fun requestExitAdvanced() {
-        if (defaultsDirty) pendingExit = "advanced" else showAdvancedDefaults = false
+        when {
+            defaultsDirty -> pendingExit =
+                if (openAdvancedOptions) "advanced-return" else "advanced"
+            // Opened directly from a download: Back returns there
+            // instead of landing on the Settings root.
+            openAdvancedOptions -> onBack()
+            else -> showAdvancedDefaults = false
+        }
     }
     fun requestExitDefaultOptions() {
         if (defaultsDirty) pendingExit = "default" else showDefaultOptions = false
@@ -255,6 +266,11 @@ fun SettingsScreen(
     fun finishPendingExit() {
         when (pendingExit) {
             "advanced" -> showAdvancedDefaults = false
+            "advanced-return" -> {
+                pendingExit = null
+                onBack()
+                return
+            }
             "default" -> showDefaultOptions = false
             "category" -> {
                 selectedFeaturePageName = null
@@ -552,9 +568,10 @@ fun SettingsScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (settingsRecovery is
-                com.wyzro.cassandra.core.settings.SettingsRecoveryState.Corrupt
-            ) item {
+            val recovery = settingsRecovery as? SettingsRecoveryState.Corrupt
+            if (recovery != null) item {
+                val fileCopy =
+                    recovery.kind == SettingsRecoveryState.Corrupt.Kind.FILE
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Column(
                         modifier = Modifier
@@ -567,7 +584,13 @@ fun SettingsScreen(
                             style = MaterialTheme.typography.titleSmall,
                         )
                         Text(
-                            stringResource(R.string.settings_recovery_body),
+                            stringResource(
+                                if (fileCopy) {
+                                    R.string.settings_recovery_file_body
+                                } else {
+                                    R.string.settings_recovery_body
+                                },
+                            ),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -575,11 +598,25 @@ fun SettingsScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Button(onClick = viewModel::restoreCorruptSettings) {
-                                Text(stringResource(R.string.settings_recovery_restore))
+                            if (!fileCopy) {
+                                Button(onClick = viewModel::restoreCorruptSettings) {
+                                    Text(
+                                        stringResource(
+                                            R.string.settings_recovery_restore,
+                                        ),
+                                    )
+                                }
                             }
                             TextButton(onClick = viewModel::discardCorruptSettings) {
-                                Text(stringResource(R.string.settings_recovery_discard))
+                                Text(
+                                    stringResource(
+                                        if (fileCopy) {
+                                            R.string.settings_recovery_dismiss
+                                        } else {
+                                            R.string.settings_recovery_discard
+                                        },
+                                    ),
+                                )
                             }
                         }
                     }

@@ -127,8 +127,12 @@ class AppContainer(
         downloads = DownloadGatewayAdapter(downloadManager),
         backupManager = backupManager,
         backupFiles = AndroidBackupFileStore(appContext),
-        temporaryFiles = AndroidTemporaryFileCleaner(appContext),
+        temporaryFiles = AndroidTemporaryFileCleaner(appContext) {
+            cookieVault.clearUnleasedMaterializedFiles()
+        },
         appUpdates = AppUpdateGatewayAdapter(appContext, backupManager),
+        updateBannerStore = com.wyzro.cassandra.core.update
+            .SharedPreferencesUpdateBannerStore(appContext),
         platform = AndroidPlatformActions(appContext),
         stability = stabilityFiles,
     )

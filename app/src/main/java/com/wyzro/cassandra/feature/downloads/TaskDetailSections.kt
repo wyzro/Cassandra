@@ -18,9 +18,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -33,6 +35,9 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -57,9 +62,9 @@ import com.wyzro.cassandra.ui.AdaptivePage
 import com.wyzro.cassandra.ui.EmptyState
 import com.wyzro.cassandra.ui.FeatureInfo
 import com.wyzro.cassandra.ui.FeatureInfoButton
-import com.wyzro.cassandra.ui.OptionTextField
 import com.wyzro.cassandra.ui.PageTopBar
 import com.wyzro.cassandra.ui.SectionTitle
+import com.wyzro.cassandra.ui.StockSearchField
 import com.wyzro.cassandra.ui.icons.filled.ContentCopy
 import com.wyzro.cassandra.ui.icons.filled.Cookie
 import com.wyzro.cassandra.ui.icons.filled.Download
@@ -266,6 +271,7 @@ internal fun logMatchesFilter(
     query: String = "",
     source: String = "",
 ): Boolean {
+    if (LogLabel.isVerboseNoise(log.message)) return false
     val label = LogLabel.parse(log.level, log.message)
     if (source.isNotBlank() && label.source != source) return false
     if (query.isNotBlank() &&
@@ -374,60 +380,118 @@ internal fun TaskLogPage(
         },
     ) { padding ->
         AdaptivePage(modifier = Modifier.padding(padding)) { layout ->
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(
-                    horizontal = layout.pagePadding,
-                    vertical = 12.dp,
-                ),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = layout.pagePadding),
             ) {
-                item {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        LogFilterChip(
-                            label = stringResource(R.string.log_filter_all),
-                            selected = filter == LogFilter.ALL,
-                        ) { filterName = LogFilter.ALL.name }
-                        LogFilterChip(
-                            label = stringResource(
-                                R.string.log_filter_errors,
-                            ) + logs.count {
+                // Sticky filter header: severity segmented control,
+                // search, then source and view chips on one scroll row.
+                Column(
+                    modifier = Modifier.padding(top = 12.dp, bottom = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    val errorCount = remember(logs) {
+                        logs.count {
+                            !LogLabel.isVerboseNoise(it.message) &&
                                 LogLabel.parse(it.level, it.message)
-                                    .severity == "error"
-                            }.takeIf { it > 0 }
-                                ?.let { " · $it" }.orEmpty(),
-                            selected = filter == LogFilter.ERRORS,
-                        ) { filterName = LogFilter.ERRORS.name }
-                        LogFilterChip(
-                            label = stringResource(
-                                R.string.log_filter_progress,
-                            ),
-                            selected = filter == LogFilter.PROGRESS,
-                        ) { filterName = LogFilter.PROGRESS.name }
+                                    .severity in setOf("error", "warning")
+                        }
                     }
-                    Spacer(Modifier.height(8.dp))
-                    OptionTextField(
+                    SingleChoiceSegmentedButtonRow(
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        LogFilter.entries.forEachIndexed { index, item ->
+                            SegmentedButton(
+                                shape = SegmentedButtonDefaults.itemShape(
+                                    index = index,
+                                    count = LogFilter.entries.size,
+                                ),
+                                onClick = { filterName = item.name },
+                                selected = filter == item,
+                                colors = SegmentedButtonDefaults.colors(
+                                    activeContainerColor = MaterialTheme
+                                        .colorScheme.secondaryContainer,
+                                    activeContentColor = MaterialTheme
+                                        .colorScheme.onSecondaryContainer,
+                                    activeBorderColor = Color.Transparent,
+                                    inactiveContainerColor = MaterialTheme
+                                        .colorScheme.surfaceContainerHigh,
+                                    inactiveContentColor = MaterialTheme
+                                        .colorScheme.onSurface,
+                                    inactiveBorderColor = Color.Transparent,
+                                ),
+                                icon = {},
+                                label = {
+                                    Text(
+                                        when (item) {
+                                            LogFilter.ALL -> stringResource(
+                                                R.string.log_filter_all,
+                                            )
+                                            LogFilter.ERRORS ->
+                                                stringResource(
+                                                    R.string.log_filter_errors,
+                                                ) + if (errorCount > 0) {
+                                                    " · $errorCount"
+                                                } else {
+                                                    ""
+                                                }
+                                            LogFilter.PROGRESS ->
+                                                stringResource(
+                                                    R.string.log_filter_progress,
+                                                )
+                                        },
+                                        maxLines = 1,
+                                    )
+                                },
+                            )
+                        }
+                    }
+                    StockSearchField(
                         value = query,
                         onValueChange = { query = it },
-                        label = stringResource(R.string.log_filter_search),
                         modifier = Modifier.fillMaxWidth(),
+                        placeholder = stringResource(
+                            R.string.log_filter_search,
+                        ),
+                        leadingIcon = {
+                            Icon(
+                                Icons.Filled.Search,
+                                contentDescription = null,
+                            )
+                        },
+                        trailingIcon = if (query.isNotEmpty()) {
+                            {
+                                IconButton(onClick = { query = "" }) {
+                                    Icon(
+                                        Icons.Filled.Close,
+                                        contentDescription = stringResource(
+                                            R.string.bulk_clear_selection,
+                                        ),
+                                    )
+                                }
+                            }
+                        } else {
+                            null
+                        },
                     )
-                    Spacer(Modifier.height(8.dp))
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        modifier = Modifier.horizontalScroll(
+                            rememberScrollState(),
+                        ),
                     ) {
-                        listOf("", "app", "yt-dlp", "ffmpeg", "aria2c").forEach { item ->
-                            LogFilterChip(
-                                label = if (item.isBlank()) {
-                                    stringResource(R.string.log_filter_all)
-                                } else {
-                                    item
-                                },
-                                selected = source == item,
-                            ) { source = item }
-                        }
+                        listOf("", "app", "yt-dlp", "ffmpeg", "aria2c")
+                            .forEach { item ->
+                                LogFilterChip(
+                                    label = if (item.isBlank()) {
+                                        stringResource(R.string.log_filter_all)
+                                    } else {
+                                        item
+                                    },
+                                    selected = source == item,
+                                ) { source = item }
+                            }
                         LogFilterChip(
                             label = stringResource(R.string.log_follow),
                             selected = follow,
@@ -438,15 +502,21 @@ internal fun TaskLogPage(
                         ) { wrap = !wrap }
                     }
                     if (logs.size >= 5000) {
-                        Spacer(Modifier.height(8.dp))
                         Text(
                             stringResource(R.string.log_truncated),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    Spacer(Modifier.height(8.dp))
                 }
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    contentPadding = PaddingValues(vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
                 if (visible.isEmpty()) {
                     item {
                         if (logs.isNotEmpty()) {
@@ -511,6 +581,7 @@ internal fun TaskLogPage(
                             }
                         }
                     }
+                }
                 }
             }
         }

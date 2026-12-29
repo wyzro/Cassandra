@@ -1,6 +1,8 @@
 package com.wyzro.cassandra.core.model
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LogLabelTest {
@@ -40,6 +42,26 @@ class LogLabelTest {
         assertEquals(
             "ffmpeg",
             LogLabel.parse("engine", "[ffmpeg] Converting").source,
+        )
+    }
+
+    @Test
+    fun `verbose encoding banner is noise, not an error`() {
+        val line = "[debug] Encodings: locale utf-8, fs utf-8, " +
+            "pref utf-8, out utf-8 (No ANSI), error utf-8 (No ANSI), " +
+            "screen utf-8 (No ANSI)"
+        assertTrue(LogLabel.isVerboseNoise(line))
+        assertEquals(
+            LogLabel("yt-dlp", "setup", "debug"),
+            LogLabel.classifyEngineLine(line),
+        )
+        assertFalse(LogLabel.isVerboseNoise("ERROR: unable to download"))
+        assertEquals(
+            "error",
+            LogLabel.classifyEngineLine("ERROR: unable to download").severity,
+        )
+        assertFalse(
+            LogLabel.isVerboseNoise("[debug] Extractor arguments: {}"),
         )
     }
 }

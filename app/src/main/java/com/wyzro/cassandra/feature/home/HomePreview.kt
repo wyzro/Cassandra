@@ -1,5 +1,6 @@
 package com.wyzro.cassandra.feature.home
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,9 +15,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -33,8 +34,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
@@ -63,6 +62,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.wyzro.cassandra.R
@@ -113,6 +113,7 @@ internal fun PreviewContent(
     templates: List<TemplateUi>,
     page: DownloadFlowPage,
     onPageChange: (DownloadFlowPage) -> Unit,
+    onOpenAdvancedOptions: () -> Unit = {},
     reduceMotion: Boolean = false,
     onDismiss: () -> Unit,
     onMessage: (String) -> Unit,
@@ -311,6 +312,8 @@ internal fun PreviewContent(
             onBack = { onPageChange(DownloadFlowPage.PREVIEW) },
             onClose = onDismiss,
             onOpenFormat = { onPageChange(DownloadFlowPage.FORMAT) },
+            onOpenAdvancedOptions = onOpenAdvancedOptions,
+            stateKey = "$url|${metadata.id}",
             downloadButton = downloadButton,
         )
         DownloadFlowPage.PREVIEW -> ModalBottomSheet(
@@ -330,7 +333,13 @@ internal fun PreviewContent(
             Column(
                 modifier = Modifier
                     .weight(1f, fill = false)
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(
+                        rememberSaveable(
+                            metadata.id,
+                            url,
+                            saver = ScrollState.Saver,
+                        ) { ScrollState(0) },
+                    )
                     .padding(horizontal = 20.dp, vertical = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
@@ -573,36 +582,54 @@ internal fun PreviewWhenContent(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
-    ListItem(
-        headlineContent = { Text(stringResource(R.string.wifi_only)) },
-        supportingContent = { Text(stringResource(R.string.wifi_only_sub)) },
-        trailingContent = {
-            Switch(
-                checked = wifiOnly == true,
-                onCheckedChange = { onWifiChoiceChange(it.toString()) },
-            )
-        },
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        modifier = Modifier.clickable(role = Role.Switch) {
-            onWifiChoiceChange((wifiOnly != true).toString())
-        },
+    PreviewWhenSwitch(
+        title = stringResource(R.string.wifi_only),
+        subtitle = stringResource(R.string.wifi_only_sub),
+        checked = wifiOnly == true,
+        onCheckedChange = { onWifiChoiceChange(it.toString()) },
     )
-    ListItem(
-        headlineContent = { Text(stringResource(R.string.charging_only)) },
-        supportingContent = {
-            Text(stringResource(R.string.charging_only_sub))
-        },
-        trailingContent = {
-            Switch(
-                checked = chargingOnly == true,
-                onCheckedChange = { onChargingChoiceChange(it.toString()) },
-            )
-        },
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        modifier = Modifier.clickable(role = Role.Switch) {
-            onChargingChoiceChange((chargingOnly != true).toString())
-        },
+    PreviewWhenSwitch(
+        title = stringResource(R.string.charging_only),
+        subtitle = stringResource(R.string.charging_only_sub),
+        checked = chargingOnly == true,
+        onCheckedChange = { onChargingChoiceChange(it.toString()) },
     )
+}
+
+@Composable
+private fun PreviewWhenSwitch(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .toggleable(
+                value = checked,
+                role = Role.Switch,
+                onValueChange = onCheckedChange,
+            )
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.width(16.dp))
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            modifier = Modifier.clearAndSetSemantics {},
+        )
+    }
 }
 
 internal class PreviewScheduleState(
@@ -774,7 +801,10 @@ internal fun PreviewPlaylistSection(
             modifier = Modifier.heightIn(
                 max = playlistPreviewHeightDp(visibleEntries.size).dp,
             ),
-            state = rememberLazyListState(),
+            state = rememberSaveable(
+                metadata.id,
+                saver = LazyListState.Saver,
+            ) { LazyListState() },
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             itemsIndexed(

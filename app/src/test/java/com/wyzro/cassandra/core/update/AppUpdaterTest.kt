@@ -1,5 +1,7 @@
 package com.wyzro.cassandra.core.update
 
+import com.wyzro.cassandra.core.domain.ReleaseAsset
+import com.wyzro.cassandra.core.domain.UpdateLogic
 import com.wyzro.cassandra.core.util.sha256Hex
 import java.io.File
 import java.security.MessageDigest

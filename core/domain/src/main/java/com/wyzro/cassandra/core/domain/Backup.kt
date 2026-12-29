@@ -11,8 +11,12 @@ import com.wyzro.cassandra.core.util.Arguments
 import com.wyzro.cassandra.core.util.Urls
 import java.security.MessageDigest
 import java.util.UUID
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -150,6 +154,9 @@ class BackupManager(
     private val observedSources: ObservedSourceRepository,
     private val json: Json,
 ) {
+    // Imports run one at a time: overlapping imports would race the
+    // existing-item checks and each other's rollback.
+    private val importMutex = Mutex()
     suspend fun export(): String {
         val backup = CassandraBackup(
             exportedAtMillis = System.currentTimeMillis(),
@@ -180,13 +187,27 @@ class BackupManager(
     /**
      * Imports a backup in two phases: the whole file is decoded and
      * validated first, and only then is anything written. Templates and
-     * observed sources are written before settings, so a failure partway
-     * leaves the previous settings in place. Imported items get IDs
+     * observed sources are written before settings. If any write fails
+     * or the import is cancelled, everything written so far is rolled
+     * back and the previous settings are restored, so a failed import
+     * never leaves a half-restored state behind. Imported items get IDs
      * derived from their content and items that already exist unchanged
      * are not saved again, so retrying the same file never duplicates
-     * them.
+     * them. An existing item with the same ID but different content is
+     * never overwritten; the imported copy is reported as skipped.
      */
     suspend fun import(
+        text: String,
+        defaultTemplateName: String,
+        defaultObservedSourceName: String,
+    ): BackupImportResult = importMutex.withLock {
+        importLocked(text, defaultTemplateName, defaultObservedSourceName)
+    }
+
+    // The broad catch below is the rollback path: every failure,
+    // cancellation included, must undo the partial import.
+    @Suppress("TooGenericExceptionCaught")
+    private suspend fun importLocked(
         text: String,
         defaultTemplateName: String,
         defaultObservedSourceName: String,
@@ -308,15 +329,33 @@ class BackupManager(
 
         val existingTemplates = templates.getAll()
         val existingSources = observedSources.getAll()
-        currentCoroutineContext().ensureActive()
-        preparedTemplates.forEach { template ->
+        val previousSettings = settings.current()
+        // Rollback journal: items this import is about to write,
+        // recorded before each write so a write that fails after
+        // landing is still undone. Only newly added items are written
+        // (existing items are never overwritten), so rollback is a
+        // delete, applied only while the stored item still matches
+        // what this import wrote.
+        val appliedTemplates = mutableListOf<PreparedTemplate>()
+        val appliedSources = mutableListOf<PreparedObservedSource>()
+        var settingsReplaceAttempted = false
+        try {
             currentCoroutineContext().ensureActive()
-            val alreadyPresent = existingTemplates.any { existing ->
-                existing.name == template.name &&
-                    existing.arguments == template.arguments &&
-                    existing.options == template.options
-            }
-            if (!alreadyPresent) {
+            preparedTemplates.forEach { template ->
+                currentCoroutineContext().ensureActive()
+                val alreadyPresent = existingTemplates.any { existing ->
+                    existing.name == template.name &&
+                        existing.arguments == template.arguments &&
+                        existing.options == template.options
+                }
+                if (alreadyPresent) return@forEach
+                if (existingTemplates.any { it.id == template.id }) {
+                    skipped += template.name
+                        .take(BackupLimits.MAX_NAME_LENGTH)
+                        .ifBlank { defaultTemplateName }
+                    return@forEach
+                }
+                appliedTemplates += template
                 templates.save(
                     id = template.id,
                     name = template.name,
@@ -324,20 +363,26 @@ class BackupManager(
                     options = template.options,
                 )
             }
-        }
-        preparedSources.forEach { source ->
-            currentCoroutineContext().ensureActive()
-            val alreadyPresent = existingSources.any { existing ->
-                existing.label == source.label &&
-                    existing.url == source.url &&
-                    existing.options == source.options &&
-                    existing.destinationUri == source.destinationUri &&
-                    existing.intervalMinutes == source.intervalMinutes &&
-                    existing.wifiOnly == source.wifiOnly &&
-                    existing.chargingOnly == source.chargingOnly &&
-                    existing.enabled == source.enabled
-            }
-            if (!alreadyPresent) {
+            preparedSources.forEach { source ->
+                currentCoroutineContext().ensureActive()
+                val alreadyPresent = existingSources.any { existing ->
+                    existing.label == source.label &&
+                        existing.url == source.url &&
+                        existing.options == source.options &&
+                        existing.destinationUri == source.destinationUri &&
+                        existing.intervalMinutes == source.intervalMinutes &&
+                        existing.wifiOnly == source.wifiOnly &&
+                        existing.chargingOnly == source.chargingOnly &&
+                        existing.enabled == source.enabled
+                }
+                if (alreadyPresent) return@forEach
+                if (existingSources.any { it.id == source.id }) {
+                    skipped += source.label
+                        .take(BackupLimits.MAX_NAME_LENGTH)
+                        .ifBlank { defaultObservedSourceName }
+                    return@forEach
+                }
+                appliedSources += source
                 observedSources.save(
                     id = source.id,
                     label = source.label,
@@ -350,10 +395,71 @@ class BackupManager(
                     enabled = source.enabled,
                 )
             }
+            currentCoroutineContext().ensureActive()
+            settingsReplaceAttempted = true
+            settings.replace(restoredSettings)
+        } catch (error: Exception) {
+            // Roll back even when the import was cancelled
+            // (CancellationException included); the original error is
+            // always the one reported.
+            withContext(NonCancellable) {
+                if (settingsReplaceAttempted) {
+                    // Restore only when the imported settings actually
+                    // landed, checked and written atomically so a
+                    // newer concurrent change is never overwritten.
+                    rollbackStep(error) {
+                        settings.restoreIfCurrent(
+                            expected = restoredSettings,
+                            restored = previousSettings,
+                        )
+                    }
+                }
+                // Delete only items still identical to what this
+                // import wrote, checked at delete time; an item
+                // edited since is the user's now and stays.
+                if (appliedSources.isNotEmpty()) {
+                    rollbackStep(error) {
+                        appliedSources.asReversed().forEach { applied ->
+                            observedSources.deleteIfMatches(
+                                id = applied.id,
+                                label = applied.label,
+                                url = applied.url,
+                                options = applied.options,
+                                destinationUri = applied.destinationUri,
+                                intervalMinutes = applied.intervalMinutes,
+                                wifiOnly = applied.wifiOnly,
+                                chargingOnly = applied.chargingOnly,
+                                enabled = applied.enabled,
+                            )
+                        }
+                    }
+                }
+                if (appliedTemplates.isNotEmpty()) {
+                    rollbackStep(error) {
+                        appliedTemplates.asReversed().forEach { applied ->
+                            templates.deleteIfMatches(
+                                id = applied.id,
+                                name = applied.name,
+                                arguments = applied.arguments,
+                                options = applied.options,
+                            )
+                        }
+                    }
+                }
+            }
+            throw error
         }
-        currentCoroutineContext().ensureActive()
-        settings.replace(restoredSettings)
         return BackupImportResult(skipped, adjustedSettings, migratedSecrets)
+    }
+
+    /** Runs one rollback step, keeping its failure as suppressed. */
+    @Suppress("TooGenericExceptionCaught")
+    private suspend fun rollbackStep(error: Exception, step: suspend () -> Unit) {
+        try {
+            step()
+        } catch (rollbackError: Exception) {
+            error.addSuppressed(rollbackError)
+        }
     }
 
     private fun validateSettingsFields(settings: AppSettings) {

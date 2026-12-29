@@ -77,6 +77,7 @@ import com.wyzro.cassandra.ui.icons.filled.FileUpload
 import com.wyzro.cassandra.ui.icons.filled.OpenInNew
 import com.wyzro.cassandra.ui.icons.filled.Pause
 import com.wyzro.cassandra.ui.icons.filled.Terminal
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
 internal class TaskDetailActions(
@@ -98,12 +99,21 @@ fun TaskDetailScreen(
     onBack: () -> Unit,
     onOpenCookieProfiles: () -> Unit,
 ) {
+    var showLogPage by rememberSaveable { mutableStateOf(false) }
     val taskFlow = remember(viewModel, taskId) { viewModel.task(taskId) }
-    val logsFlow = remember(viewModel, taskId) { viewModel.logs(taskId) }
+    // Logs are only shown, copied, shared, and exported from the log
+    // page, so collecting up to 2,000 rows on the detail page would
+    // re-query on every progress tick for nothing.
+    val logsFlow = remember(viewModel, taskId, showLogPage) {
+        if (showLogPage) {
+            viewModel.logs(taskId)
+        } else {
+            flowOf(emptyList())
+        }
+    }
     val task by taskFlow.collectAsStateWithLifecycle(initialValue = null)
     val logs by logsFlow.collectAsStateWithLifecycle(initialValue = emptyList())
     val cookieProfiles by viewModel.cookieProfiles.collectAsStateWithLifecycle()
-    val settings by viewModel.settings.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val resources = LocalResources.current
     val clipboard = LocalClipboardManager.current
@@ -122,16 +132,25 @@ fun TaskDetailScreen(
     }
     val showRemoveDialogState = rememberSaveable { mutableStateOf(false) }
     var showRemoveDialog by showRemoveDialogState
-    var showLogPage by rememberSaveable { mutableStateOf(false) }
     var removeModeName by rememberSaveable { mutableStateOf("") }
+
+    fun logText(): String = logs
+        .filterNot {
+            com.wyzro.cassandra.core.model.LogLabel
+                .isVerboseNoise(it.message)
+        }
+        .joinToString("\n") { log ->
+            val label = com.wyzro.cassandra.core.model.LogLabel
+                .parse(log.level, log.message)
+            "${Formatting.dateTime(log.createdAtMillis)} " +
+                "[${label.source}/${label.stage}] ${log.message}"
+        }
 
     val exportLogLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("text/plain"),
     ) { uri ->
         if (uri != null) {
-            val text = logs.joinToString("\n") { log ->
-                "${Formatting.dateTime(log.createdAtMillis)} [${log.level}] ${log.message}"
-            }
+            val text = logText()
             scope.launch {
                 viewModel.exportLog(uri.toString(), text)
                 viewModel.showMessage(resources.getString(R.string.ui_task_log_exported))
@@ -201,11 +220,6 @@ fun TaskDetailScreen(
                 ),
             )
         }
-    }
-
-    fun logText(): String = logs.joinToString("\n") { log ->
-        "${Formatting.dateTime(log.createdAtMillis)} " +
-            "[${log.level}] ${log.message}"
     }
 
     fun copyLog() {

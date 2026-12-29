@@ -482,6 +482,19 @@ class CookieVault(
     }
 
     /**
+     * Deletes every materialized cookie file not leased to a running
+     * job, regardless of age. Safe at any time: leases are acquired
+     * under the same mutex before a file is written, so an active
+     * job's file always survives. Returns the number deleted.
+     */
+    suspend fun clearUnleasedMaterializedFiles(): Int =
+        withContext(Dispatchers.IO) {
+            materializedFilesMutex.withLock {
+                deleteUnleasedFiles()
+            }
+        }
+
+    /**
      * Deletes materialized files no active job holds, such as plaintext
      * left behind by a process death. Leased files are never touched,
      * so this is safe to run while downloads are active. Returns the

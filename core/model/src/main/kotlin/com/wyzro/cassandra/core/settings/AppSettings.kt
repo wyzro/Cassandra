@@ -110,10 +110,12 @@ data class GeneralSettings(
 const val ONBOARDING_CURRENT_VERSION = 1
 
 /**
- * User-visible settings recovery state. [Corrupt] means the stored payload
- * could not be decoded; the original bytes are preserved under a separate
- * key and are never silently overwritten, so the user can restore or
- * discard them from Settings.
+ * User-visible settings recovery state. [Corrupt] means the stored
+ * settings could not be read and the original bytes were preserved
+ * instead of being silently overwritten. A [Corrupt.Kind.PAYLOAD]
+ * copy can be restored from Settings; a [Corrupt.Kind.FILE] copy is
+ * an unreadable settings file kept aside, which cannot be restored
+ * automatically and can only be discarded.
  */
 sealed interface SettingsRecoveryState {
     data object None : SettingsRecoveryState
@@ -123,7 +125,16 @@ sealed interface SettingsRecoveryState {
         val payloadBytes: Int,
         /** True when a lenient decode salvaged most values. */
         val salvaged: Boolean,
-    ) : SettingsRecoveryState
+        val kind: Kind = Kind.PAYLOAD,
+    ) : SettingsRecoveryState {
+        enum class Kind {
+            /** Undecodable settings payload preserved under a backup key. */
+            PAYLOAD,
+
+            /** Unreadable settings file copied aside before replacement. */
+            FILE,
+        }
+    }
 }
 
 /**
