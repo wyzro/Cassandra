@@ -32,6 +32,8 @@ class ShowcaseCaptureTest {
     fun captureShowcaseScreens() {
         val arguments = InstrumentationRegistry.getArguments()
         assumeTrue(arguments.getString("showcase") == "true")
+        // captureToImage uses PixelCopy.request, added in API 26.
+        assumeTrue(Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
 
         val container = (composeTestRule.activity.application as CassandraApplication).container
         runBlocking { container.database.downloadTasks().clearHistory() }
