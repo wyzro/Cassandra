@@ -459,6 +459,7 @@ class BackupManager(
     }
 
     /** Runs one rollback step, keeping its failure as suppressed. */
+    @Suppress("TooGenericExceptionCaught")
     private suspend fun rollbackStep(error: Exception, step: suspend () -> Unit) {
         try {
             step()
