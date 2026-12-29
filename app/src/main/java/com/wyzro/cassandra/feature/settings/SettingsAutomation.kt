@@ -85,7 +85,7 @@ internal fun SettingsAutomationSection(
                     }
                 }
                 SettingActions {
-                    action { modifier ->
+                    Action { modifier ->
                         FilledTonalButton(
                             onClick = {
                                 clipboard.setText(
@@ -98,7 +98,7 @@ internal fun SettingsAutomationSection(
                             Text(stringResource(R.string.automation_copy))
                         }
                     }
-                    action { modifier ->
+                    Action { modifier ->
                         FilledTonalButton(
                             onClick = {
                                 actions.updateSettings { current ->

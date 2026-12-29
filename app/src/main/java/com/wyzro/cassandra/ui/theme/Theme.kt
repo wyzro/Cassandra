@@ -131,6 +131,7 @@ internal fun cassandraSeedColorScheme(seed: Color, darkTheme: Boolean, highContr
 
 internal fun cassandraColorScheme(preset: ThemePreset, darkTheme: Boolean, highContrast: Boolean = false): ColorScheme {
     val hue = Color(preset.primaryArgb).toHsl().hue
+
     // HSL lightness is not perceptual: yellow, green, and cyan hues need a
     // lower lightness to keep white text and progress indicators readable.
     fun readableTone(colorHue: Float, tone: Float): Float {
@@ -157,6 +158,7 @@ internal fun cassandraColorScheme(preset: ThemePreset, darkTheme: Boolean, highC
     val primary = family(preset.primaryArgb, 0.10f, 0.38f)
     val secondary = family(preset.secondaryArgb, 0.05f, 0.20f)
     val tertiary = family(preset.tertiaryArgb, 0.06f, 0.30f)
+
     // Material loyalty first: surfaces follow the stock light and dark
     // tonal tiers. Tint chroma is capped at a fixed, subtle level at
     // every tier, so no theme washes the surface in color and the

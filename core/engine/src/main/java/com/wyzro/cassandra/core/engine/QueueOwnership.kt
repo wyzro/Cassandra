@@ -111,6 +111,7 @@ internal class QueueOwnership(
 ) {
     private val queueMutex = Mutex()
     private val enqueueMutex = Mutex()
+    private val wakeupMutex = Mutex()
     private val queueStateLock = Any()
 
     private companion object {
@@ -427,9 +428,11 @@ internal class QueueOwnership(
     }
 
     /**
-     * Recomputes the single persistent wakeup from the earliest scheduled
-     * task: rescheduling replaces the previous wakeup and cancelling the
-     * last scheduled task removes it, so no stale worker remains.
+     * Recomputes the single persistent wakeup from the remaining work:
+     * queued tasks keep an immediate constraint wakeup, scheduled tasks
+     * wake at the earliest scheduled time, and the wakeup is cancelled
+     * only when neither remains, so no stale worker remains and blocked
+     * queued work is never stranded without a trigger.
      */
     suspend fun refreshQueueWakeup() {
         // An active owner rechecks the queue on every generation bump
@@ -438,28 +441,61 @@ internal class QueueOwnership(
         // scheduled worker and strand its tasks as INTERRUPTED.
         val owned = synchronized(queueStateLock) { queueOwners > 0 }
         if (owned) return
-        scheduleQueueWakeup()
+        scheduleQueueWakeup(fromOwner = false)
     }
 
-    private suspend fun scheduleQueueWakeup() {
+    private suspend fun scheduleQueueWakeup(fromOwner: Boolean) =
+        // Serialized so concurrent refreshes cannot apply a stale
+        // snapshot (for example a cancel) after a newer schedule.
+        wakeupMutex.withLock { scheduleQueueWakeupLocked(fromOwner) }
+
+    private suspend fun scheduleQueueWakeupLocked(fromOwner: Boolean) {
         val scheduler = wakeupScheduler ?: return
         val next = database.downloadTasks().nextScheduledAtMillis()
-        if (next == null) {
-            wakeupCanceler?.invoke()
+        val queued = database.downloadTasks().countQueued()
+        val needs = if (next == null && queued == 0) {
+            null
         } else {
-            val needs = database.downloadTasks().queueConstraintNeeds()
-            val meteredAllowed = try {
+            database.downloadTasks().queueConstraintNeeds()
+        }
+        val meteredAllowed = if (needs == null) {
+            true
+        } else {
+            try {
                 currentSettings().meteredAllowed
             } catch (error: CancellationException) {
                 throw error
             } catch (_: Exception) {
                 true
             }
-            scheduler(
-                next,
-                needs.needsWifi || !meteredAllowed,
-                needs.needsCharging,
-            )
+        }
+        // Recheck ownership in the same critical section that invokes
+        // the scheduler: an owner that registered while the queries
+        // above were running must not have its worker replaced or
+        // cancelled underneath it. The owner schedules the wakeup
+        // itself when it exits.
+        synchronized(queueStateLock) {
+            // The exiting owner counts itself; only another owner
+            // (running or waiting for the mutex) takes over scheduling.
+            if (queueOwners > if (fromOwner) 1 else 0) return
+            if (needs == null) {
+                wakeupCanceler?.invoke()
+            } else {
+                // Queued work is due now, so its wakeup waits only on
+                // constraints; a future scheduled time must not delay
+                // it, and removing one blocked task must not cancel
+                // the wakeup the remaining queued tasks still need.
+                val wakeAtMillis = if (queued > 0) {
+                    System.currentTimeMillis()
+                } else {
+                    next ?: System.currentTimeMillis()
+                }
+                scheduler(
+                    wakeAtMillis,
+                    needs.needsWifi || !meteredAllowed,
+                    needs.needsCharging,
+                )
+            }
         }
     }
 
@@ -526,7 +562,7 @@ internal class QueueOwnership(
                 if (database.downloadTasks().countQueued() == 0) {
                     // Future SCHEDULED work may remain: leave exactly
                     // one persistent wakeup for it before exiting.
-                    scheduleQueueWakeup()
+                    scheduleQueueWakeup(fromOwner = true)
                     return QueueOutcome.DRAINED
                 }
                 // Queued work remains but constraints block it. Register a

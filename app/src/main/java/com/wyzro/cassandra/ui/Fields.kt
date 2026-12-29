@@ -1,12 +1,13 @@
 package com.wyzro.cassandra.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -23,12 +24,12 @@ import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.SearchBarDefaults
 import androidx.compose.material3.SearchBarValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.rememberSearchBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -41,9 +42,9 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -178,7 +179,7 @@ fun OptionTextField(
     label: String,
     value: String,
     onValueChange: (String) -> Unit,
-    modifier: Modifier = Modifier.fillMaxWidth(),
+    modifier: Modifier = Modifier,
     supportingText: String = "",
     singleLine: Boolean = true,
     keyboardType: KeyboardType = KeyboardType.Text,
@@ -190,13 +191,20 @@ fun OptionTextField(
     fieldDefault: ConfigFieldDefault? = null,
 ) {
     // The label sits above the field so long localized labels wrap in
-    // full instead of truncating inside the filled field.
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    // full instead of truncating inside the filled field. Tapping the
+    // label focuses the field, like a built-in floating label.
+    val ownFocusRequester = remember { FocusRequester() }
+    val effectiveFocusRequester = focusRequester ?: ownFocusRequester
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
         if (label.isNotBlank()) {
             Text(
                 label,
                 style = MaterialTheme.typography.labelLarge,
-                modifier = Modifier.heightIn(min = 40.dp),
+                modifier = Modifier.heightIn(min = 40.dp)
+                    .clickable { effectiveFocusRequester.requestFocus() },
                 color = if (isError) {
                     MaterialTheme.colorScheme.error
                 } else {
@@ -209,13 +217,7 @@ fun OptionTextField(
             onValueChange = onValueChange,
             modifier = Modifier.fillMaxWidth()
                 .semantics { contentDescription = label }
-                .then(
-                    if (focusRequester != null) {
-                        Modifier.focusRequester(focusRequester)
-                    } else {
-                        Modifier
-                    },
-                ),
+                .focusRequester(effectiveFocusRequester),
             placeholder = if (placeholder.isBlank()) {
                 null
             } else {
@@ -262,7 +264,7 @@ fun <T> DropdownField(
     options: List<T>,
     optionLabel: (T) -> String,
     onValueChange: (T) -> Unit,
-    modifier: Modifier = Modifier.fillMaxWidth(),
+    modifier: Modifier = Modifier,
     supportingText: String? = null,
     optionSupporting: ((T) -> String?)? = null,
     info: FeatureInfo? = null,
@@ -271,12 +273,16 @@ fun <T> DropdownField(
     var expanded by remember { mutableStateOf(false) }
     // Stock exposed dropdown menu: read-only filled tonal field with
     // the label above it, anchored menu with check state for the selection.
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
         if (label.isNotBlank()) {
             Text(
                 label,
                 style = MaterialTheme.typography.labelLarge,
-                modifier = Modifier.heightIn(min = 40.dp),
+                modifier = Modifier.heightIn(min = 40.dp)
+                    .clickable { expanded = true },
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }

@@ -45,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.documentfile.provider.DocumentFile
@@ -393,7 +394,10 @@ internal fun CustomizePage(
                             options.writeThumbnail,
                             options.convertThumbnails.isNotBlank(),
                         ).count { it },
-                        onClick = { chipDraft = options; openChip = CustomizeChip.THUMBNAIL.name },
+                        onClick = {
+                            chipDraft = options
+                            openChip = CustomizeChip.THUMBNAIL.name
+                        },
                     )
                     CustomizeMenuRow(
                         label = stringResource(R.string.chip_chapters),
@@ -403,7 +407,10 @@ internal fun CustomizePage(
                             options.splitChapters,
                             options.removeChapters.isNotBlank(),
                         ).count { it },
-                        onClick = { chipDraft = options; openChip = CustomizeChip.CHAPTERS.name },
+                        onClick = {
+                            chipDraft = options
+                            openChip = CustomizeChip.CHAPTERS.name
+                        },
                     )
                     CustomizeMenuRow(
                         label = stringResource(R.string.chip_subtitles),
@@ -416,7 +423,10 @@ internal fun CustomizePage(
                             options.convertSubtitles.isNotBlank(),
                             options.burnSubtitles,
                         ).count { it },
-                        onClick = { chipDraft = options; openChip = CustomizeChip.SUBTITLES.name },
+                        onClick = {
+                            chipDraft = options
+                            openChip = CustomizeChip.SUBTITLES.name
+                        },
                     )
                     CustomizeMenuRow(
                         label = stringResource(R.string.ui_sponsorblock),
@@ -425,7 +435,10 @@ internal fun CustomizePage(
                             options.sponsorBlockMode != SponsorBlockMode.OFF,
                             options.sponsorBlockApi.isNotBlank(),
                         ).count { it },
-                        onClick = { chipDraft = options; openChip = CustomizeChip.SPONSORBLOCK.name },
+                        onClick = {
+                            chipDraft = options
+                            openChip = CustomizeChip.SPONSORBLOCK.name
+                        },
                     )
                     CustomizeMenuRow(
                         label = stringResource(R.string.chip_trim),
@@ -435,7 +448,10 @@ internal fun CustomizePage(
                             options.cropAspect != CropAspect.OFF,
                             options.forceKeyframesAtCuts,
                         ).count { it },
-                        onClick = { chipDraft = options; openChip = CustomizeChip.TRIM.name },
+                        onClick = {
+                            chipDraft = options
+                            openChip = CustomizeChip.TRIM.name
+                        },
                     )
                     CustomizeMenuRow(
                         label = stringResource(R.string.ui_filename_template),
@@ -448,7 +464,10 @@ internal fun CustomizePage(
                         } else {
                             0
                         },
-                        onClick = { chipDraft = options; openChip = CustomizeChip.TEMPLATE.name },
+                        onClick = {
+                            chipDraft = options
+                            openChip = CustomizeChip.TEMPLATE.name
+                        },
                     )
                 }
 
@@ -494,8 +513,9 @@ internal fun CustomizePage(
                         )
                         if (defaultsActive > 0) {
                             Text(
-                                stringResource(
-                                    R.string.customize_defaults_active,
+                                pluralStringResource(
+                                    R.plurals.customize_defaults_active,
+                                    defaultsActive,
                                     defaultsActive,
                                 ),
                                 style = MaterialTheme.typography.bodyMedium,
@@ -516,10 +536,19 @@ internal fun CustomizePage(
             options = chipDraft,
             initialOptions = options,
             defaultOptions = defaultOptions,
-            fieldLabelRes = listOf(R.string.ui_embed_thumbnail, R.string.ui_save_thumbnail_file, R.string.adv_convert_thumbnails),
+            fieldLabelRes = listOf(
+                R.string.ui_embed_thumbnail,
+                R.string.ui_save_thumbnail_file,
+                R.string.adv_convert_thumbnails,
+            ),
             onDraftChange = { chipDraft = it },
-            onSave = { saved -> onOptionsChange(saved); openChip = null },
-        ) { val options = chipDraft; val onOptionsChange: (DownloadOptions) -> Unit = { chipDraft = it }
+            onSave = { saved ->
+                onOptionsChange(saved)
+                openChip = null
+            },
+        ) {
+            val options = chipDraft
+            val onOptionsChange: (DownloadOptions) -> Unit = { chipDraft = it }
             SwitchOption(
                 title = stringResource(R.string.ui_embed_thumbnail),
                 checked = options.embedThumbnail,
@@ -551,10 +580,19 @@ internal fun CustomizePage(
             options = chipDraft,
             initialOptions = options,
             defaultOptions = defaultOptions,
-            fieldLabelRes = listOf(R.string.ui_embed_chapters, R.string.ui_split_by_chapters, R.string.ui_remove_chapters),
+            fieldLabelRes = listOf(
+                R.string.ui_embed_chapters,
+                R.string.ui_split_by_chapters,
+                R.string.ui_remove_chapters,
+            ),
             onDraftChange = { chipDraft = it },
-            onSave = { saved -> onOptionsChange(saved); openChip = null },
-        ) { val options = chipDraft; val onOptionsChange: (DownloadOptions) -> Unit = { chipDraft = it }
+            onSave = { saved ->
+                onOptionsChange(saved)
+                openChip = null
+            },
+        ) {
+            val options = chipDraft
+            val onOptionsChange: (DownloadOptions) -> Unit = { chipDraft = it }
             FeatureDocsSummary(
                 FeatureInfo(
                     title = stringResource(R.string.info_chapters_title),
@@ -590,10 +628,23 @@ internal fun CustomizePage(
             options = chipDraft,
             initialOptions = options,
             defaultOptions = defaultOptions,
-            fieldLabelRes = listOf(R.string.download_subtitles, R.string.ui_download_automatic_captions, R.string.ui_embed_subtitles, R.string.ui_subtitle_languages, R.string.ui_subtitle_format, R.string.ui_convert_subtitles, R.string.edit_burn_subtitles),
+            fieldLabelRes = listOf(
+                R.string.download_subtitles,
+                R.string.ui_download_automatic_captions,
+                R.string.ui_embed_subtitles,
+                R.string.ui_subtitle_languages,
+                R.string.ui_subtitle_format,
+                R.string.ui_convert_subtitles,
+                R.string.edit_burn_subtitles,
+            ),
             onDraftChange = { chipDraft = it },
-            onSave = { saved -> onOptionsChange(saved); openChip = null },
-        ) { val options = chipDraft; val onOptionsChange: (DownloadOptions) -> Unit = { chipDraft = it }
+            onSave = { saved ->
+                onOptionsChange(saved)
+                openChip = null
+            },
+        ) {
+            val options = chipDraft
+            val onOptionsChange: (DownloadOptions) -> Unit = { chipDraft = it }
             FeatureDocsSummary(
                 FeatureInfo(
                     title = stringResource(R.string.info_subtitles_title),
@@ -670,10 +721,21 @@ internal fun CustomizePage(
             options = chipDraft,
             initialOptions = options,
             defaultOptions = defaultOptions,
-            fieldLabelRes = listOf(R.string.ui_sponsorblock, R.string.ui_sponsorblock_categories, R.string.ui_sponsorblock_api, R.string.adv_sponsorblock_chapter_title, R.string.edit_preview_segments),
+            fieldLabelRes = listOf(
+                R.string.ui_sponsorblock,
+                R.string.ui_sponsorblock_categories,
+                R.string.ui_sponsorblock_api,
+                R.string.adv_sponsorblock_chapter_title,
+                R.string.edit_preview_segments,
+            ),
             onDraftChange = { chipDraft = it },
-            onSave = { saved -> onOptionsChange(saved); openChip = null },
-        ) { val options = chipDraft; val onOptionsChange: (DownloadOptions) -> Unit = { chipDraft = it }
+            onSave = { saved ->
+                onOptionsChange(saved)
+                openChip = null
+            },
+        ) {
+            val options = chipDraft
+            val onOptionsChange: (DownloadOptions) -> Unit = { chipDraft = it }
             FeatureDocsSummary(
                 FeatureInfo(
                     title = stringResource(R.string.info_sponsorblock_title),
@@ -736,8 +798,13 @@ internal fun CustomizePage(
             defaultOptions = defaultOptions,
             fieldLabelRes = listOf(R.string.edit_trim_ranges, R.string.edit_crop, R.string.ui_force_keyframes_at_cuts),
             onDraftChange = { chipDraft = it },
-            onSave = { saved -> onOptionsChange(saved); openChip = null },
-        ) { val options = chipDraft; val onOptionsChange: (DownloadOptions) -> Unit = { chipDraft = it }
+            onSave = { saved ->
+                onOptionsChange(saved)
+                openChip = null
+            },
+        ) {
+            val options = chipDraft
+            val onOptionsChange: (DownloadOptions) -> Unit = { chipDraft = it }
             val trimError = DownloadSections.validationError(
                 options.downloadSections,
             )
@@ -788,8 +855,13 @@ internal fun CustomizePage(
             defaultOptions = defaultOptions,
             fieldLabelRes = listOf(R.string.ui_filename_template),
             onDraftChange = { chipDraft = it },
-            onSave = { saved -> onOptionsChange(saved); openChip = null },
-        ) { val options = chipDraft; val onOptionsChange: (DownloadOptions) -> Unit = { chipDraft = it }
+            onSave = { saved ->
+                onOptionsChange(saved)
+                openChip = null
+            },
+        ) {
+            val options = chipDraft
+            val onOptionsChange: (DownloadOptions) -> Unit = { chipDraft = it }
             val templateError = Arguments.validateFilenameTemplate(
                 options.filenameTemplate,
             )

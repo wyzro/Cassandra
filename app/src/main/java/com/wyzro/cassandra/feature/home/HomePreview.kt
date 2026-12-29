@@ -13,6 +13,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -44,7 +47,9 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -146,7 +151,7 @@ internal fun PreviewContent(
     }
     val playlistSearchState = rememberSaveable(metadata.id, url) { mutableStateOf("") }
     var playlistSearch by playlistSearchState
-    val scheduledAtState = rememberSaveable(metadata.id, url) { mutableStateOf(0L) }
+    val scheduledAtState = rememberSaveable(metadata.id, url) { mutableLongStateOf(0L) }
     var scheduledAt by scheduledAtState
     val wifiChoiceState = rememberSaveable(metadata.id, url) { mutableStateOf("") }
     var wifiChoice by wifiChoiceState
@@ -158,7 +163,7 @@ internal fun PreviewContent(
     var showDatePicker by showDatePickerState
     val showTimePickerState = rememberSaveable(metadata.id, url) { mutableStateOf(false) }
     var showTimePicker by showTimePickerState
-    val pendingDateMillisState = rememberSaveable(metadata.id, url) { mutableStateOf(0L) }
+    val pendingDateMillisState = rememberSaveable(metadata.id, url) { mutableLongStateOf(0L) }
     var pendingDateMillis by pendingDateMillisState
     val scheduleChoiceState = rememberSaveable(metadata.id, url) { mutableStateOf("now") }
     var scheduleChoice by scheduleChoiceState
@@ -230,11 +235,15 @@ internal fun PreviewContent(
             playlistSearch.isBlank() || it.title.contains(playlistSearch, ignoreCase = true)
         }
     }
-    val selectedIdSet = selectedIds.toSet()
+    val selectedIdSet by remember(selectedIds) {
+        derivedStateOf { selectedIds.toSet() }
+    }
     val entriesByKey = remember(metadata.playlistEntries) {
         metadata.playlistEntries.associateBy { it.id.ifBlank { it.url } }
     }
-    val selectedEntries = selectedIds.mapNotNull { entriesByKey[it] }
+    val selectedEntries by remember(selectedIds, entriesByKey) {
+        derivedStateOf { selectedIds.mapNotNull { entriesByKey[it] } }
+    }
     val folderLabel = destinationLabel.ifBlank {
         destinationLabels[options.mode]
             ?: destinationLabels[DownloadMode.VIDEO]
@@ -668,6 +677,33 @@ internal fun PreviewDownloadButton(
     }
 }
 
+/**
+ * Height cap for the playlist rows: one row is about 76 dp (two title
+ * lines plus metadata and padding) with 8 dp between rows, capped at
+ * 360 dp so a short playlist does not leave a tall blank area inside
+ * the scrolling sheet.
+ */
+internal fun playlistPreviewHeightDp(entryCount: Int): Int = when {
+    entryCount <= 0 -> 0
+    else -> minOf(360, entryCount * 76 + (entryCount - 1) * 8)
+}
+
+/**
+ * Stable row keys: playlist position plus entry identity, so sorting
+ * or searching keeps each row's identity and duplicate entries at
+ * different positions stay distinct. A repeated position and identity
+ * pair gets an occurrence suffix instead of colliding.
+ */
+internal fun playlistEntryKeys(entries: List<PlaylistEntry>): List<String> {
+    val seen = mutableMapOf<String, Int>()
+    return entries.map { entry ->
+        val base = "${entry.index}:${entry.id.ifBlank { entry.url }}"
+        val occurrence = seen.getOrDefault(base, 0)
+        seen[base] = occurrence + 1
+        if (occurrence == 0) base else "$base#$occurrence"
+    }
+}
+
 @Composable
 internal fun PreviewPlaylistSection(
     metadata: MediaMetadata,
@@ -685,8 +721,9 @@ internal fun PreviewPlaylistSection(
     if (metadata.isPlaylist) {
         SectionTitle(
             stringResource(R.string.preview_items),
-            subtitle = stringResource(
-                R.string.preview_selected_of,
+            subtitle = pluralStringResource(
+                R.plurals.preview_selected_of,
+                selectedEntries.size,
                 selectedEntries.size,
                 metadata.playlistEntries.size,
             ),
@@ -726,11 +763,24 @@ internal fun PreviewPlaylistSection(
             optionLabel = { sortLabels.getValue(it) },
             onValueChange = onSortChange,
         )
-        Column(
-            modifier = Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
+        // Lazy so a large playlist only composes the rows on screen
+        // instead of every entry and thumbnail up front. The height
+        // cap follows the visible row count: inside the scrolling
+        // sheet a fixed cap would always measure at the full height.
+        val entryKeys = remember(visibleEntries) {
+            playlistEntryKeys(visibleEntries)
+        }
+        LazyColumn(
+            modifier = Modifier.heightIn(
+                max = playlistPreviewHeightDp(visibleEntries.size).dp,
+            ),
+            state = rememberLazyListState(),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            visibleEntries.forEach { entry ->
+            itemsIndexed(
+                visibleEntries,
+                key = { index, _ -> entryKeys[index] },
+            ) { _, entry ->
                 val key = entry.id.ifBlank { entry.url }
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -763,7 +813,11 @@ internal fun PreviewPlaylistSection(
                         Checkbox(
                             checked = selectedIdSet.contains(key),
                             onCheckedChange = { checked ->
-                                if (checked) { if (!selectedIds.contains(key)) selectedIds.add(key) } else selectedIds.remove(key)
+                                if (checked) {
+                                    if (!selectedIds.contains(key)) selectedIds.add(key)
+                                } else {
+                                    selectedIds.remove(key)
+                                }
                             },
                         )
                         MediaThumbnail(

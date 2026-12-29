@@ -1,12 +1,11 @@
 package com.wyzro.cassandra.core.security
 
-import com.wyzro.cassandra.core.model.CookieImportPreview
-import com.wyzro.cassandra.core.model.CookieRecord
-
 import android.content.Context
 import android.util.Base64
 import com.wyzro.cassandra.core.data.CookieProfileDao
 import com.wyzro.cassandra.core.data.CookieProfileEntity
+import com.wyzro.cassandra.core.model.CookieImportPreview
+import com.wyzro.cassandra.core.model.CookieRecord
 import com.wyzro.cassandra.core.util.KeyedMutex
 import com.wyzro.cassandra.core.util.Urls
 import java.io.File

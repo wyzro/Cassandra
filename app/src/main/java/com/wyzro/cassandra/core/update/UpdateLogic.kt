@@ -208,14 +208,10 @@ object UpdateLogic {
         text.trim().lowercase().takeIf { sha256Pattern.matches(it) }
 
     /**
-     * Re-verifies a staged APK against its checksum sidecar before the
-     * installer sees it, so a file replaced after the verified
-     * download is rejected. Null when no sidecar exists (an APK staged
-     * by an older version); package, version, and signer checks still
-     * apply in that case.
-     */
-    /**
-     * Whether a missing sidecar must reject [apk]. An APK staged
+     * Whether a missing sidecar must reject [apk]. A staged APK is
+     * re-verified against its checksum sidecar before the installer
+     * sees it, so a file replaced after the verified download is
+     * rejected. An APK staged
      * after this app version was installed was staged by a build
      * that writes sidecars, so a missing one means the staged file
      * was replaced or the write failed. An older staged APK predates

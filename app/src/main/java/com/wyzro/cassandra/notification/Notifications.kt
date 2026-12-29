@@ -10,11 +10,11 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.core.net.toUri
 import com.wyzro.cassandra.CassandraApplication
 import com.wyzro.cassandra.MainActivity
 import com.wyzro.cassandra.R
@@ -72,7 +72,6 @@ class NotificationHelper(private val context: Context) : DownloadNotifier {
     private var lastActiveShownAt: Long = 0L
 
     fun createChannels() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val notificationManager = appContext.getSystemService(NotificationManager::class.java)
         notificationManager.createNotificationChannels(
             listOf(
@@ -364,7 +363,7 @@ class NotificationHelper(private val context: Context) : DownloadNotifier {
 
     private fun openFileIntent(task: DownloadTaskEntity): PendingIntent {
         val intent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(Uri.parse(task.outputUri), task.outputMimeType.ifBlank { "*/*" })
+            setDataAndType(task.outputUri.toUri(), task.outputMimeType.ifBlank { "*/*" })
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         return PendingIntent.getActivity(

@@ -10,11 +10,17 @@ import android.provider.MediaStore
 import android.webkit.MimeTypeMap
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import androidx.core.net.toUri
 import androidx.documentfile.provider.DocumentFile
 import java.io.File
 import java.io.FileInputStream
 import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 sealed interface PublishedState {
@@ -69,7 +75,7 @@ class StoragePublisher(private val context: Context) {
         return runCatching {
             val root = DocumentFile.fromTreeUri(
                 appContext,
-                Uri.parse(destinationUri),
+                destinationUri.toUri(),
             ) ?: return@runCatching false
             root.exists() && root.isDirectory && root.canWrite()
         }.getOrNull()
@@ -95,17 +101,25 @@ class StoragePublisher(private val context: Context) {
 
     /**
      * Publishes every produced file exactly once. A manifest in the task
-     * directory records each published destination as soon as it lands:
-     * a retry after a partial failure adopts recorded files instead of
-     * duplicating them, and files published by a failed attempt are
-     * rolled back (or kept in the manifest when rollback itself fails,
-     * so the retry still adopts rather than duplicates).
+     * directory records each destination before its copy starts and
+     * marks it complete when the copy lands: a retry after a partial
+     * failure adopts completed files instead of duplicating them,
+     * removes partial copies left by process death mid-copy, and files
+     * published by a failed attempt are rolled back (or kept in the
+     * manifest when rollback itself fails, so the retry still adopts
+     * rather than duplicates).
      */
     suspend fun publish(
         taskId: String,
         outputPaths: List<String>,
         destinationUri: String,
     ): List<PublishedFile> = withContext(Dispatchers.IO) {
+        // Copies run in blocking streams; checking the job between
+        // chunks lets pause/cancel abort a large publish instead of
+        // waiting for the whole file. The manifest rollback removes
+        // the partial destination.
+        val job = currentCoroutineContext()[Job]
+        val checkActive = { job?.ensureActive() ?: Unit }
         val root = taskDirectory(taskId)
         val files = collectPublishFiles(root, outputPaths)
         if (files.isEmpty()) {
@@ -114,11 +128,11 @@ class StoragePublisher(private val context: Context) {
         publishWithManifest(
             root = root,
             files = files,
-            publishOne = { file, relativePath ->
+            publishOne = { file, relativePath, onCreated ->
                 if (destinationUri.isBlank()) {
-                    publishToDownloads(file, relativePath)
+                    publishToDownloads(file, relativePath, onCreated, checkActive)
                 } else {
-                    publishToTree(file, relativePath, Uri.parse(destinationUri))
+                    publishToTree(file, relativePath, destinationUri.toUri(), onCreated, checkActive)
                 }
             },
             deleteOne = { published -> deletePublished(published.uri) },
@@ -206,7 +220,7 @@ class StoragePublisher(private val context: Context) {
                 seen++
                 when {
                     child.isDirectory -> stack.add(child)
-                    child.name != PUBLISH_MANIFEST_NAME -> total += child.length()
+                    !child.name.startsWith(PUBLISH_MANIFEST_NAME) -> total += child.length()
                 }
             }
         }
@@ -247,14 +261,19 @@ class StoragePublisher(private val context: Context) {
             val entries = PublishManifest.load(manifestFile)
             if (entries.isEmpty()) return@withContext true
             val remaining = entries.filter { entry ->
-                val uri = Uri.parse(entry.uri)
+                val uri = entry.uri.toUri()
                 !deletePublished(uri) && publishedExists(uri)
             }
             PublishManifest.save(manifestFile, remaining)
             remaining.isEmpty()
         }
 
-    private fun publishToDownloads(file: File, relativePath: String): PublishedFile {
+    private fun publishToDownloads(
+        file: File,
+        relativePath: String,
+        onCreated: (PublishedFile) -> Unit,
+        checkActive: () -> Unit,
+    ): PublishedFile {
         val mimeType = mimeType(file)
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
             // Derive the destination from the external files root so it
@@ -272,8 +291,20 @@ class StoragePublisher(private val context: Context) {
             destination.parentFile?.mkdirs()
             val unique = uniqueFile(destination)
             try {
+                onCreated(
+                    PublishedFile(
+                        uri = FileProvider.getUriForFile(
+                            appContext,
+                            "${appContext.packageName}.fileprovider",
+                            unique,
+                        ),
+                        name = unique.name,
+                        mimeType = mimeType,
+                        sizeBytes = file.length(),
+                    ),
+                )
                 file.inputStream().use { input ->
-                    unique.outputStream().use { output -> input.copyTo(output) }
+                    unique.outputStream().use { output -> copyChunked(input, output, checkActive) }
                 }
                 verifySize(file, unique.length())
             } catch (error: Throwable) {
@@ -311,8 +342,9 @@ class StoragePublisher(private val context: Context) {
         val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
             ?: throw IOException("Could not create the destination file.")
         try {
+            onCreated(PublishedFile(uri, file.name, mimeType, file.length()))
             resolver.openOutputStream(uri, "w")?.use { output ->
-                FileInputStream(file).use { input -> input.copyTo(output) }
+                FileInputStream(file).use { input -> copyChunked(input, output, checkActive) }
             } ?: throw IOException("Could not open the destination file.")
             val publishedSize = resolver.openFileDescriptor(uri, "r")?.use { it.statSize } ?: -1
             verifySize(file, publishedSize)
@@ -327,7 +359,13 @@ class StoragePublisher(private val context: Context) {
         return PublishedFile(uri, file.name, mimeType, file.length())
     }
 
-    private fun publishToTree(file: File, relativePath: String, treeUri: Uri): PublishedFile {
+    private fun publishToTree(
+        file: File,
+        relativePath: String,
+        treeUri: Uri,
+        onCreated: (PublishedFile) -> Unit,
+        checkActive: () -> Unit,
+    ): PublishedFile {
         val root = DocumentFile.fromTreeUri(appContext, treeUri)
             ?: throw IOException("The selected destination folder is unavailable.")
         if (!root.canWrite()) {
@@ -343,8 +381,16 @@ class StoragePublisher(private val context: Context) {
         val mimeType = mimeType(file)
         val document = createUniqueDocument(directory, file.name, mimeType)
         try {
+            onCreated(
+                PublishedFile(
+                    document.uri,
+                    document.name ?: file.name,
+                    mimeType,
+                    file.length(),
+                ),
+            )
             appContext.contentResolver.openOutputStream(document.uri, "w")?.use { output ->
-                FileInputStream(file).use { input -> input.copyTo(output) }
+                FileInputStream(file).use { input -> copyChunked(input, output, checkActive) }
             } ?: throw IOException("Could not open the destination file.")
             verifySize(file, document.length())
         } catch (error: Throwable) {
@@ -352,6 +398,21 @@ class StoragePublisher(private val context: Context) {
             throw error
         }
         return PublishedFile(document.uri, document.name ?: file.name, mimeType, file.length())
+    }
+
+    private fun copyChunked(
+        input: InputStream,
+        output: OutputStream,
+        checkActive: () -> Unit,
+    ) {
+        val buffer = ByteArray(256 * 1024)
+        while (true) {
+            checkActive()
+            val read = input.read(buffer)
+            if (read < 0) break
+            if (read > 0) output.write(buffer, 0, read)
+        }
+        output.flush()
     }
 
     private fun createUniqueDocument(
@@ -460,13 +521,19 @@ internal fun mediaPriorityOf(file: File): Int =
         else -> 0
     }
 
-/** One manifest row: a source file already published to a destination. */
+/**
+ * One manifest row: a destination created for a source file. Rows are
+ * written with [complete] false before the copy starts and flipped to
+ * true when it lands, so a partial copy left by process death is
+ * distinguishable from a finished publish and never adopted as one.
+ */
 internal data class PublishManifestEntry(
     val relativePath: String,
     val sizeBytes: Long,
     val uri: String,
     val name: String,
     val mimeType: String,
+    val complete: Boolean = true,
 )
 
 internal object PublishManifest {
@@ -474,7 +541,9 @@ internal object PublishManifest {
         if (!file.isFile) return mutableListOf()
         return file.readLines().mapNotNull { line ->
             val parts = line.split('\t')
-            if (parts.size != 5) return@mapNotNull null
+            // Rows written before the intent flag existed have five
+            // fields and always describe a completed publish.
+            if (parts.size !in 5..6) return@mapNotNull null
             runCatching {
                 PublishManifestEntry(
                     relativePath = decode(parts[0]),
@@ -482,6 +551,7 @@ internal object PublishManifest {
                     uri = decode(parts[2]),
                     name = decode(parts[3]),
                     mimeType = decode(parts[4]),
+                    complete = parts.getOrNull(5) != "0",
                 )
             }.getOrNull()
         }.toMutableList()
@@ -502,6 +572,7 @@ internal object PublishManifest {
                     encode(entry.uri),
                     encode(entry.name),
                     encode(entry.mimeType),
+                    if (entry.complete) "1" else "0",
                 ).joinToString("\t")
             } + "\n",
         )
@@ -527,11 +598,18 @@ internal object PublishManifest {
 /**
  * Idempotent publish core, separated from Android storage so partial
  * failure, rollback, and adoption are unit-testable.
+ *
+ * [publishOne] must invoke its callback with the created destination
+ * before copying any bytes into it. The callback records an intent row
+ * in the manifest, so if the process dies mid-copy the next attempt
+ * finds the partial destination, deletes it, and publishes again
+ * instead of leaving an orphan or adopting a truncated file. Only
+ * rows marked complete after a successful copy are adopted.
  */
 fun publishWithManifest(
     root: File,
     files: List<File>,
-    publishOne: (File, String) -> PublishedFile,
+    publishOne: (File, String, (PublishedFile) -> Unit) -> PublishedFile,
     deleteOne: (PublishedFile) -> Boolean,
     existsOne: (PublishedFile) -> Boolean,
 ): List<PublishedFile> {
@@ -539,26 +617,53 @@ fun publishWithManifest(
     val entries = PublishManifest.load(manifestFile)
     val published = mutableListOf<PublishedFile>()
     val publishedThisAttempt = mutableListOf<Pair<PublishManifestEntry, PublishedFile>>()
+    var currentIntent: Pair<PublishManifestEntry, PublishedFile>? = null
     try {
         for (file in files) {
             val relativePath = file.relativeTo(root.canonicalFile).path
-            val adopted = entries.firstOrNull {
-                it.relativePath == relativePath && it.sizeBytes == file.length()
-            }?.let { entry ->
-                PublishedFile(
-                    uri = Uri.parse(entry.uri),
-                    name = entry.name,
-                    mimeType = entry.mimeType,
-                    sizeBytes = entry.sizeBytes,
-                ).takeIf(existsOne)
+            val existing = entries.firstOrNull { it.relativePath == relativePath }
+            if (existing != null) {
+                val recorded = PublishedFile(
+                    uri = existing.uri.toUri(),
+                    name = existing.name,
+                    mimeType = existing.mimeType,
+                    sizeBytes = existing.sizeBytes,
+                )
+                if (existing.complete &&
+                    existing.sizeBytes == file.length() &&
+                    existsOne(recorded)
+                ) {
+                    published += recorded
+                    continue
+                }
+                // An intent row, a size mismatch, or a vanished
+                // destination: the recorded file is not a completed
+                // publish of this source. Remove it before publishing
+                // again so no partial copy is left behind; if it cannot
+                // be removed, fail instead of piling up duplicates.
+                if (!deleteOne(recorded) && existsOne(recorded)) {
+                    throw IOException(
+                        "A previous publish attempt left a partial file " +
+                            "that could not be removed: ${existing.name}",
+                    )
+                }
+                entries.remove(existing)
+                PublishManifest.save(manifestFile, entries)
             }
-            if (adopted != null) {
-                published += adopted
-                continue
+            val result = publishOne(file, relativePath) { created ->
+                val intent = PublishManifestEntry(
+                    relativePath = relativePath,
+                    sizeBytes = file.length(),
+                    uri = created.uri.toString(),
+                    name = created.name,
+                    mimeType = created.mimeType,
+                    complete = false,
+                )
+                currentIntent = intent to created
+                entries.removeAll { it.relativePath == relativePath }
+                entries += intent
+                PublishManifest.save(manifestFile, entries)
             }
-            // A stale entry whose destination vanished is replaced below.
-            entries.removeAll { it.relativePath == relativePath }
-            val result = publishOne(file, relativePath)
             val entry = PublishManifestEntry(
                 relativePath = relativePath,
                 sizeBytes = file.length(),
@@ -566,16 +671,25 @@ fun publishWithManifest(
                 name = result.name,
                 mimeType = result.mimeType,
             )
+            entries.removeAll { it.relativePath == relativePath }
             entries += entry
             PublishManifest.save(manifestFile, entries)
+            currentIntent = null
             published += result
             publishedThisAttempt += entry to result
         }
         return published
     } catch (error: Throwable) {
-        // Roll back this attempt's files. Entries whose rollback fails
-        // stay in the manifest so a retry adopts them instead of
-        // publishing duplicates; adopted earlier files are untouched.
+        // Roll back this attempt's files, including a destination whose
+        // copy never finished. Entries whose rollback fails stay in the
+        // manifest so a retry adopts completed files and removes
+        // partial ones instead of publishing duplicates; adopted
+        // earlier files are untouched.
+        currentIntent?.let { (entry, created) ->
+            if (deleteOne(created) || !existsOne(created)) {
+                entries.remove(entry)
+            }
+        }
         for ((entry, result) in publishedThisAttempt.asReversed()) {
             if (deleteOne(result)) entries.remove(entry)
         }

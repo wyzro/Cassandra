@@ -2,7 +2,7 @@ package com.wyzro.cassandra.core.data
 
 import android.content.Context
 import android.net.ConnectivityManager
-import android.net.Uri
+import androidx.core.net.toUri
 import com.wyzro.cassandra.core.domain.AppUpdateGateway
 import com.wyzro.cassandra.core.domain.BackupFileStore
 import com.wyzro.cassandra.core.domain.CookieRepository
@@ -149,7 +149,7 @@ class TaskRepositoryAdapter(
             } else {
                 provenanceChecksum {
                     appContext.contentResolver
-                        .openInputStream(Uri.parse(task.outputUri))
+                        .openInputStream(task.outputUri.toUri())
                 }
             }
         }
@@ -518,12 +518,6 @@ class AndroidPlatformActions(context: Context) : PlatformActions {
         return connectivity?.isActiveNetworkMetered == true
     }
 
-    override fun scheduleDownload(
-        scheduledAtMillis: Long,
-        wifiOnly: Boolean,
-        chargingOnly: Boolean,
-    ) = WorkScheduler.scheduleDownload(appContext, scheduledAtMillis, wifiOnly, chargingOnly)
-
     override fun cancelScheduledDownload() =
         WorkScheduler.cancelScheduledDownload(appContext)
 
@@ -533,7 +527,7 @@ class AndroidPlatformActions(context: Context) : PlatformActions {
     override suspend fun readLinkImport(uri: String): LinkImportOutcome =
         withContext(Dispatchers.IO) {
             runCatching {
-                val stream = appContext.contentResolver.openInputStream(Uri.parse(uri))
+                val stream = appContext.contentResolver.openInputStream(uri.toUri())
                     ?: return@runCatching LinkImportOutcome.Failure(LinkImportError.UNREADABLE)
                 stream.use {
                     val bytes = LinkImportParser.readCapped(it)
@@ -546,7 +540,7 @@ class AndroidPlatformActions(context: Context) : PlatformActions {
     override suspend fun writeTextDocument(uri: String, text: String): Boolean =
         withContext(Dispatchers.IO) {
             runCatching {
-                appContext.contentResolver.openOutputStream(Uri.parse(uri), "w")
+                appContext.contentResolver.openOutputStream(uri.toUri(), "w")
                     ?.bufferedWriter()?.use { it.write(text) } != null
             }.getOrDefault(false)
         }
@@ -554,7 +548,7 @@ class AndroidPlatformActions(context: Context) : PlatformActions {
     override suspend fun readTextDocument(uri: String): String =
         withContext(Dispatchers.IO) {
             runCatching {
-                appContext.contentResolver.openInputStream(Uri.parse(uri))
+                appContext.contentResolver.openInputStream(uri.toUri())
                     ?.bufferedReader()?.use { it.readText() }.orEmpty()
             }.getOrDefault("")
         }
@@ -610,7 +604,7 @@ class AndroidBackupFileStore(context: Context) : BackupFileStore {
 
     override suspend fun write(uri: String, text: String) {
         withContext(Dispatchers.IO) {
-            appContext.contentResolver.openOutputStream(Uri.parse(uri), "w")
+            appContext.contentResolver.openOutputStream(uri.toUri(), "w")
                 ?.bufferedWriter()
                 ?.use { it.write(text) }
                 ?: error("Could not open the backup file.")
@@ -618,7 +612,7 @@ class AndroidBackupFileStore(context: Context) : BackupFileStore {
     }
 
     override suspend fun read(uri: String): String = withContext(Dispatchers.IO) {
-        val stream = appContext.contentResolver.openInputStream(Uri.parse(uri))
+        val stream = appContext.contentResolver.openInputStream(uri.toUri())
             ?: return@withContext ""
         stream.bufferedReader().use { reader ->
             val text = StringBuilder()

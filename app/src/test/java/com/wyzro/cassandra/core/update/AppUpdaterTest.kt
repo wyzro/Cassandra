@@ -268,5 +268,4 @@ class AppUpdaterTest {
         assertFalse(UpdateLogic.sidecarRequired(500, 1_000))
         assertFalse(UpdateLogic.sidecarRequired(2_000, 0))
     }
-
 }

@@ -41,6 +41,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -53,12 +54,13 @@ import com.wyzro.cassandra.core.model.SubtitleTrack
 import com.wyzro.cassandra.core.model.TemplateUi
 import com.wyzro.cassandra.ui.AdaptivePage
 import com.wyzro.cassandra.ui.ConfigFieldMeta
-import com.wyzro.cassandra.ui.LocalInConfigPopup
 import com.wyzro.cassandra.ui.ConfigPopup
 import com.wyzro.cassandra.ui.DropdownField
+import com.wyzro.cassandra.ui.LocalInConfigPopup
 import com.wyzro.cassandra.ui.PageTopBar
 import com.wyzro.cassandra.ui.SectionTitle
 import com.wyzro.cassandra.ui.StockSearchField
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun AccountAndTemplates(
@@ -182,8 +184,9 @@ internal fun SubtitleLanguagePicker(
             modifier = Modifier.fillMaxWidth(),
         ) {
             Text(
-                stringResource(
-                    R.string.choose_subtitle_languages,
+                pluralStringResource(
+                    R.plurals.choose_subtitle_languages,
+                    selectedLanguages.size,
                     selectedLanguages.size,
                 ),
             )

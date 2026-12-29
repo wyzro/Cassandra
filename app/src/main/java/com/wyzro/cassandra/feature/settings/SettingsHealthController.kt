@@ -201,8 +201,9 @@ class SettingsHealthController(
                 )
                 _state.update { it.copy(verifying = false, verification = summary) }
                 messages.show(
-                    platform.string(
-                        R.string.health_verify_result,
+                    platform.quantityString(
+                        R.plurals.health_verify_result,
+                        summary.checkedCompleted,
                         summary.checkedCompleted,
                         summary.missing,
                         summary.corruptSuspect,

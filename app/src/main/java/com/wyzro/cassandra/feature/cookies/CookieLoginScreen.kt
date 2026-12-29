@@ -1,6 +1,5 @@
 package com.wyzro.cassandra.feature.cookies
 
-import android.os.Build
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebSettings
@@ -57,16 +56,13 @@ import com.wyzro.cassandra.feature.cookies.CookieCapture
 import com.wyzro.cassandra.ui.PageTopBar
 import com.wyzro.cassandra.ui.icons.filled.Cookie
 import com.wyzro.cassandra.ui.icons.filled.WarningAmber
+
 internal fun loginWebViewClient(
     onUrlChanged: (String) -> Unit = {},
     onProgressChanged: (Int) -> Unit = {},
     onMessage: (String) -> Unit = {},
 ): WebViewClient {
-    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        LoginWebViewClientApi26(onUrlChanged, onProgressChanged, onMessage)
-    } else {
-        LoginWebViewClient(onUrlChanged, onProgressChanged, onMessage)
-    }
+    return LoginWebViewClient(onUrlChanged, onProgressChanged, onMessage)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -105,9 +101,7 @@ internal fun CookieLoginScreen(
             settings.allowFileAccess = false
             settings.allowContentAccess = false
             settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                settings.safeBrowsingEnabled = true
-            }
+            settings.safeBrowsingEnabled = true
             settings.loadsImagesAutomatically = true
             settings.mediaPlaybackRequiresUserGesture = true
             CookieManager.getInstance().setAcceptCookie(true)

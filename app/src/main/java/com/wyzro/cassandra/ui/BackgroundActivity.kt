@@ -2,9 +2,10 @@ package com.wyzro.cassandra.ui
 
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.os.PowerManager
 import android.provider.Settings
+import androidx.core.content.edit
+import androidx.core.net.toUri
 
 /**
  * Battery-optimization state for background downloads. The foreground
@@ -30,16 +31,14 @@ object BackgroundActivity {
 
     fun rememberPromptDismissed(context: Context) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit()
-            .putBoolean(KEY_PROMPT_DISMISSED, true)
-            .apply()
+            .edit { putBoolean(KEY_PROMPT_DISMISSED, true) }
     }
 
     /** Opens the system request, falling back to battery settings. */
     fun request(context: Context) {
         val request = Intent(
             Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-            Uri.parse("package:${context.packageName}"),
+            "package:${context.packageName}".toUri(),
         ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         val opened = runCatching { context.startActivity(request) }.isSuccess
         if (!opened) {
@@ -50,7 +49,7 @@ object BackgroundActivity {
                 .onFailure {
                     val details = Intent(
                         Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                        Uri.parse("package:${context.packageName}"),
+                        "package:${context.packageName}".toUri(),
                     ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     runCatching { context.startActivity(details) }
                 }

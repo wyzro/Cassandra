@@ -9,7 +9,7 @@ Thanks for helping improve Cassandra.
 - Unit tests: `./gradlew testDebugUnitTest`
 - Lint: `./gradlew lintDebug`
 - Translations: `python3 scripts/check_translations.py`
-- Keep API 24 compatibility and guard newer platform APIs at runtime.
+- Keep API 26 compatibility and guard newer platform APIs at runtime.
 - Keep layouts adaptive across compact, medium, expanded, landscape, and large-font configurations.
 - Follow the project architecture, security, and design standards in [AGENTS.md](AGENTS.md).
 - English is required for code, comments, documentation, commits, issues, and pull requests. Translations belong only in `app/src/main/res/values-<locale>/strings.xml`.

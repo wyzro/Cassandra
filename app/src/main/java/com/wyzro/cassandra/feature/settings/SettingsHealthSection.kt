@@ -26,6 +26,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import androidx.documentfile.provider.DocumentFile
 import com.wyzro.cassandra.R
 import com.wyzro.cassandra.core.model.CookieProfileUi
@@ -171,8 +172,9 @@ internal fun SettingsHealthSection(
             icon = Icons.Filled.Storage,
             title = stringResource(R.string.health_verify),
             subtitle = state.verification?.let { summary ->
-                stringResource(
-                    R.string.health_verify_result,
+                pluralStringResource(
+                    R.plurals.health_verify_result,
+                    summary.checkedCompleted,
                     summary.checkedCompleted,
                     summary.missing,
                     summary.corruptSuspect,
@@ -404,7 +406,7 @@ internal fun healthPlatformSnapshot(
         Environment.getExternalStorageState() == Environment.MEDIA_MOUNTED
     } else {
         runCatching {
-            DocumentFile.fromTreeUri(context, Uri.parse(destinationUri))?.canWrite()
+            DocumentFile.fromTreeUri(context, destinationUri.toUri())?.canWrite()
         }.getOrNull()
     }
     return HealthPlatformSnapshot(

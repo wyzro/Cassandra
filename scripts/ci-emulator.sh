@@ -62,7 +62,7 @@ adb uninstall "$package"
 adb shell settings put secure show_ime_with_hard_keyboard 1 || true
 
 ./gradlew connectedDebugAndroidTest \
-  -Pandroid.testInstrumentationRunnerArguments.notClass=com.wyzro.cassandra.EngineSmokeTest \
+  -Pandroid.testInstrumentationRunnerArguments.notClass=com.wyzro.cassandra.core.engine.EngineSmokeTest \
   -Pandroid.testInstrumentationRunnerArguments.showcase=true \
   --stacktrace
 

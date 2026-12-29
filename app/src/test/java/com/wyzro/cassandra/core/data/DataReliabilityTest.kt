@@ -440,7 +440,11 @@ class DataReliabilityTest {
         var publishCalls = 0
         var failSecond = true
         val audio = File(root, "audio.m4a").apply { writeText("abc") }
-        fun publishOne(file: File, relativePath: String): PublishedFile {
+        fun publishOne(
+            file: File,
+            relativePath: String,
+            onCreated: (PublishedFile) -> Unit,
+        ): PublishedFile {
             publishCalls += 1
             if (failSecond && relativePath == "audio.m4a") {
                 throw IOException("destination full")
@@ -451,6 +455,7 @@ class DataReliabilityTest {
                 mimeType = "application/octet-stream",
                 sizeBytes = file.length(),
             )
+            onCreated(published)
             destination[relativePath] = published
             return published
         }
@@ -502,7 +507,11 @@ class DataReliabilityTest {
         val second = File(root, "b.mp4").apply { writeText("1234") }
         val destination = mutableMapOf<String, PublishedFile>()
         var failSecond = true
-        fun publishOne(file: File, relativePath: String): PublishedFile {
+        fun publishOne(
+            file: File,
+            relativePath: String,
+            onCreated: (PublishedFile) -> Unit,
+        ): PublishedFile {
             if (failSecond && relativePath == "b.mp4") throw IOException("boom")
             val published = PublishedFile(
                 Uri.parse("content://dest/$relativePath"),
@@ -510,6 +519,7 @@ class DataReliabilityTest {
                 "video/mp4",
                 file.length(),
             )
+            onCreated(published)
             destination[relativePath] = published
             return published
         }
@@ -528,9 +538,9 @@ class DataReliabilityTest {
         var calls = 0
         val result = publishWithManifest(
             root, listOf(first, second),
-            publishOne = { file, relativePath ->
+            publishOne = { file, relativePath, onCreated ->
                 calls += 1
-                publishOne(file, relativePath)
+                publishOne(file, relativePath, onCreated)
             },
             deleteOne = { true },
             existsOne = { it in destination.values },
@@ -538,6 +548,86 @@ class DataReliabilityTest {
         assertEquals(2, result.size)
         assertEquals(1, calls)
         assertEquals(2, destination.size)
+    }
+
+    @Test
+    fun publishIntentIsRecordedBeforeCopyAndPartialIsRemovedOnRetry() {
+        val root = tempFolder.newFolder("task3")
+        val source = File(root, "movie.mp4").apply { writeText("123456") }
+        val destination = mutableMapOf<String, PublishedFile>()
+        var attempt = 0
+        var manifestPresentDuringCopy = false
+        fun publishOne(
+            file: File,
+            relativePath: String,
+            onCreated: (PublishedFile) -> Unit,
+        ): PublishedFile {
+            attempt += 1
+            val published = PublishedFile(
+                Uri.parse("content://dest/attempt$attempt/$relativePath"),
+                file.name,
+                "video/mp4",
+                file.length(),
+            )
+            onCreated(published)
+            manifestPresentDuringCopy =
+                File(root, ".cassandra-publish-manifest").isFile
+            destination[published.uri.toString()] = published
+            if (attempt == 1) {
+                // Process death mid-copy: the partial destination stays
+                // behind and no cleanup runs.
+                throw IOException("process died")
+            }
+            return published
+        }
+        try {
+            publishWithManifest(
+                root, listOf(source), ::publishOne,
+                // Death also means the rollback delete never succeeds.
+                deleteOne = { false },
+                existsOne = { it in destination.values },
+            )
+            fail("must throw")
+        } catch (_: IOException) {
+            // expected; intent row and partial destination remain
+        }
+        assertTrue(manifestPresentDuringCopy)
+        assertEquals(1, destination.size)
+
+        // While the partial copy cannot be removed, publishing fails
+        // instead of piling a second copy next to it.
+        try {
+            publishWithManifest(
+                root, listOf(source), ::publishOne,
+                deleteOne = { false },
+                existsOne = { it in destination.values },
+            )
+            fail("undeletable partial must throw")
+        } catch (_: IOException) {
+            // expected
+        }
+        assertEquals(1, attempt)
+        assertEquals(1, destination.size)
+
+        // Retry removes the partial copy instead of adopting it, then
+        // publishes exactly one complete file.
+        val result = publishWithManifest(
+            root, listOf(source), ::publishOne,
+            deleteOne = { destination.remove(it.uri.toString()) != null },
+            existsOne = { it in destination.values },
+        )
+        assertEquals(1, result.size)
+        assertEquals(1, destination.size)
+        assertEquals(result.single(), destination.values.single())
+
+        // A further retry adopts the completed publish.
+        val adopted = publishWithManifest(
+            root, listOf(source), ::publishOne,
+            deleteOne = { true },
+            existsOne = { it in destination.values },
+        )
+        assertEquals(2, attempt)
+        assertEquals(result.map { it.uri }, adopted.map { it.uri })
     }
 
     // corrupt settings preserved, salvaged, recoverable.

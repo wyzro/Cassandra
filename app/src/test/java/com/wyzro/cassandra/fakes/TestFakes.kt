@@ -430,12 +430,6 @@ class FakePlatformActions(
 
     override fun isMeteredNetwork(): Boolean = false
 
-    override fun scheduleDownload(
-        scheduledAtMillis: Long,
-        wifiOnly: Boolean,
-        chargingOnly: Boolean,
-    ) = Unit
-
     override fun schedulePeriodic() = Unit
 
     override fun checkObservedSourcesNow() = Unit

@@ -46,7 +46,7 @@ class MainActivityTest {
         skipOnboardingIfShown()
         composeTestRule.onNodeWithText("Search or paste URL").assertIsDisplayed()
         composeTestRule.onNodeWithContentDescription("Settings").assertIsDisplayed()
-        composeTestRule.onNodeWithContentDescription("History").assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("Downloads").assertIsDisplayed()
     }
 
     @Test

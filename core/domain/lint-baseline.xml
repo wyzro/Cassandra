@@ -8,7 +8,7 @@
         errorLine2="        ~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/wyzro/cassandra/core/util/AppLanguage.kt"
-            line="31"
+            line="30"
             column="9"/>
     </issue>
 

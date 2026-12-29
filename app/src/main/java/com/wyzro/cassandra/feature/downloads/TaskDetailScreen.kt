@@ -2,7 +2,6 @@ package com.wyzro.cassandra.feature.downloads
 
 import android.content.Intent
 import android.content.res.Resources
-import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -55,6 +54,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wyzro.cassandra.R
 import com.wyzro.cassandra.core.model.TaskDetailUi
@@ -144,7 +144,7 @@ fun TaskDetailScreen(
         if (currentTask.outputUri.isBlank()) return
         val intent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(
-                Uri.parse(currentTask.outputUri),
+                currentTask.outputUri.toUri(),
                 currentTask.outputMimeType.ifBlank { "*/*" },
             )
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -162,7 +162,7 @@ fun TaskDetailScreen(
         if (currentTask.outputUri.isBlank()) return
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = currentTask.outputMimeType.ifBlank { "*/*" }
-            putExtra(Intent.EXTRA_STREAM, Uri.parse(currentTask.outputUri))
+            putExtra(Intent.EXTRA_STREAM, currentTask.outputUri.toUri())
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         runCatching {

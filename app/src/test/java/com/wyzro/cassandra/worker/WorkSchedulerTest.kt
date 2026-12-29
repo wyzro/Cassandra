@@ -13,6 +13,7 @@ import com.wyzro.cassandra.CassandraApplication
 import com.wyzro.cassandra.core.data.DownloadTaskEntity
 import com.wyzro.cassandra.core.data.TaskLogEntity
 import com.wyzro.cassandra.service.DownloadService
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -36,6 +37,10 @@ class WorkSchedulerTest {
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
+        // Startup maintenance refreshes (and, with an empty queue,
+        // cancels) the queue wakeup; let it finish so it cannot cancel
+        // a wakeup a test just scheduled.
+        runBlocking { (context as CassandraApplication).startupJob.join() }
         workManager = WorkManager.getInstance(context)
         // Isolate tests without replacing the WorkManager instance:
         // reinitializing per test closes the previous database while
@@ -64,6 +69,18 @@ class WorkSchedulerTest {
     private fun activeWork(name: String): List<WorkInfo> =
         uniqueWork(name).filter { it.state != WorkInfo.State.CANCELLED }
 
+    // Enqueue operations apply asynchronously; poll briefly instead of
+    // racing the WorkManager executor with an immediate query.
+    private fun awaitActiveWork(name: String): List<WorkInfo> {
+        val deadline = System.currentTimeMillis() + 5_000
+        var work = activeWork(name)
+        while (work.isEmpty() && System.currentTimeMillis() < deadline) {
+            Thread.sleep(25)
+            work = activeWork(name)
+        }
+        return work
+    }
+
     @Test
     fun scheduleDownloadEnqueuesUniqueWakeupWithConstraints() {
         val now = 1_700_000_000_000L
@@ -75,7 +92,7 @@ class WorkSchedulerTest {
             nowMillis = now,
         )
 
-        val work = activeWork("cassandra_queue_wakeup")
+        val work = awaitActiveWork("cassandra_queue_wakeup")
         assertEquals(1, work.size)
         assertEquals(WorkInfo.State.ENQUEUED, work.single().state)
         assertEquals(
@@ -104,7 +121,7 @@ class WorkSchedulerTest {
             nowMillis = now,
         )
 
-        val work = activeWork("cassandra_queue_wakeup")
+        val work = awaitActiveWork("cassandra_queue_wakeup")
         assertEquals(1, work.size)
         assertEquals(
             NetworkType.CONNECTED,
@@ -113,6 +130,28 @@ class WorkSchedulerTest {
         assertTrue(work.single().constraints.requiresCharging())
         // A past schedule time is due immediately, never negative.
         assertEquals(0L, work.single().initialDelayMillis)
+    }
+
+    @Test
+    fun enqueueQueueWakeupNowKeepsSingleImmediateWakeup() {
+        val now = 1_700_000_000_000L
+        WorkScheduler.scheduleDownload(
+            context = context,
+            scheduledAtMillis = now + 60_000,
+            wifiOnly = false,
+            chargingOnly = false,
+            nowMillis = now,
+        )
+        WorkScheduler.enqueueQueueWakeupNow(context)
+        WorkScheduler.enqueueQueueWakeupNow(context)
+
+        // The immediate wakeup is its own unique work: it neither
+        // replaces the scheduled wakeup nor duplicates itself.
+        assertEquals(1, awaitActiveWork("cassandra_queue_wakeup").size)
+        val immediate = awaitActiveWork("cassandra_queue_wakeup_now")
+        assertEquals(1, immediate.size)
+        assertEquals(WorkInfo.State.ENQUEUED, immediate.single().state)
+        assertEquals(0L, immediate.single().initialDelayMillis)
     }
 
     @Test
@@ -140,11 +179,11 @@ class WorkSchedulerTest {
             "cassandra_engine_updates",
             "cassandra_cleanup",
         ).forEach { name ->
-            val work = activeWork(name)
+            val work = awaitActiveWork(name)
             assertEquals(name, 1, work.size)
             assertTrue(name, work.single().state in setOf(WorkInfo.State.ENQUEUED, WorkInfo.State.RUNNING))
         }
-        val observed = activeWork("cassandra_observed_sources").single()
+        val observed = awaitActiveWork("cassandra_observed_sources").single()
         assertEquals(
             NetworkType.CONNECTED,
             observed.constraints.requiredNetworkType,
@@ -158,9 +197,9 @@ class WorkSchedulerTest {
         WorkScheduler.checkObservedSourcesNow(context)
         WorkScheduler.enqueueEngineCheck(context)
 
-        assertEquals(1, activeWork("cassandra_recovery").size)
-        assertEquals(1, activeWork("cassandra_observed_sources_once").size)
-        assertEquals(1, activeWork("cassandra_engine_updates_once").size)
+        assertEquals(1, awaitActiveWork("cassandra_recovery").size)
+        assertEquals(1, awaitActiveWork("cassandra_observed_sources_once").size)
+        assertEquals(1, awaitActiveWork("cassandra_engine_updates_once").size)
     }
 
     @Test
@@ -240,11 +279,11 @@ class WorkSchedulerTest {
         WorkScheduler.schedulePeriodic(context)
         WorkScheduler.schedulePeriodic(context)
 
-        val watchdog = activeWork("cassandra_watchdog")
+        val watchdog = awaitActiveWork("cassandra_watchdog")
         assertEquals(1, watchdog.size)
         assertTrue(watchdog.single().constraints.requiresBatteryNotLow())
 
-        val selfTest = activeWork("cassandra_self_test")
+        val selfTest = awaitActiveWork("cassandra_self_test")
         assertEquals(1, selfTest.size)
         assertEquals(
             NetworkType.UNMETERED,

@@ -38,6 +38,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -68,11 +69,11 @@ import com.wyzro.cassandra.feature.options.DownloadOptionsSaver
 import com.wyzro.cassandra.feature.options.advancedFields
 import com.wyzro.cassandra.feature.options.allConfigFields
 import com.wyzro.cassandra.feature.options.commonFields
+import com.wyzro.cassandra.feature.options.modifiedFieldCount
 import com.wyzro.cassandra.feature.options.resetFields
 import com.wyzro.cassandra.feature.options.validateFullOptions
-import com.wyzro.cassandra.feature.options.modifiedFieldCount
-import com.wyzro.cassandra.ui.ConfigPopup
 import com.wyzro.cassandra.ui.AdaptivePage
+import com.wyzro.cassandra.ui.ConfigPopup
 import com.wyzro.cassandra.ui.PageTopBar
 
 internal class SettingsActions(
@@ -203,7 +204,7 @@ fun SettingsScreen(
     var showLicense by showLicenseState
     val showNoticesState = rememberSaveable { mutableStateOf(false) }
     var showNotices by showNoticesState
-    var resumeTick by remember { mutableStateOf(0) }
+    var resumeTick by remember { mutableIntStateOf(0) }
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->

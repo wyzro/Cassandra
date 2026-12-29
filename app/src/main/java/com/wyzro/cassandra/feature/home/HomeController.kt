@@ -11,8 +11,8 @@ import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.model.DownloadSpec
 import com.wyzro.cassandra.core.model.EngineCanceledException
 import com.wyzro.cassandra.core.model.EngineExecutionException
-import com.wyzro.cassandra.core.model.MediaMetadata
 import com.wyzro.cassandra.core.model.LoadCaps
+import com.wyzro.cassandra.core.model.MediaMetadata
 import com.wyzro.cassandra.core.model.PlaylistEntry
 import com.wyzro.cassandra.core.model.PreflightException
 import com.wyzro.cassandra.core.model.QualityPreset
@@ -725,7 +725,11 @@ class HomeController(
         val settings = settingsRepository.current()
         val cappedSpecs = specs.take(LoadCaps.MAX_ENQUEUE_ITEMS)
         if (cappedSpecs.size < specs.size) {
-            messages.showRes(R.string.msg_enqueue_truncated, LoadCaps.MAX_ENQUEUE_ITEMS)
+            messages.showPlural(
+                R.plurals.msg_enqueue_truncated,
+                LoadCaps.MAX_ENQUEUE_ITEMS,
+                LoadCaps.MAX_ENQUEUE_ITEMS,
+            )
         }
         val plan = EnqueueDownloads.Plan(
             specs = cappedSpecs.map { spec ->
@@ -763,7 +767,6 @@ class HomeController(
             messages.showRes(R.string.ui_select_at_least_one_item_to_download)
             return null
         }
-        val settings = settingsRepository.current()
         val taskIds = downloads.enqueueNow(
             specs = plan.specs,
             scheduledAtMillis = scheduledAtMillis,
@@ -771,7 +774,11 @@ class HomeController(
             chargingOnly = chargingOnly,
         )
         if (plan.truncatedCount > 0) {
-            messages.showRes(R.string.msg_enqueue_truncated, plan.specs.size)
+            messages.showPlural(
+                R.plurals.msg_enqueue_truncated,
+                plan.specs.size,
+                plan.specs.size,
+            )
         }
         val event = QueuedEvent(
             taskIds = taskIds,
@@ -780,11 +787,9 @@ class HomeController(
             restoreInput = restoreInput,
         )
         if (scheduledAtMillis > clock()) {
-            platform.scheduleDownload(
-                scheduledAtMillis = scheduledAtMillis,
-                wifiOnly = plan.wifiOnly ?: settings.wifiOnly,
-                chargingOnly = chargingOnly ?: settings.chargingOnly,
-            )
+            // enqueueNow already refreshed the persistent wakeup through
+            // the queue owner guard; scheduling again here could replace
+            // a worker that is actively downloading.
             messages.showRes(R.string.ui_download_scheduled)
         } else {
             downloads.startService()

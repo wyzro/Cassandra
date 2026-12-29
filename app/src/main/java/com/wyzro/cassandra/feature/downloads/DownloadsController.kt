@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -69,8 +70,18 @@ class DownloadsController(
         .distinctUntilChanged()
         .stateIn(scope, SharingStarted.WhileSubscribed(5_000), TaskListCounts())
 
+    // One shared subscription: progress ticks invalidate the task
+    // table, and every extra projection collector would rerun its
+    // aggregate queries on each tick.
+    // Null until the first real projection: an empty placeholder
+    // would flash zero totals and empty bulk-action lists.
+    private val storageProjection: StateFlow<StorageProjection?> =
+        tasks.storageProjection()
+            .distinctUntilChanged()
+            .stateIn(scope, SharingStarted.WhileSubscribed(5_000), null)
+
     val storageInsights: StateFlow<StorageInsights> =
-        combine(tasks.storageProjection(), retentionDays) { projection, days ->
+        combine(storageProjection.filterNotNull(), retentionDays) { projection, days ->
             StorageInsights.from(projection, days, System.currentTimeMillis())
         }
         .flowOn(Dispatchers.Default)
@@ -88,8 +99,8 @@ class DownloadsController(
 
     val historyDerived: StateFlow<DownloadsDerived> = combine(
         historyTasks,
-        tasks.storageProjection(),
-        tasks.taskListCounts(),
+        storageProjection.filterNotNull(),
+        taskListCounts,
     ) { history, projection, counts ->
         // Duplicates and saved bytes come from exact projections,
         // not the capped history list, so Downloads and Settings
@@ -114,6 +125,7 @@ class DownloadsController(
         )
     }
         .flowOn(Dispatchers.Default)
+        .distinctUntilChanged()
         .stateIn(scope, SharingStarted.WhileSubscribed(5_000), DownloadsDerived())
 
     fun visibleTasks(
@@ -250,7 +262,6 @@ data class StorageInsights(
                 ),
             )
         }
-
     }
 }
 
@@ -285,11 +296,8 @@ private fun decodedOptions(
 }
 
     internal fun StorageCompletedRow.toSummary(): TaskSummary {
-        val options = specJson.takeIf { it.isNotBlank() }?.let { json ->
-            runCatching {
-                specJsonParser.decodeFromString<DownloadSpec>(json).options
-            }.getOrNull()
-        }
+        val options = specJson.takeIf { it.isNotBlank() }
+            ?.let { decodedOptions(it) }
         return TaskSummary(
             id = id,
             url = url,

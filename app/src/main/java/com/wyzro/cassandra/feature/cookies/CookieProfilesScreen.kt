@@ -4,7 +4,6 @@ import android.content.res.Resources
 import android.graphics.Bitmap
 import android.net.Uri
 import android.net.http.SslError
-import android.os.Build
 import android.webkit.CookieManager
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.SslErrorHandler
@@ -14,7 +13,6 @@ import android.webkit.WebViewClient
 import androidx.activity.compose.ManagedActivityResultLauncher
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.annotation.RequiresApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -124,10 +122,10 @@ internal val LoginRequestSaver =
         },
     )
 
-internal open class LoginWebViewClient(
+internal class LoginWebViewClient(
     private val onUrlChanged: (String) -> Unit,
-    protected val onProgressChanged: (Int) -> Unit,
-    protected val onMessage: (String) -> Unit,
+    private val onProgressChanged: (Int) -> Unit,
+    private val onMessage: (String) -> Unit,
 ) : WebViewClient() {
     override fun shouldOverrideUrlLoading(
         view: WebView?,
@@ -156,6 +154,15 @@ internal open class LoginWebViewClient(
         CookieManager.getInstance().flush()
     }
 
+    override fun onRenderProcessGone(
+        view: WebView?,
+        detail: RenderProcessGoneDetail?,
+    ): Boolean {
+        onMessage("The login browser stopped. Reload the page and try again.")
+        onProgressChanged(0)
+        return true
+    }
+
     override fun onReceivedSslError(
         view: WebView?,
         handler: SslErrorHandler?,
@@ -169,25 +176,15 @@ internal open class LoginWebViewClient(
     }
 }
 
-@RequiresApi(Build.VERSION_CODES.O)
-internal class LoginWebViewClientApi26(
-    onUrlChanged: (String) -> Unit,
-    onProgressChanged: (Int) -> Unit,
-    onMessage: (String) -> Unit,
-) : LoginWebViewClient(onUrlChanged, onProgressChanged, onMessage) {
-    override fun onRenderProcessGone(
-        view: WebView?,
-        detail: RenderProcessGoneDetail?,
-    ): Boolean {
-        onMessage("The login browser stopped. Reload the page and try again.")
-        onProgressChanged(0)
-        return true
-    }
-}
-
 internal val loginPresets = listOf(
     LoginPreset("YouTube", "https://www.youtube.com/", "youtube.com", R.drawable.ic_brand_youtube, 0xFFFF0000),
-    LoginPreset("Instagram", "https://www.instagram.com/accounts/login/", "instagram.com", R.drawable.ic_brand_instagram, 0xFFE1306C),
+    LoginPreset(
+        "Instagram",
+        "https://www.instagram.com/accounts/login/",
+        "instagram.com",
+        R.drawable.ic_brand_instagram,
+        0xFFE1306C,
+    ),
     LoginPreset("X", "https://x.com/i/flow/login", "x.com", R.drawable.ic_brand_x, 0),
     LoginPreset("TikTok", "https://www.tiktok.com/login", "tiktok.com", R.drawable.ic_brand_tiktok, 0),
     LoginPreset("Facebook", "https://www.facebook.com/login", "facebook.com", R.drawable.ic_brand_facebook, 0xFF0866FF),

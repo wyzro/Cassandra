@@ -84,10 +84,10 @@ android {
 
     defaultConfig {
         applicationId = "com.wyzro.cassandra"
-        minSdk = 24
+        minSdk = 26
         targetSdk = 37
-        versionCode = 24
-        versionName = "1.5.1"
+        versionCode = 25
+        versionName = "1.6.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
     }

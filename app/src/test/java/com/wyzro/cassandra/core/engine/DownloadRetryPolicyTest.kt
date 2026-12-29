@@ -612,5 +612,4 @@ class DownloadRetryPolicyTest {
             NetworkResumePolicy.debounceDelayMillis(100_000, 102_000),
         )
     }
-
 }

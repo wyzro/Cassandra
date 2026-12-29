@@ -1,6 +1,6 @@
 package com.wyzro.cassandra.core.data
 
-import android.net.Uri
+import androidx.core.net.toUri
 import com.wyzro.cassandra.core.storage.PublishedState
 import com.wyzro.cassandra.core.storage.StoragePublisher
 import kotlinx.coroutines.Dispatchers
@@ -39,12 +39,12 @@ suspend fun verifyStoredOutputs(
                 published.firstOrNull().orEmpty()
             }
             if (primaryUri.isBlank()) return@forEach
-            val primary = publisher.publishedState(Uri.parse(primaryUri))
+            val primary = publisher.publishedState(primaryUri.toUri())
             if (primary == PublishedState.Unknown) return@forEach
             var sidecarBytes = 0L
             var sidecarUnknown = false
             published.filter { it != primaryUri }.forEach { uri ->
-                when (val state = publisher.publishedState(Uri.parse(uri))) {
+                when (val state = publisher.publishedState(uri.toUri())) {
                     is PublishedState.Exists ->
                         sidecarBytes += state.sizeBytes ?: 0L
                     PublishedState.Missing -> Unit

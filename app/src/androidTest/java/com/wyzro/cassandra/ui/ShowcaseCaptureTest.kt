@@ -32,6 +32,9 @@ class ShowcaseCaptureTest {
     fun captureShowcaseScreens() {
         val arguments = InstrumentationRegistry.getArguments()
         assumeTrue(arguments.getString("showcase") == "true")
+        // MediaStore relative paths need API 29; older versions would
+        // require a storage permission the app does not request.
+        assumeTrue(Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
 
         val container = (composeTestRule.activity.application as CassandraApplication).container
         runBlocking { container.database.downloadTasks().clearHistory() }
@@ -43,7 +46,7 @@ class ShowcaseCaptureTest {
         capture("search")
         pressBack()
 
-        composeTestRule.onNodeWithContentDescription("History").performClick()
+        composeTestRule.onNodeWithContentDescription("Downloads").performClick()
         composeTestRule.waitForIdle()
         capture("downloads")
         composeTestRule.onNodeWithText("History").performClick()

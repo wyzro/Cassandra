@@ -5,6 +5,7 @@ import com.wyzro.cassandra.core.util.Urls
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import kotlinx.coroutines.CancellationException
 
 /**
  * Custom cover art for audio downloads. yt-dlp only embeds the
@@ -138,7 +139,7 @@ object CoverArt {
      * Replaces [media] with a covered copy on success. The original is
      * kept whenever ffmpeg is missing, fails, or produces nothing.
      */
-    fun embed(ffmpegPath: String, media: File, cover: File): Boolean {
+    suspend fun embed(ffmpegPath: String, media: File, cover: File): Boolean {
         if (ffmpegPath.isBlank() || !File(ffmpegPath).canExecute()) return false
         if (!media.isFile || !cover.isFile) return false
         val output = File(
@@ -148,7 +149,7 @@ object CoverArt {
         val command = embedCommand(ffmpegPath, media, cover, output)
             ?: return false
         return try {
-            val outcome = ProcessRunner.run(command, EMBED_TIMEOUT_MILLIS)
+            val outcome = ProcessRunner.runCancellable(command, EMBED_TIMEOUT_MILLIS)
             if (outcome.timedOut || outcome.exitCode != 0 || !output.isFile ||
                 output.length() == 0L
             ) {
@@ -160,6 +161,9 @@ object CoverArt {
                 return false
             }
             true
+        } catch (error: CancellationException) {
+            output.delete()
+            throw error
         } catch (error: Exception) {
             output.delete()
             false

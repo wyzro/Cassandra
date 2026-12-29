@@ -65,6 +65,10 @@ class DownloadManagerLifecycleTest {
 
     @Volatile private var serviceStarts = 0
 
+    private val wakeupSchedules =
+        mutableListOf<Triple<Long, Boolean, Boolean>>()
+    private var wakeupCancels = 0
+
     @Before
     fun setUp() {
         clearFileProviderCache()
@@ -95,6 +99,14 @@ class DownloadManagerLifecycleTest {
                 )
             },
             settingsUpdater = {},
+            wakeupScheduler = { scheduledAtMillis, wifiOnly, chargingOnly ->
+                wakeupSchedules += Triple(
+                    scheduledAtMillis,
+                    wifiOnly,
+                    chargingOnly,
+                )
+            },
+            wakeupCanceler = { wakeupCancels += 1 },
             localThumbnails = thumbnailStore,
         )
     }
@@ -129,6 +141,7 @@ class DownloadManagerLifecycleTest {
         id: String,
         status: TaskStatus,
         processId: String = "",
+        wifiOnly: Boolean = false,
     ) {
         database.downloadTasks().insert(
             DownloadTaskEntity(
@@ -143,6 +156,7 @@ class DownloadManagerLifecycleTest {
                 status = status.name,
                 phase = "QUEUED",
                 processId = processId,
+                wifiOnly = wifiOnly,
                 createdAtMillis = 1,
                 updatedAtMillis = 1,
             ),
@@ -188,6 +202,27 @@ class DownloadManagerLifecycleTest {
         withTimeout(5_000) { pause.await() }
         assertEquals(TaskStatus.PAUSED.name, task(id)!!.status)
         assertEquals(QueueOutcome.DRAINED, withTimeout(5_000) { queue.await() })
+    }
+
+    @Test
+    fun pauseDuringEngineUpdateGateSettlesWithoutWaitingForUpdate() = runBlocking {
+        // Stale engine: the task waits in the update gate with no
+        // engine process to destroy, so pause must escalate to
+        // canceling the job instead of joining until the update ends.
+        gateway.currentVersion = "2020.01.01"
+        gateway.blockUpdate = true
+        val id = enqueue()
+        val queue = async(Dispatchers.Default) { manager.processQueue() }
+        assertTrue(gateway.updateStarted.await(5, TimeUnit.SECONDS))
+        awaitStatus(id, TaskStatus.RUNNING)
+
+        withTimeout(8_000) { manager.pauseNow(id) }
+
+        assertEquals(TaskStatus.PAUSED.name, task(id)!!.status)
+        assertFalse("pause must not wait for the update", gateway.updateFinished.get())
+        assertEquals(0, gateway.executeCount.get())
+        assertEquals(QueueOutcome.DRAINED, withTimeout(5_000) { queue.await() })
+        gateway.updateRelease.countDown()
     }
 
     @Test
@@ -353,6 +388,32 @@ class DownloadManagerLifecycleTest {
         // stranding in QUEUED.
         assertEquals(TaskStatus.FAILED.name, task(id)!!.status)
         assertEquals(1, gateway.executeCount.get())
+    }
+
+    @Test
+    fun pausingOneBlockedTaskKeepsWakeupForRemainingQueued() = runTest {
+        canRun = false
+        insertTask("wifi-first", TaskStatus.QUEUED, wifiOnly = true)
+        insertTask("wifi-second", TaskStatus.QUEUED, wifiOnly = true)
+        assertEquals(QueueOutcome.BLOCKED, manager.processQueue())
+        assertTrue(wakeupSchedules.last().second)
+        assertEquals(0, wakeupCancels)
+
+        // No scheduled task remains, but the second queued task is
+        // still blocked on Wi-Fi: pausing the first must reschedule
+        // the constraint wakeup, not cancel it and strand the queue.
+        val schedulesBeforePause = wakeupSchedules.size
+        manager.pauseNow("wifi-first")
+        assertEquals(TaskStatus.PAUSED.name, task("wifi-first")!!.status)
+        assertEquals(TaskStatus.QUEUED.name, task("wifi-second")!!.status)
+        assertTrue(wakeupSchedules.size > schedulesBeforePause)
+        assertTrue(wakeupSchedules.last().second)
+        assertEquals(0, wakeupCancels)
+
+        // Cancelling the last queued task leaves nothing to wake for.
+        manager.cancelNow("wifi-second")
+        assertEquals(TaskStatus.CANCELED.name, task("wifi-second")!!.status)
+        assertEquals(1, wakeupCancels)
     }
 
     @Test

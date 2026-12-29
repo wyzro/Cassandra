@@ -1,19 +1,17 @@
 package com.wyzro.cassandra.core.engine
 
-import com.wyzro.cassandra.core.model.PotProviderInjection
-
+import android.content.Context
+import com.wyzro.cassandra.core.model.DownloadOptions
+import com.wyzro.cassandra.core.model.DownloadSpec
 import com.wyzro.cassandra.core.model.EngineCanceledException
 import com.wyzro.cassandra.core.model.EngineExecutionException
 import com.wyzro.cassandra.core.model.EngineFreshnessResult
 import com.wyzro.cassandra.core.model.EngineFreshnessStatus
-import com.wyzro.cassandra.core.model.EngineState
-
-import android.content.Context
-import com.wyzro.cassandra.core.model.DownloadOptions
-import com.wyzro.cassandra.core.model.DownloadSpec
 import com.wyzro.cassandra.core.model.EngineProgress
 import com.wyzro.cassandra.core.model.EngineResult
+import com.wyzro.cassandra.core.model.EngineState
 import com.wyzro.cassandra.core.model.MediaMetadata
+import com.wyzro.cassandra.core.model.PotProviderInjection
 import com.wyzro.cassandra.core.model.UpdateChannel
 import com.wyzro.cassandra.core.settings.AppSettings
 import com.wyzro.cassandra.core.util.isProgrammingError
@@ -1004,7 +1002,7 @@ class YtDlpEngine constructor(
                 }
                 try {
                     withContext(Dispatchers.IO) {
-                        val seenLines = mutableSetOf<String>()
+                        val seenLines = BoundedLineDedupe()
                         try {
                             val response = gateway.execute(
                                 url,
@@ -1163,5 +1161,67 @@ object EngineCanaryPolicy {
                 candidate.startsWith("$expected.") ||
                 expected.startsWith("$candidate.")
         }
+    }
+}
+
+/**
+ * Deduplicates streamed engine lines without retaining their text:
+ * only a 64-bit hash per line is kept in a primitive table. Past
+ * the entry cap lines are emitted without dedupe, so the log stays
+ * complete on very long verbose downloads instead of growing heap
+ * linearly with unique output; only then can the final output
+ * replay duplicate lines that were already streamed.
+ */
+class BoundedLineDedupe(
+    private val maxEntries: Int = MAX_DEDUPE_ENTRIES,
+) {
+    private var table = LongArray(INITIAL_SLOTS)
+    private var size = 0
+
+    /** True when [line] should be emitted (first sighting, or past cap). */
+    fun add(line: String): Boolean {
+        if (size >= maxEntries) return true
+        if (size * 2 >= table.size) grow()
+        val hash = lineHash(line)
+        var slot = (hash and (table.size - 1).toLong()).toInt()
+        while (true) {
+            val current = table[slot]
+            if (current == EMPTY) {
+                table[slot] = hash
+                size += 1
+                return true
+            }
+            if (current == hash) return false
+            slot = (slot + 1) and (table.size - 1)
+        }
+    }
+
+    private fun grow() {
+        val previous = table
+        table = LongArray(previous.size * 2)
+        for (hash in previous) {
+            if (hash == EMPTY) continue
+            var slot = (hash and (table.size - 1).toLong()).toInt()
+            while (table[slot] != EMPTY) {
+                slot = (slot + 1) and (table.size - 1)
+            }
+            table[slot] = hash
+        }
+    }
+
+    private fun lineHash(line: String): Long {
+        // FNV-1a 64-bit over UTF-16 code units; never the EMPTY mark.
+        var hash = -3750763034362895579L
+        for (char in line) {
+            hash = hash xor char.code.toLong()
+            hash *= 1099511628211L
+        }
+        return if (hash == EMPTY) hash + 1 else hash
+    }
+
+    private companion object {
+        const val EMPTY = 0L
+        const val INITIAL_SLOTS = 1024
+        const val MAX_DEDUPE_ENTRIES = 1_000_000
     }
 }

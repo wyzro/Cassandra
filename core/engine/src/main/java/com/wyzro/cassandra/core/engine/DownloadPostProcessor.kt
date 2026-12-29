@@ -135,9 +135,13 @@ internal class DownloadPostProcessor(
                         appContext.applicationInfo.nativeLibraryDir,
                         "libffmpeg.so",
                     ).absolutePath
-                    val embedded = runCatching {
+                    val embedded = try {
                         CoverArt.embed(ffmpegPath, primary, coverFile)
-                    }.getOrDefault(false)
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (_: Exception) {
+                        false
+                    }
                     if (!embedded) {
                         log(
                             taskId,
@@ -183,9 +187,13 @@ internal class DownloadPostProcessor(
                 appContext.applicationInfo.nativeLibraryDir,
                 "libffmpeg.so",
             ).absolutePath
-            val burned = runCatching {
+            val burned = try {
                 BurnSubtitles.burn(ffmpegPath, video, subtitle)
-            }.getOrDefault(false)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                false
+            }
             if (burned) {
                 // The subtitle file was fetched only for burning;
                 // drop it unless the user also asked to keep or

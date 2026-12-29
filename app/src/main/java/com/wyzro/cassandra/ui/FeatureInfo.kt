@@ -1,7 +1,6 @@
 package com.wyzro.cassandra.ui
 
 import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
@@ -22,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import com.wyzro.cassandra.R
 
 /** Short explanation attached to the control or page it describes. */
@@ -68,7 +68,7 @@ fun FeatureDocsSummary(info: FeatureInfo, modifier: Modifier = Modifier) {
                 onClick = {
                     runCatching {
                         context.startActivity(
-                            Intent(Intent.ACTION_VIEW, Uri.parse(info.docsUrl)),
+                            Intent(Intent.ACTION_VIEW, info.docsUrl.toUri()),
                         )
                     }
                 },
@@ -92,7 +92,7 @@ private fun FeatureInfoDialog(info: FeatureInfo, onDismiss: () -> Unit) {
                     onClick = {
                         runCatching {
                             context.startActivity(
-                                Intent(Intent.ACTION_VIEW, Uri.parse(info.docsUrl)),
+                                Intent(Intent.ACTION_VIEW, info.docsUrl.toUri()),
                             )
                         }
                         onDismiss()

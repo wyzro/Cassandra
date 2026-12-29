@@ -3,7 +3,6 @@ package com.wyzro.cassandra.core.engine
 import com.wyzro.cassandra.core.model.DeArrowBranding
 import com.wyzro.cassandra.core.model.SponsorSegment
 import com.wyzro.cassandra.core.util.BoundedHttp
-
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder

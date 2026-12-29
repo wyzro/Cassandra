@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.wyzro.cassandra.R
+
 internal enum class SettingsCategory {
     DOWNLOADS,
     STORAGE,
@@ -206,7 +207,12 @@ internal val settingsSearchEntries = listOf(
         R.string.ui_dynamic_color,
         "wallpaper theme dynamic",
     ),
-    SettingsSearchEntry(SettingsCategory.APPEARANCE, R.string.appearance_accent, "theme palette cappuccino midnight blue graphite lime deep violet emerald ice cream blue sky lagoon forest honey sunset ruby"),
+    SettingsSearchEntry(
+        SettingsCategory.APPEARANCE,
+        R.string.appearance_accent,
+        "theme palette cappuccino midnight blue graphite lime deep violet " +
+            "emerald ice cream blue sky lagoon forest honey sunset ruby",
+    ),
     SettingsSearchEntry(SettingsCategory.APPEARANCE, R.string.ui_compact_download_cards, "compact cards"),
     SettingsSearchEntry(SettingsCategory.APPEARANCE, R.string.ui_show_thumbnails, "thumbnail artwork"),
     SettingsSearchEntry(

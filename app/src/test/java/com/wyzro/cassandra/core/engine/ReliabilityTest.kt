@@ -227,6 +227,7 @@ class ReliabilityTest {
         assertEquals(2, logWrites)
         assertEquals(2, errors)
     }
+
     @Test
     fun progressReporterFlushesThrottledLatestValue() = runTest {
         val writes = mutableListOf<Float>()

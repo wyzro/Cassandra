@@ -67,6 +67,7 @@ import androidx.compose.ui.platform.ClipboardManager
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -104,11 +105,11 @@ import com.wyzro.cassandra.ui.AccentIconButton
 import com.wyzro.cassandra.ui.AdaptivePage
 import com.wyzro.cassandra.ui.DropdownField
 import com.wyzro.cassandra.ui.EmptyState
+import com.wyzro.cassandra.ui.LoadingState
 import com.wyzro.cassandra.ui.MediaThumbnail
 import com.wyzro.cassandra.ui.OptionTextField
 import com.wyzro.cassandra.ui.PageTopBar
 import com.wyzro.cassandra.ui.SectionTitle
-import com.wyzro.cassandra.ui.LoadingState
 import com.wyzro.cassandra.ui.StockSearchField
 import com.wyzro.cassandra.ui.downloadStatusLabel
 import com.wyzro.cassandra.ui.icons.filled.ContentPaste
@@ -473,16 +474,18 @@ internal fun LinkImportPreviewDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    stringResource(
-                        R.string.import_preview_links,
+                    pluralStringResource(
+                        R.plurals.import_preview_links,
+                        result.links.size,
                         result.links.size,
                     ),
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 if (result.duplicateCount > 0) {
                     Text(
-                        stringResource(
-                            R.string.import_preview_duplicates,
+                        pluralStringResource(
+                            R.plurals.import_preview_duplicates,
+                            result.duplicateCount,
                             result.duplicateCount,
                         ),
                         style = MaterialTheme.typography.bodyMedium,
@@ -491,8 +494,9 @@ internal fun LinkImportPreviewDialog(
                 val skipped = result.rejectedCount + result.credentialCount
                 if (skipped > 0) {
                     Text(
-                        stringResource(
-                            R.string.import_preview_skipped,
+                        pluralStringResource(
+                            R.plurals.import_preview_skipped,
+                            skipped,
                             skipped,
                         ),
                         style = MaterialTheme.typography.bodyMedium,
@@ -522,8 +526,9 @@ internal fun LinkImportPreviewDialog(
                     }
                     if (hosts.size > 8) {
                         Text(
-                            stringResource(
-                                R.string.import_preview_more_hosts,
+                            pluralStringResource(
+                                R.plurals.import_preview_more_hosts,
+                                hosts.size - 8,
                                 hosts.size - 8,
                             ),
                             style = MaterialTheme.typography.bodySmall,
@@ -731,7 +736,7 @@ internal fun HomeInputSection(
             Spacer(Modifier.height(8.dp))
             Text(
                 text = if (isBulk) {
-                    stringResource(R.string.bulk_links_detected, detectedUrls.size)
+                    pluralStringResource(R.plurals.bulk_links_detected, detectedUrls.size, detectedUrls.size)
                 } else {
                     stringResource(R.string.home_search_query_hint)
                 },
@@ -953,7 +958,10 @@ internal fun LazyListScope.homeProbeSection(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Filled.ErrorOutline, contentDescription = null)
                         Spacer(Modifier.width(10.dp))
-                        Text(stringResource(R.string.analyze_failed_title), style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            stringResource(R.string.analyze_failed_title),
+                            style = MaterialTheme.typography.titleMedium,
+                        )
                     }
                     Spacer(Modifier.height(8.dp))
                     Text(state.message, style = MaterialTheme.typography.bodyMedium)
@@ -1180,7 +1188,16 @@ internal fun HomePreviewSheet(
             communityVideoId = actions.communityVideoId,
             communitySegments = actions.communitySegments,
             communityBranding = actions.communityBranding,
-            onDownload = { selectedEntries, selectedOptions, scheduledAt, wifiOnly, chargingOnly, effectiveMetadata, perItem, destination ->
+            onDownload = {
+                    selectedEntries,
+                    selectedOptions,
+                    scheduledAt,
+                    wifiOnly,
+                    chargingOnly,
+                    effectiveMetadata,
+                    perItem,
+                    destination,
+                ->
                 onOptionsChange(selectedOptions)
                 actions.enqueueMetadata(
                     readyState.url,
@@ -1314,7 +1331,6 @@ internal fun HomePreviewSheet(
         }
     }
 }
-
 
 internal fun destinationLabels(
     settings: AppSettings,

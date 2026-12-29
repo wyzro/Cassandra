@@ -8,6 +8,7 @@ enum class SearchSource(
     val prefix: String,
 ) {
     YOUTUBE("YouTube", "ytsearch"),
+
     // yt-dlp has no YouTube Music search prefix; its
     // youtube:music:search_url extractor handles this URL.
     YOUTUBE_MUSIC("YouTube Music", ""),

@@ -74,38 +74,8 @@ object AutomationAuth {
         return encodeBase64Url(bytes)
     }
 
-    /** Base64url without padding; java.util.Base64 needs API 26. */
-    private fun encodeBase64Url(bytes: ByteArray): String {
-        val alphabet =
-            "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
-        val out = StringBuilder((bytes.size * 4 + 2) / 3)
-        var index = 0
-        while (index + 3 <= bytes.size) {
-            val value = (bytes[index].toInt() and 0xFF shl 16) or
-                (bytes[index + 1].toInt() and 0xFF shl 8) or
-                (bytes[index + 2].toInt() and 0xFF)
-            out.append(alphabet[value shr 18 and 0x3F])
-            out.append(alphabet[value shr 12 and 0x3F])
-            out.append(alphabet[value shr 6 and 0x3F])
-            out.append(alphabet[value and 0x3F])
-            index += 3
-        }
-        when (bytes.size - index) {
-            1 -> {
-                val value = bytes[index].toInt() and 0xFF shl 16
-                out.append(alphabet[value shr 18 and 0x3F])
-                out.append(alphabet[value shr 12 and 0x3F])
-            }
-            2 -> {
-                val value = (bytes[index].toInt() and 0xFF shl 16) or
-                    (bytes[index + 1].toInt() and 0xFF shl 8)
-                out.append(alphabet[value shr 18 and 0x3F])
-                out.append(alphabet[value shr 12 and 0x3F])
-                out.append(alphabet[value shr 6 and 0x3F])
-            }
-        }
-        return out.toString()
-    }
+    private fun encodeBase64Url(bytes: ByteArray): String =
+        java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
 
     /**
      * Validates one automation intent against the stored settings.
