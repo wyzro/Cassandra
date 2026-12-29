@@ -414,7 +414,10 @@ class AppUpdateController(
                 // instead of on every launch while offline.
                 val retryAt = clock() - logic.CHECK_INTERVAL_MILLIS +
                     logic.CHECK_RETRY_MILLIS
-                bannerStore.save(record.copy(lastCheckMillis = retryAt))
+                // Reload so a dismissal made during the check survives.
+                bannerStore.save(
+                    bannerStore.load().copy(lastCheckMillis = retryAt),
+                )
             }
     }
 
