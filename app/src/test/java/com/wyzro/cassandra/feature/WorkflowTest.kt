@@ -28,6 +28,8 @@ import com.wyzro.cassandra.feature.home.BulkSort
 import com.wyzro.cassandra.feature.home.PerItemOverride
 import com.wyzro.cassandra.feature.home.PlaylistSort
 import com.wyzro.cassandra.feature.home.perItemOptions
+import com.wyzro.cassandra.feature.home.playlistEntryKeys
+import com.wyzro.cassandra.feature.home.playlistPreviewHeightDp
 import com.wyzro.cassandra.feature.home.sortBulkUrls
 import com.wyzro.cassandra.feature.home.sortPlaylistEntries
 import com.wyzro.cassandra.notification.ActiveNotificationStyle
@@ -185,6 +187,34 @@ class WorkflowTest {
         assertEquals(
             listOf(urls[0], urls[2], urls[1]),
             sortBulkUrls(urls, BulkSort.HOST_DESC),
+        )
+    }
+
+    @Test
+    fun playlistPreviewHeightAndKeysFollowVisibleEntries() {
+        assertEquals(0, playlistPreviewHeightDp(0))
+        assertEquals(76, playlistPreviewHeightDp(1))
+        assertEquals(160, playlistPreviewHeightDp(2))
+        assertEquals(360, playlistPreviewHeightDp(5))
+        assertEquals(360, playlistPreviewHeightDp(100))
+
+        val duplicates = listOf(
+            PlaylistEntry("same", "https://x/same", "One", index = 1),
+            PlaylistEntry("same", "https://x/same", "Two", index = 2),
+            PlaylistEntry("same", "https://x/same", "Again", index = 2),
+        )
+        assertEquals(
+            listOf("1:same", "2:same", "2:same#1"),
+            playlistEntryKeys(duplicates),
+        )
+        // Sorting keeps each entry's key with the entry.
+        val sorted = sortPlaylistEntries(
+            duplicates,
+            PlaylistSort.INDEX_DESC,
+        )
+        assertEquals(
+            listOf("2:same", "2:same#1", "1:same"),
+            playlistEntryKeys(sorted),
         )
     }
 

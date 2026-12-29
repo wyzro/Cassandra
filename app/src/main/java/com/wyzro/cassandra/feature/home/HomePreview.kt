@@ -677,6 +677,33 @@ internal fun PreviewDownloadButton(
     }
 }
 
+/**
+ * Height cap for the playlist rows: one row is about 76 dp (two title
+ * lines plus metadata and padding) with 8 dp between rows, capped at
+ * 360 dp so a short playlist does not leave a tall blank area inside
+ * the scrolling sheet.
+ */
+internal fun playlistPreviewHeightDp(entryCount: Int): Int = when {
+    entryCount <= 0 -> 0
+    else -> minOf(360, entryCount * 76 + (entryCount - 1) * 8)
+}
+
+/**
+ * Stable row keys: playlist position plus entry identity, so sorting
+ * or searching keeps each row's identity and duplicate entries at
+ * different positions stay distinct. A repeated position and identity
+ * pair gets an occurrence suffix instead of colliding.
+ */
+internal fun playlistEntryKeys(entries: List<PlaylistEntry>): List<String> {
+    val seen = mutableMapOf<String, Int>()
+    return entries.map { entry ->
+        val base = "${entry.index}:${entry.id.ifBlank { entry.url }}"
+        val occurrence = seen.getOrDefault(base, 0)
+        seen[base] = occurrence + 1
+        if (occurrence == 0) base else "$base#$occurrence"
+    }
+}
+
 @Composable
 internal fun PreviewPlaylistSection(
     metadata: MediaMetadata,
@@ -737,15 +764,22 @@ internal fun PreviewPlaylistSection(
             onValueChange = onSortChange,
         )
         // Lazy so a large playlist only composes the rows on screen
-        // instead of every entry and thumbnail up front.
+        // instead of every entry and thumbnail up front. The height
+        // cap follows the visible row count: inside the scrolling
+        // sheet a fixed cap would always measure at the full height.
+        val entryKeys = remember(visibleEntries) {
+            playlistEntryKeys(visibleEntries)
+        }
         LazyColumn(
-            modifier = Modifier.heightIn(max = 360.dp),
+            modifier = Modifier.heightIn(
+                max = playlistPreviewHeightDp(visibleEntries.size).dp,
+            ),
             state = rememberLazyListState(),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             itemsIndexed(
                 visibleEntries,
-                key = { index, entry -> "$index:${entry.id.ifBlank { entry.url }}" },
+                key = { index, _ -> entryKeys[index] },
             ) { _, entry ->
                 val key = entry.id.ifBlank { entry.url }
                 Card(
