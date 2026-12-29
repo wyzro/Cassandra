@@ -301,22 +301,41 @@ class SettingsStore(
         return applied
     }
 
-    /** Discards the preserved corrupt copy at the user's request. */
+    /**
+     * Discards the preserved corrupt copy the user was shown, and
+     * only that kind: discarding a payload copy leaves a preserved
+     * unreadable file (which then surfaces next), and discarding
+     * the file copy leaves a payload copy the user has not seen.
+     */
     suspend fun discardCorruptPayload() {
-        var discardedPayload: String? = null
-        dataStore.edit { preferences ->
-            discardedPayload = preferences[corruptKey]
-            preferences.remove(corruptKey)
-            preferences.remove(corruptAtKey)
+        val surfaced = _recoveryState.value as? SettingsRecoveryState.Corrupt
+            ?: return
+        when (surfaced.kind) {
+            SettingsRecoveryState.Corrupt.Kind.PAYLOAD -> {
+                var discardedPayload: String? = null
+                dataStore.edit { preferences ->
+                    discardedPayload = preferences[corruptKey]
+                    preferences.remove(corruptKey)
+                    preferences.remove(corruptAtKey)
+                }
+                dismissedPayload = discardedPayload ?: dismissedPayload
+                quarantineCache = null
+                _recoveryState.value = fileRecoveryState()
+                    ?: SettingsRecoveryState.None
+            }
+            SettingsRecoveryState.Corrupt.Kind.FILE -> {
+                val quarantined = quarantinedFiles()
+                dismissedQuarantineNames =
+                    dismissedQuarantineNames + quarantined.map { it.name }
+                quarantined.forEach { it.delete() }
+                clearCorruptFileSeen()
+                quarantineCache = null
+                // A payload copy that arrived unseen surfaces now
+                // instead of being discarded with the file copy.
+                _recoveryState.value = SettingsRecoveryState.None
+                decodePreferences(dataStore.data.first())
+            }
         }
-        val quarantined = quarantinedFiles()
-        dismissedPayload = discardedPayload ?: dismissedPayload
-        dismissedQuarantineNames =
-            dismissedQuarantineNames + quarantined.map { it.name }
-        quarantined.forEach { it.delete() }
-        clearCorruptFileSeen()
-        quarantineCache = null
-        _recoveryState.value = SettingsRecoveryState.None
     }
 
     /**

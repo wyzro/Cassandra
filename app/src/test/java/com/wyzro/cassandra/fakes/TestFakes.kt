@@ -184,6 +184,16 @@ class FakeTemplateRepository : TemplateRepository {
     override suspend fun delete(id: String) {
         saved.removeAll { it.id == id }
     }
+
+    override suspend fun deleteIfMatches(
+        id: String,
+        name: String,
+        arguments: String,
+        options: DownloadOptions?,
+    ): Boolean = saved.removeAll {
+        it.id == id && it.name == name && it.arguments == arguments &&
+            it.options == options
+    }
 }
 
 class FakeObservedSourceRepository : ObservedSourceRepository {
@@ -234,6 +244,23 @@ class FakeObservedSourceRepository : ObservedSourceRepository {
 
     override suspend fun delete(id: String) {
         saved.removeAll { it.id == id }
+    }
+
+    override suspend fun deleteIfMatches(
+        id: String,
+        label: String,
+        url: String,
+        options: DownloadOptions,
+        destinationUri: String,
+        intervalMinutes: Long,
+        wifiOnly: Boolean,
+        chargingOnly: Boolean,
+        enabled: Boolean,
+    ): Boolean = saved.removeAll {
+        it.id == id && it.label == label && it.url == url &&
+            it.options == options && it.destinationUri == destinationUri &&
+            it.intervalMinutes == intervalMinutes && it.wifiOnly == wifiOnly &&
+            it.chargingOnly == chargingOnly && it.enabled == enabled
     }
 }
 

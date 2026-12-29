@@ -327,6 +327,29 @@ class TemplateRepositoryAdapter(
 
     override suspend fun delete(id: String) =
         database.commandTemplates().deleteById(id)
+
+    override suspend fun deleteIfMatches(
+        id: String,
+        name: String,
+        arguments: String,
+        options: DownloadOptions?,
+    ): Boolean {
+        val stored = database.commandTemplates().getById(id) ?: return false
+        if (stored.name != name ||
+            stored.decryptedArguments(secretVault) != arguments ||
+            stored.toUi(json, secretVault).options != options
+        ) {
+            return false
+        }
+        // The stored ciphertext is part of the condition, so an edit
+        // landing after the read above cannot be deleted either.
+        return database.commandTemplates().deleteIfUnchanged(
+            id = id,
+            name = stored.name,
+            arguments = stored.arguments,
+            optionsJson = stored.optionsJson,
+        ) > 0
+    }
 }
 
 fun CommandTemplateEntity.decryptedArguments(secretVault: SecretVault): String {
@@ -395,6 +418,40 @@ class ObservedSourceRepositoryAdapter(
 
     override suspend fun delete(id: String) =
         database.observedSources().deleteById(id)
+
+    override suspend fun deleteIfMatches(
+        id: String,
+        label: String,
+        url: String,
+        options: DownloadOptions,
+        destinationUri: String,
+        intervalMinutes: Long,
+        wifiOnly: Boolean,
+        chargingOnly: Boolean,
+        enabled: Boolean,
+    ): Boolean {
+        val stored = database.observedSources().getById(id) ?: return false
+        val ui = stored.toUi(json)
+        if (ui.label != label || ui.url != url || ui.options != options ||
+            ui.destinationUri != destinationUri ||
+            ui.intervalMinutes != intervalMinutes ||
+            ui.wifiOnly != wifiOnly || ui.chargingOnly != chargingOnly ||
+            ui.enabled != enabled
+        ) {
+            return false
+        }
+        return database.observedSources().deleteIfUnchanged(
+            id = id,
+            label = stored.label,
+            url = stored.url,
+            optionsJson = stored.optionsJson,
+            destinationUri = stored.destinationUri,
+            enabled = stored.enabled,
+            intervalMinutes = stored.intervalMinutes,
+            wifiOnly = stored.wifiOnly,
+            chargingOnly = stored.chargingOnly,
+        ) > 0
+    }
 }
 
 fun ObservedSourceEntity.toUi(json: Json): ObservedSourceUi = ObservedSourceUi(

@@ -126,6 +126,19 @@ interface TemplateRepository {
         options: DownloadOptions?,
     )
     suspend fun delete(id: String)
+
+    /**
+     * Deletes the template only while it still matches the given
+     * content, checked and deleted atomically where the store
+     * allows, so rolling back a failed import cannot delete a
+     * version the user edited in the meantime.
+     */
+    suspend fun deleteIfMatches(
+        id: String,
+        name: String,
+        arguments: String,
+        options: DownloadOptions?,
+    ): Boolean
 }
 
 interface ObservedSourceRepository {
@@ -143,6 +156,19 @@ interface ObservedSourceRepository {
         enabled: Boolean,
     )
     suspend fun delete(id: String)
+
+    /** Source counterpart of [TemplateRepository.deleteIfMatches]. */
+    suspend fun deleteIfMatches(
+        id: String,
+        label: String,
+        url: String,
+        options: DownloadOptions,
+        destinationUri: String,
+        intervalMinutes: Long,
+        wifiOnly: Boolean,
+        chargingOnly: Boolean,
+        enabled: Boolean,
+    ): Boolean
 }
 
 interface EngineGateway {

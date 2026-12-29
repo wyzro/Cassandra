@@ -833,10 +833,81 @@ class DataReliabilityTest {
             (recovery as SettingsRecoveryState.Corrupt).kind,
         )
 
-        // Restoring the payload does not hide the preserved file:
-        // it surfaces next, and discard clears both.
-        assertTrue(store.restoreCorruptPayload())
+        // Discarding the surfaced payload copy does not delete the
+        // preserved file the user has not seen yet; it surfaces next.
+        store.discardCorruptPayload()
+        assertTrue(quarantined.exists())
         recovery = store.recoveryState.value
+        assertTrue(recovery is SettingsRecoveryState.Corrupt)
+        assertEquals(
+            SettingsRecoveryState.Corrupt.Kind.FILE,
+            (recovery as SettingsRecoveryState.Corrupt).kind,
+        )
+        assertFalse(store.restoreCorruptPayload())
+        store.discardCorruptPayload()
+        assertEquals(SettingsRecoveryState.None, store.recoveryState.value)
+        assertFalse(quarantined.exists())
+    }
+
+    // discarding the file copy leaves an unseen payload copy.
+    @Test
+    fun discardFileCopyLeavesUnseenPayloadCopy() = runTest {
+        val dir = tempFolder.newFolder("mixed-file-first")
+        File(dir, "cassandra_settings.preferences_pb")
+            .writeBytes(byteArrayOf(9, 9))
+        val quarantined = SettingsStore.quarantineCorruptFile(dir, nowMillis = 10)!!
+        val dataStore = PreferenceDataStoreFactory.create(
+            produceFile = { File(dir, "settings.preferences_pb") },
+        )
+        val store = SettingsStore(dataStore, json, dir)
+        store.current()
+        var recovery = store.recoveryState.value
+        assertTrue(recovery is SettingsRecoveryState.Corrupt)
+        assertEquals(
+            SettingsRecoveryState.Corrupt.Kind.FILE,
+            (recovery as SettingsRecoveryState.Corrupt).kind,
+        )
+
+        // A corrupt payload arrives while the file copy is surfaced;
+        // discarding the file copy must not delete it unseen.
+        val key = stringPreferencesKey("app_settings_json")
+        val corruptKey = stringPreferencesKey("app_settings_json_corrupt")
+        dataStore.edit {
+            it[key] = """{"maxConcurrentDownloads":5,"themeMode":"BOGUS"}"""
+            it[corruptKey] = """{"maxConcurrentDownloads":5,"themeMode":"BOGUS"}"""
+        }
+        store.discardCorruptPayload()
+        assertFalse(quarantined.exists())
+        assertNotNull(dataStore.data.first()[corruptKey])
+        recovery = store.recoveryState.value
+        assertTrue(recovery is SettingsRecoveryState.Corrupt)
+        assertEquals(
+            SettingsRecoveryState.Corrupt.Kind.PAYLOAD,
+            (recovery as SettingsRecoveryState.Corrupt).kind,
+        )
+    }
+
+    // mixed payload restore still surfaces the file copy next.
+    @Test
+    fun mixedRecoveryRestoreSurfacesFileCopy() = runTest {
+        val dir = tempFolder.newFolder("mixed-restore")
+        File(dir, "cassandra_settings.preferences_pb")
+            .writeBytes(byteArrayOf(9, 9))
+        val quarantined = SettingsStore.quarantineCorruptFile(dir, nowMillis = 10)!!
+        val dataStore = PreferenceDataStoreFactory.create(
+            produceFile = { File(dir, "settings.preferences_pb") },
+        )
+        val store = SettingsStore(dataStore, json, dir)
+        val key = stringPreferencesKey("app_settings_json")
+        dataStore.edit {
+            it[key] = """{"maxConcurrentDownloads":5,"themeMode":"BOGUS"}"""
+        }
+        assertEquals(5, store.current().maxConcurrentDownloads)
+
+        // Restoring the payload does not hide the preserved file:
+        // it surfaces next, and discard clears it.
+        assertTrue(store.restoreCorruptPayload())
+        val recovery = store.recoveryState.value
         assertTrue(recovery is SettingsRecoveryState.Corrupt)
         assertEquals(
             SettingsRecoveryState.Corrupt.Kind.FILE,
@@ -864,6 +935,84 @@ class DataReliabilityTest {
         // A value that changed since is left untouched.
         assertFalse(store.restoreIfCurrent(imported, previous))
         assertEquals(2, store.current().maxConcurrentDownloads)
+    }
+
+    // conditional delete only removes the row that was read.
+    @Test
+    fun conditionalDeleteKeepsEditedRows() = runTest {
+        val sources = database.observedSources()
+        sources.insert(
+            ObservedSourceEntity(
+                id = "rollback-source",
+                label = "Original",
+                url = "https://example.test/feed",
+                optionsJson = "{}",
+                createdAtMillis = 1,
+                updatedAtMillis = 1,
+            ),
+        )
+        assertEquals(
+            0,
+            sources.deleteIfUnchanged(
+                id = "rollback-source",
+                label = "Edited",
+                url = "https://example.test/feed",
+                optionsJson = "{}",
+                destinationUri = "",
+                enabled = true,
+                intervalMinutes = 360,
+                wifiOnly = true,
+                chargingOnly = false,
+            ),
+        )
+        assertNotNull(sources.getById("rollback-source"))
+        assertEquals(
+            1,
+            sources.deleteIfUnchanged(
+                id = "rollback-source",
+                label = "Original",
+                url = "https://example.test/feed",
+                optionsJson = "{}",
+                destinationUri = "",
+                enabled = true,
+                intervalMinutes = 360,
+                wifiOnly = true,
+                chargingOnly = false,
+            ),
+        )
+        assertNull(sources.getById("rollback-source"))
+
+        val templates = database.commandTemplates()
+        templates.insert(
+            CommandTemplateEntity(
+                id = "rollback-template",
+                name = "Template",
+                arguments = "--no-playlist",
+                optionsJson = "",
+                createdAtMillis = 1,
+                updatedAtMillis = 1,
+            ),
+        )
+        assertEquals(
+            0,
+            templates.deleteIfUnchanged(
+                id = "rollback-template",
+                name = "Template",
+                arguments = "--edited",
+                optionsJson = "",
+            ),
+        )
+        assertNotNull(templates.getById("rollback-template"))
+        assertEquals(
+            1,
+            templates.deleteIfUnchanged(
+                id = "rollback-template",
+                name = "Template",
+                arguments = "--no-playlist",
+                optionsJson = "",
+            ),
+        )
+        assertNull(templates.getById("rollback-template"))
     }
 
     // taxonomy, deterministic local errors, redaction.

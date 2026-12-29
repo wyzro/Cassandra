@@ -415,40 +415,34 @@ class BackupManager(
                     }
                 }
                 // Delete only items still identical to what this
-                // import wrote; an item edited since is the user's
-                // now and stays.
+                // import wrote, checked at delete time; an item
+                // edited since is the user's now and stays.
                 if (appliedSources.isNotEmpty()) {
                     rollbackStep(error) {
-                        val current = observedSources.getAll()
                         appliedSources.asReversed().forEach { applied ->
-                            val stored = current.firstOrNull { it.id == applied.id }
-                            if (stored != null &&
-                                stored.label == applied.label &&
-                                stored.url == applied.url &&
-                                stored.options == applied.options &&
-                                stored.destinationUri == applied.destinationUri &&
-                                stored.intervalMinutes == applied.intervalMinutes &&
-                                stored.wifiOnly == applied.wifiOnly &&
-                                stored.chargingOnly == applied.chargingOnly &&
-                                stored.enabled == applied.enabled
-                            ) {
-                                observedSources.delete(applied.id)
-                            }
+                            observedSources.deleteIfMatches(
+                                id = applied.id,
+                                label = applied.label,
+                                url = applied.url,
+                                options = applied.options,
+                                destinationUri = applied.destinationUri,
+                                intervalMinutes = applied.intervalMinutes,
+                                wifiOnly = applied.wifiOnly,
+                                chargingOnly = applied.chargingOnly,
+                                enabled = applied.enabled,
+                            )
                         }
                     }
                 }
                 if (appliedTemplates.isNotEmpty()) {
                     rollbackStep(error) {
-                        val current = templates.getAll()
                         appliedTemplates.asReversed().forEach { applied ->
-                            val stored = current.firstOrNull { it.id == applied.id }
-                            if (stored != null &&
-                                stored.name == applied.name &&
-                                stored.arguments == applied.arguments &&
-                                stored.options == applied.options
-                            ) {
-                                templates.delete(applied.id)
-                            }
+                            templates.deleteIfMatches(
+                                id = applied.id,
+                                name = applied.name,
+                                arguments = applied.arguments,
+                                options = applied.options,
+                            )
                         }
                     }
                 }
