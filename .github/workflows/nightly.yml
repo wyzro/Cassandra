@@ -138,3 +138,12 @@ jobs:
             ./gradlew connectedDebugAndroidTest
             -Pandroid.testInstrumentationRunnerArguments.class=com.wyzro.cassandra.core.engine.EngineSmokeTest
             --stacktrace
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: nightly-live-smoke-reports
+          path: |
+            app/build/reports/androidTests/**
+            app/build/outputs/androidTest-results/**
+          if-no-files-found: ignore
+          retention-days: 7

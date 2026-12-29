@@ -49,6 +49,27 @@ import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 
+/**
+ * Runs one worker body behind the WorkManager boundary: cancellation
+ * propagates, transient failures retry within budget, and anything
+ * else fails the request instead of crashing the worker process.
+ */
+@Suppress("TooGenericExceptionCaught")
+private suspend fun guardedWorkerResult(
+    attemptCount: Int,
+    block: suspend () -> androidx.work.ListenableWorker.Result,
+): androidx.work.ListenableWorker.Result = try {
+    block()
+} catch (error: CancellationException) {
+    throw error
+} catch (error: Exception) {
+    when (error.errorCategory()) {
+        ErrorCategory.TRANSIENT ->
+            retryWithinBudget(attemptCount, MAX_WORKER_RETRIES)
+        else -> androidx.work.ListenableWorker.Result.failure()
+    }
+}
+
 /** Retry while the attempt budget lasts, then fail the request. */
 private fun retryWithinBudget(
     attemptCount: Int,
@@ -627,17 +648,9 @@ class WatchdogWorker(
 ) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result {
         val container = (applicationContext as CassandraApplication).container
-        return try {
+        return guardedWorkerResult(runAttemptCount) {
             container.stabilityRuntime.runWatchdog()
             Result.success()
-        } catch (error: CancellationException) {
-            throw error
-        } catch (error: Exception) {
-            when (error.errorCategory()) {
-                ErrorCategory.TRANSIENT ->
-                    retryWithinBudget(runAttemptCount, MAX_WORKER_RETRIES)
-                else -> Result.failure()
-            }
         }
     }
 }
@@ -653,7 +666,7 @@ class SelfTestWorker(
 ) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result {
         val container = (applicationContext as CassandraApplication).container
-        return try {
+        return guardedWorkerResult(runAttemptCount) {
             try {
                 container.stabilityRuntime.runWatchdog()
             } catch (error: CancellationException) {
@@ -663,14 +676,6 @@ class SelfTestWorker(
             }
             container.stabilityRuntime.runSelfTest()
             Result.success()
-        } catch (error: CancellationException) {
-            throw error
-        } catch (error: Exception) {
-            when (error.errorCategory()) {
-                ErrorCategory.TRANSIENT ->
-                    retryWithinBudget(runAttemptCount, MAX_WORKER_RETRIES)
-                else -> Result.failure()
-            }
         }
     }
 }

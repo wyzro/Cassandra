@@ -3,7 +3,7 @@ package com.wyzro.cassandra.core.model
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-class LogLabelsTest {
+class LogLabelTest {
     @Test
     fun `classifies yt-dlp download and probe lines`() {
         assertEquals(
