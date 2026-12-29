@@ -908,6 +908,7 @@ class CoreLogicTest {
         assertEquals("content://default", fallback.destinationFor(DownloadMode.VIDEO))
         assertEquals("content://default", fallback.destinationFor(DownloadMode.AUDIO))
     }
+
     @Test
     fun audioEstimateMatchesContainerAndConversion() {
         val formats = listOf(
