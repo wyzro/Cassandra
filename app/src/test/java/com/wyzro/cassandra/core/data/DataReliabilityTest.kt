@@ -385,6 +385,18 @@ class DataReliabilityTest {
                 url = "https://example.test/feed",
                 optionsJson = "{}",
                 enabled = true,
+                nextCheckAtMillis = 50,
+                createdAtMillis = 1,
+                updatedAtMillis = 1,
+            ),
+        )
+        dao.insert(
+            ObservedSourceEntity(
+                id = "s2",
+                label = "Free",
+                url = "https://example.test/other",
+                optionsJson = "{}",
+                enabled = true,
                 nextCheckAtMillis = 100,
                 createdAtMillis = 1,
                 updatedAtMillis = 1,
@@ -393,6 +405,14 @@ class DataReliabilityTest {
         assertEquals(1, dao.claimDue("s1", "run-a", now = 200, expiresAtMillis = 10_000))
         // A second overlapping run cannot claim the same source.
         assertEquals(0, dao.claimDue("s1", "run-b", now = 200, expiresAtMillis = 10_000))
+        // The claimed source does not fill the due list either, so a
+        // run starting now still sees the claimable source behind it.
+        assertEquals(listOf("s2"), dao.getDue(now = 200, limit = 1).map { it.id })
+        // Once the lease expires the source is due again.
+        assertEquals(
+            listOf("s1", "s2"),
+            dao.getDue(now = 10_000).map { it.id }.sorted(),
+        )
 
         // User edits the label during the probe.
         val current = dao.getById("s1")!!

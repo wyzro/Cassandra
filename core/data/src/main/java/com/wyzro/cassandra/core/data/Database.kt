@@ -1213,10 +1213,14 @@ interface ObservedSourceDao {
     @Query("SELECT * FROM observed_sources WHERE id = :id")
     suspend fun getById(id: String): ObservedSourceEntity?
 
+    // Sources another run currently claims are excluded here, not just
+    // at claim time: otherwise they fill the per-run limit and starve
+    // claimable sources behind them until the next periodic run.
     @Query(
         "SELECT * FROM observed_sources WHERE enabled = 1 " +
-            "AND nextCheckAtMillis <= :now ORDER BY nextCheckAtMillis ASC " +
-            "LIMIT :limit",
+            "AND nextCheckAtMillis <= :now " +
+            "AND claimExpiresAtMillis <= :now " +
+            "ORDER BY nextCheckAtMillis ASC LIMIT :limit",
     )
     suspend fun getDue(
         now: Long,

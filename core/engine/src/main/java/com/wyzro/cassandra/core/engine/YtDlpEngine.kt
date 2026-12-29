@@ -1,5 +1,6 @@
 package com.wyzro.cassandra.core.engine
 
+import android.annotation.SuppressLint
 import android.content.Context
 import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.model.DownloadSpec
@@ -144,6 +145,7 @@ private class YoutubeDlGateway(context: Context) : EngineGateway {
         return runCatching { YoutubeDL.destroyProcessById(processId) }.getOrDefault(false)
     }
 
+    @SuppressLint("ApplySharedPref")
     override fun resetToBundled() {
         // The library keeps the updated binary at
         // noBackupFilesDir/<baseName>/<ytdlpDirName>/<ytdlpBin> and only
@@ -168,7 +170,9 @@ private class YoutubeDlGateway(context: Context) : EngineGateway {
             .edit()
             .remove(LIBRARY_VERSION_KEY)
             .remove(LIBRARY_VERSION_NAME_KEY)
-            .apply()
+            // commit, not apply: a process death before the async flush
+            // would resurrect the removed update's recorded version.
+            .commit()
     }
 
     private companion object {
@@ -250,6 +254,7 @@ class YtDlpEngine constructor(
         rolledBackAtMillis = prefs.getLong(KEY_ROLLED_BACK_AT, 0)
     }
 
+    @SuppressLint("ApplySharedPref")
     private fun persistVersionStateLocked() {
         val prefs = appContext?.getSharedPreferences(
             VERSION_STATE_PREFS,
@@ -260,7 +265,15 @@ class YtDlpEngine constructor(
             .putString(KEY_KNOWN_GOOD_VERSION, knownGoodVersion)
             .putString(KEY_ROLLED_BACK_FROM, rolledBackFromVersion)
             .putLong(KEY_ROLLED_BACK_AT, rolledBackAtMillis)
-            .apply()
+            // commit, not apply: pending/rollback state must survive a
+            // process death right after an update, or a broken engine
+            // version would lose its one rollback attempt. Writes are
+            // rare (update, first success, rollback), so the disk sync
+            // under the lock is acceptable. A failed commit is not
+            // surfaced: the in-memory state still governs this process,
+            // and failing a successful download over bookkeeping would
+            // be worse than the narrow stale-state window.
+            .commit()
     }
 
     /** Version installed by the latest update and not yet proven, if any. */
