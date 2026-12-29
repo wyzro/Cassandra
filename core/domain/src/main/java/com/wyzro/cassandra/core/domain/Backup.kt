@@ -204,6 +204,9 @@ class BackupManager(
         importLocked(text, defaultTemplateName, defaultObservedSourceName)
     }
 
+    // The broad catch below is the rollback path: every failure,
+    // cancellation included, must undo the partial import.
+    @Suppress("TooGenericExceptionCaught")
     private suspend fun importLocked(
         text: String,
         defaultTemplateName: String,
