@@ -96,6 +96,7 @@ class CustomizeAdvancedBackTest {
 
         composeTestRule.onNodeWithText("Customize").assertIsDisplayed()
         composeTestRule.onNodeWithText("Open advanced options")
+            .performScrollTo()
             .assertIsDisplayed()
         composeTestRule.onNodeWithText("Wi-Fi only")
             .performScrollTo()
