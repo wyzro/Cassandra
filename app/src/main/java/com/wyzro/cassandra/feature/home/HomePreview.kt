@@ -13,6 +13,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -44,6 +47,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -231,11 +235,15 @@ internal fun PreviewContent(
             playlistSearch.isBlank() || it.title.contains(playlistSearch, ignoreCase = true)
         }
     }
-    val selectedIdSet = selectedIds.toSet()
+    val selectedIdSet by remember(selectedIds) {
+        derivedStateOf { selectedIds.toSet() }
+    }
     val entriesByKey = remember(metadata.playlistEntries) {
         metadata.playlistEntries.associateBy { it.id.ifBlank { it.url } }
     }
-    val selectedEntries = selectedIds.mapNotNull { entriesByKey[it] }
+    val selectedEntries by remember(selectedIds, entriesByKey) {
+        derivedStateOf { selectedIds.mapNotNull { entriesByKey[it] } }
+    }
     val folderLabel = destinationLabel.ifBlank {
         destinationLabels[options.mode]
             ?: destinationLabels[DownloadMode.VIDEO]
@@ -728,11 +736,17 @@ internal fun PreviewPlaylistSection(
             optionLabel = { sortLabels.getValue(it) },
             onValueChange = onSortChange,
         )
-        Column(
-            modifier = Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
+        // Lazy so a large playlist only composes the rows on screen
+        // instead of every entry and thumbnail up front.
+        LazyColumn(
+            modifier = Modifier.heightIn(max = 360.dp),
+            state = rememberLazyListState(),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            visibleEntries.forEach { entry ->
+            itemsIndexed(
+                visibleEntries,
+                key = { index, entry -> "$index:${entry.id.ifBlank { entry.url }}" },
+            ) { _, entry ->
                 val key = entry.id.ifBlank { entry.url }
                 Card(
                     modifier = Modifier.fillMaxWidth(),
