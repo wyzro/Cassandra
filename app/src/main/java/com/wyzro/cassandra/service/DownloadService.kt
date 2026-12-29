@@ -36,9 +36,10 @@ class DownloadService : Service() {
         notificationJob = scope.launch {
             container.database.downloadTasks().observeNotificationState()
                 .collectLatest { state ->
+                    val generation = container.notifications.activeGeneration()
                     lastState = state
                     if (state.activeCount > 0) {
-                        container.notifications.showActive(state)
+                        container.notifications.showActive(state, generation)
                     }
                 }
         }
@@ -52,6 +53,9 @@ class DownloadService : Service() {
         // promotion under the same lock as stopping, so a finisher can
         // never remove this start's foreground state.
         val shouldLaunch = gate.onStartCommand(startId) {
+            // Reopen inside the gate lock so this cannot interleave
+            // with a finisher closing the session as it stops.
+            container.notifications.beginActive()
             startForegroundWith(lastState)
         }
         container.downloadManager.notifyQueueChanged()

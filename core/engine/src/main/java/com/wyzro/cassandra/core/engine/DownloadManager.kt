@@ -104,6 +104,8 @@ class DownloadManager(
             ?: { readDeviceState(appContext) },
         taskRunner = { execution },
         recordBackgroundError = ::recordBackgroundError,
+        onOwnerAcquired = notifications::beginActive,
+        onOwnerReleased = notifications::endActive,
     )
     private val controls = TaskControlOperations(
         appContext = appContext,

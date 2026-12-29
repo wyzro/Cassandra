@@ -400,7 +400,11 @@ internal class TaskExecution(
                     settings.notificationsEnabled
                 ) {
                     lastNotificationWrite = now
-                    notifications.showActive(database.downloadTasks().getNotificationState())
+                    val generation = notifications.activeGeneration()
+                    notifications.showActive(
+                        database.downloadTasks().getNotificationState(),
+                        generation,
+                    )
                 }
             },
             onError = { error ->

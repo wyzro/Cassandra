@@ -65,11 +65,64 @@ object NotificationActions {
     const val EXTRA_TASK_ID = "task_id"
 }
 
+/**
+ * Serializes posting and canceling the active notification. Each
+ * owner session has a generation: callers capture it before reading
+ * state, and a show carrying an older generation is dropped, so
+ * state read before the queue drained cannot land after the cancel
+ * (or after the next owner reopened) and leave a stale ongoing
+ * notification behind.
+ */
+internal class ActiveNotificationSession {
+    private val lock = Any()
+    private var open = true
+    private var generation = 0L
+
+    fun currentGeneration(): Long = synchronized(lock) { generation }
+
+    fun begin(block: () -> Unit = {}) {
+        synchronized(lock) {
+            open = true
+            generation += 1
+            block()
+        }
+    }
+
+    fun runIfCurrent(generation: Long?, block: () -> Unit) {
+        synchronized(lock) {
+            if (open && (generation == null || generation == this.generation)) {
+                block()
+            }
+        }
+    }
+
+    fun close(block: () -> Unit) {
+        synchronized(lock) {
+            open = false
+            generation += 1
+            block()
+        }
+    }
+}
+
 class NotificationHelper(private val context: Context) : DownloadNotifier {
     private val appContext = context.applicationContext
     private val manager = NotificationManagerCompat.from(appContext)
+    private val activeSession = ActiveNotificationSession()
     private var lastActiveKey: String = ""
     private var lastActiveShownAt: Long = 0L
+
+    /** A new queue owner is starting; active updates may post again. */
+    override fun beginActive() {
+        activeSession.begin {
+            lastActiveKey = ""
+            lastActiveShownAt = 0L
+        }
+    }
+
+    override fun endActive() = cancelActive()
+
+    override fun activeGeneration(): Long = activeSession.currentGeneration()
 
     fun createChannels() {
         val notificationManager = appContext.getSystemService(NotificationManager::class.java)
@@ -246,7 +299,7 @@ class NotificationHelper(private val context: Context) : DownloadNotifier {
             .build()
 
     @SuppressLint("MissingPermission")
-    override fun showActive(state: ActiveNotificationState) {
+    override fun showActive(state: ActiveNotificationState, generation: Long?) {
         if (!canPost()) return
         val content = contentFor(state, labels())
         val key = listOf(
@@ -256,17 +309,25 @@ class NotificationHelper(private val context: Context) : DownloadNotifier {
             content.primaryPaused,
             content.primaryCanceling,
         ).joinToString("|")
-        val now = System.currentTimeMillis()
-        if (key == lastActiveKey && now - lastActiveShownAt < ACTIVE_UPDATE_INTERVAL_MS) return
-        lastActiveKey = key
-        lastActiveShownAt = now
-        manager.notify(ACTIVE_NOTIFICATION_ID, activeNotification(state))
+        activeSession.runIfCurrent(generation) {
+            val now = System.currentTimeMillis()
+            if (key == lastActiveKey &&
+                now - lastActiveShownAt < ACTIVE_UPDATE_INTERVAL_MS
+            ) {
+                return@runIfCurrent
+            }
+            lastActiveKey = key
+            lastActiveShownAt = now
+            manager.notify(ACTIVE_NOTIFICATION_ID, activeNotification(state))
+        }
     }
 
     fun cancelActive() {
-        lastActiveKey = ""
-        lastActiveShownAt = 0L
-        manager.cancel(ACTIVE_NOTIFICATION_ID)
+        activeSession.close {
+            lastActiveKey = ""
+            lastActiveShownAt = 0L
+            manager.cancel(ACTIVE_NOTIFICATION_ID)
+        }
     }
 
     @SuppressLint("MissingPermission")
