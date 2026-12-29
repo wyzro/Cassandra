@@ -178,7 +178,13 @@ internal class LoginWebViewClient(
 
 internal val loginPresets = listOf(
     LoginPreset("YouTube", "https://www.youtube.com/", "youtube.com", R.drawable.ic_brand_youtube, 0xFFFF0000),
-    LoginPreset("Instagram", "https://www.instagram.com/accounts/login/", "instagram.com", R.drawable.ic_brand_instagram, 0xFFE1306C),
+    LoginPreset(
+        "Instagram",
+        "https://www.instagram.com/accounts/login/",
+        "instagram.com",
+        R.drawable.ic_brand_instagram,
+        0xFFE1306C,
+    ),
     LoginPreset("X", "https://x.com/i/flow/login", "x.com", R.drawable.ic_brand_x, 0),
     LoginPreset("TikTok", "https://www.tiktok.com/login", "tiktok.com", R.drawable.ic_brand_tiktok, 0),
     LoginPreset("Facebook", "https://www.facebook.com/login", "facebook.com", R.drawable.ic_brand_facebook, 0xFF0866FF),

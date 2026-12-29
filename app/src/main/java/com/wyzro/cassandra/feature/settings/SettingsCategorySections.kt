@@ -1100,6 +1100,7 @@ internal fun PotProviderSettings(
             stringResource(R.string.pot_status_needs_url)
         else -> null
     }
+
     // Dirty, modified count, and reset all judge against the
     // stored baseline, and closing resets the draft to it so a
     // discarded edit cannot resurrect on the next open.

@@ -262,7 +262,6 @@ data class StorageInsights(
                 ),
             )
         }
-
     }
 }
 

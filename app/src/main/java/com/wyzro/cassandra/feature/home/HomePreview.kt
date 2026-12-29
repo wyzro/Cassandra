@@ -813,7 +813,11 @@ internal fun PreviewPlaylistSection(
                         Checkbox(
                             checked = selectedIdSet.contains(key),
                             onCheckedChange = { checked ->
-                                if (checked) { if (!selectedIds.contains(key)) selectedIds.add(key) } else selectedIds.remove(key)
+                                if (checked) {
+                                    if (!selectedIds.contains(key)) selectedIds.add(key)
+                                } else {
+                                    selectedIds.remove(key)
+                                }
                             },
                         )
                         MediaThumbnail(

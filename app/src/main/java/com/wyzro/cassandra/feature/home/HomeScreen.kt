@@ -958,7 +958,10 @@ internal fun LazyListScope.homeProbeSection(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Filled.ErrorOutline, contentDescription = null)
                         Spacer(Modifier.width(10.dp))
-                        Text(stringResource(R.string.analyze_failed_title), style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            stringResource(R.string.analyze_failed_title),
+                            style = MaterialTheme.typography.titleMedium,
+                        )
                     }
                     Spacer(Modifier.height(8.dp))
                     Text(state.message, style = MaterialTheme.typography.bodyMedium)
@@ -1185,7 +1188,9 @@ internal fun HomePreviewSheet(
             communityVideoId = actions.communityVideoId,
             communitySegments = actions.communitySegments,
             communityBranding = actions.communityBranding,
-            onDownload = { selectedEntries, selectedOptions, scheduledAt, wifiOnly, chargingOnly, effectiveMetadata, perItem, destination ->
+            onDownload = {
+                selectedEntries, selectedOptions, scheduledAt, wifiOnly,
+                chargingOnly, effectiveMetadata, perItem, destination ->
                 onOptionsChange(selectedOptions)
                 actions.enqueueMetadata(
                     readyState.url,
