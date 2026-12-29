@@ -136,5 +136,5 @@ jobs:
           disable-animations: true
           script: >-
             ./gradlew connectedDebugAndroidTest
-            -Pandroid.testInstrumentationRunnerArguments.class=com.wyzro.cassandra.EngineSmokeTest
+            -Pandroid.testInstrumentationRunnerArguments.class=com.wyzro.cassandra.core.engine.EngineSmokeTest
             --stacktrace

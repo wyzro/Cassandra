@@ -43,7 +43,7 @@ class ShowcaseCaptureTest {
         capture("search")
         pressBack()
 
-        composeTestRule.onNodeWithContentDescription("History").performClick()
+        composeTestRule.onNodeWithContentDescription("Downloads").performClick()
         composeTestRule.waitForIdle()
         capture("downloads")
         composeTestRule.onNodeWithText("History").performClick()
