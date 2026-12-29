@@ -65,6 +65,10 @@ class DownloadManagerLifecycleTest {
 
     @Volatile private var serviceStarts = 0
 
+    private val wakeupSchedules =
+        mutableListOf<Triple<Long, Boolean, Boolean>>()
+    private var wakeupCancels = 0
+
     @Before
     fun setUp() {
         clearFileProviderCache()
@@ -95,6 +99,14 @@ class DownloadManagerLifecycleTest {
                 )
             },
             settingsUpdater = {},
+            wakeupScheduler = { scheduledAtMillis, wifiOnly, chargingOnly ->
+                wakeupSchedules += Triple(
+                    scheduledAtMillis,
+                    wifiOnly,
+                    chargingOnly,
+                )
+            },
+            wakeupCanceler = { wakeupCancels += 1 },
             localThumbnails = thumbnailStore,
         )
     }
@@ -129,6 +141,7 @@ class DownloadManagerLifecycleTest {
         id: String,
         status: TaskStatus,
         processId: String = "",
+        wifiOnly: Boolean = false,
     ) {
         database.downloadTasks().insert(
             DownloadTaskEntity(
@@ -143,6 +156,7 @@ class DownloadManagerLifecycleTest {
                 status = status.name,
                 phase = "QUEUED",
                 processId = processId,
+                wifiOnly = wifiOnly,
                 createdAtMillis = 1,
                 updatedAtMillis = 1,
             ),
@@ -374,6 +388,32 @@ class DownloadManagerLifecycleTest {
         // stranding in QUEUED.
         assertEquals(TaskStatus.FAILED.name, task(id)!!.status)
         assertEquals(1, gateway.executeCount.get())
+    }
+
+    @Test
+    fun pausingOneBlockedTaskKeepsWakeupForRemainingQueued() = runTest {
+        canRun = false
+        insertTask("wifi-first", TaskStatus.QUEUED, wifiOnly = true)
+        insertTask("wifi-second", TaskStatus.QUEUED, wifiOnly = true)
+        assertEquals(QueueOutcome.BLOCKED, manager.processQueue())
+        assertTrue(wakeupSchedules.last().second)
+        assertEquals(0, wakeupCancels)
+
+        // No scheduled task remains, but the second queued task is
+        // still blocked on Wi-Fi: pausing the first must reschedule
+        // the constraint wakeup, not cancel it and strand the queue.
+        val schedulesBeforePause = wakeupSchedules.size
+        manager.pauseNow("wifi-first")
+        assertEquals(TaskStatus.PAUSED.name, task("wifi-first")!!.status)
+        assertEquals(TaskStatus.QUEUED.name, task("wifi-second")!!.status)
+        assertTrue(wakeupSchedules.size > schedulesBeforePause)
+        assertTrue(wakeupSchedules.last().second)
+        assertEquals(0, wakeupCancels)
+
+        // Cancelling the last queued task leaves nothing to wake for.
+        manager.cancelNow("wifi-second")
+        assertEquals(TaskStatus.CANCELED.name, task("wifi-second")!!.status)
+        assertEquals(1, wakeupCancels)
     }
 
     @Test

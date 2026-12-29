@@ -428,9 +428,11 @@ internal class QueueOwnership(
     }
 
     /**
-     * Recomputes the single persistent wakeup from the earliest scheduled
-     * task: rescheduling replaces the previous wakeup and cancelling the
-     * last scheduled task removes it, so no stale worker remains.
+     * Recomputes the single persistent wakeup from the remaining work:
+     * queued tasks keep an immediate constraint wakeup, scheduled tasks
+     * wake at the earliest scheduled time, and the wakeup is cancelled
+     * only when neither remains, so no stale worker remains and blocked
+     * queued work is never stranded without a trigger.
      */
     suspend fun refreshQueueWakeup() {
         // An active owner rechecks the queue on every generation bump
@@ -450,12 +452,13 @@ internal class QueueOwnership(
     private suspend fun scheduleQueueWakeupLocked(fromOwner: Boolean) {
         val scheduler = wakeupScheduler ?: return
         val next = database.downloadTasks().nextScheduledAtMillis()
-        val needs = if (next == null) {
+        val queued = database.downloadTasks().countQueued()
+        val needs = if (next == null && queued == 0) {
             null
         } else {
             database.downloadTasks().queueConstraintNeeds()
         }
-        val meteredAllowed = if (next == null) {
+        val meteredAllowed = if (needs == null) {
             true
         } else {
             try {
@@ -475,11 +478,20 @@ internal class QueueOwnership(
             // The exiting owner counts itself; only another owner
             // (running or waiting for the mutex) takes over scheduling.
             if (queueOwners > if (fromOwner) 1 else 0) return
-            if (next == null || needs == null) {
+            if (needs == null) {
                 wakeupCanceler?.invoke()
             } else {
+                // Queued work is due now, so its wakeup waits only on
+                // constraints; a future scheduled time must not delay
+                // it, and removing one blocked task must not cancel
+                // the wakeup the remaining queued tasks still need.
+                val wakeAtMillis = if (queued > 0) {
+                    System.currentTimeMillis()
+                } else {
+                    next ?: System.currentTimeMillis()
+                }
                 scheduler(
-                    next,
+                    wakeAtMillis,
                     needs.needsWifi || !meteredAllowed,
                     needs.needsCharging,
                 )
