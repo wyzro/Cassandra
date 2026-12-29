@@ -417,6 +417,7 @@ internal fun SettingsDefaultsSection(
         )
     }
 }
+
 @Composable
 private fun BackgroundActivityRow() {
     val context = LocalContext.current

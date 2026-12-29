@@ -457,6 +457,7 @@ class UiFlowLogicTest {
         )
         assertTrue(AppSettings().dynamicColor)
     }
+
     @Test
     fun reduceMotionFollowsUserSettingOrSystemAnimator() {
         assertTrue(
