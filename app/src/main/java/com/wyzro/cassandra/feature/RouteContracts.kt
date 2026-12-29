@@ -18,6 +18,7 @@ import com.wyzro.cassandra.core.util.SearchSource
 import com.wyzro.cassandra.feature.home.SearchHistoryEntry
 import com.wyzro.cassandra.feature.home.SearchSubmitOutcome
 import com.wyzro.cassandra.feature.settings.AppUpdateState
+import com.wyzro.cassandra.feature.settings.UpdateBannerState
 import com.wyzro.cassandra.feature.settings.HealthCookieSummary
 import com.wyzro.cassandra.feature.settings.HealthDiagnosticsRequest
 import com.wyzro.cassandra.feature.settings.HealthPlatformSnapshot
@@ -34,6 +35,19 @@ interface SettingsRouteState {
 }
 
 interface HomeRoute : SettingsRouteState {
+    val updateBannerState: StateFlow<UpdateBannerState?>
+    val appUpdateState: StateFlow<AppUpdateState>
+    fun refreshUpdateBanner(currentVersion: String)
+    fun dismissUpdateBanner()
+    fun downloadAppUpdate(
+        canInstall: Boolean,
+        onInstallReady: (File) -> Unit,
+        onInstallPermissionNeeded: () -> Unit,
+    )
+    fun markAppUpdateInstallFailed()
+    fun canInstallPackages(): Boolean
+    fun openPackageInstaller(apkPath: String): Boolean
+    fun openInstallPermissionSettings(): Boolean
     val probeState: StateFlow<ProbeState>
     val searchState: StateFlow<SearchState>
     val queuedEvent: Flow<QueuedEvent>

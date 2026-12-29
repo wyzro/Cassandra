@@ -76,6 +76,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wyzro.cassandra.R
+import com.wyzro.cassandra.core.domain.UpdateSeverity
 import com.wyzro.cassandra.core.model.CookieProfileUi
 import com.wyzro.cassandra.core.model.DeArrowBranding
 import com.wyzro.cassandra.core.model.DownloadMode
@@ -99,6 +100,8 @@ import com.wyzro.cassandra.feature.ProbeState
 import com.wyzro.cassandra.feature.SearchState
 import com.wyzro.cassandra.feature.SettingsState
 import com.wyzro.cassandra.feature.options.CommonOptions
+import com.wyzro.cassandra.feature.settings.AppUpdateState
+import com.wyzro.cassandra.feature.settings.UpdateBannerState
 import com.wyzro.cassandra.feature.options.DownloadFlowPage
 import com.wyzro.cassandra.feature.options.DownloadOptionsSaver
 import com.wyzro.cassandra.ui.AccentIconButton
@@ -186,6 +189,8 @@ fun HomeScreen(
     onOpenDownloads: () -> Unit,
     onOpenTask: (String) -> Unit,
     onOpenSearch: (String) -> Unit = {},
+    /** Debug-only banner preview: "normal" or "very_old". */
+    updateBannerPreview: String? = null,
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val activeTasks by viewModel.activeQueueTasks.collectAsStateWithLifecycle()
@@ -195,11 +200,49 @@ fun HomeScreen(
     val searchState by viewModel.searchState.collectAsStateWithLifecycle()
     val cookieProfiles by viewModel.cookieProfiles.collectAsStateWithLifecycle()
     val templates by viewModel.templates.collectAsStateWithLifecycle()
+    val updateBanner by viewModel.updateBannerState.collectAsStateWithLifecycle()
+    val appUpdate by viewModel.appUpdateState.collectAsStateWithLifecycle()
     val clipboard = LocalClipboardManager.current
     val actions = rememberHomeActions(viewModel)
     val context = LocalContext.current
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
+    val appVersion = remember(context) {
+        runCatching {
+            context.packageManager
+                .getPackageInfo(context.packageName, 0)
+                .versionName.orEmpty()
+        }.getOrDefault("")
+    }
+    // Automatic update check: throttled and fail-soft in the
+    // controller, so entering Home (or switching channel) is enough.
+    val loadedChannel = (settingsState as? SettingsState.Loaded)
+        ?.settings?.appUpdateChannel
+    LaunchedEffect(loadedChannel, updateBannerPreview) {
+        if (loadedChannel != null && updateBannerPreview == null &&
+            appVersion.isNotBlank()
+        ) {
+            viewModel.refreshUpdateBanner(appVersion)
+        }
+    }
+    val previewBanner = remember(updateBannerPreview, appVersion) {
+        updateBannerPreview?.let { preview ->
+            val parts = appVersion.substringBefore("-").split(".")
+                .map { it.toIntOrNull() ?: 0 }
+            val minor = parts.getOrElse(1) { 0 }
+            val ahead = if (preview == "very_old") 3 else 1
+            UpdateBannerState(
+                version = "${parts.getOrElse(0) { 0 }}.${minor + ahead}.0",
+                currentVersion = appVersion,
+                severity = if (preview == "very_old") {
+                    UpdateSeverity.VERY_OLD
+                } else {
+                    UpdateSeverity.NORMAL
+                },
+            )
+        }
+    }
+    val visibleBanner = previewBanner ?: updateBanner
 
     val inputState = rememberSaveable { mutableStateOf("") }
     var input by inputState
@@ -369,6 +412,38 @@ fun HomeScreen(
         ),
         verticalArrangement = Arrangement.spacedBy(if (layout.isCompact) 12.dp else 16.dp),
     ) {
+        visibleBanner?.let { banner ->
+            item(key = "update-banner") {
+                UpdateBanner(
+                    banner = banner,
+                    appUpdate = if (previewBanner != null) {
+                        AppUpdateState()
+                    } else {
+                        appUpdate
+                    },
+                    onLater = {
+                        if (previewBanner == null) {
+                            viewModel.dismissUpdateBanner()
+                        }
+                    },
+                    onDownload = { canInstall, onReady, onPermission ->
+                        if (previewBanner == null) {
+                            viewModel.downloadAppUpdate(
+                                canInstall,
+                                onReady,
+                                onPermission,
+                            )
+                        }
+                    },
+                    onInstallFailed = viewModel::markAppUpdateInstallFailed,
+                    canInstallPackages = viewModel::canInstallPackages,
+                    openPackageInstaller = viewModel::openPackageInstaller,
+                    openInstallPermissionSettings =
+                        viewModel::openInstallPermissionSettings,
+                )
+            }
+        }
+
         item {
             HomeInputSection(
                 probeState = probeState,

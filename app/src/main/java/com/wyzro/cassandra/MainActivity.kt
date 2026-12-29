@@ -113,6 +113,7 @@ class MainActivity : ComponentActivity() {
 
     private var requestedTaskId by mutableStateOf<String?>(null)
     private var requestedSharedText by mutableStateOf<String?>(null)
+    private var updateBannerPreview by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -146,6 +147,7 @@ class MainActivity : ComponentActivity() {
                         requestedSharedText = requestedSharedText,
                         onRequestedTaskHandled = { requestedTaskId = null },
                         onRequestedSharedTextHandled = { requestedSharedText = null },
+                        updateBannerPreview = updateBannerPreview,
                         onExit = ::finish,
                     )
                 }
@@ -165,6 +167,14 @@ class MainActivity : ComponentActivity() {
         source.removeExtra(NotificationActions.EXTRA_TASK_ID)
         requestedSharedText = source.getStringExtra(QuickDownloadActivity.EXTRA_SHARED_TEXT)
         source.removeExtra(QuickDownloadActivity.EXTRA_SHARED_TEXT)
+        // Debug builds only: preview the update banner without a
+        // newer release, for screenshots and layout checks.
+        if (BuildConfig.DEBUG) {
+            updateBannerPreview = source
+                .getStringExtra("update_banner_preview")
+                ?.takeIf { it == "normal" || it == "very_old" }
+            source.removeExtra("update_banner_preview")
+        }
     }
 }
 
@@ -176,6 +186,7 @@ fun CassandraApp(
     onRequestedTaskHandled: () -> Unit,
     onRequestedSharedTextHandled: () -> Unit,
     onExit: () -> Unit,
+    updateBannerPreview: String? = null,
 ) {
     val settingsState by viewModel.settingsState.collectAsStateWithLifecycle()
     val secureScreen by viewModel.secureScreen.collectAsStateWithLifecycle()
@@ -450,6 +461,7 @@ fun CassandraApp(
                                     backStack.add(TaskDetailRoute(taskId))
                                 },
                                 onOpenSearch = { query -> openSearch(query) },
+                                updateBannerPreview = updateBannerPreview,
                             )
                         }
                         entry<SearchRoute>(

@@ -131,6 +131,8 @@ class AppContainer(
             cookieVault.clearUnleasedMaterializedFiles()
         },
         appUpdates = AppUpdateGatewayAdapter(appContext, backupManager),
+        updateBannerStore = com.wyzro.cassandra.core.update
+            .SharedPreferencesUpdateBannerStore(appContext),
         platform = AndroidPlatformActions(appContext),
         stability = stabilityFiles,
     )

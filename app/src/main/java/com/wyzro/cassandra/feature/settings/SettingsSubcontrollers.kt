@@ -6,14 +6,21 @@ import com.wyzro.cassandra.core.domain.BackupFileStore
 import com.wyzro.cassandra.core.domain.BackupManager
 import com.wyzro.cassandra.core.domain.DownloadGateway
 import com.wyzro.cassandra.core.domain.EngineGateway
+import com.wyzro.cassandra.core.domain.InMemoryUpdateBannerStore
 import com.wyzro.cassandra.core.domain.ObservedSourceRepository
 import com.wyzro.cassandra.core.domain.PlatformActions
 import com.wyzro.cassandra.core.domain.SettingsRepository
 import com.wyzro.cassandra.core.domain.TemplateRepository
+import com.wyzro.cassandra.core.domain.UpdateBannerRecord
+import com.wyzro.cassandra.core.domain.UpdateBannerStore
+import com.wyzro.cassandra.core.domain.UpdateLogic
+import com.wyzro.cassandra.core.domain.UpdateSeverity
+import com.wyzro.cassandra.core.model.AppUpdateChannel
 import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.model.EngineFreshnessStatus
 import com.wyzro.cassandra.core.model.UpdateErrorKind
 import com.wyzro.cassandra.core.model.UpdateException
+import com.wyzro.cassandra.core.model.UpdateInfo
 import com.wyzro.cassandra.core.util.Arguments
 import com.wyzro.cassandra.core.util.Redaction
 import com.wyzro.cassandra.core.util.Urls
@@ -323,19 +330,29 @@ class AppUpdateController(
     private val scope: CoroutineScope,
     private val settingsRepository: SettingsRepository,
     private val appUpdates: AppUpdateGateway,
+    private val bannerStore: UpdateBannerStore =
+        InMemoryUpdateBannerStore(),
+    private val clock: () -> Long = System::currentTimeMillis,
 ) {
     private val _appUpdateState = MutableStateFlow(AppUpdateState())
     val appUpdateState: StateFlow<AppUpdateState> = _appUpdateState.asStateFlow()
+
+    private val _updateBannerState = MutableStateFlow<UpdateBannerState?>(null)
+    val updateBannerState: StateFlow<UpdateBannerState?> =
+        _updateBannerState.asStateFlow()
+
+    /** Very-old prompts dismissed for this session only. */
+    private var sessionSnoozedVersion = ""
+    private val bannerRefreshInFlight =
+        java.util.concurrent.atomic.AtomicBoolean(false)
 
     fun checkForAppUpdate(currentVersion: String) {
         if (_appUpdateState.value.busy) return
         _appUpdateState.update { it.copy(phase = "checking", errorKind = "") }
         scope.launch {
+            val channel = settingsRepository.current().appUpdateChannel
             runCatching {
-                appUpdates.check(
-                    currentVersion,
-                    settingsRepository.current().appUpdateChannel,
-                )
+                appUpdates.check(currentVersion, channel)
             }
                 .onSuccess { info ->
                     _appUpdateState.value = if (info == null) {
@@ -343,6 +360,7 @@ class AppUpdateController(
                     } else {
                         AppUpdateState(phase = "available", info = info)
                     }
+                    recordCheck(channel, info, currentVersion)
                 }
                 .onFailure { error ->
                     _appUpdateState.value = AppUpdateState(
@@ -352,6 +370,152 @@ class AppUpdateController(
                     )
                 }
         }
+    }
+
+    /**
+     * Shows the Home banner from the last check and, at most once per
+     * [UpdateLogic.CHECK_INTERVAL_MILLIS],
+     * checks again in the background. Offline or failed checks stay
+     * silent and keep any cached banner. Safe to call on every Home
+     * entry; the throttle and in-flight guard do the limiting.
+     */
+    fun refreshUpdateBanner(currentVersion: String) {
+        if (!bannerRefreshInFlight.compareAndSet(false, true)) return
+        scope.launch {
+            try {
+                refreshBanner(currentVersion)
+            } finally {
+                bannerRefreshInFlight.set(false)
+            }
+        }
+    }
+
+    private suspend fun refreshBanner(currentVersion: String) {
+        val logic = UpdateLogic
+        val channel = settingsRepository.current().appUpdateChannel
+        val record = bannerStore.load()
+        val cached = record.info?.takeIf { info ->
+            record.channel == channel &&
+                logic.isNewer(info.version, currentVersion)
+        }
+        if (cached != null) {
+            adoptInfo(cached)
+            showBannerUnlessSnoozed(cached, currentVersion, record)
+        } else if (_appUpdateState.value.phase !in ACTIVE_PHASES) {
+            _updateBannerState.value = null
+        }
+        val due = record.channel != channel ||
+            logic.isCheckDue(record.lastCheckMillis, clock())
+        if (!due || _appUpdateState.value.busy) return
+        runCatching { appUpdates.check(currentVersion, channel) }
+            .onSuccess { info -> recordCheck(channel, info, currentVersion) }
+            .onFailure {
+                // Fail soft: keep the cached banner, retry in an hour
+                // instead of on every launch while offline.
+                val retryAt = clock() - logic.CHECK_INTERVAL_MILLIS +
+                    logic.CHECK_RETRY_MILLIS
+                bannerStore.save(record.copy(lastCheckMillis = retryAt))
+            }
+    }
+
+    /** Persists a check result and updates the banner to match. */
+    private fun recordCheck(
+        channel: AppUpdateChannel,
+        info: UpdateInfo?,
+        currentVersion: String,
+    ) {
+        val record = bannerStore.load().copy(
+            lastCheckMillis = clock(),
+            channel = channel,
+            info = info,
+        )
+        bannerStore.save(record)
+        if (info == null) {
+            if (_appUpdateState.value.phase !in ACTIVE_PHASES) {
+                _updateBannerState.value = null
+            }
+        } else {
+            adoptInfo(info)
+            showBannerUnlessSnoozed(info, currentVersion, record)
+        }
+    }
+
+    /**
+     * Makes [info] the shared update state so the banner and About
+     * download the same release, without clobbering a download that
+     * already finished.
+     */
+    private fun adoptInfo(info: UpdateInfo) {
+        val state = _appUpdateState.value
+        if (state.phase in ACTIVE_PHASES ||
+            state.downloadedApkPath.isNotBlank()
+        ) {
+            return
+        }
+        if (state.info?.version != info.version || state.phase != "available") {
+            _appUpdateState.value = AppUpdateState(
+                phase = "available",
+                info = info,
+            )
+        }
+    }
+
+    private fun showBannerUnlessSnoozed(
+        info: UpdateInfo,
+        currentVersion: String,
+        record: UpdateBannerRecord,
+    ) {
+        val logic = UpdateLogic
+        val snoozed = logic.isSnoozed(
+            record.snoozedVersion,
+            record.snoozedUntilMillis,
+            info.version,
+            clock(),
+        ) || logic.compareVersions(sessionSnoozedVersion, info.version) == 0
+        if (snoozed && _appUpdateState.value.phase !in ACTIVE_PHASES) {
+            _updateBannerState.value = null
+            return
+        }
+        _updateBannerState.value = UpdateBannerState(
+            version = info.version,
+            currentVersion = currentVersion,
+            severity = logic.severity(
+                currentVersion,
+                info.version,
+                info.installedPublishedAtMillis,
+                clock(),
+            ),
+        )
+    }
+
+    /**
+     * "Later": a normal update snoozes that version for
+     * [UpdateLogic.SNOOZE_MILLIS];
+     * a very old one only hides until the next launch.
+     */
+    fun dismissUpdateBanner() {
+        val banner = _updateBannerState.value ?: return
+        if (banner.severity ==
+            UpdateSeverity.VERY_OLD
+        ) {
+            sessionSnoozedVersion = banner.version
+        } else {
+            val record = bannerStore.load()
+            bannerStore.save(
+                record.copy(
+                    snoozedVersion = banner.version,
+                    snoozedUntilMillis = clock() +
+                        UpdateLogic
+                            .SNOOZE_MILLIS,
+                ),
+            )
+        }
+        _updateBannerState.value = null
+    }
+
+    private companion object {
+        /** Phases where a download owns the update UI. */
+        val ACTIVE_PHASES = setOf("downloading", "ready")
     }
 
 /**

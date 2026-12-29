@@ -20,9 +20,9 @@ import com.wyzro.cassandra.core.model.PlaylistEntry
 import com.wyzro.cassandra.core.model.QualityPreset
 import com.wyzro.cassandra.core.model.SecretProtector
 import com.wyzro.cassandra.core.settings.AppSettings
-import com.wyzro.cassandra.core.update.ReleaseAsset
-import com.wyzro.cassandra.core.update.ReleaseCandidate
-import com.wyzro.cassandra.core.update.UpdateLogic
+import com.wyzro.cassandra.core.domain.ReleaseAsset
+import com.wyzro.cassandra.core.domain.ReleaseCandidate
+import com.wyzro.cassandra.core.domain.UpdateLogic
 import com.wyzro.cassandra.fakes.testJson
 import com.wyzro.cassandra.feature.home.BulkSort
 import com.wyzro.cassandra.feature.home.PerItemOverride

@@ -744,7 +744,7 @@ class AppUpdateGatewayAdapter(
         try {
             val settingsBackup = manager.export()
             withContext(Dispatchers.IO) {
-                val sidecar = com.wyzro.cassandra.core.update.UpdateLogic
+                val sidecar = com.wyzro.cassandra.core.domain.UpdateLogic
                     .checksumSidecar(apk)
                 com.wyzro.cassandra.core.update.PreUpdateSnapshots.write(
                     directory = File(appContext.filesDir, "update-snapshots"),
@@ -758,7 +758,7 @@ class AppUpdateGatewayAdapter(
                         toVersion = info.version,
                         apkName = apk.name,
                         apkSha256 = if (sidecar.isFile) {
-                            com.wyzro.cassandra.core.update.UpdateLogic
+                            com.wyzro.cassandra.core.domain.UpdateLogic
                                 .parseChecksumSidecar(sidecar.readText())
                         } else {
                             null

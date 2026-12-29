@@ -489,11 +489,19 @@ class FakeAppUpdateGateway(
         apkUrl = "https://example.com/app.apk",
         apkName = "app.apk",
     ),
+    private val checkFailure: Exception? = null,
 ) : AppUpdateGateway {
+    var checkCalls = 0
+        private set
+
     override suspend fun check(
         currentVersion: String,
         channel: AppUpdateChannel,
-    ): UpdateInfo? = updateInfo
+    ): UpdateInfo? {
+        checkCalls++
+        checkFailure?.let { throw it }
+        return updateInfo
+    }
 
     override suspend fun download(
         info: UpdateInfo,
