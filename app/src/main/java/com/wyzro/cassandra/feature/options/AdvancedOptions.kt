@@ -568,15 +568,14 @@ internal fun AdvancedCategoryPage(
             groups.forEachIndexed { index, group ->
                 val fields = advancedGroupFields(category, group)
                 val modified = modifiedFieldCount(fields, defaultOptions, options)
+                val previewLabels = fields.take(3).map {
+                    stringResource(it.labelRes)
+                }
                 SettingRow(
                     icon = advancedCategoryIcon(category),
                     title = stringResource(group.titleRes),
                     subtitle = buildString {
-                        append(
-                            fields.take(3).joinToString(", ") {
-                                stringResource(it.labelRes)
-                            },
-                        )
+                        append(previewLabels.joinToString(", "))
                         if (fields.size > 3) {
                             append(" · +")
                             append(fields.size - 3)
