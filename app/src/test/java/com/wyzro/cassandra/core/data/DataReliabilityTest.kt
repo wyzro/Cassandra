@@ -764,7 +764,7 @@ class DataReliabilityTest {
             .writeBytes(byteArrayOf(7, 7, 7))
         val staging = File(
             blockedDir,
-            "cassandra_settings.corrupt.preferences_pb.tmp",
+            "cassandra_settings.corrupt-40.preferences_pb.tmp",
         )
         staging.mkdirs()
         File(staging, "occupant").writeText("x")

@@ -55,10 +55,9 @@ class SettingsCorruptionRecoveryTest {
         recovery as SettingsRecoveryState.Corrupt
         assertEquals(SettingsRecoveryState.Corrupt.Kind.FILE, recovery.kind)
         assertEquals(corruptBytes.size, recovery.payloadBytes)
-        val preserved = File(
-            datastoreDir,
-            "cassandra_settings.corrupt.preferences_pb",
-        )
+        val preserved = datastoreDir.listFiles()!!.single {
+            it.name.contains(".corrupt-")
+        }
         assertTrue(preserved.isFile)
         assertTrue(preserved.readBytes().contentEquals(corruptBytes))
 

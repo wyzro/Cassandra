@@ -64,7 +64,7 @@ private data class CorruptFileSeen(
 /**
  * Preserved copies of an unreadable settings file, oldest first.
  * Order comes from the incident timestamp encoded in the file name
- * (the first preserved copy has none and is the oldest), not from
+ * not from
  * modification times, which copies and restores can rewrite.
  */
 private fun listQuarantineFiles(datastoreDir: File): List<File> {
@@ -579,7 +579,7 @@ class SettingsStore(
         /**
          * Copies an unreadable settings file aside before it is
          * replaced, returning the preserved copy. An earlier preserved
-         * copy is never overwritten; a later incident gets a
+         * copy is never overwritten; each incident gets a
          * timestamped name, identical bytes are not copied twice, and
          * at most [MAX_QUARANTINE_FILES] copies are kept so repeated
          * failures cannot fill the directory. The incident is
@@ -606,24 +606,20 @@ class SettingsStore(
                 pruneQuarantineFiles(datastoreDir, keep = duplicate)
                 return duplicate
             }
+            // Always timestamped: reusing a fixed name after pruning
+            // would make the newest copy look like the oldest.
             var target = File(
                 datastoreDir,
-                "$SETTINGS_DATASTORE_NAME.corrupt.preferences_pb",
+                "$SETTINGS_DATASTORE_NAME.corrupt-$nowMillis.preferences_pb",
             )
-            if (target.exists()) {
+            var suffix = 1
+            while (target.exists()) {
                 target = File(
                     datastoreDir,
-                    "$SETTINGS_DATASTORE_NAME.corrupt-$nowMillis.preferences_pb",
+                    "$SETTINGS_DATASTORE_NAME.corrupt-$nowMillis-$suffix" +
+                        ".preferences_pb",
                 )
-                var suffix = 1
-                while (target.exists()) {
-                    target = File(
-                        datastoreDir,
-                        "$SETTINGS_DATASTORE_NAME.corrupt-$nowMillis-$suffix" +
-                            ".preferences_pb",
-                    )
-                    suffix++
-                }
+                suffix++
             }
             val staging = File(target.path + ".tmp")
             val preserved = runCatching {
