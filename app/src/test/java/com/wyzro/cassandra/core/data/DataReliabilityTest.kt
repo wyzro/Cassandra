@@ -725,6 +725,127 @@ class DataReliabilityTest {
         assertFalse(second.exists())
     }
 
+    // quarantine copies are deduplicated, capped, and collision-safe;
+    // a failed copy still surfaces the incident.
+    @Test
+    fun quarantineCopiesAreBoundedAndCopyFailureStillSurfaces() = runTest {
+        val dir = tempFolder.newFolder("bounded")
+        val source = File(dir, "cassandra_settings.preferences_pb")
+
+        // Identical bytes are not copied twice.
+        source.writeBytes(byteArrayOf(1))
+        val first = SettingsStore.quarantineCorruptFile(dir, nowMillis = 10)!!
+        first.setLastModified(1_000)
+        assertEquals(
+            first,
+            SettingsStore.quarantineCorruptFile(dir, nowMillis = 20),
+        )
+
+        // Repeated distinct incidents keep only the newest copies,
+        // even when timestamps collide.
+        val kept = mutableListOf(first)
+        for (index in 2..5) {
+            source.writeBytes(byteArrayOf(index.toByte()))
+            val copy = SettingsStore.quarantineCorruptFile(dir, nowMillis = 30)!!
+            copy.setLastModified(index * 1_000L)
+            kept += copy
+        }
+        val remaining = dir.listFiles()!!.filter {
+            it.name.contains(".corrupt")
+        }
+        assertEquals(SettingsStore.MAX_QUARANTINE_FILES, remaining.size)
+        assertFalse(first.exists())
+        assertTrue(kept.last().exists())
+
+        // A copy that cannot be written still surfaces as a
+        // file-level recovery state instead of a silent reset.
+        val blockedDir = tempFolder.newFolder("blocked")
+        File(blockedDir, "cassandra_settings.preferences_pb")
+            .writeBytes(byteArrayOf(7, 7, 7))
+        val staging = File(
+            blockedDir,
+            "cassandra_settings.corrupt.preferences_pb.tmp",
+        )
+        staging.mkdirs()
+        File(staging, "occupant").writeText("x")
+        assertNull(SettingsStore.quarantineCorruptFile(blockedDir, nowMillis = 40))
+        val blockedStore = SettingsStore(
+            PreferenceDataStoreFactory.create(
+                produceFile = { File(blockedDir, "settings.preferences_pb") },
+            ),
+            json,
+            blockedDir,
+        )
+        blockedStore.current()
+        val blockedRecovery = blockedStore.recoveryState.value
+        assertTrue(blockedRecovery is SettingsRecoveryState.Corrupt)
+        blockedRecovery as SettingsRecoveryState.Corrupt
+        assertEquals(
+            SettingsRecoveryState.Corrupt.Kind.FILE,
+            blockedRecovery.kind,
+        )
+        assertEquals(3, blockedRecovery.payloadBytes)
+        assertFalse(blockedStore.restoreCorruptPayload())
+        blockedStore.discardCorruptPayload()
+        assertEquals(SettingsRecoveryState.None, blockedStore.recoveryState.value)
+    }
+
+    // mixed payload and file copies: restore first, file copy next.
+    @Test
+    fun mixedRecoveryOffersPayloadRestoreBeforeFileCopy() = runTest {
+        val dir = tempFolder.newFolder("mixed")
+        File(dir, "cassandra_settings.preferences_pb")
+            .writeBytes(byteArrayOf(9, 9))
+        val quarantined = SettingsStore.quarantineCorruptFile(dir, nowMillis = 10)!!
+        val dataStore = PreferenceDataStoreFactory.create(
+            produceFile = { File(dir, "settings.preferences_pb") },
+        )
+        val store = SettingsStore(dataStore, json, dir)
+        val key = stringPreferencesKey("app_settings_json")
+        dataStore.edit {
+            it[key] = """{"maxConcurrentDownloads":5,"themeMode":"BOGUS"}"""
+        }
+        assertEquals(5, store.current().maxConcurrentDownloads)
+        var recovery = store.recoveryState.value
+        assertTrue(recovery is SettingsRecoveryState.Corrupt)
+        assertEquals(
+            SettingsRecoveryState.Corrupt.Kind.PAYLOAD,
+            (recovery as SettingsRecoveryState.Corrupt).kind,
+        )
+
+        // Restoring the payload does not hide the preserved file:
+        // it surfaces next, and discard clears both.
+        assertTrue(store.restoreCorruptPayload())
+        recovery = store.recoveryState.value
+        assertTrue(recovery is SettingsRecoveryState.Corrupt)
+        assertEquals(
+            SettingsRecoveryState.Corrupt.Kind.FILE,
+            (recovery as SettingsRecoveryState.Corrupt).kind,
+        )
+        assertFalse(store.restoreCorruptPayload())
+        assertTrue(quarantined.exists())
+        store.discardCorruptPayload()
+        assertEquals(SettingsRecoveryState.None, store.recoveryState.value)
+        assertFalse(quarantined.exists())
+    }
+
+    // compare-and-restore never overwrites a newer value.
+    @Test
+    fun restoreIfCurrentOnlyAppliesToTheExpectedValue() = runTest {
+        val dataStore = PreferenceDataStoreFactory.create(
+            produceFile = { File(tempFolder.root, "restore.preferences_pb") },
+        )
+        val store = SettingsStore(dataStore, json)
+        val imported = AppSettings(maxConcurrentDownloads = 3)
+        val previous = AppSettings(maxConcurrentDownloads = 2)
+        store.replace(imported)
+        assertTrue(store.restoreIfCurrent(imported, previous))
+        assertEquals(2, store.current().maxConcurrentDownloads)
+        // A value that changed since is left untouched.
+        assertFalse(store.restoreIfCurrent(imported, previous))
+        assertEquals(2, store.current().maxConcurrentDownloads)
+    }
+
     // taxonomy, deterministic local errors, redaction.
     @Test
     fun errorTaxonomyAndDeterministicRetryPolicy() {

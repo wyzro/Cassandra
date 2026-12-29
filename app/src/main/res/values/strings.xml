@@ -727,6 +727,8 @@
     <string name="queue_blocked_destination">Download folder unavailable</string>
     <string name="settings_recovery_title">Settings could not be read</string>
     <string name="settings_recovery_body">Your previous settings were kept. Restore them, or discard the copy and keep the current settings.</string>
+    <string name="settings_recovery_file_body">The previous settings file could not be read, so the app started with default settings. The unreadable file cannot be restored automatically.</string>
+    <string name="settings_recovery_dismiss">Dismiss</string>
     <string name="settings_recovery_restore">Restore preserved settings</string>
     <string name="settings_recovery_discard">Discard preserved copy</string>
     <string name="settings_recovery_restored">Preserved settings restored</string>

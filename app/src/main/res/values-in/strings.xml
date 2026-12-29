@@ -706,6 +706,8 @@
     <string name="queue_blocked_destination">Folder unduhan tidak tersedia</string>
     <string name="settings_recovery_title">Pengaturan tidak dapat dibaca</string>
     <string name="settings_recovery_body">Pengaturan sebelumnya masih tersimpan. Pulihkan, atau buang salinannya dan pakai pengaturan saat ini.</string>
+    <string name="settings_recovery_file_body">Berkas pengaturan sebelumnya tidak bisa dibaca, jadi aplikasi mulai dengan pengaturan bawaan. Berkas yang rusak itu tidak bisa dipulihkan otomatis.</string>
+    <string name="settings_recovery_dismiss">Abaikan</string>
     <string name="settings_recovery_restore">Pulihkan pengaturan tersimpan</string>
     <string name="settings_recovery_discard">Buang salinan tersimpan</string>
     <string name="settings_recovery_restored">Pengaturan tersimpan dipulihkan</string>

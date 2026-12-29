@@ -57,6 +57,7 @@ import com.wyzro.cassandra.R
 import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.model.PotPingResult
 import com.wyzro.cassandra.core.settings.AppSettings
+import com.wyzro.cassandra.core.settings.SettingsRecoveryState
 import com.wyzro.cassandra.core.util.Arguments
 import com.wyzro.cassandra.feature.SettingsRoute
 import com.wyzro.cassandra.feature.SettingsState
@@ -567,9 +568,10 @@ fun SettingsScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (settingsRecovery is
-                com.wyzro.cassandra.core.settings.SettingsRecoveryState.Corrupt
-            ) item {
+            val recovery = settingsRecovery as? SettingsRecoveryState.Corrupt
+            if (recovery != null) item {
+                val fileCopy =
+                    recovery.kind == SettingsRecoveryState.Corrupt.Kind.FILE
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Column(
                         modifier = Modifier
@@ -582,7 +584,13 @@ fun SettingsScreen(
                             style = MaterialTheme.typography.titleSmall,
                         )
                         Text(
-                            stringResource(R.string.settings_recovery_body),
+                            stringResource(
+                                if (fileCopy) {
+                                    R.string.settings_recovery_file_body
+                                } else {
+                                    R.string.settings_recovery_body
+                                },
+                            ),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -590,11 +598,25 @@ fun SettingsScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Button(onClick = viewModel::restoreCorruptSettings) {
-                                Text(stringResource(R.string.settings_recovery_restore))
+                            if (!fileCopy) {
+                                Button(onClick = viewModel::restoreCorruptSettings) {
+                                    Text(
+                                        stringResource(
+                                            R.string.settings_recovery_restore,
+                                        ),
+                                    )
+                                }
                             }
                             TextButton(onClick = viewModel::discardCorruptSettings) {
-                                Text(stringResource(R.string.settings_recovery_discard))
+                                Text(
+                                    stringResource(
+                                        if (fileCopy) {
+                                            R.string.settings_recovery_dismiss
+                                        } else {
+                                            R.string.settings_recovery_discard
+                                        },
+                                    ),
+                                )
                             }
                         }
                     }
