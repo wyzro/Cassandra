@@ -773,7 +773,7 @@ private fun ColumnScope.DownloadsTaskGrid(
     } else {
         // One stable callback for every card: a fresh lambda per item
         // would defeat skipping for cards whose task did not change.
-        val onSelectionChange = remember(selectedIds) {
+        val onSelectionChange: (String, Boolean) -> Unit = remember(selectedIds) {
             { taskId: String, selected: Boolean ->
                 if (selected) {
                     if (!selectedIds.contains(taskId)) selectedIds.add(taskId)
