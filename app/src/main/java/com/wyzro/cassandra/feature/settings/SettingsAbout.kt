@@ -1,7 +1,6 @@
 package com.wyzro.cassandra.feature.settings
 
 import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -35,6 +34,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import com.wyzro.cassandra.R
 import com.wyzro.cassandra.core.model.AppUpdateChannel
 import com.wyzro.cassandra.core.model.UpdateErrorKind
@@ -101,7 +101,7 @@ internal fun AboutSection(
     fun openUrl(url: String) {
         runCatching {
             context.startActivity(
-                Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                Intent(Intent.ACTION_VIEW, url.toUri())
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             )
         }
@@ -243,7 +243,7 @@ Column(
         if (updatePhase == "error" && updateInfo == null) {
             SettingNote(updateErrorMessage(updateErrorKind), color = MaterialTheme.colorScheme.error)
             SettingActions {
-                action { modifier ->
+                Action { modifier ->
                     FilledTonalButton(
                         onClick = { checkForUpdate() },
                         modifier = modifier,
@@ -298,7 +298,7 @@ Column(
             }
             SettingActions {
                 if (!canInstallNow) {
-                    action { modifier ->
+                    Action { modifier ->
                         FilledTonalButton(
                             onClick = { openInstallPermissionSettings() },
                             modifier = modifier,
@@ -307,7 +307,7 @@ Column(
                         }
                     }
                 }
-                action { modifier ->
+                Action { modifier ->
                     Button(
                         onClick = { downloadUpdate(info) },
                         enabled = !updateBusy,

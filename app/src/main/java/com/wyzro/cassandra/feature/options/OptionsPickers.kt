@@ -41,6 +41,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -182,8 +183,9 @@ internal fun SubtitleLanguagePicker(
             modifier = Modifier.fillMaxWidth(),
         ) {
             Text(
-                stringResource(
-                    R.string.choose_subtitle_languages,
+                pluralStringResource(
+                    R.plurals.choose_subtitle_languages,
+                    selectedLanguages.size,
                     selectedLanguages.size,
                 ),
             )

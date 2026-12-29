@@ -12,7 +12,9 @@
     <string name="home_paste">Tempel dari clipboard</string>
     <string name="home_clear_link">Hapus tautan</string>
     <string name="home_prepare_engine">Siapkan engine</string>
-    <string name="bulk_links_detected">%1$d tautan terdeteksi.</string>
+    <plurals name="bulk_links_detected">
+        <item quantity="other">%1$d tautan terdeteksi.</item>
+    </plurals>
     <string name="bulk_import_file">Impor file tautan</string>
     <string name="bulk_flow_title">Unduh sebagai</string>
     <string name="bulk_flow_auto_video">Video terbaik (otomatis)</string>
@@ -26,7 +28,6 @@
     <string name="search_no_results_title">Tidak ditemukan</string>
     <string name="analyzing_link">Menganalisis tautan</string>
     <string name="analyzing_detail">Mengambil format, ukuran, dan subtitle. Ini bisa butuh beberapa detik.</string>
-    <string name="searching_detail">Meminta hasil ke penyedia. Penyedia lambat bisa butuh waktu.</string>
     <string name="log_filter_search">Cari log</string>
     <string name="log_follow">Ikuti</string>
     <string name="log_wrap">Bungkus baris</string>
@@ -45,7 +46,9 @@
     <string name="preview_playlist">Pratinjau playlist</string>
     <string name="preview_close">Tutup pratinjau</string>
     <string name="preview_items">Item</string>
-    <string name="preview_selected_of">%1$d dari %2$d dipilih</string>
+    <plurals name="preview_selected_of">
+        <item quantity="other">%1$d dari %2$d dipilih</item>
+    </plurals>
     <string name="preview_search_playlist">Cari di playlist</string>
     <string name="select_all">Pilih semua</string>
     <string name="select_none">Hapus pilihan</string>
@@ -65,7 +68,6 @@
     <string name="download_custom">Jalankan unduhan kustom</string>
     <string name="schedule_download">Jadwalkan unduhan</string>
     <plurals name="download_items">
-        <item quantity="one">Unduh 1 item</item>
         <item quantity="other">Unduh %1$d item</item>
     </plurals>
     <string name="next">Berikutnya</string>
@@ -86,7 +88,9 @@
     <string name="subtitle_auto">%1$s otomatis</string>
     <string name="exact_format_optional">Format tertentu (opsional)</string>
     <string name="use_quality_preset">Gunakan preset kualitas</string>
-    <string name="choose_subtitle_languages">Pilih bahasa (%1$d dipilih)</string>
+    <plurals name="choose_subtitle_languages">
+        <item quantity="other">Pilih bahasa (%1$d dipilih)</item>
+    </plurals>
     <string name="search_languages">Cari bahasa</string>
     <string name="no_languages_found">Bahasa tidak ditemukan.</string>
     <string name="remove_language">Hapus %1$s</string>
@@ -113,10 +117,8 @@
     <string name="storage_limits">Batas</string>
     <string name="storage_usage">Pemakaian</string>
     <string name="storage_kept">Disimpan</string>
-    <string name="storage_downloaded">Terunduh</string>
     <string name="storage_queue_estimate">Antrean</string>
     <string name="storage_budget_value">%1$s dari %2$s</string>
-    <string name="storage_budget_left">Sisa %1$s</string>
     <string name="storage_budget_over">%1$s melebihi batas</string>
     <string name="backup_includes_settings">Pengaturan</string>
     <string name="backup_includes_templates">Template</string>
@@ -128,26 +130,21 @@
     <string name="storage_total">Total</string>
     <string name="storage_empty">Belum ada unduhan</string>
     <plurals name="storage_unknown_sizes">
-        <item quantity="one">1 unduhan antre belum diketahui ukurannya dan tidak dihitung dalam perkiraan.</item>
         <item quantity="other">%1$d unduhan antre belum diketahui ukurannya dan tidak dihitung dalam perkiraan.</item>
     </plurals>
     <plurals name="storage_missing_files">
-        <item quantity="one">1 file unduhan hilang dari penyimpanan.</item>
         <item quantity="other">%1$d file unduhan hilang dari penyimpanan.</item>
     </plurals>
     <string name="storage_remove_missing_history">Hapus file tersisa</string>
     <string name="duplicates_history_only">Simpan file, riwayat saja</string>
     <string name="retention_confirm_title">Hapus unduhan lama?</string>
     <plurals name="retention_confirm_body">
-        <item quantity="one">1 unduhan lama dan file-nya (%2$s) akan dihapus.</item>
         <item quantity="other">%1$d unduhan lama dan file-nya (%2$s) akan dihapus.</item>
     </plurals>
     <string name="duplicates_title">Duplikat</string>
     <plurals name="duplicates_body">
-        <item quantity="one">1 grup, %2$s bisa dibebaskan; salinan terbesar disimpan.</item>
         <item quantity="other">%1$d grup, %2$s bisa dibebaskan; salinan terbesar disimpan.</item>
     </plurals>
-    <string name="duplicates_keep_best">Simpan terbaik</string>
     <string name="duplicates_delete_others">Hapus file lain</string>
     <string name="duplicates_confirm_title">Hapus file duplikat?</string>
     <string name="duplicates_confirm_body">Salinan terbesar di tiap grup tetap ada; sisanya dihapus.</string>
@@ -170,7 +167,6 @@
     <string name="ui_ask_before_quick_download">Tanya sebelum unduhan cepat</string>
     <string name="ui_attempts">Percobaan</string>
     <string name="ui_automatic_retry">Coba lagi otomatis</string>
-    <string name="ui_available_storage">Penyimpanan tersedia</string>
     <string name="ui_back">Kembali</string>
     <string name="ui_back_to_settings_categories">Kembali ke kategori pengaturan</string>
     <string name="ui_backup_exported_without_cookie_profiles">Cadangan diekspor tanpa profil Cookies.</string>
@@ -197,7 +193,6 @@
     <string name="ui_clear_login_browser_data">Hapus data browser login</string>
     <string name="ui_clear_session">Hapus sesi</string>
     <string name="ui_close">Tutup</string>
-    <string name="ui_close_editor">Tutup editor</string>
     <string name="ui_command_templates">Template perintah</string>
     <string name="ui_compact_download_cards">Baris unduhan ringkas</string>
     <string name="ui_concurrent_fragments">Fragmen bersamaan</string>
@@ -216,14 +211,12 @@
     <string name="ui_dangerous_execution_and_filesystem_options_are_b">Hanya opsi yt-dlp yang didukung yang boleh dipakai.</string>
     <string name="ui_default_download_options">Opsi unduhan bawaan</string>
     <string name="ui_default_for_site">Bawaan untuk situs ini</string>
-    <string name="ui_default_options_saved">Opsi bawaan disimpan.</string>
     <string name="ui_delete">Hapus</string>
     <string name="ui_delete_all">Hapus semua</string>
     <string name="ui_delete_all_cookie_profiles">Hapus semua profil Cookies</string>
     <string name="ui_delete_all_cookie_profiles_2">Hapus semua profil Cookies?</string>
     <string name="ui_delete_file">Hapus file</string>
     <string name="ui_delete_template">Hapus template</string>
-    <string name="ui_destination">Tujuan</string>
     <string name="ui_do_not_overwrite_files">Jangan timpa file</string>
     <string name="ui_download_archive_cleared">Arsip unduhan dihapus.</string>
     <string name="ui_download_automatic_captions">Unduh caption otomatis</string>
@@ -250,9 +243,7 @@
     <string name="ui_exit_selection_mode">Keluar dari mode pilihan</string>
     <string name="ui_export">Ekspor</string>
     <string name="ui_export_backup">Ekspor cadangan</string>
-    <string name="ui_export_log">Ekspor log</string>
     <string name="ui_export_session_cookies">Ekspor Cookies sesi?</string>
-    <string name="ui_extractor">Extractor</string>
     <string name="ui_extractor_and_request">Extractor dan permintaan</string>
     <string name="ui_extractor_arguments">Argumen extractor</string>
     <string name="ui_faster_for_some_http_downloads_with_native_fallb">Lebih cepat untuk sebagian unduhan HTTP.</string>
@@ -296,7 +287,6 @@
     <string name="ui_max_sleep">Jeda maksimum</string>
     <string name="ui_maximum_automatic_retries">Maks. percobaan ulang otomatis</string>
     <string name="ui_merge_container">Kontainer penggabungan</string>
-    <string name="ui_mode_and_quality">Mode dan kualitas</string>
     <string name="ui_more_bulk_actions">Tindakan massal lainnya</string>
     <string name="ui_move_down">Pindah ke bawah</string>
     <string name="ui_move_up">Pindah ke atas</string>
@@ -344,7 +334,9 @@
     <string name="ui_reset">Atur ulang</string>
     <string name="config_default_value">Bawaan: %1$s</string>
     <string name="config_modified">Diubah</string>
-    <string name="config_modified_count">%1$d diubah</string>
+    <plurals name="config_modified_count">
+        <item quantity="other">%1$d diubah</item>
+    </plurals>
     <string name="config_reset_field">Atur ulang</string>
     <string name="config_reset_group">Atur ulang grup</string>
     <string name="config_discard_title">Buang perubahan?</string>
@@ -388,7 +380,6 @@
     <string name="ui_scheduled_for">Dijadwalkan pada</string>
     <string name="ui_secure_screen">Layar aman</string>
     <string name="ui_select_at_least_one_item_to_download">Pilih minimal satu item untuk diunduh.</string>
-    <string name="ui_settings_templates_and_observed_sources_cookies">Pengaturan, template, sumber terpantau.</string>
     <string name="ui_share">Bagikan</string>
     <string name="ui_show_format_choices_when_another_app_shares_a_li">Tampilkan pilihan format untuk tautan dari aplikasi lain.</string>
     <string name="ui_show_thumbnails">Tampilkan thumbnail</string>
@@ -469,13 +460,11 @@
     <string name="update_error_package">Pembaruan tidak cocok dengan aplikasi terpasang.</string>
     <string name="update_error_busy">Pembaruan sedang diunduh.</string>
     <plurals name="confirm_remove_downloads">
-        <item quantity="one">Hapus 1 unduhan?</item>
         <item quantity="other">Hapus %1$d unduhan?</item>
     </plurals>
     <string name="confirm_delete_profile">Hapus %1$s?</string>
     <string name="confirm_delete_profile_text">Sesi untuk %1$s akan dihapus.</string>
     <plurals name="cookie_save_summary">
-        <item quantity="one">1 Cookies akan disimpan untuk %2$s.</item>
         <item quantity="other">%1$d Cookies akan disimpan untuk %2$s.</item>
     </plurals>
     <string name="cookie_domains">Domain: %1$s</string>
@@ -483,7 +472,9 @@
     <string name="cookie_expiry_unknown">Kedaluwarsa tidak diketahui / berbasis sesi.</string>
     <string name="downloads_tab_queue">Antrean</string>
     <string name="downloads_tab_history">Riwayat</string>
-    <string name="downloads_selected_count">%1$d dipilih</string>
+    <plurals name="downloads_selected_count">
+        <item quantity="other">%1$d dipilih</item>
+    </plurals>
     <string name="downloads_clear_selection">Hapus pilihan</string>
     <string name="downloads_pause_all">Jeda semua</string>
     <string name="downloads_resume_all">Lanjutkan semua</string>
@@ -498,10 +489,7 @@
     <string name="downloads_status_completed">Selesai</string>
     <string name="downloads_status_failed">Gagal</string>
     <string name="downloads_status_canceled">Dibatalkan</string>
-    <string name="detail_details">Detail</string>
     <string name="detail_log">Log</string>
-    <string name="detail_expanded">Diperluas</string>
-    <string name="detail_collapsed">Diciutkan</string>
     <string name="detail_untitled">Media tanpa judul</string>
     <string name="detail_not_found_body">Mungkin sudah dihapus dari riwayat.</string>
     <string name="detail_share_download">Bagikan unduhan</string>
@@ -525,15 +513,15 @@
     <string name="settings_no_results">Tidak ada pengaturan cocok untuk \"%1$s\".</string>
     <string name="settings_advanced">Lanjutan</string>
     <string name="settings_accessibility">Aksesibilitas</string>
-    <string name="settings_hide">Sembunyikan</string>
-    <string name="settings_concurrent_downloads">Unduhan bersamaan: %1$d</string>
     <string name="cookies_add_account">Tambah akun</string>
     <string name="cookies_search_sites">Cari situs</string>
     <string name="cookies_search_clear">Hapus pencarian</string>
     <string name="cookies_no_sites">Tidak ada situs cocok untuk \"%1$s\".</string>
     <string name="cookies_other_site">Situs lain</string>
     <string name="cookies_more_actions">Tindakan lainnya</string>
-    <string name="cookies_import_count">%1$d Cookies ditemukan.</string>
+    <plurals name="cookies_import_count">
+        <item quantity="other">%1$d Cookies ditemukan.</item>
+    </plurals>
     <string name="cookies_login_hint">Masuk, buka halaman utama situs bila perlu, lalu simpan sesi.</string>
     <string name="cookie_login_discard_title">Buang sesi login ini?</string>
     <string name="cookie_login_discard_body">Profil ini belum disimpan. Keluar sekarang akan membuang sesi yang sudah login di browser login.</string>
@@ -557,9 +545,10 @@
     <string name="settings_retention_title">Retensi</string>
     <string name="settings_retention_hint">Unduhan selesai yang lebih lama dibersihkan.</string>
     <string name="settings_option_gb">%1$d GB</string>
-    <string name="settings_option_days">%1$d hari</string>
+    <plurals name="settings_option_days">
+        <item quantity="other">%1$d hari</item>
+    </plurals>
     <plurals name="settings_option_items">
-        <item quantity="one">1 item</item>
         <item quantity="other">%1$d item</item>
     </plurals>
     <string name="home_download_all">Unduh semua %1$d</string>
@@ -572,10 +561,7 @@
     <string name="home_no_link_shared">Tidak ada tautan yang dibagikan.</string>
     <string name="format_all">Semua format</string>
     <string name="preview_change">Ubah</string>
-    <string name="preview_hide">Sembunyikan</string>
     <string name="preview_advanced">Opsi lanjutan</string>
-    <string name="preview_hide_advanced">Sembunyikan opsi lanjutan</string>
-    <string name="preview_subtitles_summary">Subtitle: %1$s</string>
     <string name="preview_when">Waktu</string>
     <string name="ui_video_folder">Folder video</string>
     <string name="ui_audio_folder">Folder audio</string>
@@ -637,7 +623,6 @@
     <string name="adv_off">Mati</string>
     <string name="msg_added_to_queue">Ditambahkan ke antrean unduhan.</string>
     <plurals name="msg_added_items_to_queue">
-        <item quantity="one">1 item ditambahkan ke antrean.</item>
         <item quantity="other">%1$d item ditambahkan ke antrean.</item>
     </plurals>
     <string name="msg_options_not_supported">Opsi ini tidak didukung.</string>
@@ -660,10 +645,11 @@
     <string name="msg_backup_secrets_moved">Opsi sensitif cadangan dipindahkan ke penyimpanan terenkripsi.</string>
     <string name="msg_backup_defaults_cleared">Argumen kustom tak didukung pada bawaan telah dihapus.</string>
     <plurals name="msg_backup_skipped_items">
-        <item quantity="one">Melewati 1 item dengan argumen tak didukung: %2$s.</item>
         <item quantity="other">Melewati %1$d item dengan argumen tak didukung: %2$s.</item>
     </plurals>
-    <string name="msg_backup_skipped_more">%1$s, dan %2$d lainnya</string>
+    <plurals name="msg_backup_skipped_more">
+        <item quantity="other">%1$s, dan %2$d lainnya</item>
+    </plurals>
     <string name="msg_could_not_restore_backup">Gagal memulihkan cadangan.</string>
     <string name="notif_channel_active">Unduhan aktif</string>
     <string name="notif_channel_active_desc">Progres unduhan aktif</string>
@@ -676,15 +662,12 @@
     <string name="notif_preparing">Menyiapkan unduhan</string>
     <string name="notif_downloading_media">Mengunduh media</string>
     <plurals name="notif_downloading_items">
-        <item quantity="one">Mengunduh 1 item</item>
         <item quantity="other">Mengunduh %1$d item</item>
     </plurals>
     <plurals name="notif_queued_count">
-        <item quantity="one">1 dalam antrean</item>
         <item quantity="other">%1$d dalam antrean</item>
     </plurals>
     <plurals name="notif_paused_count">
-        <item quantity="one">1 dijeda</item>
         <item quantity="other">%1$d dijeda</item>
     </plurals>
     <string name="notif_media_saved">Media tersimpan</string>
@@ -757,31 +740,28 @@
     <string name="downloads_remove_duplicates">Hapus duplikat</string>
     <string name="downloads_queue_summary">%1$d dalam antrean</string>
     <plurals name="downloads_storage_summary">
-        <item quantity="one">1 di riwayat · %2$s tersimpan</item>
         <item quantity="other">%1$d di riwayat · %2$s tersimpan</item>
     </plurals>
     <string name="downloads_confirm_delete_completed_title">Hapus item selesai?</string>
     <plurals name="downloads_confirm_delete_completed_body">
-        <item quantity="one">1 item selesai akan dihapus dari Riwayat. File tetap di perangkat ini.</item>
         <item quantity="other">%1$d item selesai akan dihapus dari Riwayat. File tetap di perangkat ini.</item>
     </plurals>
     <string name="downloads_confirm_clear_failed_title">Bersihkan item gagal?</string>
     <plurals name="downloads_confirm_clear_failed_body">
-        <item quantity="one">1 item gagal atau dibatalkan akan dihapus dari Riwayat.</item>
         <item quantity="other">%1$d item gagal atau dibatalkan akan dihapus dari Riwayat.</item>
     </plurals>
     <plurals name="downloads_confirm_duplicates_body">
-        <item quantity="one">1 file duplikat akan dihapus; salinan terbesar tiap item tetap ada.</item>
         <item quantity="other">%1$d file duplikat akan dihapus; salinan terbesar tiap item tetap ada.</item>
     </plurals>
     <string name="downloads_filtered_empty_title">Tidak ada yang cocok</string>
     <string name="downloads_filtered_empty_body">Ubah pencarian atau filter untuk melihat lainnya.</string>
     <string name="downloads_clear_filters">Hapus filter</string>
     <string name="downloads_add_link">Tambah tautan</string>
-    <string name="cookies_saved_count">%1$d tersimpan</string>
+    <plurals name="cookies_saved_count">
+        <item quantity="other">%1$d tersimpan</item>
+    </plurals>
     <string name="search_results_for">Hasil untuk “%1$s”</string>
-    <string name="state_on">Nyala</string>
-    <string name="appearance_accent_dynamic_hint">Dipakai saat tema wallpaper mati</string>
+    <string name="ui_state_on">Nyala</string>
     <string name="appearance_accent">Palet</string>
     <string name="theme_system">Sistem</string>
     <string name="theme_light">Terang</string>
@@ -822,12 +802,20 @@
     <string name="ui_show_po_token">Tampilkan PO token</string>
     <string name="ui_hide_po_token">Sembunyikan PO token</string>
     <string name="import_preview_title">Impor tautan</string>
-    <string name="import_preview_links">%1$d tautan siap diimpor.</string>
-    <string name="import_preview_duplicates">%1$d duplikat dilewati.</string>
-    <string name="import_preview_skipped">%1$d tautan tidak didukung atau tidak aman dilewati.</string>
+    <plurals name="import_preview_links">
+        <item quantity="other">%1$d tautan siap diimpor.</item>
+    </plurals>
+    <plurals name="import_preview_duplicates">
+        <item quantity="other">%1$d duplikat dilewati.</item>
+    </plurals>
+    <plurals name="import_preview_skipped">
+        <item quantity="other">%1$d tautan tidak didukung atau tidak aman dilewati.</item>
+    </plurals>
     <string name="import_preview_truncated">File berisi lebih banyak tautan daripada yang diimpor Cassandra sekaligus; sisanya tidak dimasukkan.</string>
     <string name="import_preview_host">%1$s × %2$d</string>
-    <string name="import_preview_more_hosts">dan %1$d host lainnya</string>
+    <plurals name="import_preview_more_hosts">
+        <item quantity="other">dan %1$d host lainnya</item>
+    </plurals>
     <string name="import_replace">Ganti</string>
     <string name="import_append">Tambahkan</string>
     <string name="import_error_empty">File itu kosong.</string>
@@ -877,7 +865,6 @@
     <string name="edit_segments_title">Segmen SponsorBlock</string>
     <string name="edit_segment_range">%1$s %2$s sampai %3$s</string>
     <string name="per_item_inherit">Pakai pengaturan bersama</string>
-    <string name="per_item_save">Simpan</string>
     <string name="per_item_clear">Hapus</string>
     <string name="per_item_edit">Ubah opsi item</string>
     <string name="bulk_sort">Urutkan tautan</string>
@@ -905,11 +892,12 @@
     <string name="app_update_stable">Stabil</string>
     <string name="app_update_beta">Beta</string>
     <string name="adv_active_count">Aktif · %1$d</string>
-    <string name="adv_category_all">Semua</string>
     <string name="customize_title">Sesuaikan</string>
     <string name="customize_subtitle">Judul, folder, potong, gambar mini</string>
     <string name="customize_section">Sesuaikan unduhan ini</string>
-    <string name="customize_defaults_active">%1$d bawaan aktif</string>
+    <plurals name="customize_defaults_active">
+        <item quantity="other">%1$d bawaan aktif</item>
+    </plurals>
     <string name="customize_defaults_note">Opsi yang jarang dipakai diatur sekali di Pengaturan › Opsi lanjutan dan berlaku untuk semua unduhan.</string>
     <string name="format_title">Pilihan format</string>
     <string name="format_recommended">Disarankan</string>
@@ -1023,10 +1011,6 @@
     <string name="cookie_default_for">Default untuk %1$s</string>
     <string name="cookie_this_site">situs ini</string>
     <string name="cookie_sign_in_title">Masuk: %1$s</string>
-    <plurals name="duplicate_copies">
-        <item quantity="one">1 salinan · %2$s</item>
-        <item quantity="other">%1$d salinan · %2$s</item>
-    </plurals>
     <string name="storage_groups">grup</string>
     <string name="log_filter_empty_title">Tidak ada baris log yang cocok</string>
     <string name="log_filter_empty_message">Filter saat ini menyembunyikan semua baris.</string>
@@ -1056,22 +1040,18 @@
     <string name="health_network_offline">Tidak ada koneksi. Unduhan menunggu sampai online lagi.</string>
     <string name="health_cookies">Profil cookie</string>
     <plurals name="health_cookies_saved">
-        <item quantity="one">%1$d profil tersimpan</item>
         <item quantity="other">%1$d profil tersimpan</item>
     </plurals>
     <plurals name="health_cookies_attention">
-        <item quantity="one">%1$d tersimpan, %2$d perlu masuk lagi</item>
         <item quantity="other">%1$d tersimpan, %2$d perlu masuk lagi</item>
     </plurals>
     <string name="health_battery">Baterai</string>
     <string name="health_battery_restricted">Dibatasi. Unduhan latar bisa berhenti. Ketuk untuk mengizinkan.</string>
     <string name="health_queue">Antrean</string>
     <plurals name="health_queue_ok">
-        <item quantity="one">%1$d item, tidak ada yang macet</item>
         <item quantity="other">%1$d item, tidak ada yang macet</item>
     </plurals>
     <plurals name="health_queue_stuck">
-        <item quantity="one">%1$d item macet. Ketuk untuk memperbaiki.</item>
         <item quantity="other">%1$d item macet. Ketuk untuk memperbaiki.</item>
     </plurals>
     <string name="health_repair">Perbaiki</string>
@@ -1084,13 +1064,14 @@
     <string name="health_repair_temp_done">File sementara dibersihkan.</string>
     <string name="health_repair_temp_failed">File sementara tidak bisa dibersihkan.</string>
     <plurals name="health_repair_queue_done">
-        <item quantity="one">%1$d item antrean dipulihkan.</item>
         <item quantity="other">%1$d item antrean dipulihkan.</item>
     </plurals>
     <string name="health_repair_queue_failed">Antrean tidak bisa dipulihkan.</string>
     <string name="health_verify">Verifikasi unduhan</string>
     <string name="health_verify_sub">Cek file selesai masih ada di disk</string>
-    <string name="health_verify_result">%1$d dicek, %2$d hilang, %3$d mungkin rusak</string>
+    <plurals name="health_verify_result">
+        <item quantity="other">%1$d dicek, %2$d hilang, %3$d mungkin rusak</item>
+    </plurals>
     <string name="health_verify_failed">Verifikasi gagal. Coba lagi.</string>
     <string name="health_diagnostics">Ekspor diagnostik</string>
     <string name="health_diagnostics_sub">Versi dan jumlah dengan rahasia dihapus</string>
@@ -1108,8 +1089,7 @@
     <string name="health_database">Basis data</string>
     <string name="settings_safe_mode">Mode aman</string>
     <string name="settings_safe_mode_sub">Abaikan default lanjutan, argumen kustom, aria2c, cookie, dan token PO</string>
-    <string name="preset_youtube_compatible_mp4">MP4 kompatibel YouTube</string>
-    <string name="preset_social_best_compatible">Kompatibel terbaik</string>
-    <string name="preset_soundcloud_mp3">MP3 SoundCloud</string>
-    <string name="msg_enqueue_truncated">Hanya %1$d item pertama yang ditambahkan</string>
+    <plurals name="msg_enqueue_truncated">
+        <item quantity="other">Hanya %1$d item pertama yang ditambahkan</item>
+    </plurals>
 </resources>

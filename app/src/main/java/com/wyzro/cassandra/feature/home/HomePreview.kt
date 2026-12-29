@@ -45,6 +45,7 @@ import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -146,7 +147,7 @@ internal fun PreviewContent(
     }
     val playlistSearchState = rememberSaveable(metadata.id, url) { mutableStateOf("") }
     var playlistSearch by playlistSearchState
-    val scheduledAtState = rememberSaveable(metadata.id, url) { mutableStateOf(0L) }
+    val scheduledAtState = rememberSaveable(metadata.id, url) { mutableLongStateOf(0L) }
     var scheduledAt by scheduledAtState
     val wifiChoiceState = rememberSaveable(metadata.id, url) { mutableStateOf("") }
     var wifiChoice by wifiChoiceState
@@ -158,7 +159,7 @@ internal fun PreviewContent(
     var showDatePicker by showDatePickerState
     val showTimePickerState = rememberSaveable(metadata.id, url) { mutableStateOf(false) }
     var showTimePicker by showTimePickerState
-    val pendingDateMillisState = rememberSaveable(metadata.id, url) { mutableStateOf(0L) }
+    val pendingDateMillisState = rememberSaveable(metadata.id, url) { mutableLongStateOf(0L) }
     var pendingDateMillis by pendingDateMillisState
     val scheduleChoiceState = rememberSaveable(metadata.id, url) { mutableStateOf("now") }
     var scheduleChoice by scheduleChoiceState
@@ -685,8 +686,9 @@ internal fun PreviewPlaylistSection(
     if (metadata.isPlaylist) {
         SectionTitle(
             stringResource(R.string.preview_items),
-            subtitle = stringResource(
-                R.string.preview_selected_of,
+            subtitle = pluralStringResource(
+                R.plurals.preview_selected_of,
+                selectedEntries.size,
                 selectedEntries.size,
                 metadata.playlistEntries.size,
             ),

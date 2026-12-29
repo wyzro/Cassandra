@@ -32,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -63,8 +64,8 @@ val LocalInConfigPopup = compositionLocalOf { false }
 @Composable
 fun ConfigFieldMeta(
     label: String,
-    explicit: ConfigFieldDefault? = null,
     modifier: Modifier = Modifier,
+    explicit: ConfigFieldDefault? = null,
 ) {
     val meta = explicit ?: LocalConfigFieldDefaults.current[label] ?: return
     Row(
@@ -160,8 +161,9 @@ fun ConfigPopup(
                                 if (modifiedCount > 0) {
                                     if (isNotEmpty()) append(" · ")
                                     append(
-                                        stringResource(
-                                            R.string.config_modified_count,
+                                        pluralStringResource(
+                                            R.plurals.config_modified_count,
+                                            modifiedCount,
                                             modifiedCount,
                                         ),
                                     )

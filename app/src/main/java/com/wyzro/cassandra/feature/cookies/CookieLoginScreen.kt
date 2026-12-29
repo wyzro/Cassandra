@@ -61,7 +61,7 @@ internal fun loginWebViewClient(
     onProgressChanged: (Int) -> Unit = {},
     onMessage: (String) -> Unit = {},
 ): WebViewClient {
-    return LoginWebViewClientApi26(onUrlChanged, onProgressChanged, onMessage)
+    return LoginWebViewClient(onUrlChanged, onProgressChanged, onMessage)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

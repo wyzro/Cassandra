@@ -45,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.documentfile.provider.DocumentFile
@@ -494,8 +495,9 @@ internal fun CustomizePage(
                         )
                         if (defaultsActive > 0) {
                             Text(
-                                stringResource(
-                                    R.string.customize_defaults_active,
+                                pluralStringResource(
+                                    R.plurals.customize_defaults_active,
+                                    defaultsActive,
                                     defaultsActive,
                                 ),
                                 style = MaterialTheme.typography.bodyMedium,

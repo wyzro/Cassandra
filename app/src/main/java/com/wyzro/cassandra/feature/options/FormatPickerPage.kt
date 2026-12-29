@@ -47,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -88,7 +89,7 @@ enum class DownloadFlowPage {
 @Composable
 internal fun exactSizeLabel(bytes: Long, approximate: Boolean = false): String {
     if (bytes <= 0) return stringResource(R.string.format_unknown_size)
-    val locale = LocalConfiguration.current.locales[0] ?: Locale.getDefault()
+    val locale = LocalConfiguration.current.locales[0] ?: Locale.ROOT
     val megabytes = String.format(locale, "%.2f MB", bytes / 1_000_000.0)
     val grouped = NumberFormat.getIntegerInstance(locale).format(bytes)
     val label = stringResource(R.string.size_exact, megabytes, grouped)
@@ -551,8 +552,9 @@ internal fun CustomizeRow(
                             contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                         ) {
                             Text(
-                                stringResource(
-                                    R.string.customize_defaults_active,
+                                pluralStringResource(
+                                    R.plurals.customize_defaults_active,
+                                    defaultsActiveCount,
                                     defaultsActiveCount,
                                 ),
                             )

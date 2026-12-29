@@ -633,7 +633,7 @@ fun SettingField(
 class SettingActionsScope internal constructor(private val buttonModifier: Modifier) {
     /** Lays out one button so it shares the row with its siblings. */
     @Composable
-    fun action(button: @Composable (modifier: Modifier) -> Unit) {
+    fun Action(button: @Composable (modifier: Modifier) -> Unit) {
         button(buttonModifier)
     }
 }

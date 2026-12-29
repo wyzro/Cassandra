@@ -39,6 +39,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -162,7 +163,7 @@ internal fun SettingsCategoryList(
                 icon = categoryIcon(category),
                 title = categoryLabel(category),
                 subtitle = if (category == SettingsCategory.COOKIES && cookieCount > 0) {
-                    stringResource(R.string.cookies_saved_count, cookieCount)
+                    pluralStringResource(R.plurals.cookies_saved_count, cookieCount, cookieCount)
                 } else {
                     categorySubtitle(category)
                 },
@@ -360,7 +361,7 @@ internal fun SettingsAdvancedMenuSection(
             icon = Icons.Filled.Link,
             title = stringResource(R.string.pot_provider_title),
             subtitle = stringResource(
-                if (potProviderEnabled) R.string.state_on else R.string.adv_off,
+                if (potProviderEnabled) R.string.ui_state_on else R.string.adv_off,
             ),
             onClick = { onOpenFeaturePage(SettingsFeaturePage.PO_TOKEN) },
         )
@@ -378,7 +379,7 @@ internal fun SettingsAdvancedMenuSection(
             icon = Icons.Filled.Bolt,
             title = stringResource(R.string.automation_title),
             subtitle = stringResource(
-                if (automationEnabled) R.string.state_on else R.string.adv_off,
+                if (automationEnabled) R.string.ui_state_on else R.string.adv_off,
             ),
             onClick = { onOpenFeaturePage(SettingsFeaturePage.AUTOMATION) },
         )
@@ -419,7 +420,7 @@ internal fun SettingsDefaultsSection(
 @Composable
 private fun BackgroundActivityRow() {
     val context = LocalContext.current
-    var resumeTick by remember { mutableStateOf(0) }
+    var resumeTick by remember { mutableIntStateOf(0) }
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -613,7 +614,7 @@ internal fun SettingsStorageLimitsSection(
                 if (value == 0) {
                     stringResource(R.string.adv_off)
                 } else {
-                    stringResource(R.string.settings_option_days, value)
+                    pluralStringResource(R.plurals.settings_option_days, value, value)
                 }
             },
             onValueChange = { value ->
@@ -899,7 +900,7 @@ internal fun SettingsPrivacySection(
             value = privacy.logRetentionDays,
             options = listOf(1, 3, 7, 14, 30, 90),
             optionLabel = { value ->
-                stringResource(R.string.settings_option_days, value)
+                pluralStringResource(R.plurals.settings_option_days, value, value)
             },
             onValueChange = { value ->
                 actions.updateSettings {
@@ -1013,7 +1014,7 @@ internal fun SettingsEngineSection(
             },
         )
         SettingActions {
-            action { modifier ->
+            Action { modifier ->
                 FilledTonalButton(
                     onClick = actions.initializeEngine,
                     modifier = modifier,
@@ -1030,7 +1031,7 @@ internal fun SettingsEngineSection(
                     Text(stringResource(R.string.ui_initialize))
                 }
             }
-            action { modifier ->
+            Action { modifier ->
                 Button(
                     onClick = actions.updateEngine,
                     modifier = modifier,

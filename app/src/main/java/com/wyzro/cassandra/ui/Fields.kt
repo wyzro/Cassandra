@@ -179,7 +179,7 @@ fun OptionTextField(
     label: String,
     value: String,
     onValueChange: (String) -> Unit,
-    modifier: Modifier = Modifier.fillMaxWidth(),
+    modifier: Modifier = Modifier,
     supportingText: String = "",
     singleLine: Boolean = true,
     keyboardType: KeyboardType = KeyboardType.Text,
@@ -195,7 +195,10 @@ fun OptionTextField(
     // label focuses the field, like a built-in floating label.
     val ownFocusRequester = remember { FocusRequester() }
     val effectiveFocusRequester = focusRequester ?: ownFocusRequester
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
         if (label.isNotBlank()) {
             Text(
                 label,
@@ -261,7 +264,7 @@ fun <T> DropdownField(
     options: List<T>,
     optionLabel: (T) -> String,
     onValueChange: (T) -> Unit,
-    modifier: Modifier = Modifier.fillMaxWidth(),
+    modifier: Modifier = Modifier,
     supportingText: String? = null,
     optionSupporting: ((T) -> String?)? = null,
     info: FeatureInfo? = null,
@@ -270,7 +273,10 @@ fun <T> DropdownField(
     var expanded by remember { mutableStateOf(false) }
     // Stock exposed dropdown menu: read-only filled tonal field with
     // the label above it, anchored menu with check state for the selection.
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
         if (label.isNotBlank()) {
             Text(
                 label,

@@ -122,10 +122,10 @@ internal val LoginRequestSaver =
         },
     )
 
-internal open class LoginWebViewClient(
+internal class LoginWebViewClient(
     private val onUrlChanged: (String) -> Unit,
-    protected val onProgressChanged: (Int) -> Unit,
-    protected val onMessage: (String) -> Unit,
+    private val onProgressChanged: (Int) -> Unit,
+    private val onMessage: (String) -> Unit,
 ) : WebViewClient() {
     override fun shouldOverrideUrlLoading(
         view: WebView?,
@@ -154,6 +154,15 @@ internal open class LoginWebViewClient(
         CookieManager.getInstance().flush()
     }
 
+    override fun onRenderProcessGone(
+        view: WebView?,
+        detail: RenderProcessGoneDetail?,
+    ): Boolean {
+        onMessage("The login browser stopped. Reload the page and try again.")
+        onProgressChanged(0)
+        return true
+    }
+
     override fun onReceivedSslError(
         view: WebView?,
         handler: SslErrorHandler?,
@@ -164,21 +173,6 @@ internal open class LoginWebViewClient(
             "The login page certificate could not be verified. " +
                 "Cassandra stopped loading it.",
         )
-    }
-}
-
-internal class LoginWebViewClientApi26(
-    onUrlChanged: (String) -> Unit,
-    onProgressChanged: (Int) -> Unit,
-    onMessage: (String) -> Unit,
-) : LoginWebViewClient(onUrlChanged, onProgressChanged, onMessage) {
-    override fun onRenderProcessGone(
-        view: WebView?,
-        detail: RenderProcessGoneDetail?,
-    ): Boolean {
-        onMessage("The login browser stopped. Reload the page and try again.")
-        onProgressChanged(0)
-        return true
     }
 }
 

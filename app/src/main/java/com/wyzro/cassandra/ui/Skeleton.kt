@@ -54,7 +54,7 @@ fun SkeletonBlock(
 }
 
 @Composable
-fun SkeletonList(rows: Int = 4, modifier: Modifier = Modifier, reduceMotion: Boolean = false) {
+fun SkeletonList(modifier: Modifier = Modifier, rows: Int = 4, reduceMotion: Boolean = false) {
     val pulse = if (reduceMotion) {
         0.72f
     } else {
@@ -95,12 +95,12 @@ fun SkeletonList(rows: Int = 4, modifier: Modifier = Modifier, reduceMotion: Boo
 @Composable
 fun LoadingState(
     title: String,
+    modifier: Modifier = Modifier,
     detail: String = "",
     rows: Int = 2,
     reduceMotion: Boolean = false,
     cancelLabel: String? = null,
     onCancel: (() -> Unit)? = null,
-    modifier: Modifier = Modifier,
 ) {
     Column(
         modifier = modifier

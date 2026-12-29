@@ -37,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -153,8 +154,9 @@ internal fun LazyListScope.searchBulkSection(
     item {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(
-                stringResource(
-                    R.string.bulk_links_detected,
+                pluralStringResource(
+                    R.plurals.bulk_links_detected,
+                    detectedUrls.size,
                     detectedUrls.size,
                 ),
                 style = MaterialTheme.typography.bodyMedium,

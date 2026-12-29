@@ -35,7 +35,13 @@ def load(path):
             name = element.get("name")
             items = list(element.iter("item"))
             shape = ("plurals", frozenset(item.get("quantity") for item in items))
-            text = " ".join("".join(item.itertext()) for item in items)
+            # Compare placeholders against the "other" form, which every
+            # locale must provide; locales whose grammar has fewer
+            # quantities (for example Indonesian) omit the rest.
+            other = [item for item in items if item.get("quantity") == "other"]
+            text = " ".join(
+                "".join(item.itertext()) for item in (other or items)
+            )
         elif element.tag == "string-array":
             name = element.get("name")
             items = list(element.iter("item"))
@@ -48,6 +54,21 @@ def load(path):
         entries[name] = text
         shapes[name] = shape
     return entries, shapes, duplicates
+
+
+def shape_matches(shape, source_shape):
+    if shape == source_shape:
+        return True
+    # A translation may carry fewer plural quantities than English when
+    # its grammar does not use them, but "other" is always required and
+    # no quantity may appear that English does not define.
+    if (
+        isinstance(shape, tuple)
+        and isinstance(source_shape, tuple)
+        and shape[0] == source_shape[0] == "plurals"
+    ):
+        return "other" in shape[1] and shape[1] <= source_shape[1]
+    return False
 
 
 def placeholders(text):
@@ -92,7 +113,7 @@ def main():
                 problems.append(f"{folder.name}: unknown key {name}")
             elif not text.strip() and source[name].strip():
                 problems.append(f"{folder.name}: empty translation in {name}")
-            elif shapes.get(name) != source_shapes.get(name):
+            elif not shape_matches(shapes.get(name), source_shapes.get(name)):
                 problems.append(f"{folder.name}: shape mismatch in {name}")
             elif placeholders(text) != placeholders(source[name]):
                 problems.append(

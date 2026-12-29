@@ -37,6 +37,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -50,6 +51,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.core.net.toUri
 import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wyzro.cassandra.R
@@ -232,7 +234,7 @@ internal fun ObservedSourceEditorPage(
         mutableStateOf(initialUrl)
     }
     var intervalMinutes by rememberSaveable(source?.id, initialInterval) {
-        mutableStateOf(initialInterval)
+        mutableLongStateOf(initialInterval)
     }
     var wifiOnly by rememberSaveable(source?.id, initialWifiOnly) {
         mutableStateOf(initialWifiOnly)
@@ -602,9 +604,8 @@ internal fun SettingsDialogsHost(
                     context.startActivity(
                         Intent(
                             Intent.ACTION_VIEW,
-                            Uri.parse(
-                                "https://github.com/wyzro/Cassandra/blob/main/LICENSE",
-                            ),
+                            "https://github.com/wyzro/Cassandra/blob/main/LICENSE"
+                                .toUri(),
                         ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                     )
                 }

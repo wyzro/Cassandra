@@ -287,8 +287,9 @@ class BackupController(
                     if (result.skipped.isNotEmpty()) {
                         val joined = result.skipped.take(3).joinToString(", ")
                         val names = if (result.skipped.size > 3) {
-                            platform.string(
-                                R.string.msg_backup_skipped_more,
+                            platform.quantityString(
+                                R.plurals.msg_backup_skipped_more,
+                                result.skipped.size - 3,
                                 joined,
                                 result.skipped.size - 3,
                             )

@@ -43,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -390,7 +391,7 @@ private fun QuickDownloadSheet(
                         )
                         if (urls.size > 1) {
                             Text(
-                                stringResource(R.string.bulk_links_detected, urls.size),
+                                pluralStringResource(R.plurals.bulk_links_detected, urls.size, urls.size),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )

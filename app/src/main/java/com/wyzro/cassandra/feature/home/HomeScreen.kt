@@ -67,6 +67,7 @@ import androidx.compose.ui.platform.ClipboardManager
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -473,16 +474,18 @@ internal fun LinkImportPreviewDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    stringResource(
-                        R.string.import_preview_links,
+                    pluralStringResource(
+                        R.plurals.import_preview_links,
+                        result.links.size,
                         result.links.size,
                     ),
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 if (result.duplicateCount > 0) {
                     Text(
-                        stringResource(
-                            R.string.import_preview_duplicates,
+                        pluralStringResource(
+                            R.plurals.import_preview_duplicates,
+                            result.duplicateCount,
                             result.duplicateCount,
                         ),
                         style = MaterialTheme.typography.bodyMedium,
@@ -491,8 +494,9 @@ internal fun LinkImportPreviewDialog(
                 val skipped = result.rejectedCount + result.credentialCount
                 if (skipped > 0) {
                     Text(
-                        stringResource(
-                            R.string.import_preview_skipped,
+                        pluralStringResource(
+                            R.plurals.import_preview_skipped,
+                            skipped,
                             skipped,
                         ),
                         style = MaterialTheme.typography.bodyMedium,
@@ -522,8 +526,9 @@ internal fun LinkImportPreviewDialog(
                     }
                     if (hosts.size > 8) {
                         Text(
-                            stringResource(
-                                R.string.import_preview_more_hosts,
+                            pluralStringResource(
+                                R.plurals.import_preview_more_hosts,
+                                hosts.size - 8,
                                 hosts.size - 8,
                             ),
                             style = MaterialTheme.typography.bodySmall,
@@ -731,7 +736,7 @@ internal fun HomeInputSection(
             Spacer(Modifier.height(8.dp))
             Text(
                 text = if (isBulk) {
-                    stringResource(R.string.bulk_links_detected, detectedUrls.size)
+                    pluralStringResource(R.plurals.bulk_links_detected, detectedUrls.size, detectedUrls.size)
                 } else {
                     stringResource(R.string.home_search_query_hint)
                 },

@@ -1,7 +1,6 @@
 package com.wyzro.cassandra.feature.downloads
 
 import android.content.Intent
-import android.net.Uri
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
@@ -41,9 +40,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import com.wyzro.cassandra.R
 import com.wyzro.cassandra.core.model.TaskStatus
 import com.wyzro.cassandra.core.model.TaskSummary
@@ -101,7 +102,7 @@ internal fun SelectionBar(
             )
         }
         Text(
-            text = stringResource(R.string.downloads_selected_count, selectedCount),
+            text = pluralStringResource(R.plurals.downloads_selected_count, selectedCount, selectedCount),
             style = MaterialTheme.typography.titleMedium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -414,7 +415,7 @@ internal fun TaskRow(
                                 onClick = {
                                     val intent = Intent(Intent.ACTION_VIEW).apply {
                                         setDataAndType(
-                                            Uri.parse(task.outputUri),
+                                            task.outputUri.toUri(),
                                             task.outputMimeType.ifBlank { "*/*" },
                                         )
                                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)

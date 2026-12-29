@@ -28,12 +28,14 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
@@ -509,7 +511,7 @@ internal fun AdvancedCategoryPage(
     onBack: () -> Unit,
     onSaveOptions: (DownloadOptions) -> Unit,
 ) {
-    var groupIndex by rememberSaveable(category) { mutableStateOf(-1) }
+    var groupIndex by rememberSaveable(category) { mutableIntStateOf(-1) }
     val groups = advancedConfigGroups(category)
     PredictiveBack(enabled = groupIndex < 0) { onBack() }
     val content: @Composable (Modifier, androidx.compose.ui.unit.Dp) -> Unit =
@@ -543,14 +545,16 @@ internal fun AdvancedCategoryPage(
                     )
                 }
             }
+            val modifiedTotal = modifiedFieldCount(
+                configFieldsFor(category),
+                defaultOptions,
+                options,
+            )
             Text(
-                stringResource(
-                    R.string.config_modified_count,
-                    modifiedFieldCount(
-                        configFieldsFor(category),
-                        defaultOptions,
-                        options,
-                    ),
+                pluralStringResource(
+                    R.plurals.config_modified_count,
+                    modifiedTotal,
+                    modifiedTotal,
                 ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -573,7 +577,7 @@ internal fun AdvancedCategoryPage(
                         }
                     },
                     value = if (modified > 0) {
-                        stringResource(R.string.config_modified_count, modified)
+                        pluralStringResource(R.plurals.config_modified_count, modified, modified)
                     } else {
                         ""
                     },
@@ -809,14 +813,14 @@ private fun AdvancedFieldRow(
 @Composable
 internal fun SwitchOption(
     title: String,
-    subtitle: String = "",
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
-    modifier: Modifier = Modifier.fillMaxWidth(),
+    modifier: Modifier = Modifier,
+    subtitle: String = "",
     enabled: Boolean = true,
     info: FeatureInfo? = null,
 ) {
-    Column(modifier = modifier) {
+    Column(modifier = modifier.fillMaxWidth()) {
         ListItem(
             headlineContent = {
                 Text(

@@ -12,7 +12,10 @@
     <string name="home_paste">Paste from clipboard</string>
     <string name="home_clear_link">Clear link</string>
     <string name="home_prepare_engine">Prepare engine</string>
-    <string name="bulk_links_detected">%1$d links detected.</string>
+    <plurals name="bulk_links_detected">
+        <item quantity="one">1 link detected.</item>
+        <item quantity="other">%1$d links detected.</item>
+    </plurals>
     <string name="bulk_import_file">Import links file</string>
     <string name="bulk_flow_title">Download as</string>
     <string name="bulk_flow_auto_video">Auto best video</string>
@@ -26,7 +29,6 @@
     <string name="search_no_results_title">Nothing found</string>
     <string name="analyzing_link">Analyzing link</string>
     <string name="analyzing_detail">Fetching formats, sizes, and subtitles. This can take a few seconds.</string>
-    <string name="searching_detail">Asking the provider for results. Slow providers can take a while.</string>
     <string name="log_filter_search">Search log</string>
     <string name="log_follow">Follow</string>
     <string name="log_wrap">Wrap lines</string>
@@ -45,7 +47,10 @@
     <string name="preview_playlist">Playlist preview</string>
     <string name="preview_close">Close preview</string>
     <string name="preview_items">Items</string>
-    <string name="preview_selected_of">%1$d of %2$d selected</string>
+    <plurals name="preview_selected_of">
+        <item quantity="one">%1$d of %2$d selected</item>
+        <item quantity="other">%1$d of %2$d selected</item>
+    </plurals>
     <string name="preview_search_playlist">Search playlist</string>
     <string name="select_all">Select all</string>
     <string name="select_none">Select none</string>
@@ -86,7 +91,10 @@
     <string name="subtitle_auto">%1$s auto</string>
     <string name="exact_format_optional">Exact format (optional)</string>
     <string name="use_quality_preset">Use quality preset</string>
-    <string name="choose_subtitle_languages">Choose languages (%1$d selected)</string>
+    <plurals name="choose_subtitle_languages">
+        <item quantity="one">Choose languages (1 selected)</item>
+        <item quantity="other">Choose languages (%1$d selected)</item>
+    </plurals>
     <string name="search_languages">Search languages</string>
     <string name="no_languages_found">No languages found.</string>
     <string name="remove_language">Remove %1$s</string>
@@ -113,10 +121,8 @@
     <string name="storage_limits">Limits</string>
     <string name="storage_usage">Usage</string>
     <string name="storage_kept">Kept</string>
-    <string name="storage_downloaded">Downloaded</string>
     <string name="storage_queue_estimate">Queue</string>
     <string name="storage_budget_value">%1$s of %2$s</string>
-    <string name="storage_budget_left">%1$s left</string>
     <string name="storage_budget_over">%1$s over budget</string>
     <string name="backup_includes_settings">Settings</string>
     <string name="backup_includes_templates">Templates</string>
@@ -147,7 +153,6 @@
         <item quantity="one">1 group, %2$s reclaimable; largest copy is kept.</item>
         <item quantity="other">%1$d groups, %2$s reclaimable; largest copy is kept.</item>
     </plurals>
-    <string name="duplicates_keep_best">Keep best</string>
     <string name="duplicates_delete_others">Delete other files</string>
     <string name="duplicates_confirm_title">Delete duplicate files?</string>
     <string name="duplicates_confirm_body">The largest copy in each group stays; the rest are deleted.</string>
@@ -170,7 +175,6 @@
     <string name="ui_ask_before_quick_download">Ask before quick download</string>
     <string name="ui_attempts">Attempts</string>
     <string name="ui_automatic_retry">Automatic retry</string>
-    <string name="ui_available_storage">Available storage</string>
     <string name="ui_back">Back</string>
     <string name="ui_back_to_settings_categories">Back to settings categories</string>
     <string name="ui_backup_exported_without_cookie_profiles">Backup exported without cookie profiles.</string>
@@ -197,7 +201,6 @@
     <string name="ui_clear_login_browser_data">Clear login browser data</string>
     <string name="ui_clear_session">Clear session</string>
     <string name="ui_close">Close</string>
-    <string name="ui_close_editor">Close editor</string>
     <string name="ui_command_templates">Command templates</string>
     <string name="ui_compact_download_cards">Compact download rows</string>
     <string name="ui_concurrent_fragments">Concurrent fragments</string>
@@ -216,14 +219,12 @@
     <string name="ui_dangerous_execution_and_filesystem_options_are_b">Only supported yt-dlp options are allowed.</string>
     <string name="ui_default_download_options">Default download options</string>
     <string name="ui_default_for_site">Default for site</string>
-    <string name="ui_default_options_saved">Default options saved.</string>
     <string name="ui_delete">Delete</string>
     <string name="ui_delete_all">Delete all</string>
     <string name="ui_delete_all_cookie_profiles">Delete all cookie profiles</string>
     <string name="ui_delete_all_cookie_profiles_2">Delete all cookie profiles?</string>
     <string name="ui_delete_file">Delete file</string>
     <string name="ui_delete_template">Delete template</string>
-    <string name="ui_destination">Destination</string>
     <string name="ui_do_not_overwrite_files">Do not overwrite files</string>
     <string name="ui_download_archive_cleared">Download archive cleared.</string>
     <string name="ui_download_automatic_captions">Download automatic captions</string>
@@ -250,9 +251,7 @@
     <string name="ui_exit_selection_mode">Exit selection mode</string>
     <string name="ui_export">Export</string>
     <string name="ui_export_backup">Export backup</string>
-    <string name="ui_export_log">Export log</string>
     <string name="ui_export_session_cookies">Export session cookies?</string>
-    <string name="ui_extractor">Extractor</string>
     <string name="ui_extractor_and_request">Extractor and request</string>
     <string name="ui_extractor_arguments">Extractor arguments</string>
     <string name="ui_faster_for_some_http_downloads_with_native_fallb">Faster for some HTTP downloads.</string>
@@ -296,7 +295,6 @@
     <string name="ui_max_sleep">Max sleep</string>
     <string name="ui_maximum_automatic_retries">Maximum automatic retries</string>
     <string name="ui_merge_container">Merge container</string>
-    <string name="ui_mode_and_quality">Mode and quality</string>
     <string name="ui_more_bulk_actions">More bulk actions</string>
     <string name="ui_move_down">Move down</string>
     <string name="ui_move_up">Move up</string>
@@ -344,7 +342,10 @@
     <string name="ui_reset">Reset</string>
     <string name="config_default_value">Default: %1$s</string>
     <string name="config_modified">Modified</string>
-    <string name="config_modified_count">%1$d modified</string>
+    <plurals name="config_modified_count">
+        <item quantity="one">1 modified</item>
+        <item quantity="other">%1$d modified</item>
+    </plurals>
     <string name="config_reset_field">Reset</string>
     <string name="config_reset_group">Reset group</string>
     <string name="config_discard_title">Discard changes?</string>
@@ -388,7 +389,6 @@
     <string name="ui_scheduled_for">Scheduled for</string>
     <string name="ui_secure_screen">Secure screen</string>
     <string name="ui_select_at_least_one_item_to_download">Select at least one item to download.</string>
-    <string name="ui_settings_templates_and_observed_sources_cookies">Settings, templates, observed sources.</string>
     <string name="ui_share">Share</string>
     <string name="ui_show_format_choices_when_another_app_shares_a_li">Show format choices for links shared from other apps.</string>
     <string name="ui_show_thumbnails">Show thumbnails</string>
@@ -483,7 +483,10 @@
     <string name="cookie_expiry_unknown">Expiry unknown or session-based.</string>
     <string name="downloads_tab_queue">Queue</string>
     <string name="downloads_tab_history">History</string>
-    <string name="downloads_selected_count">%1$d selected</string>
+    <plurals name="downloads_selected_count">
+        <item quantity="one">1 selected</item>
+        <item quantity="other">%1$d selected</item>
+    </plurals>
     <string name="downloads_clear_selection">Clear selection</string>
     <string name="downloads_pause_all">Pause all</string>
     <string name="downloads_resume_all">Resume all</string>
@@ -498,10 +501,7 @@
     <string name="downloads_status_completed">Completed</string>
     <string name="downloads_status_failed">Failed</string>
     <string name="downloads_status_canceled">Canceled</string>
-    <string name="detail_details">Details</string>
     <string name="detail_log">Log</string>
-    <string name="detail_expanded">Expanded</string>
-    <string name="detail_collapsed">Collapsed</string>
     <string name="detail_untitled">Untitled media</string>
     <string name="detail_not_found_body">It may have been removed from history.</string>
     <string name="detail_share_download">Share download</string>
@@ -525,15 +525,16 @@
     <string name="settings_no_results">No settings match \"%1$s\".</string>
     <string name="settings_advanced">Advanced</string>
     <string name="settings_accessibility">Accessibility</string>
-    <string name="settings_hide">Hide</string>
-    <string name="settings_concurrent_downloads">Concurrent downloads: %1$d</string>
     <string name="cookies_add_account">Add account</string>
     <string name="cookies_search_sites">Search sites</string>
     <string name="cookies_search_clear">Clear search</string>
     <string name="cookies_no_sites">No sites match \"%1$s\".</string>
     <string name="cookies_other_site">Other site</string>
     <string name="cookies_more_actions">More actions</string>
-    <string name="cookies_import_count">%1$d cookies found.</string>
+    <plurals name="cookies_import_count">
+        <item quantity="one">1 cookie found.</item>
+        <item quantity="other">%1$d cookies found.</item>
+    </plurals>
     <string name="cookies_login_hint">Sign in, open the site\'s home page if needed, then save the session.</string>
     <string name="cookie_login_discard_title">Discard this login session?</string>
     <string name="cookie_login_discard_body">You have not saved this profile yet. Leaving now discards the signed-in session in the login browser.</string>
@@ -557,7 +558,10 @@
     <string name="settings_retention_title">Retention</string>
     <string name="settings_retention_hint">Finished downloads older than this are cleaned up.</string>
     <string name="settings_option_gb">%1$d GB</string>
-    <string name="settings_option_days">%1$d days</string>
+    <plurals name="settings_option_days">
+        <item quantity="one">1 day</item>
+        <item quantity="other">%1$d days</item>
+    </plurals>
     <plurals name="settings_option_items">
         <item quantity="one">1 item</item>
         <item quantity="other">%1$d items</item>
@@ -572,10 +576,7 @@
     <string name="home_no_link_shared">No link was shared.</string>
     <string name="format_all">All formats</string>
     <string name="preview_change">Change</string>
-    <string name="preview_hide">Hide</string>
     <string name="preview_advanced">Advanced options</string>
-    <string name="preview_hide_advanced">Hide advanced options</string>
-    <string name="preview_subtitles_summary">Subtitles: %1$s</string>
     <string name="preview_when">When</string>
     <string name="ui_video_folder">Video folder</string>
     <string name="ui_audio_folder">Audio folder</string>
@@ -663,7 +664,10 @@
         <item quantity="one">Skipped 1 item with unsupported arguments: %2$s.</item>
         <item quantity="other">Skipped %1$d items with unsupported arguments: %2$s.</item>
     </plurals>
-    <string name="msg_backup_skipped_more">%1$s, and %2$d more</string>
+    <plurals name="msg_backup_skipped_more">
+        <item quantity="one">%1$s, and 1 more</item>
+        <item quantity="other">%1$s, and %2$d more</item>
+    </plurals>
     <string name="msg_could_not_restore_backup">Couldn\'t restore the backup.</string>
     <string name="notif_channel_active">Active downloads</string>
     <string name="notif_channel_active_desc">Progress of active downloads</string>
@@ -778,10 +782,12 @@
     <string name="downloads_filtered_empty_body">Adjust the search or filters to see more.</string>
     <string name="downloads_clear_filters">Clear filters</string>
     <string name="downloads_add_link">Add a link</string>
-    <string name="cookies_saved_count">%1$d saved</string>
+    <plurals name="cookies_saved_count">
+        <item quantity="one">1 saved</item>
+        <item quantity="other">%1$d saved</item>
+    </plurals>
     <string name="search_results_for">Results for “%1$s”</string>
-    <string name="state_on">On</string>
-    <string name="appearance_accent_dynamic_hint">Used when the wallpaper theme is off</string>
+    <string name="ui_state_on">On</string>
     <string name="appearance_accent">Palette</string>
     <string name="theme_system">System</string>
     <string name="theme_light">Light</string>
@@ -822,12 +828,24 @@
     <string name="ui_show_po_token">Show PO token</string>
     <string name="ui_hide_po_token">Hide PO token</string>
     <string name="import_preview_title">Import links</string>
-    <string name="import_preview_links">%1$d links ready to import.</string>
-    <string name="import_preview_duplicates">%1$d duplicates skipped.</string>
-    <string name="import_preview_skipped">%1$d unsupported or unsafe links skipped.</string>
+    <plurals name="import_preview_links">
+        <item quantity="one">1 link ready to import.</item>
+        <item quantity="other">%1$d links ready to import.</item>
+    </plurals>
+    <plurals name="import_preview_duplicates">
+        <item quantity="one">1 duplicate skipped.</item>
+        <item quantity="other">%1$d duplicates skipped.</item>
+    </plurals>
+    <plurals name="import_preview_skipped">
+        <item quantity="one">1 unsupported or unsafe link skipped.</item>
+        <item quantity="other">%1$d unsupported or unsafe links skipped.</item>
+    </plurals>
     <string name="import_preview_truncated">The file has more links than Cassandra imports at once; the rest were left out.</string>
     <string name="import_preview_host">%1$s × %2$d</string>
-    <string name="import_preview_more_hosts">and %1$d more hosts</string>
+    <plurals name="import_preview_more_hosts">
+        <item quantity="one">and 1 more host</item>
+        <item quantity="other">and %1$d more hosts</item>
+    </plurals>
     <string name="import_replace">Replace</string>
     <string name="import_append">Append</string>
     <string name="import_error_empty">That file is empty.</string>
@@ -877,7 +895,6 @@
     <string name="edit_segments_title">SponsorBlock segments</string>
     <string name="edit_segment_range">%1$s %2$s to %3$s</string>
     <string name="per_item_inherit">Use shared setting</string>
-    <string name="per_item_save">Save</string>
     <string name="per_item_clear">Clear</string>
     <string name="per_item_edit">Edit item options</string>
     <string name="bulk_sort">Sort links</string>
@@ -905,11 +922,13 @@
     <string name="app_update_stable">Stable</string>
     <string name="app_update_beta">Beta</string>
     <string name="adv_active_count">Active · %1$d</string>
-    <string name="adv_category_all">All</string>
     <string name="customize_title">Customize</string>
     <string name="customize_subtitle">Title, folder, trim, thumbnail</string>
     <string name="customize_section">Customize this download</string>
-    <string name="customize_defaults_active">%1$d defaults active</string>
+    <plurals name="customize_defaults_active">
+        <item quantity="one">1 default active</item>
+        <item quantity="other">%1$d defaults active</item>
+    </plurals>
     <string name="customize_defaults_note">Rarely used options are set once in Settings › Advanced options and apply to every download.</string>
     <string name="format_title">Format options</string>
     <string name="format_recommended">Recommended</string>
@@ -1023,10 +1042,6 @@
     <string name="cookie_default_for">Default for %1$s</string>
     <string name="cookie_this_site">this site</string>
     <string name="cookie_sign_in_title">Sign in: %1$s</string>
-    <plurals name="duplicate_copies">
-        <item quantity="one">1 copy · %2$s</item>
-        <item quantity="other">%1$d copies · %2$s</item>
-    </plurals>
     <string name="storage_groups">groups</string>
     <string name="log_filter_empty_title">No matching log lines</string>
     <string name="log_filter_empty_message">The current filter hides every line.</string>
@@ -1090,7 +1105,10 @@
     <string name="health_repair_queue_failed">Queue could not be recovered.</string>
     <string name="health_verify">Verify downloads</string>
     <string name="health_verify_sub">Check finished files are still on disk</string>
-    <string name="health_verify_result">%1$d checked, %2$d missing, %3$d possibly corrupt</string>
+    <plurals name="health_verify_result">
+        <item quantity="one">%1$d checked, %2$d missing, %3$d possibly corrupt</item>
+        <item quantity="other">%1$d checked, %2$d missing, %3$d possibly corrupt</item>
+    </plurals>
     <string name="health_verify_failed">Verification failed. Try again.</string>
     <string name="health_diagnostics">Export diagnostics</string>
     <string name="health_diagnostics_sub">Versions and counts with secrets removed</string>
@@ -1108,8 +1126,8 @@
     <string name="health_database">Database</string>
     <string name="settings_safe_mode">Safe mode</string>
     <string name="settings_safe_mode_sub">Ignore advanced defaults, custom arguments, aria2c, cookies, and PO tokens</string>
-    <string name="preset_youtube_compatible_mp4">YouTube compatible MP4</string>
-    <string name="preset_social_best_compatible">Best compatible</string>
-    <string name="preset_soundcloud_mp3">SoundCloud MP3</string>
-    <string name="msg_enqueue_truncated">Only the first %1$d items were added</string>
+    <plurals name="msg_enqueue_truncated">
+        <item quantity="one">Only the first 1 item was added</item>
+        <item quantity="other">Only the first %1$d items were added</item>
+    </plurals>
 </resources>

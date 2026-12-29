@@ -725,7 +725,11 @@ class HomeController(
         val settings = settingsRepository.current()
         val cappedSpecs = specs.take(LoadCaps.MAX_ENQUEUE_ITEMS)
         if (cappedSpecs.size < specs.size) {
-            messages.showRes(R.string.msg_enqueue_truncated, LoadCaps.MAX_ENQUEUE_ITEMS)
+            messages.showPlural(
+                R.plurals.msg_enqueue_truncated,
+                LoadCaps.MAX_ENQUEUE_ITEMS,
+                LoadCaps.MAX_ENQUEUE_ITEMS,
+            )
         }
         val plan = EnqueueDownloads.Plan(
             specs = cappedSpecs.map { spec ->
@@ -770,7 +774,11 @@ class HomeController(
             chargingOnly = chargingOnly,
         )
         if (plan.truncatedCount > 0) {
-            messages.showRes(R.string.msg_enqueue_truncated, plan.specs.size)
+            messages.showPlural(
+                R.plurals.msg_enqueue_truncated,
+                plan.specs.size,
+                plan.specs.size,
+            )
         }
         val event = QueuedEvent(
             taskIds = taskIds,
