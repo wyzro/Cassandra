@@ -1,13 +1,17 @@
 package com.wyzro.cassandra.ui
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Button
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -38,9 +42,13 @@ class CustomizeAdvancedBackTest {
                 }
                 val stateHolder = rememberSaveableStateHolder()
                 if (showAdvanced) {
-                    Text("Advanced options page")
-                    Button(onClick = { showAdvanced = false }) {
-                        Text("Back to download")
+                    Surface(modifier = Modifier.fillMaxSize()) {
+                        Column {
+                            Text("Advanced options page")
+                            Button(onClick = { showAdvanced = false }) {
+                                Text("Back to download")
+                            }
+                        }
                     }
                 } else {
                     stateHolder.SaveableStateProvider("customize") {
@@ -78,7 +86,9 @@ class CustomizeAdvancedBackTest {
             .performClick()
         composeTestRule.onNodeWithText("Open advanced options")
             .performScrollTo()
+            .assertIsDisplayed()
             .performClick()
+        composeTestRule.waitForIdle()
 
         composeTestRule.onNodeWithText("Advanced options page")
             .assertIsDisplayed()
