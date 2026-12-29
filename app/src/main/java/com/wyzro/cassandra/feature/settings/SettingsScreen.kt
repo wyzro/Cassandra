@@ -69,11 +69,11 @@ import com.wyzro.cassandra.feature.options.DownloadOptionsSaver
 import com.wyzro.cassandra.feature.options.advancedFields
 import com.wyzro.cassandra.feature.options.allConfigFields
 import com.wyzro.cassandra.feature.options.commonFields
+import com.wyzro.cassandra.feature.options.modifiedFieldCount
 import com.wyzro.cassandra.feature.options.resetFields
 import com.wyzro.cassandra.feature.options.validateFullOptions
-import com.wyzro.cassandra.feature.options.modifiedFieldCount
-import com.wyzro.cassandra.ui.ConfigPopup
 import com.wyzro.cassandra.ui.AdaptivePage
+import com.wyzro.cassandra.ui.ConfigPopup
 import com.wyzro.cassandra.ui.PageTopBar
 
 internal class SettingsActions(

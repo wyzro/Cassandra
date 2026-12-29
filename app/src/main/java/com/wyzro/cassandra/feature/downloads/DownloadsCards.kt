@@ -62,6 +62,7 @@ import com.wyzro.cassandra.ui.icons.filled.ExpandMore
 import com.wyzro.cassandra.ui.icons.filled.History
 import com.wyzro.cassandra.ui.icons.filled.OpenInNew
 import com.wyzro.cassandra.ui.icons.filled.Pause
+
 @Composable
 internal fun SelectionBar(
     selectedCount: Int,

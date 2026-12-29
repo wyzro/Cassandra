@@ -52,6 +52,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.wyzro.cassandra.R
 import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.model.QualityPreset
+import com.wyzro.cassandra.core.model.activeAdvancedDefaultCount
 import com.wyzro.cassandra.core.settings.ONBOARDING_CURRENT_VERSION
 import com.wyzro.cassandra.core.util.AppLanguage
 import com.wyzro.cassandra.core.util.Arguments
@@ -59,16 +60,15 @@ import com.wyzro.cassandra.core.util.Urls
 import com.wyzro.cassandra.feature.CassandraViewModel
 import com.wyzro.cassandra.feature.QuickRoute
 import com.wyzro.cassandra.feature.SettingsState
-import com.wyzro.cassandra.core.model.activeAdvancedDefaultCount
 import com.wyzro.cassandra.feature.applyTemplate
 import com.wyzro.cassandra.feature.home.destinationLabels
 import com.wyzro.cassandra.feature.options.CustomizePage
 import com.wyzro.cassandra.feature.options.CustomizeRow
 import com.wyzro.cassandra.feature.options.DownloadFlowPage
+import com.wyzro.cassandra.feature.options.DownloadOptionsSaver
 import com.wyzro.cassandra.feature.options.FormatPickerPage
 import com.wyzro.cassandra.feature.options.FormatSummaryRow
 import com.wyzro.cassandra.feature.options.ModeSegmentedControl
-import com.wyzro.cassandra.feature.options.DownloadOptionsSaver
 import com.wyzro.cassandra.ui.icons.filled.Download
 import com.wyzro.cassandra.ui.icons.filled.OpenInNew
 import com.wyzro.cassandra.ui.rememberNotificationPermissionRequester

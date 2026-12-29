@@ -36,8 +36,8 @@ import com.wyzro.cassandra.feature.home.SearchSubmitOutcome
 import com.wyzro.cassandra.feature.settings.SettingsController
 import com.wyzro.cassandra.ui.BackgroundActivity
 import com.wyzro.cassandra.ui.theme.ThemePresets
-import com.wyzro.cassandra.ui.theme.resolveThemePreset
 import com.wyzro.cassandra.ui.theme.cassandraColorScheme
+import com.wyzro.cassandra.ui.theme.resolveThemePreset
 import com.wyzro.cassandra.ui.theme.selectColorScheme
 import com.wyzro.cassandra.ui.thumbnailBucket
 import com.wyzro.cassandra.ui.thumbnailUrlForWidth

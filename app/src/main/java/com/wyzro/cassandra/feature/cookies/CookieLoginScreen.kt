@@ -56,6 +56,7 @@ import com.wyzro.cassandra.feature.cookies.CookieCapture
 import com.wyzro.cassandra.ui.PageTopBar
 import com.wyzro.cassandra.ui.icons.filled.Cookie
 import com.wyzro.cassandra.ui.icons.filled.WarningAmber
+
 internal fun loginWebViewClient(
     onUrlChanged: (String) -> Unit = {},
     onProgressChanged: (Int) -> Unit = {},

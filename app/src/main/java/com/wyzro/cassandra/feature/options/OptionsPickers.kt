@@ -54,12 +54,13 @@ import com.wyzro.cassandra.core.model.SubtitleTrack
 import com.wyzro.cassandra.core.model.TemplateUi
 import com.wyzro.cassandra.ui.AdaptivePage
 import com.wyzro.cassandra.ui.ConfigFieldMeta
-import com.wyzro.cassandra.ui.LocalInConfigPopup
 import com.wyzro.cassandra.ui.ConfigPopup
 import com.wyzro.cassandra.ui.DropdownField
+import com.wyzro.cassandra.ui.LocalInConfigPopup
 import com.wyzro.cassandra.ui.PageTopBar
 import com.wyzro.cassandra.ui.SectionTitle
 import com.wyzro.cassandra.ui.StockSearchField
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun AccountAndTemplates(

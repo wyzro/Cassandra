@@ -1,9 +1,9 @@
 package com.wyzro.cassandra.core.engine
 
 import com.wyzro.cassandra.core.model.ClassifiedError
+import com.wyzro.cassandra.core.model.DownloadMode
 import com.wyzro.cassandra.core.model.DownloadSpec
 import com.wyzro.cassandra.core.model.ErrorKind
-import com.wyzro.cassandra.core.model.DownloadMode
 import com.wyzro.cassandra.core.model.MediaMetadata
 import com.wyzro.cassandra.core.model.QualityPreset
 import kotlin.math.pow

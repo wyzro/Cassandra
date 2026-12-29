@@ -1,19 +1,16 @@
 package com.wyzro.cassandra.core.update
 
-import androidx.core.net.toUri
-import com.wyzro.cassandra.core.model.UpdateInfo
-
-import com.wyzro.cassandra.core.model.UpdateException
-
-import com.wyzro.cassandra.core.model.UpdateErrorKind
-
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
+import androidx.core.net.toUri
 import com.wyzro.cassandra.core.model.AppUpdateChannel
+import com.wyzro.cassandra.core.model.UpdateErrorKind
+import com.wyzro.cassandra.core.model.UpdateException
+import com.wyzro.cassandra.core.model.UpdateInfo
 import com.wyzro.cassandra.core.util.BoundedHttp
 import com.wyzro.cassandra.core.util.sha256Hex
 import java.io.File

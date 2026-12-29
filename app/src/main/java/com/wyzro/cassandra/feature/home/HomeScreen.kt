@@ -105,11 +105,11 @@ import com.wyzro.cassandra.ui.AccentIconButton
 import com.wyzro.cassandra.ui.AdaptivePage
 import com.wyzro.cassandra.ui.DropdownField
 import com.wyzro.cassandra.ui.EmptyState
+import com.wyzro.cassandra.ui.LoadingState
 import com.wyzro.cassandra.ui.MediaThumbnail
 import com.wyzro.cassandra.ui.OptionTextField
 import com.wyzro.cassandra.ui.PageTopBar
 import com.wyzro.cassandra.ui.SectionTitle
-import com.wyzro.cassandra.ui.LoadingState
 import com.wyzro.cassandra.ui.StockSearchField
 import com.wyzro.cassandra.ui.downloadStatusLabel
 import com.wyzro.cassandra.ui.icons.filled.ContentPaste

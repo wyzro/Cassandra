@@ -1,19 +1,17 @@
 package com.wyzro.cassandra.core.engine
 
-import com.wyzro.cassandra.core.model.PotProviderInjection
-
+import android.content.Context
+import com.wyzro.cassandra.core.model.DownloadOptions
+import com.wyzro.cassandra.core.model.DownloadSpec
 import com.wyzro.cassandra.core.model.EngineCanceledException
 import com.wyzro.cassandra.core.model.EngineExecutionException
 import com.wyzro.cassandra.core.model.EngineFreshnessResult
 import com.wyzro.cassandra.core.model.EngineFreshnessStatus
-import com.wyzro.cassandra.core.model.EngineState
-
-import android.content.Context
-import com.wyzro.cassandra.core.model.DownloadOptions
-import com.wyzro.cassandra.core.model.DownloadSpec
 import com.wyzro.cassandra.core.model.EngineProgress
 import com.wyzro.cassandra.core.model.EngineResult
+import com.wyzro.cassandra.core.model.EngineState
 import com.wyzro.cassandra.core.model.MediaMetadata
+import com.wyzro.cassandra.core.model.PotProviderInjection
 import com.wyzro.cassandra.core.model.UpdateChannel
 import com.wyzro.cassandra.core.settings.AppSettings
 import com.wyzro.cassandra.core.util.isProgrammingError

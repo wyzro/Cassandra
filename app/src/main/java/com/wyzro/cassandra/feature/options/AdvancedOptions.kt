@@ -45,9 +45,9 @@ import androidx.compose.ui.unit.sp
 import com.wyzro.cassandra.R
 import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.ui.AccentLeadingIcon
+import com.wyzro.cassandra.ui.AdaptivePage
 import com.wyzro.cassandra.ui.ConfigFieldMeta
 import com.wyzro.cassandra.ui.ConfigPopup
-import com.wyzro.cassandra.ui.AdaptivePage
 import com.wyzro.cassandra.ui.FeatureInfo
 import com.wyzro.cassandra.ui.FeatureInfoButton
 import com.wyzro.cassandra.ui.OptionTextField
