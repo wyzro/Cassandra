@@ -107,6 +107,9 @@ class FakeSettingsRepository(
     var replacements = 0
         private set
 
+    /** When set, the next replace fails once and the flag clears itself. */
+    var failNextReplace = false
+
     override val settings: Flow<AppSettings> = state
 
     override suspend fun current(): AppSettings = state.value
@@ -116,6 +119,10 @@ class FakeSettingsRepository(
     }
 
     override suspend fun replace(settings: AppSettings) {
+        if (failNextReplace) {
+            failNextReplace = false
+            throw IllegalStateException("replace failed")
+        }
         replacements++
         state.value = settings
     }
@@ -123,6 +130,9 @@ class FakeSettingsRepository(
 
 class FakeTemplateRepository : TemplateRepository {
     val saved = mutableListOf<TemplateUi>()
+
+    /** When set, the next save fails once and the flag clears itself. */
+    var failNextSave = false
 
     override fun observeAll(): Flow<List<TemplateUi>> = flowOf(saved)
 
@@ -134,6 +144,10 @@ class FakeTemplateRepository : TemplateRepository {
         arguments: String,
         options: DownloadOptions?,
     ) {
+        if (failNextSave) {
+            failNextSave = false
+            throw IllegalStateException("save failed")
+        }
         val item = TemplateUi(id ?: "t${saved.size}", name, arguments, options, 1, 1)
         saved.removeAll { it.id == item.id }
         saved += item
