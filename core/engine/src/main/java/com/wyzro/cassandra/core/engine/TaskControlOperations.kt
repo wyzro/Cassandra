@@ -20,6 +20,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
@@ -84,7 +85,7 @@ internal class TaskControlOperations(
             )
         }
         registry.destroyActiveProcesses(taskId, task.processId)
-        registry.jobs[taskId]?.takeIf { it.isActive }?.join()
+        awaitJobStop(taskId, task.processId)
         stateStore.updateIfStatus(
             taskId,
             setOf(
@@ -197,7 +198,7 @@ internal class TaskControlOperations(
             it.copy(status = TaskStatus.CANCELING.name)
         }
         registry.destroyActiveProcesses(taskId, task.processId)
-        registry.jobs[taskId]?.takeIf { it.isActive }?.join()
+        awaitJobStop(taskId, task.processId)
         finishCanceled(taskId, deletePartialFiles)
         registry.desiredTerminalStatus.remove(taskId, TaskStatus.CANCELED)
         queue.notifyQueueChanged()
@@ -320,7 +321,7 @@ internal class TaskControlOperations(
             // progress/log writers before any file or row is deleted.
             cancelLocked(taskId, deletePartialFiles = true)
         } else {
-            registry.jobs[taskId]?.takeIf { it.isActive }?.join()
+            awaitJobStop(taskId, task.processId)
         }
         val fresh = database.downloadTasks().getById(taskId)
         if (fresh == null) {
@@ -518,5 +519,29 @@ internal class TaskControlOperations(
             ),
             TaskProgressReporter.LOG_CAP_PER_TASK,
         )
+    }
+
+    /**
+     * Joins the task job after its engine process was destroyed. Phases
+     * without a registered process (engine update gate, music
+     * preparation, subtitle burn) cannot be interrupted by
+     * destroying a process, so a job still running after the grace
+     * period is canceled and the process destroy is repeated; execution
+     * rethrows cancellation and the caller here settles the final
+     * state. The grace period keeps the normal destroy path, including
+     * its paused/canceled logging, unchanged.
+     */
+    private suspend fun awaitJobStop(taskId: String, processId: String) {
+        val job = registry.jobs[taskId]?.takeIf { it.isActive } ?: return
+        val stopped = withTimeoutOrNull(STOP_GRACE_MILLIS) { job.join() }
+        if (stopped == null && job.isActive) {
+            job.cancel()
+            registry.destroyActiveProcesses(taskId, processId)
+            job.join()
+        }
+    }
+
+    private companion object {
+        const val STOP_GRACE_MILLIS = 2_000L
     }
 }

@@ -241,6 +241,12 @@ internal class TaskExecution(
                 settings = settings,
                 lyrics = music.lyrics,
             )
+            if (registry.desiredTerminalStatus[taskId] != null) {
+                // Pause/cancel landed as the download finished; do not
+                // start post-processing the user just asked to stop.
+                controls.finishDesired(taskId)
+                return
+            }
             postProcessor.applyMusicFiles(taskId, currentSpec, result, music)
             postProcessor.applyBurnSubtitles(taskId, currentSpec, result)
             if (registry.desiredTerminalStatus[taskId] != null) {

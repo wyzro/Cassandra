@@ -1,6 +1,7 @@
 package com.wyzro.cassandra.core.engine
 
 import java.io.File
+import kotlinx.coroutines.CancellationException
 
 /**
  * Renders a downloaded subtitle file into the video picture with the
@@ -59,7 +60,7 @@ object BurnSubtitles {
      * is kept whenever ffmpeg is missing, fails, times out, or
      * produces nothing.
      */
-    fun burn(ffmpegPath: String, video: File, subtitle: File): Boolean {
+    suspend fun burn(ffmpegPath: String, video: File, subtitle: File): Boolean {
         if (ffmpegPath.isBlank() || !File(ffmpegPath).canExecute()) return false
         if (!video.isFile || !subtitle.isFile) return false
         val output = File(
@@ -67,7 +68,7 @@ object BurnSubtitles {
             ".cassandra-burn-out.${video.extension}",
         )
         return try {
-            val outcome = ProcessRunner.run(
+            val outcome = ProcessRunner.runCancellable(
                 burnCommand(ffmpegPath, video, subtitle, output),
                 BURN_TIMEOUT_MILLIS,
             )
@@ -82,6 +83,9 @@ object BurnSubtitles {
                 return false
             }
             true
+        } catch (error: CancellationException) {
+            output.delete()
+            throw error
         } catch (error: Exception) {
             output.delete()
             false

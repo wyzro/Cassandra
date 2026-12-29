@@ -2,6 +2,15 @@ package com.wyzro.cassandra.core.engine
 
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 data class ProcessOutcome(
     val exitCode: Int?,
@@ -26,10 +35,57 @@ object ProcessRunner {
         command: List<String>,
         timeoutMillis: Long,
         maxOutputBytes: Int = DEFAULT_MAX_OUTPUT_BYTES,
+    ): ProcessOutcome = runToCompletion(command, timeoutMillis, maxOutputBytes) {}
+
+    /**
+     * [run] for coroutine callers: canceling the caller destroys the
+     * helper process instead of waiting out its deadline, so pausing a
+     * task during a long subtitle burn or cover embed takes effect
+     * promptly. Cancellation is rethrown after the process is gone.
+     */
+    suspend fun runCancellable(
+        command: List<String>,
+        timeoutMillis: Long,
+        maxOutputBytes: Int = DEFAULT_MAX_OUTPUT_BYTES,
+    ): ProcessOutcome = coroutineScope {
+        val running = AtomicReference<Process?>()
+        val canceled = AtomicBoolean(false)
+        val outcome = async(Dispatchers.IO) {
+            runToCompletion(command, timeoutMillis, maxOutputBytes) { process ->
+                running.set(process)
+                // Cancellation may land before the process exists;
+                // destroy it as soon as it starts in that case.
+                if (canceled.get()) process.destroy()
+            }
+        }
+        try {
+            outcome.await()
+        } catch (error: CancellationException) {
+            canceled.set(true)
+            running.get()?.destroy()
+            withContext(NonCancellable) {
+                if (withTimeoutOrNull(DESTROY_GRACE_MILLIS) {
+                        outcome.await()
+                    } == null
+                ) {
+                    running.get()?.destroyForcibly()
+                    withTimeoutOrNull(DESTROY_GRACE_MILLIS) { outcome.await() }
+                }
+            }
+            throw error
+        }
+    }
+
+    private fun runToCompletion(
+        command: List<String>,
+        timeoutMillis: Long,
+        maxOutputBytes: Int,
+        onProcessStarted: (Process) -> Unit,
     ): ProcessOutcome {
         val process = ProcessBuilder(command)
             .redirectErrorStream(true)
             .start()
+        onProcessStarted(process)
         runCatching { process.outputStream.close() }
         val tail = BoundedTail(maxOutputBytes)
         val drain = Thread { drain(process.inputStream, tail) }

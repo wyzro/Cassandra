@@ -191,6 +191,27 @@ class DownloadManagerLifecycleTest {
     }
 
     @Test
+    fun pauseDuringEngineUpdateGateSettlesWithoutWaitingForUpdate() = runBlocking {
+        // Stale engine: the task waits in the update gate with no
+        // engine process to destroy, so pause must escalate to
+        // canceling the job instead of joining until the update ends.
+        gateway.currentVersion = "2020.01.01"
+        gateway.blockUpdate = true
+        val id = enqueue()
+        val queue = async(Dispatchers.Default) { manager.processQueue() }
+        assertTrue(gateway.updateStarted.await(5, TimeUnit.SECONDS))
+        awaitStatus(id, TaskStatus.RUNNING)
+
+        withTimeout(8_000) { manager.pauseNow(id) }
+
+        assertEquals(TaskStatus.PAUSED.name, task(id)!!.status)
+        assertFalse("pause must not wait for the update", gateway.updateFinished.get())
+        assertEquals(0, gateway.executeCount.get())
+        assertEquals(QueueOutcome.DRAINED, withTimeout(5_000) { queue.await() })
+        gateway.updateRelease.countDown()
+    }
+
+    @Test
     fun cancelHonorsDeletePartialFiles() = runBlocking {
         gateway.blockExecute = true
         gateway.createPartialFile = true

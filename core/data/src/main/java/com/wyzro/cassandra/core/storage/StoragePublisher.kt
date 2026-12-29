@@ -15,7 +15,12 @@ import androidx.documentfile.provider.DocumentFile
 import java.io.File
 import java.io.FileInputStream
 import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 sealed interface PublishedState {
@@ -109,6 +114,12 @@ class StoragePublisher(private val context: Context) {
         outputPaths: List<String>,
         destinationUri: String,
     ): List<PublishedFile> = withContext(Dispatchers.IO) {
+        // Copies run in blocking streams; checking the job between
+        // chunks lets pause/cancel abort a large publish instead of
+        // waiting for the whole file. The manifest rollback removes
+        // the partial destination.
+        val job = currentCoroutineContext()[Job]
+        val checkActive = { job?.ensureActive() ?: Unit }
         val root = taskDirectory(taskId)
         val files = collectPublishFiles(root, outputPaths)
         if (files.isEmpty()) {
@@ -119,9 +130,9 @@ class StoragePublisher(private val context: Context) {
             files = files,
             publishOne = { file, relativePath, onCreated ->
                 if (destinationUri.isBlank()) {
-                    publishToDownloads(file, relativePath, onCreated)
+                    publishToDownloads(file, relativePath, onCreated, checkActive)
                 } else {
-                    publishToTree(file, relativePath, destinationUri.toUri(), onCreated)
+                    publishToTree(file, relativePath, destinationUri.toUri(), onCreated, checkActive)
                 }
             },
             deleteOne = { published -> deletePublished(published.uri) },
@@ -261,6 +272,7 @@ class StoragePublisher(private val context: Context) {
         file: File,
         relativePath: String,
         onCreated: (PublishedFile) -> Unit,
+        checkActive: () -> Unit,
     ): PublishedFile {
         val mimeType = mimeType(file)
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
@@ -292,7 +304,7 @@ class StoragePublisher(private val context: Context) {
                     ),
                 )
                 file.inputStream().use { input ->
-                    unique.outputStream().use { output -> input.copyTo(output) }
+                    unique.outputStream().use { output -> copyChunked(input, output, checkActive) }
                 }
                 verifySize(file, unique.length())
             } catch (error: Throwable) {
@@ -332,7 +344,7 @@ class StoragePublisher(private val context: Context) {
         try {
             onCreated(PublishedFile(uri, file.name, mimeType, file.length()))
             resolver.openOutputStream(uri, "w")?.use { output ->
-                FileInputStream(file).use { input -> input.copyTo(output) }
+                FileInputStream(file).use { input -> copyChunked(input, output, checkActive) }
             } ?: throw IOException("Could not open the destination file.")
             val publishedSize = resolver.openFileDescriptor(uri, "r")?.use { it.statSize } ?: -1
             verifySize(file, publishedSize)
@@ -352,6 +364,7 @@ class StoragePublisher(private val context: Context) {
         relativePath: String,
         treeUri: Uri,
         onCreated: (PublishedFile) -> Unit,
+        checkActive: () -> Unit,
     ): PublishedFile {
         val root = DocumentFile.fromTreeUri(appContext, treeUri)
             ?: throw IOException("The selected destination folder is unavailable.")
@@ -377,7 +390,7 @@ class StoragePublisher(private val context: Context) {
                 ),
             )
             appContext.contentResolver.openOutputStream(document.uri, "w")?.use { output ->
-                FileInputStream(file).use { input -> input.copyTo(output) }
+                FileInputStream(file).use { input -> copyChunked(input, output, checkActive) }
             } ?: throw IOException("Could not open the destination file.")
             verifySize(file, document.length())
         } catch (error: Throwable) {
@@ -385,6 +398,22 @@ class StoragePublisher(private val context: Context) {
             throw error
         }
         return PublishedFile(document.uri, document.name ?: file.name, mimeType, file.length())
+    }
+
+
+    private fun copyChunked(
+        input: InputStream,
+        output: OutputStream,
+        checkActive: () -> Unit,
+    ) {
+        val buffer = ByteArray(256 * 1024)
+        while (true) {
+            checkActive()
+            val read = input.read(buffer)
+            if (read < 0) break
+            if (read > 0) output.write(buffer, 0, read)
+        }
+        output.flush()
     }
 
     private fun createUniqueDocument(

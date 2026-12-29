@@ -7,6 +7,12 @@ import com.wyzro.cassandra.core.model.DownloadOptionsSerializer
 import com.wyzro.cassandra.core.model.DownloadSpec
 import com.wyzro.cassandra.core.util.Arguments
 import com.wyzro.cassandra.core.util.DownloadSections
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -273,5 +279,25 @@ class EditingTest {
             options.copy(cropAspect = CropAspect.RATIO_1_1).cropAspect,
         )
         assertEquals(CropAspect.OFF, DownloadOptions().cropAspect)
+    }
+
+    @Test
+    fun cancellableHelperProcessStopsWhenCallerCancels() = runBlocking {
+        val running = async(Dispatchers.Default) {
+            ProcessRunner.runCancellable(
+                listOf("sleep", "30"),
+                timeoutMillis = 60_000,
+            )
+        }
+        delay(300)
+        running.cancel()
+        try {
+            withTimeout(5_000) { running.await() }
+            fail("canceled helper must throw CancellationException")
+        } catch (timeout: kotlinx.coroutines.TimeoutCancellationException) {
+            throw AssertionError("helper was not destroyed promptly", timeout)
+        } catch (expected: CancellationException) {
+            // expected: the process was destroyed, not awaited
+        }
     }
 }
