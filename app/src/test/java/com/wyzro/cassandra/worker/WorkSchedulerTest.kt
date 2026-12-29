@@ -13,6 +13,7 @@ import com.wyzro.cassandra.CassandraApplication
 import com.wyzro.cassandra.core.data.DownloadTaskEntity
 import com.wyzro.cassandra.core.data.TaskLogEntity
 import com.wyzro.cassandra.service.DownloadService
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -36,6 +37,10 @@ class WorkSchedulerTest {
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
+        // Startup maintenance refreshes (and, with an empty queue,
+        // cancels) the queue wakeup; let it finish so it cannot cancel
+        // a wakeup a test just scheduled.
+        runBlocking { (context as CassandraApplication).startupJob.join() }
         workManager = WorkManager.getInstance(context)
         // Isolate tests without replacing the WorkManager instance:
         // reinitializing per test closes the previous database while

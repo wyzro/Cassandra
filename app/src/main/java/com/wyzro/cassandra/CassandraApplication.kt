@@ -8,6 +8,7 @@ import com.wyzro.cassandra.worker.WorkScheduler
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
@@ -16,6 +17,10 @@ class CassandraApplication : Application(), Configuration.Provider {
         private set
 
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /** Startup maintenance; tests join it to avoid racing its wakeup refresh. */
+    internal lateinit var startupJob: Job
+        private set
 
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder()
@@ -32,7 +37,7 @@ class CassandraApplication : Application(), Configuration.Provider {
         container.notifications.createChannels()
         WorkScheduler.schedulePeriodic(this)
         WorkScheduler.enqueueEngineCheck(this)
-        applicationScope.launch {
+        startupJob = applicationScope.launch {
             // Each step is isolated: one transient failure must not
             // skip recovery, watchdog, and the queue wakeup below.
             runCatching { container.privacyMigration.run() }
