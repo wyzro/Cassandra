@@ -113,13 +113,15 @@ object UpdateLogic {
             nowMillis < snoozedUntilMillis
 
     /**
-     * Very old means a major version behind, at least
-     * [VERY_OLD_MINOR_DISTANCE] minor versions behind, or an installed
-     * release published more than [VERY_OLD_AGE_MILLIS] ago. The age
-     * rule only applies when the installed release date is known
-     * ([installedPublishedAtMillis] > 0); otherwise version distance
-     * alone decides. Anything not newer than the installed version is
-     * [UpdateSeverity.NORMAL] and never prompted.
+     * Very old means at least [VERY_OLD_MINOR_DISTANCE] minor
+     * versions behind within the same major version, or an installed
+     * release published more than [VERY_OLD_AGE_MILLIS] ago. A major
+     * version step alone is not very old: 1.9 to 2.0 can be a single
+     * release, so it needs the age evidence like any other update.
+     * The age rule only applies when the installed release date is
+     * known ([installedPublishedAtMillis] > 0). Anything not newer
+     * than the installed version is [UpdateSeverity.NORMAL] and
+     * never prompted.
      */
     fun severity(
         currentVersion: String,
@@ -132,12 +134,11 @@ object UpdateLogic {
         }
         val current = parseVersion(currentVersion) ?: return UpdateSeverity.NORMAL
         val latest = parseVersion(latestVersion) ?: return UpdateSeverity.NORMAL
-        val currentMajor = current.core.getOrElse(0) { 0 }
-        val latestMajor = latest.core.getOrElse(0) { 0 }
-        if (latestMajor > currentMajor) return UpdateSeverity.VERY_OLD
+        val sameMajor = current.core.getOrElse(0) { 0 } ==
+            latest.core.getOrElse(0) { 0 }
         val minorDistance = latest.core.getOrElse(1) { 0 } -
             current.core.getOrElse(1) { 0 }
-        if (minorDistance >= VERY_OLD_MINOR_DISTANCE) {
+        if (sameMajor && minorDistance >= VERY_OLD_MINOR_DISTANCE) {
             return UpdateSeverity.VERY_OLD
         }
         if (installedPublishedAtMillis > 0 &&

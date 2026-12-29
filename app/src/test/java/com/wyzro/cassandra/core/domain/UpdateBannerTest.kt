@@ -6,7 +6,9 @@ import com.wyzro.cassandra.core.settings.AppSettings
 import com.wyzro.cassandra.fakes.FakeAppUpdateGateway
 import com.wyzro.cassandra.fakes.FakeSettingsRepository
 import com.wyzro.cassandra.feature.settings.AppUpdateController
+import java.io.File
 import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
@@ -49,7 +51,10 @@ class UpdateBannerTest {
         assertEquals(UpdateSeverity.NORMAL, severity("1.6.0", "1.7.0"))
         assertEquals(UpdateSeverity.NORMAL, severity("1.6.0", "1.8.2"))
         assertEquals(UpdateSeverity.VERY_OLD, severity("1.6.0", "1.9.0"))
-        assertEquals(UpdateSeverity.VERY_OLD, severity("1.6.0", "2.0.0"))
+        // A major step alone can be a single release: not very old
+        // without age evidence.
+        assertEquals(UpdateSeverity.NORMAL, severity("1.9.0", "2.0.0"))
+        assertEquals(UpdateSeverity.NORMAL, severity("1.6.0", "2.0.0"))
         assertEquals(UpdateSeverity.NORMAL, severity("1.6.0", "1.6.1"))
         assertEquals(UpdateSeverity.NORMAL, severity("1.6.0", "1.6.0"))
         assertEquals(UpdateSeverity.NORMAL, severity("1.6.0", "1.5.0"))
@@ -78,6 +83,11 @@ class UpdateBannerTest {
         assertEquals(
             UpdateSeverity.NORMAL,
             UpdateLogic.severity("1.6.0", "1.7.0", 0, now),
+        )
+        // Age evidence makes even a major step very old.
+        assertEquals(
+            UpdateSeverity.VERY_OLD,
+            UpdateLogic.severity("1.9.0", "2.0.0", now - 91 * day, now),
         )
         // Age alone never prompts when already current.
         assertEquals(
@@ -274,5 +284,251 @@ class UpdateBannerTest {
         controller.refreshUpdateBanner("1.6.0")
         assertNull(controller.updateBannerState.value)
         assertEquals(1, gateway.checkCalls)
+    }
+
+    @Test
+    fun failedFirstCheckThrottlesRetries() {
+        var clockNow = now
+        val gateway = FakeAppUpdateGateway(
+            updateInfo = info("1.7.0"),
+            checkFailure = IOException("offline"),
+        )
+        val store = InMemoryUpdateBannerStore()
+        val controller = controller(gateway, store, { clockNow })
+
+        controller.refreshUpdateBanner("1.6.0")
+        assertEquals(1, gateway.checkCalls)
+        assertEquals(AppUpdateChannel.STABLE, store.load().channel)
+
+        clockNow += 30 * 60 * 1000
+        controller.refreshUpdateBanner("1.6.0")
+        assertEquals(1, gateway.checkCalls)
+
+        clockNow += 31 * 60 * 1000
+        controller.refreshUpdateBanner("1.6.0")
+        assertEquals(2, gateway.checkCalls)
+    }
+
+    @Test
+    fun failedChannelSwitchCheckThrottlesAndDropsOtherChannelCache() {
+        var clockNow = now
+        val gateway = FakeAppUpdateGateway(
+            updateInfo = info("1.7.0"),
+            checkFailure = IOException("offline"),
+        )
+        val store = InMemoryUpdateBannerStore(
+            UpdateBannerRecord(
+                lastCheckMillis = now,
+                channel = AppUpdateChannel.BETA,
+                info = info("1.7.0-beta.1"),
+            ),
+        )
+        val settings = FakeSettingsRepository(
+            AppSettings(appUpdateChannel = AppUpdateChannel.STABLE),
+        )
+        val controller = controller(gateway, store, { clockNow }, settings)
+
+        controller.refreshUpdateBanner("1.6.0")
+        assertEquals(1, gateway.checkCalls)
+        assertNull(controller.updateBannerState.value)
+        assertEquals(AppUpdateChannel.STABLE, store.load().channel)
+        assertNull(store.load().info)
+
+        clockNow += 30 * 60 * 1000
+        controller.refreshUpdateBanner("1.6.0")
+        assertEquals(1, gateway.checkCalls)
+        assertNull(controller.updateBannerState.value)
+    }
+
+    @Test
+    fun newerReleaseInvalidatesDownloadedOlderApk() {
+        var clockNow = now
+        val gateway = FakeAppUpdateGateway(updateInfo = info("1.7.0"))
+        val store = InMemoryUpdateBannerStore()
+        val controller = controller(gateway, store, { clockNow })
+
+        controller.refreshUpdateBanner("1.6.0")
+        var installReady: File? = null
+        controller.downloadAppUpdate(
+            canInstall = { true },
+            onInstallReady = { installReady = it },
+            onInstallPermissionNeeded = {},
+        )
+        assertEquals("ready", controller.appUpdateState.value.phase)
+        assertTrue(installReady?.isFile == true)
+
+        gateway.updateInfo = info("1.8.0")
+        clockNow += day
+        controller.refreshUpdateBanner("1.6.0")
+
+        // Banner and install target agree on the newer release; the
+        // older downloaded APK is no longer offered.
+        assertEquals("1.8.0", controller.updateBannerState.value?.version)
+        assertEquals("available", controller.appUpdateState.value.phase)
+        assertEquals("1.8.0", controller.appUpdateState.value.info?.version)
+        assertEquals("", controller.appUpdateState.value.downloadedApkPath)
+    }
+
+    @Test
+    fun newerReleaseWaitsForDownloadInFlightThenTakesOver() {
+        var clockNow = now
+        val gateway = FakeAppUpdateGateway(updateInfo = info("1.7.0"))
+        val store = InMemoryUpdateBannerStore()
+        val controller = controller(gateway, store, { clockNow })
+
+        controller.refreshUpdateBanner("1.6.0")
+        val gate = CompletableDeferred<Unit>()
+        gateway.downloadGate = gate
+        var installReady: File? = null
+        controller.downloadAppUpdate(
+            canInstall = { true },
+            onInstallReady = { installReady = it },
+            onInstallPermissionNeeded = {},
+        )
+        assertEquals("downloading", controller.appUpdateState.value.phase)
+
+        gateway.updateInfo = info("1.8.0")
+        clockNow += day
+        controller.refreshUpdateBanner("1.6.0")
+
+        // The banner does not advance past the APK in flight.
+        assertEquals("1.7.0", controller.updateBannerState.value?.version)
+        assertEquals("1.7.0", controller.appUpdateState.value.info?.version)
+
+        gate.complete(Unit)
+
+        // Once it lands, the newer release takes over and the older
+        // APK is not offered for install.
+        assertNull(installReady)
+        assertEquals("1.8.0", controller.updateBannerState.value?.version)
+        assertEquals("available", controller.appUpdateState.value.phase)
+        assertEquals("1.8.0", controller.appUpdateState.value.info?.version)
+        assertEquals("", controller.appUpdateState.value.downloadedApkPath)
+    }
+
+    @Test
+    fun laterSnoozeIsRespectedWhileReadyAndDownloading() {
+        val gateway = FakeAppUpdateGateway(updateInfo = info("1.7.0"))
+        val store = InMemoryUpdateBannerStore()
+        val controller = controller(gateway, store, { now })
+
+        controller.refreshUpdateBanner("1.6.0")
+        controller.downloadAppUpdate(
+            canInstall = { true },
+            onInstallReady = {},
+            onInstallPermissionNeeded = {},
+        )
+        assertEquals("ready", controller.appUpdateState.value.phase)
+        controller.dismissUpdateBanner()
+        controller.refreshUpdateBanner("1.6.0")
+        assertNull(controller.updateBannerState.value)
+        assertEquals("ready", controller.appUpdateState.value.phase)
+
+        val downloadingGateway =
+            FakeAppUpdateGateway(updateInfo = info("1.7.0"))
+        val downloading = controller(
+            downloadingGateway,
+            InMemoryUpdateBannerStore(),
+            { now },
+        )
+        downloading.refreshUpdateBanner("1.6.0")
+        val gate = CompletableDeferred<Unit>()
+        downloadingGateway.downloadGate = gate
+        downloading.downloadAppUpdate(
+            canInstall = { true },
+            onInstallReady = {},
+            onInstallPermissionNeeded = {},
+        )
+        assertEquals("downloading", downloading.appUpdateState.value.phase)
+        downloading.dismissUpdateBanner()
+        downloading.refreshUpdateBanner("1.6.0")
+        assertNull(downloading.updateBannerState.value)
+        gate.complete(Unit)
+        assertEquals("ready", downloading.appUpdateState.value.phase)
+        assertNull(downloading.updateBannerState.value)
+    }
+
+    @Test
+    fun downloadRoutesToInstallPermissionWhenNotAllowed() {
+        val gateway = FakeAppUpdateGateway(updateInfo = info("1.7.0"))
+        val controller = controller(
+            gateway,
+            InMemoryUpdateBannerStore(),
+            { now },
+        )
+        controller.refreshUpdateBanner("1.6.0")
+
+        var permissionRequests = 0
+        var installReady: File? = null
+        controller.downloadAppUpdate(
+            canInstall = { false },
+            onInstallReady = { installReady = it },
+            onInstallPermissionNeeded = { permissionRequests++ },
+        )
+        assertEquals("ready", controller.appUpdateState.value.phase)
+        assertEquals(1, permissionRequests)
+        assertNull(installReady)
+
+        // After granting, the downloaded APK installs without a
+        // second download.
+        controller.downloadAppUpdate(
+            canInstall = { true },
+            onInstallReady = { installReady = it },
+            onInstallPermissionNeeded = { permissionRequests++ },
+        )
+        assertEquals(1, permissionRequests)
+        assertTrue(installReady?.isFile == true)
+        assertEquals(listOf("1.7.0"), gateway.downloadedVersions)
+    }
+
+    @Test
+    fun channelSwitchDuringCheckRechecksNewChannel() {
+        val gate = CompletableDeferred<Unit>()
+        val checkedChannels = mutableListOf<AppUpdateChannel>()
+        val gateway = object : AppUpdateGateway {
+            override suspend fun check(
+                currentVersion: String,
+                channel: AppUpdateChannel,
+            ): UpdateInfo? {
+                checkedChannels += channel
+                if (channel == AppUpdateChannel.STABLE) gate.await()
+                return info(
+                    if (channel == AppUpdateChannel.BETA) {
+                        "1.7.0-beta.1"
+                    } else {
+                        "1.7.0"
+                    },
+                )
+            }
+
+            override suspend fun download(
+                info: UpdateInfo,
+                onProgress: (Float) -> Unit,
+            ): File = File.createTempFile("update", ".apk")
+        }
+        val settings = FakeSettingsRepository()
+        val controller = AppUpdateController(
+            scope = CoroutineScope(Dispatchers.Unconfined),
+            settingsRepository = settings,
+            appUpdates = gateway,
+            bannerStore = InMemoryUpdateBannerStore(),
+            clock = { now },
+        )
+
+        controller.refreshUpdateBanner("1.6.0")
+        settings.value = AppSettings(
+            appUpdateChannel = AppUpdateChannel.BETA,
+        )
+        controller.refreshUpdateBanner("1.6.0")
+        gate.complete(Unit)
+
+        assertEquals(
+            listOf(AppUpdateChannel.STABLE, AppUpdateChannel.BETA),
+            checkedChannels,
+        )
+        assertEquals(
+            "1.7.0-beta.1",
+            controller.updateBannerState.value?.version,
+        )
     }
 }

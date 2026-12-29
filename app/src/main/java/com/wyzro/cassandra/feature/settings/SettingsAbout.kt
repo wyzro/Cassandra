@@ -80,7 +80,7 @@ internal fun AboutSection(
     onShowNotices: () -> Unit,
     onCheckUpdate: () -> Unit,
     onDownloadUpdate: (
-        canInstall: Boolean,
+        canInstall: () -> Boolean,
         onInstallReady: (File) -> Unit,
         onInstallPermissionNeeded: () -> Unit,
     ) -> Unit,
@@ -112,9 +112,13 @@ internal fun AboutSection(
     fun checkForUpdate() = onCheckUpdate()
     fun downloadUpdate(info: UpdateInfo) {
         onDownloadUpdate(
-            canInstallNow,
+            canInstallPackages,
             { apk ->
-                if (canInstallPackages()) launchInstaller(apk)
+                if (canInstallPackages()) {
+                    launchInstaller(apk)
+                } else {
+                    openInstallPermissionSettings()
+                }
             },
             { openInstallPermissionSettings() },
         )

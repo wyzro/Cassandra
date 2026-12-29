@@ -295,7 +295,7 @@ class ArchitectureTest {
 
         var installReady: File? = null
         controller.downloadAppUpdate(
-            canInstall = true,
+            canInstall = { true },
             onInstallReady = { installReady = it },
             onInstallPermissionNeeded = {},
         )

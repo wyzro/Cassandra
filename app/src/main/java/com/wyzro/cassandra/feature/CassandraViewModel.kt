@@ -200,7 +200,7 @@ class CassandraViewModel(
     override fun checkForAppUpdate(currentVersion: String) =
         settingsController.checkForAppUpdate(currentVersion)
     override fun downloadAppUpdate(
-        canInstall: Boolean,
+        canInstall: () -> Boolean,
         onInstallReady: (File) -> Unit,
         onInstallPermissionNeeded: () -> Unit,
     ) = settingsController.downloadAppUpdate(

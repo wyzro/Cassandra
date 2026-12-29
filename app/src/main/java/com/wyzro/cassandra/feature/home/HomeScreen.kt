@@ -1,6 +1,12 @@
 package com.wyzro.cassandra.feature.home
 
 import android.net.Uri
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.activity.compose.ManagedActivityResultLauncher
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -243,6 +249,12 @@ fun HomeScreen(
         }
     }
     val visibleBanner = previewBanner ?: updateBanner
+    // Kept during the exit animation so dismissal shrinks the banner
+    // instead of snapping the content below it upward.
+    var lastBanner by remember { mutableStateOf<UpdateBannerState?>(null) }
+    LaunchedEffect(visibleBanner) {
+        if (visibleBanner != null) lastBanner = visibleBanner
+    }
 
     val inputState = rememberSaveable { mutableStateOf("") }
     var input by inputState
@@ -412,8 +424,23 @@ fun HomeScreen(
         ),
         verticalArrangement = Arrangement.spacedBy(if (layout.isCompact) 12.dp else 16.dp),
     ) {
-        visibleBanner?.let { banner ->
-            item(key = "update-banner") {
+        item(key = "update-banner-and-input") {
+            Column {
+            AnimatedVisibility(
+                visible = visibleBanner != null,
+                enter = if (effectiveReduceMotion) {
+                    fadeIn(tween(0))
+                } else {
+                    expandVertically(tween(220)) + fadeIn(tween(220))
+                },
+                exit = if (effectiveReduceMotion) {
+                    fadeOut(tween(0))
+                } else {
+                    shrinkVertically(tween(220)) + fadeOut(tween(220))
+                },
+            ) {
+                Column {
+                (visibleBanner ?: lastBanner)?.let { banner ->
                 UpdateBanner(
                     banner = banner,
                     appUpdate = if (previewBanner != null) {
@@ -441,10 +468,14 @@ fun HomeScreen(
                     openInstallPermissionSettings =
                         viewModel::openInstallPermissionSettings,
                 )
+                Spacer(
+                    Modifier.height(
+                        if (layout.isCompact) 12.dp else 16.dp,
+                    ),
+                )
+                }
+                }
             }
-        }
-
-        item {
             HomeInputSection(
                 probeState = probeState,
                 searchState = searchState,
@@ -465,6 +496,7 @@ fun HomeScreen(
                 onOpenSearch = onOpenSearch,
                 batchImportLauncher = batchImportLauncher,
             )
+            }
         }
 
         homeProbeSection(

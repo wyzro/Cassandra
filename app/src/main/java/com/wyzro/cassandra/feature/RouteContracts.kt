@@ -40,7 +40,7 @@ interface HomeRoute : SettingsRouteState {
     fun refreshUpdateBanner(currentVersion: String)
     fun dismissUpdateBanner()
     fun downloadAppUpdate(
-        canInstall: Boolean,
+        canInstall: () -> Boolean,
         onInstallReady: (File) -> Unit,
         onInstallPermissionNeeded: () -> Unit,
     )
@@ -188,7 +188,7 @@ interface SettingsRoute : SettingsRouteState {
     fun importBackupFrom(uri: String)
     fun checkForAppUpdate(currentVersion: String)
     fun downloadAppUpdate(
-        canInstall: Boolean,
+        canInstall: () -> Boolean,
         onInstallReady: (File) -> Unit,
         onInstallPermissionNeeded: () -> Unit,
     )

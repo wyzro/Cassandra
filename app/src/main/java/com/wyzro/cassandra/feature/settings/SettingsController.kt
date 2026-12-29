@@ -235,7 +235,7 @@ class SettingsController(
     fun checkForAppUpdate(currentVersion: String) =
         appUpdateController.checkForAppUpdate(currentVersion)
     fun downloadAppUpdate(
-        canInstall: Boolean,
+        canInstall: () -> Boolean,
         onInstallReady: (File) -> Unit,
         onInstallPermissionNeeded: () -> Unit,
     ) = appUpdateController.downloadAppUpdate(

@@ -32,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -59,7 +60,7 @@ internal fun UpdateBanner(
     appUpdate: AppUpdateState,
     onLater: () -> Unit,
     onDownload: (
-        canInstall: Boolean,
+        canInstall: () -> Boolean,
         onInstallReady: (File) -> Unit,
         onInstallPermissionNeeded: () -> Unit,
     ) -> Unit,
@@ -98,9 +99,7 @@ internal fun UpdateBanner(
         appUpdate.info?.version == banner.version
 
     Card(
-        modifier = modifier
-            .fillMaxWidth()
-            .semantics { liveRegion = LiveRegionMode.Polite },
+        modifier = modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
             containerColor = container,
             contentColor = onContainer,
@@ -114,7 +113,11 @@ internal fun UpdateBanner(
                     modifier = Modifier.size(24.dp).padding(top = 2.dp),
                 )
                 Spacer(Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .semantics { liveRegion = LiveRegionMode.Polite },
+                ) {
                     Text(
                         stringResource(
                             if (veryOld) {
@@ -156,12 +159,26 @@ internal fun UpdateBanner(
                             (appUpdate.progress * 100).toInt(),
                         ),
                         style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.clearAndSetSemantics { },
                     )
                 } else {
                     Text(
                         stringResource(R.string.update_downloading),
                         style = MaterialTheme.typography.bodySmall,
                     )
+                }
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    TextButton(
+                        onClick = onLater,
+                        colors = ButtonDefaults.textButtonColors(
+                            contentColor = onContainer,
+                        ),
+                    ) {
+                        Text(stringResource(R.string.update_banner_later))
+                    }
                 }
             } else {
                 if (failed) {
@@ -191,7 +208,8 @@ internal fun UpdateBanner(
                 Spacer(Modifier.height(8.dp))
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
+                    horizontalArrangement =
+                        Arrangement.spacedBy(8.dp, Alignment.End),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     TextButton(
@@ -208,14 +226,15 @@ internal fun UpdateBanner(
                         ) {
                             Text(stringResource(R.string.update_allow_install))
                         }
-                        Spacer(Modifier.width(8.dp))
                     }
                     Button(
                         onClick = {
                             onDownload(
-                                canInstallNow,
+                                canInstallPackages,
                                 { apk ->
-                                    if (canInstallPackages() &&
+                                    if (!canInstallPackages()) {
+                                        openInstallPermissionSettings()
+                                    } else if (
                                         !openPackageInstaller(apk.absolutePath)
                                     ) {
                                         onInstallFailed()

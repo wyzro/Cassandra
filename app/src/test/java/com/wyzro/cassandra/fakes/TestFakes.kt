@@ -515,16 +515,21 @@ class FakeTemporaryFileCleaner : TemporaryFileCleaner {
 }
 
 class FakeAppUpdateGateway(
-    private val updateInfo: UpdateInfo? = UpdateInfo(
+    var updateInfo: UpdateInfo? = UpdateInfo(
         version = "2.0.0",
         notes = "notes",
         apkUrl = "https://example.com/app.apk",
         apkName = "app.apk",
     ),
-    private val checkFailure: Exception? = null,
+    var checkFailure: Exception? = null,
 ) : AppUpdateGateway {
     var checkCalls = 0
         private set
+
+    /** When set, download suspends on it before returning. */
+    var downloadGate: CompletableDeferred<Unit>? = null
+
+    val downloadedVersions = mutableListOf<String>()
 
     override suspend fun check(
         currentVersion: String,
@@ -539,7 +544,9 @@ class FakeAppUpdateGateway(
         info: UpdateInfo,
         onProgress: (Float) -> Unit,
     ): File {
+        downloadedVersions += info.version
         onProgress(0.5f)
+        downloadGate?.await()
         return File.createTempFile("update", ".apk").apply { writeText("apk") }
     }
 }
