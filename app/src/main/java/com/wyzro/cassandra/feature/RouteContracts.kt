@@ -18,11 +18,11 @@ import com.wyzro.cassandra.core.util.SearchSource
 import com.wyzro.cassandra.feature.home.SearchHistoryEntry
 import com.wyzro.cassandra.feature.home.SearchSubmitOutcome
 import com.wyzro.cassandra.feature.settings.AppUpdateState
-import com.wyzro.cassandra.feature.settings.UpdateBannerState
 import com.wyzro.cassandra.feature.settings.HealthCookieSummary
 import com.wyzro.cassandra.feature.settings.HealthDiagnosticsRequest
 import com.wyzro.cassandra.feature.settings.HealthPlatformSnapshot
 import com.wyzro.cassandra.feature.settings.HealthState
+import com.wyzro.cassandra.feature.settings.UpdateBannerState
 import java.io.File
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow

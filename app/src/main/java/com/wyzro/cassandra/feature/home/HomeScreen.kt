@@ -100,10 +100,10 @@ import com.wyzro.cassandra.feature.ProbeState
 import com.wyzro.cassandra.feature.SearchState
 import com.wyzro.cassandra.feature.SettingsState
 import com.wyzro.cassandra.feature.options.CommonOptions
-import com.wyzro.cassandra.feature.settings.AppUpdateState
-import com.wyzro.cassandra.feature.settings.UpdateBannerState
 import com.wyzro.cassandra.feature.options.DownloadFlowPage
 import com.wyzro.cassandra.feature.options.DownloadOptionsSaver
+import com.wyzro.cassandra.feature.settings.AppUpdateState
+import com.wyzro.cassandra.feature.settings.UpdateBannerState
 import com.wyzro.cassandra.ui.AccentIconButton
 import com.wyzro.cassandra.ui.AdaptivePage
 import com.wyzro.cassandra.ui.DropdownField

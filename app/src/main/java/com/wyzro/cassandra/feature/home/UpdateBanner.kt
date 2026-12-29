@@ -39,8 +39,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.wyzro.cassandra.R
-import com.wyzro.cassandra.core.model.UpdateErrorKind
 import com.wyzro.cassandra.core.domain.UpdateSeverity
+import com.wyzro.cassandra.core.model.UpdateErrorKind
 import com.wyzro.cassandra.feature.settings.AppUpdateState
 import com.wyzro.cassandra.feature.settings.UpdateBannerState
 import com.wyzro.cassandra.ui.icons.filled.SystemUpdate
