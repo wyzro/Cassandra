@@ -243,7 +243,6 @@ interface PlatformActions {
     fun quantityString(resId: Int, quantity: Int, vararg args: Any): String =
         string(resId, *args)
     fun isMeteredNetwork(): Boolean
-    fun scheduleDownload(scheduledAtMillis: Long, wifiOnly: Boolean, chargingOnly: Boolean)
     fun cancelScheduledDownload() = Unit
     fun schedulePeriodic()
     fun checkObservedSourcesNow()

@@ -116,6 +116,28 @@ class WorkSchedulerTest {
     }
 
     @Test
+    fun enqueueQueueWakeupNowKeepsSingleImmediateWakeup() {
+        val now = 1_700_000_000_000L
+        WorkScheduler.scheduleDownload(
+            context = context,
+            scheduledAtMillis = now + 60_000,
+            wifiOnly = false,
+            chargingOnly = false,
+            nowMillis = now,
+        )
+        WorkScheduler.enqueueQueueWakeupNow(context)
+        WorkScheduler.enqueueQueueWakeupNow(context)
+
+        // The immediate wakeup is its own unique work: it neither
+        // replaces the scheduled wakeup nor duplicates itself.
+        assertEquals(1, activeWork("cassandra_queue_wakeup").size)
+        val immediate = activeWork("cassandra_queue_wakeup_now")
+        assertEquals(1, immediate.size)
+        assertEquals(WorkInfo.State.ENQUEUED, immediate.single().state)
+        assertEquals(0L, immediate.single().initialDelayMillis)
+    }
+
+    @Test
     fun cancelScheduledDownloadCancelsWakeup() {
         val now = 1_700_000_000_000L
         WorkScheduler.scheduleDownload(

@@ -667,7 +667,7 @@ interface DownloadTaskDao {
         SELECT COUNT(*) AS queuedCount,
             COALESCE(MAX(wifiOnly), 0) AS needsWifi,
             COALESCE(MAX(chargingOnly), 0) AS needsCharging
-        FROM download_tasks WHERE status = 'QUEUED'
+        FROM download_tasks WHERE status IN ('QUEUED', 'SCHEDULED')
         """,
     )
     suspend fun queueConstraintNeeds(): QueueConstraintNeeds

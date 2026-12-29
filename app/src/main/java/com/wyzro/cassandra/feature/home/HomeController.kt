@@ -763,7 +763,6 @@ class HomeController(
             messages.showRes(R.string.ui_select_at_least_one_item_to_download)
             return null
         }
-        val settings = settingsRepository.current()
         val taskIds = downloads.enqueueNow(
             specs = plan.specs,
             scheduledAtMillis = scheduledAtMillis,
@@ -780,11 +779,9 @@ class HomeController(
             restoreInput = restoreInput,
         )
         if (scheduledAtMillis > clock()) {
-            platform.scheduleDownload(
-                scheduledAtMillis = scheduledAtMillis,
-                wifiOnly = plan.wifiOnly ?: settings.wifiOnly,
-                chargingOnly = chargingOnly ?: settings.chargingOnly,
-            )
+            // enqueueNow already refreshed the persistent wakeup through
+            // the queue owner guard; scheduling again here could replace
+            // a worker that is actively downloading.
             messages.showRes(R.string.ui_download_scheduled)
         } else {
             downloads.startService()

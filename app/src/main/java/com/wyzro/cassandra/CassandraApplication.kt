@@ -33,14 +33,28 @@ class CassandraApplication : Application(), Configuration.Provider {
         WorkScheduler.schedulePeriodic(this)
         WorkScheduler.enqueueEngineCheck(this)
         applicationScope.launch {
-            container.privacyMigration.run()
-            container.downloadManager.recoverInterrupted()
+            // Each step is isolated: one transient failure must not
+            // skip recovery, watchdog, and the queue wakeup below.
+            runCatching { container.privacyMigration.run() }
+            runCatching { container.downloadManager.recoverInterrupted() }
             // Settle or requeue work that cannot make progress, bounded
             // per run; queued and paused downloads are left alone.
             runCatching {
                 container.stabilityRuntime.runWatchdog()
             }
-            container.database.downloadTasks().releaseDueScheduled(System.currentTimeMillis())
+            runCatching {
+                container.database.downloadTasks()
+                    .releaseDueScheduled(System.currentTimeMillis())
+            }
+            // A queue left behind by process death, or scheduled work
+            // that just became due, needs a trigger now; recovery and
+            // the watchdog only settle interrupted work.
+            runCatching {
+                container.downloadManager.refreshQueueWakeup()
+                if (container.downloadManager.queuedCount() > 0) {
+                    WorkScheduler.enqueueQueueWakeupNow(this@CassandraApplication)
+                }
+            }
             runCatching {
                 container.downloadManager.backfillCompletedMetadata()
             }

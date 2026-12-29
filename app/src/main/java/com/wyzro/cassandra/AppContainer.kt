@@ -82,7 +82,14 @@ class AppContainer(
         json = json,
         serviceStarter = {
             val intent = Intent(appContext, DownloadService::class.java)
-            runCatching { ContextCompat.startForegroundService(appContext, intent) }
+            // Background starts can be refused on Android 12+; fall
+            // back to a persistent wakeup instead of stranding the
+            // queue with no owner and no trigger.
+            runCatching {
+                ContextCompat.startForegroundService(appContext, intent)
+            }.onFailure {
+                WorkScheduler.enqueueQueueWakeupNow(appContext)
+            }
         },
         wakeupScheduler = { scheduledAtMillis, wifiOnly, chargingOnly ->
             WorkScheduler.scheduleDownload(

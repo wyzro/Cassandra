@@ -518,11 +518,6 @@ class AndroidPlatformActions(context: Context) : PlatformActions {
         return connectivity?.isActiveNetworkMetered == true
     }
 
-    override fun scheduleDownload(
-        scheduledAtMillis: Long,
-        wifiOnly: Boolean,
-        chargingOnly: Boolean,
-    ) = WorkScheduler.scheduleDownload(appContext, scheduledAtMillis, wifiOnly, chargingOnly)
 
     override fun cancelScheduledDownload() =
         WorkScheduler.cancelScheduledDownload(appContext)

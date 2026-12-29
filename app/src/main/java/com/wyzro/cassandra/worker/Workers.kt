@@ -100,6 +100,9 @@ class ScheduledDownloadWorker(
     override suspend fun doWork(): Result {
         val container = (applicationContext as CassandraApplication).container
         container.database.downloadTasks().releaseDueScheduled(System.currentTimeMillis())
+        // Wake an owner that is already waiting with a free slot;
+        // processQueue alone would only queue behind its mutex.
+        container.downloadManager.notifyQueueChanged()
         try {
             val notification = container.notifications.activeNotification(ActiveNotificationState())
             val foregroundInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -125,9 +128,12 @@ class ScheduledDownloadWorker(
         // service owns it, so success here means the queue really drained.
         return when (container.downloadManager.processQueue()) {
             QueueOutcome.DRAINED -> Result.success()
-            QueueOutcome.BLOCKED,
-            QueueOutcome.HALTED,
-            -> retryWithinBudget(runAttemptCount, MAX_SCHEDULED_RETRIES)
+            // The owner registered a persistent constraint wakeup
+            // before returning BLOCKED; retrying here would run a
+            // second wakeup chain in parallel with it.
+            QueueOutcome.BLOCKED -> Result.success()
+            QueueOutcome.HALTED ->
+                retryWithinBudget(runAttemptCount, MAX_SCHEDULED_RETRIES)
         }
     }
 }
@@ -686,6 +692,7 @@ private const val MAX_SCHEDULED_RETRIES = 20
 object WorkScheduler {
     private const val RECOVERY_WORK = "cassandra_recovery"
     private const val SCHEDULED_WORK = "cassandra_queue_wakeup"
+    private const val IMMEDIATE_WORK = "cassandra_queue_wakeup_now"
     private const val OBSERVED_WORK = "cassandra_observed_sources"
     private const val ENGINE_UPDATE_WORK = "cassandra_engine_updates"
     private const val CLEANUP_WORK = "cassandra_cleanup"
@@ -800,6 +807,27 @@ object WorkScheduler {
         WorkManager.getInstance(context).enqueueUniqueWork(
             SCHEDULED_WORK,
             ExistingWorkPolicy.REPLACE,
+            request,
+        )
+    }
+
+    /**
+     * Persistent immediate wakeup for when the foreground service
+     * cannot start (background restrictions). KEEP under its own name
+     * so it never replaces a scheduled worker that is already running.
+     */
+    fun enqueueQueueWakeupNow(context: Context) {
+        val request = OneTimeWorkRequestBuilder<ScheduledDownloadWorker>()
+            .setConstraints(
+                Constraints.Builder()
+                    .setRequiredNetworkType(NetworkType.CONNECTED)
+                    .build(),
+            )
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.MINUTES)
+            .build()
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            IMMEDIATE_WORK,
+            ExistingWorkPolicy.KEEP,
             request,
         )
     }
