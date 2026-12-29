@@ -182,6 +182,7 @@ fun HomeScreen(
     activeCount: Int = 0,
     showNavigationActions: Boolean = true,
     onOpenSettings: () -> Unit = {},
+    onOpenAdvancedOptions: () -> Unit = {},
     onOpenDownloads: () -> Unit,
     onOpenTask: (String) -> Unit,
     onOpenSearch: (String) -> Unit = {},
@@ -437,6 +438,7 @@ fun HomeScreen(
         onOptionsChange = { options = it },
         actions = actions,
         onOpenDownloads = onOpenDownloads,
+        onOpenAdvancedOptions = onOpenAdvancedOptions,
     )
 
     importPreview?.let { preview ->
@@ -1159,6 +1161,7 @@ internal fun HomePreviewSheet(
     onOptionsChange: (DownloadOptions) -> Unit,
     actions: HomeActions,
     onOpenDownloads: () -> Unit,
+    onOpenAdvancedOptions: () -> Unit = {},
 ) {
     val readyState = probeState as? ProbeState.Ready
     val analyzingEntry = (probeState as? ProbeState.Analyzing)?.previewEntry
@@ -1182,6 +1185,7 @@ internal fun HomePreviewSheet(
             templates = templates,
             page = page,
             onPageChange = { pageName = it.name },
+            onOpenAdvancedOptions = onOpenAdvancedOptions,
             reduceMotion = reduceMotion,
             onDismiss = actions.clearProbe,
             onMessage = actions.showMessage,

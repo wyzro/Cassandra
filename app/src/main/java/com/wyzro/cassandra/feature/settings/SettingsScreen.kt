@@ -112,6 +112,7 @@ fun SettingsScreen(
     viewModel: SettingsRoute,
     onBack: () -> Unit = {},
     onOpenCookieProfiles: () -> Unit,
+    openAdvancedOptions: Boolean = false,
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val settingsState by viewModel.settingsState.collectAsStateWithLifecycle()
@@ -181,7 +182,9 @@ fun SettingsScreen(
         }
         if (defaultOptionsLoaded) syncedOptions = settings.defaultOptions
     }
-    val showAdvancedDefaultsState = rememberSaveable { mutableStateOf(false) }
+    val showAdvancedDefaultsState = rememberSaveable {
+        mutableStateOf(openAdvancedOptions)
+    }
     var showAdvancedDefaults by showAdvancedDefaultsState
     val showDefaultOptionsState = rememberSaveable { mutableStateOf(false) }
     var showDefaultOptions by showDefaultOptionsState
@@ -231,7 +234,14 @@ fun SettingsScreen(
         defaultOptions != syncedOptions
     var pendingExit by rememberSaveable { mutableStateOf<String?>(null) }
     fun requestExitAdvanced() {
-        if (defaultsDirty) pendingExit = "advanced" else showAdvancedDefaults = false
+        when {
+            defaultsDirty -> pendingExit =
+                if (openAdvancedOptions) "advanced-return" else "advanced"
+            // Opened directly from a download: Back returns there
+            // instead of landing on the Settings root.
+            openAdvancedOptions -> onBack()
+            else -> showAdvancedDefaults = false
+        }
     }
     fun requestExitDefaultOptions() {
         if (defaultsDirty) pendingExit = "default" else showDefaultOptions = false
@@ -255,6 +265,11 @@ fun SettingsScreen(
     fun finishPendingExit() {
         when (pendingExit) {
             "advanced" -> showAdvancedDefaults = false
+            "advanced-return" -> {
+                pendingExit = null
+                onBack()
+                return
+            }
             "default" -> showDefaultOptions = false
             "category" -> {
                 selectedFeaturePageName = null

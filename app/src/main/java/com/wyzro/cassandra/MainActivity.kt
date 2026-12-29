@@ -69,6 +69,7 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.metadata
 import androidx.navigation3.runtime.rememberNavBackStack
+import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import com.wyzro.cassandra.core.settings.ONBOARDING_CURRENT_VERSION
 import com.wyzro.cassandra.core.util.AppLanguage
@@ -97,7 +98,7 @@ data class SearchRoute(val initialQuery: String = "") : NavKey
 data object DownloadsRoute : NavKey
 
 @Serializable
-data object SettingsRoute : NavKey
+data class SettingsRoute(val openAdvancedOptions: Boolean = false) : NavKey
 
 @Serializable
 data object CookieProfilesRoute : NavKey
@@ -410,11 +411,17 @@ fun CassandraApp(
                         activeCount = activeCount,
                         onHome = ::goHome,
                         onDownloads = { openPage(DownloadsRoute) },
-                        onSettings = { openPage(SettingsRoute) },
+                        onSettings = { openPage(SettingsRoute()) },
                     )
                 }
                 NavDisplay(
                     backStack = backStack,
+                    // Retain each entry's rememberSaveable state while
+                    // it sits under another destination, so returning
+                    // from Settings restores the download flow as left.
+                    entryDecorators = listOf(
+                        rememberSaveableStateHolderNavEntryDecorator(),
+                    ),
                     onBack = ::goBack,
                     modifier = Modifier
                         .weight(1f)
@@ -427,7 +434,17 @@ fun CassandraApp(
                                 onInitialInputHandled = onRequestedSharedTextHandled,
                                 activeCount = activeCount,
                                 showNavigationActions = !showNavigationRail,
-                                onOpenSettings = { openPage(SettingsRoute) },
+                                onOpenSettings = { openPage(SettingsRoute()) },
+                                onOpenAdvancedOptions = {
+                                    // Push, never replace: Back pops
+                                    // back to this exact download flow.
+                                    val route = SettingsRoute(
+                                        openAdvancedOptions = true,
+                                    )
+                                    if (backStack.lastOrNull() != route) {
+                                        backStack.add(route)
+                                    }
+                                },
                                 onOpenDownloads = { openPage(DownloadsRoute) },
                                 onOpenTask = { taskId ->
                                     backStack.add(TaskDetailRoute(taskId))
@@ -512,13 +529,15 @@ fun CassandraApp(
                         }
                         entry<SettingsRoute>(
                             metadata = sharedAxisMetadata(reduceMotion),
-                        ) {
+                        ) { route ->
                             SettingsScreen(
                                 viewModel = viewModel,
                                 onBack = ::goBack,
                                 onOpenCookieProfiles = {
                                     backStack.add(CookieProfilesRoute)
                                 },
+                                openAdvancedOptions =
+                                    route.openAdvancedOptions,
                             )
                         }
                         entry<CookieProfilesRoute>(
@@ -561,7 +580,7 @@ private fun CassandraNavigationRail(
     val homeSelected = currentRoute == HomeRoute || currentRoute is SearchRoute
     val downloadsSelected = currentRoute == DownloadsRoute ||
         currentRoute is TaskDetailRoute
-    val settingsSelected = currentRoute == SettingsRoute ||
+    val settingsSelected = currentRoute is SettingsRoute ||
         currentRoute == CookieProfilesRoute
     NavigationRail(
         header = {

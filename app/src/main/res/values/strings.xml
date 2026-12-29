@@ -930,6 +930,7 @@
         <item quantity="other">%1$d defaults active</item>
     </plurals>
     <string name="customize_defaults_note">Rarely used options are set once in Settings › Advanced options and apply to every download.</string>
+    <string name="customize_open_advanced">Open advanced options</string>
     <string name="format_title">Format options</string>
     <string name="format_recommended">Recommended</string>
     <string name="format_audio_only">Audio only</string>

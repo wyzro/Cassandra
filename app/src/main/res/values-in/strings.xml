@@ -899,6 +899,7 @@
         <item quantity="other">%1$d bawaan aktif</item>
     </plurals>
     <string name="customize_defaults_note">Opsi yang jarang dipakai diatur sekali di Pengaturan › Opsi lanjutan dan berlaku untuk semua unduhan.</string>
+    <string name="customize_open_advanced">Buka opsi lanjutan</string>
     <string name="format_title">Pilihan format</string>
     <string name="format_recommended">Disarankan</string>
     <string name="format_audio_only">Audio saja</string>
