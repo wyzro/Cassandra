@@ -61,15 +61,28 @@ private data class CorruptFileSeen(
     val fileBytes: Long,
 )
 
-/** Preserved copies of an unreadable settings file, oldest first. */
+/**
+ * Preserved copies of an unreadable settings file, oldest first.
+ * Order comes from the incident timestamp encoded in the file name
+ * (the first preserved copy has none and is the oldest), not from
+ * modification times, which copies and restores can rewrite.
+ */
 private fun listQuarantineFiles(datastoreDir: File): List<File> {
     val prefix = "$SETTINGS_DATASTORE_NAME.corrupt"
     return datastoreDir.listFiles { file ->
         file.isFile && file.name.startsWith(prefix) &&
             file.name.endsWith(".preferences_pb")
     }?.sortedWith(
-        compareBy<File> { it.lastModified() }.thenBy { it.name },
+        compareBy<File> { quarantineIncidentMillis(it.name, prefix) }
+            .thenBy { it.name },
     ) ?: emptyList()
+}
+
+private fun quarantineIncidentMillis(name: String, prefix: String): Long {
+    val suffix = name.removePrefix(prefix)
+        .removeSuffix(".preferences_pb")
+        .removePrefix("-")
+    return suffix.substringBefore("-").toLongOrNull() ?: 0L
 }
 
 private val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(
