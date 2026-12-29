@@ -3,6 +3,7 @@ package com.wyzro.cassandra.core.storage
 import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
+import androidx.core.net.toUri
 import android.os.Build
 import android.os.Environment
 import android.os.StatFs
@@ -69,7 +70,7 @@ class StoragePublisher(private val context: Context) {
         return runCatching {
             val root = DocumentFile.fromTreeUri(
                 appContext,
-                Uri.parse(destinationUri),
+                destinationUri.toUri(),
             ) ?: return@runCatching false
             root.exists() && root.isDirectory && root.canWrite()
         }.getOrNull()
@@ -118,7 +119,7 @@ class StoragePublisher(private val context: Context) {
                 if (destinationUri.isBlank()) {
                     publishToDownloads(file, relativePath)
                 } else {
-                    publishToTree(file, relativePath, Uri.parse(destinationUri))
+                    publishToTree(file, relativePath, destinationUri.toUri())
                 }
             },
             deleteOne = { published -> deletePublished(published.uri) },
@@ -247,7 +248,7 @@ class StoragePublisher(private val context: Context) {
             val entries = PublishManifest.load(manifestFile)
             if (entries.isEmpty()) return@withContext true
             val remaining = entries.filter { entry ->
-                val uri = Uri.parse(entry.uri)
+                val uri = entry.uri.toUri()
                 !deletePublished(uri) && publishedExists(uri)
             }
             PublishManifest.save(manifestFile, remaining)
@@ -546,7 +547,7 @@ fun publishWithManifest(
                 it.relativePath == relativePath && it.sizeBytes == file.length()
             }?.let { entry ->
                 PublishedFile(
-                    uri = Uri.parse(entry.uri),
+                    uri = entry.uri.toUri(),
                     name = entry.name,
                     mimeType = entry.mimeType,
                     sizeBytes = entry.sizeBytes,

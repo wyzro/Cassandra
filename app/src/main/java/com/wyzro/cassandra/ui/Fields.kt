@@ -1,5 +1,6 @@
 package com.wyzro.cassandra.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -190,13 +191,17 @@ fun OptionTextField(
     fieldDefault: ConfigFieldDefault? = null,
 ) {
     // The label sits above the field so long localized labels wrap in
-    // full instead of truncating inside the filled field.
+    // full instead of truncating inside the filled field. Tapping the
+    // label focuses the field, like a built-in floating label.
+    val ownFocusRequester = remember { FocusRequester() }
+    val effectiveFocusRequester = focusRequester ?: ownFocusRequester
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (label.isNotBlank()) {
             Text(
                 label,
                 style = MaterialTheme.typography.labelLarge,
-                modifier = Modifier.heightIn(min = 40.dp),
+                modifier = Modifier.heightIn(min = 40.dp)
+                    .clickable { effectiveFocusRequester.requestFocus() },
                 color = if (isError) {
                     MaterialTheme.colorScheme.error
                 } else {
@@ -209,13 +214,7 @@ fun OptionTextField(
             onValueChange = onValueChange,
             modifier = Modifier.fillMaxWidth()
                 .semantics { contentDescription = label }
-                .then(
-                    if (focusRequester != null) {
-                        Modifier.focusRequester(focusRequester)
-                    } else {
-                        Modifier
-                    },
-                ),
+                .focusRequester(effectiveFocusRequester),
             placeholder = if (placeholder.isBlank()) {
                 null
             } else {
@@ -276,7 +275,8 @@ fun <T> DropdownField(
             Text(
                 label,
                 style = MaterialTheme.typography.labelLarge,
-                modifier = Modifier.heightIn(min = 40.dp),
+                modifier = Modifier.heightIn(min = 40.dp)
+                    .clickable { expanded = true },
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
