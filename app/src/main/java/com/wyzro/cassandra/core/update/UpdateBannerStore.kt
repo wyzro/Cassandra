@@ -1,6 +1,7 @@
 package com.wyzro.cassandra.core.update
 
 import android.content.Context
+import androidx.core.content.edit
 import com.wyzro.cassandra.core.domain.UpdateBannerRecord
 import com.wyzro.cassandra.core.domain.UpdateBannerStore
 import com.wyzro.cassandra.core.model.AppUpdateChannel
@@ -46,23 +47,23 @@ class SharedPreferencesUpdateBannerStore(context: Context) : UpdateBannerStore {
 
     override fun save(record: UpdateBannerRecord) {
         val info = record.info
-        prefs.edit()
-            .putLong(KEY_LAST_CHECK, record.lastCheckMillis)
-            .putString(KEY_CHANNEL, record.channel?.name.orEmpty())
-            .putString(KEY_VERSION, info?.version.orEmpty())
-            .putString(KEY_NOTES, info?.notes.orEmpty())
-            .putString(KEY_APK_URL, info?.apkUrl.orEmpty())
-            .putString(KEY_APK_NAME, info?.apkName.orEmpty())
-            .putString(KEY_CHECKSUM_URL, info?.checksumUrl.orEmpty())
-            .putString(KEY_SHA256, info?.expectedSha256.orEmpty())
-            .putLong(KEY_PUBLISHED_AT, info?.publishedAtMillis ?: 0)
-            .putLong(
+        prefs.edit {
+            putLong(KEY_LAST_CHECK, record.lastCheckMillis)
+            putString(KEY_CHANNEL, record.channel?.name.orEmpty())
+            putString(KEY_VERSION, info?.version.orEmpty())
+            putString(KEY_NOTES, info?.notes.orEmpty())
+            putString(KEY_APK_URL, info?.apkUrl.orEmpty())
+            putString(KEY_APK_NAME, info?.apkName.orEmpty())
+            putString(KEY_CHECKSUM_URL, info?.checksumUrl.orEmpty())
+            putString(KEY_SHA256, info?.expectedSha256.orEmpty())
+            putLong(KEY_PUBLISHED_AT, info?.publishedAtMillis ?: 0)
+            putLong(
                 KEY_INSTALLED_PUBLISHED_AT,
                 info?.installedPublishedAtMillis ?: 0,
             )
-            .putString(KEY_SNOOZED_VERSION, record.snoozedVersion)
-            .putLong(KEY_SNOOZED_UNTIL, record.snoozedUntilMillis)
-            .apply()
+            putString(KEY_SNOOZED_VERSION, record.snoozedVersion)
+            putLong(KEY_SNOOZED_UNTIL, record.snoozedUntilMillis)
+        }
     }
 
     private companion object {
