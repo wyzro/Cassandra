@@ -199,8 +199,7 @@ class SettingsController(
 
     fun clearTemporaryFiles() {
         scope.launch {
-            val protectedTaskIds = tasks.protectedTaskIds()
-            temporaryFiles.clear(protectedTaskIds)
+            temporaryFiles.clear { tasks.protectedTaskIds() }
             messages.showRes(R.string.ui_cache_and_finished_temporary_files_cleared)
         }
     }

@@ -266,7 +266,13 @@ interface SettingsUpdater {
 
 /** Deletes cache/temp files while protecting active task directories. */
 interface TemporaryFileCleaner {
-    suspend fun clear(protectedTaskIds: Set<String>)
+    /**
+     * Clears cache and finished temporary files. [protectedTaskIds]
+     * is re-queried immediately before each task directory is
+     * deleted, so work that became active after clearing started
+     * keeps its files.
+     */
+    suspend fun clear(protectedTaskIds: suspend () -> Set<String>)
 }
 
 /** Backup document IO through the system file picker URIs. */

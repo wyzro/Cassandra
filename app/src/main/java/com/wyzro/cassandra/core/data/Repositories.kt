@@ -46,6 +46,7 @@ import com.wyzro.cassandra.core.util.sha256Hex
 import com.wyzro.cassandra.worker.WorkScheduler
 import java.io.File
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -576,26 +577,98 @@ class AndroidPlatformActions(context: Context) : PlatformActions {
     }
 }
 
-class AndroidTemporaryFileCleaner(context: Context) : TemporaryFileCleaner {
+class AndroidTemporaryFileCleaner(
+    context: Context,
+    private val clearCookieJobFiles: suspend () -> Unit = {},
+) : TemporaryFileCleaner {
     private val appContext = context.applicationContext
 
-    override suspend fun clear(protectedTaskIds: Set<String>) {
+    override suspend fun clear(protectedTaskIds: suspend () -> Set<String>) {
+        // Materialized cookie files are cleared through the vault so
+        // a file leased to a running job is never deleted under it.
+        // Best effort: a cookie failure must not block the rest.
+        try {
+            clearCookieJobFiles()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            // Retried by the next clear or the stale sweep.
+        }
         withContext(Dispatchers.IO) {
-            appContext.cacheDir.listFiles()?.forEach { it.deleteRecursively() }
+            // The in-app updater owns cache/updates; deleting it here
+            // could remove an update that is downloading or waiting
+            // to install.
+            appContext.cacheDir.listFiles()
+                ?.filter { it.name != "updates" }
+                ?.forEach { it.deleteRecursively() }
             appContext.externalCacheDir?.listFiles()?.forEach { it.deleteRecursively() }
             val downloadsRoot = File(
                 appContext.getExternalFilesDir(null) ?: appContext.filesDir,
                 "downloads",
             )
-            downloadsRoot.listFiles()
-                ?.filter { it.name !in protectedTaskIds }
-                ?.forEach { it.deleteRecursively() }
-            if (protectedTaskIds.isEmpty()) {
-                File(appContext.noBackupFilesDir, "cookie-jobs")
-                    .listFiles()
-                    ?.forEach { it.delete() }
+            // A snapshot taken before clearing starts goes stale:
+            // a finished task can be retried, or a new task queued,
+            // while earlier directories are still being deleted.
+            // Filter by the snapshot, then claim each candidate by
+            // renaming it aside and rechecking protection before
+            // anything is deleted. A task that became active in the
+            // meantime gets its directory back; a task that starts
+            // after the claim recreates its own directory and is
+            // never deleted under.
+            val snapshot = try {
+                protectedTaskIds()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                return@withContext
+            }
+            val candidates = downloadsRoot.listFiles().orEmpty()
+                .filter { it.name !in snapshot }
+            candidates.forEach { directory ->
+                clearCandidate(directory, protectedTaskIds)
             }
         }
+    }
+
+    private suspend fun clearCandidate(
+        directory: File,
+        protectedTaskIds: suspend () -> Set<String>,
+    ) {
+        suspend fun isProtected(): Boolean? = try {
+            directory.name in protectedTaskIds()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            null
+        }
+        if (isProtected() != false) return
+        val claimed = File(
+            directory.parentFile,
+            ".clearing-" + UUID.randomUUID(),
+        )
+        if (!directory.renameTo(claimed)) return
+        if (isProtected() == false) {
+            claimed.deleteRecursively()
+        } else {
+            restoreClaimed(claimed, directory)
+        }
+    }
+
+    /** Puts a claimed directory back without overwriting newer files. */
+    private fun restoreClaimed(claimed: File, directory: File) {
+        if (!directory.exists() && claimed.renameTo(directory)) return
+        claimed.walkTopDown().forEach { file ->
+            if (!file.isFile) return@forEach
+            val target = File(
+                directory,
+                file.relativeTo(claimed).path,
+            )
+            if (!target.exists()) {
+                target.parentFile?.mkdirs()
+                file.renameTo(target)
+            }
+        }
+        claimed.deleteRecursively()
     }
 }
 

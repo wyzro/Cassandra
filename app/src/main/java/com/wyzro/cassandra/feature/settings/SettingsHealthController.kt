@@ -142,7 +142,7 @@ class SettingsHealthController(
                 }
 
                 val cleaned = runCatching {
-                    temporaryFiles.clear(tasks.protectedTaskIds())
+                    temporaryFiles.clear { tasks.protectedTaskIds() }
                 }
                 lines += if (cleaned.isSuccess) {
                     platform.string(R.string.health_repair_temp_done)

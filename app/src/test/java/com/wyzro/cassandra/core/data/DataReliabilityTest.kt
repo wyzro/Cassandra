@@ -1046,4 +1046,45 @@ class DataReliabilityTest {
         assertEquals(7, store.current().maxConcurrentDownloads)
         assertTrue(store.current().captionFirst)
     }
+
+    @Test
+    fun clearTemporaryFilesRechecksProtectionBeforeDeleting() = runTest {
+        val downloadsRoot = File(
+            context.getExternalFilesDir(null) ?: context.filesDir,
+            "downloads",
+        )
+        val resumed = File(downloadsRoot, "resumed-task").apply { mkdirs() }
+        File(resumed, "media.part").writeText("partial")
+        val update = File(context.cacheDir, "updates").apply { mkdirs() }
+        File(update, "update.apk").writeText("apk")
+        val junk = File(context.cacheDir, "junk").apply { mkdirs() }
+        var cookieClears = 0
+        val cleaner = AndroidTemporaryFileCleaner(context) { cookieClears++ }
+        try {
+            // The task becomes protected only after its directory
+            // has been claimed for deletion, so it must be restored
+            // with its partial file intact.
+            var queries = 0
+            cleaner.clear {
+                queries++
+                if (queries <= 2) emptySet() else setOf("resumed-task")
+            }
+            assertTrue(resumed.exists())
+            assertEquals(
+                "partial",
+                File(resumed, "media.part").readText(),
+            )
+            assertTrue(File(update, "update.apk").exists())
+            assertFalse(junk.exists())
+            assertEquals(1, cookieClears)
+
+            // Unprotected finished work is deleted.
+            cleaner.clear { emptySet() }
+            assertFalse(resumed.exists())
+        } finally {
+            resumed.deleteRecursively()
+            update.deleteRecursively()
+        }
+    }
+
 }

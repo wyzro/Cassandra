@@ -465,7 +465,7 @@ class FakeBackupFileStore(
 }
 
 class FakeTemporaryFileCleaner : TemporaryFileCleaner {
-    override suspend fun clear(protectedTaskIds: Set<String>) = Unit
+    override suspend fun clear(protectedTaskIds: suspend () -> Set<String>) = Unit
 }
 
 class FakeAppUpdateGateway(
