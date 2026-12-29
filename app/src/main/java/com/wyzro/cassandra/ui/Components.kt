@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
@@ -219,6 +220,7 @@ fun SettingListRow(
     onClick: (() -> Unit)? = null,
     role: Role? = Role.Button,
     enabled: Boolean = true,
+    toggleChecked: Boolean? = null,
     leading: (@Composable () -> Unit)? = null,
     stackedValue: String = "",
     trailing: @Composable () -> Unit,
@@ -275,10 +277,18 @@ fun SettingListRow(
         modifier = Modifier
             .heightIn(min = 72.dp)
             .then(
-                if (onClick != null) {
-                    Modifier.clickable(enabled = enabled, role = role, onClick = onClick)
-                } else {
-                    Modifier
+                when {
+                    // toggleable exposes the checked state to TalkBack;
+                    // a plain clickable with Role.Switch does not.
+                    onClick != null && toggleChecked != null -> Modifier.toggleable(
+                        value = toggleChecked,
+                        enabled = enabled,
+                        role = Role.Switch,
+                        onValueChange = { onClick() },
+                    )
+                    onClick != null ->
+                        Modifier.clickable(enabled = enabled, role = role, onClick = onClick)
+                    else -> Modifier
                 },
             ),
     )
@@ -344,6 +354,7 @@ fun SettingSwitch(
         onClick = { onCheckedChange(!checked) },
         role = Role.Switch,
         enabled = enabled,
+        toggleChecked = checked,
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,

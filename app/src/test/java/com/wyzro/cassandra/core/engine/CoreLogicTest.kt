@@ -1019,4 +1019,17 @@ class CoreLogicTest {
         )
         assertEquals(1f, switched!!.percent, 0.01f)
     }
+
+    @Test
+    fun lineDedupeIsBoundedAndKeepsLogCompletePastCap() {
+        val dedupe = BoundedLineDedupe(maxEntries = 2)
+        assertTrue(dedupe.add("first"))
+        assertFalse(dedupe.add("first"))
+        assertTrue(dedupe.add("second"))
+        // Past the cap nothing is retained, so lines always emit and
+        // the log stays complete instead of dropping new output.
+        assertTrue(dedupe.add("third"))
+        assertTrue(dedupe.add("third"))
+        assertTrue(dedupe.add("first"))
+    }
 }
