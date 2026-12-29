@@ -684,6 +684,47 @@ class DataReliabilityTest {
         )
     }
 
+    // unreadable settings file preserved and surfaced, not wiped silently.
+    @Test
+    fun corruptSettingsFileIsQuarantinedAndSurfaced() = runTest {
+        val dir = tempFolder.newFolder("datastore")
+        val source = File(dir, "cassandra_settings.preferences_pb")
+        source.writeBytes(byteArrayOf(1, 2, 3, 4))
+
+        val preserved = SettingsStore.quarantineCorruptFile(dir, nowMillis = 10)
+        assertNotNull(preserved)
+        assertTrue(preserved!!.readBytes().contentEquals(byteArrayOf(1, 2, 3, 4)))
+        // The original stays in place for DataStore to replace.
+        assertTrue(source.exists())
+
+        // A second incident never overwrites the first preserved copy.
+        source.writeBytes(byteArrayOf(9, 9))
+        val second = SettingsStore.quarantineCorruptFile(dir, nowMillis = 20)
+        assertNotNull(second)
+        assertTrue(second!!.name.contains("corrupt-20"))
+        assertTrue(preserved.readBytes().contentEquals(byteArrayOf(1, 2, 3, 4)))
+
+        // The store surfaces the preserved copy instead of silently
+        // running on defaults; restore keeps it, discard removes it.
+        val dataStore = PreferenceDataStoreFactory.create(
+            produceFile = { File(dir, "settings.preferences_pb") },
+        )
+        val store = SettingsStore(dataStore, json, dir)
+        store.current()
+        val recovery = store.recoveryState.value
+        assertTrue(recovery is SettingsRecoveryState.Corrupt)
+        assertEquals(
+            4,
+            (recovery as SettingsRecoveryState.Corrupt).payloadBytes,
+        )
+        assertFalse(store.restoreCorruptPayload())
+        assertTrue(preserved.exists())
+        store.discardCorruptPayload()
+        assertEquals(SettingsRecoveryState.None, store.recoveryState.value)
+        assertFalse(preserved.exists())
+        assertFalse(second.exists())
+    }
+
     // taxonomy, deterministic local errors, redaction.
     @Test
     fun errorTaxonomyAndDeterministicRetryPolicy() {

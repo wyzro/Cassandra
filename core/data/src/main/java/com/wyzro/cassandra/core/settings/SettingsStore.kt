@@ -15,6 +15,7 @@ import com.wyzro.cassandra.core.model.LoadCaps
 import com.wyzro.cassandra.core.model.SecretProtection
 import com.wyzro.cassandra.core.model.shouldSnapshotBeforeMigration
 import com.wyzro.cassandra.core.util.guardedSettingsUpdate
+import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
@@ -35,10 +36,38 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
+private const val SETTINGS_DATASTORE_NAME = "cassandra_settings"
+
+/**
+ * Files directory of the running app, registered by [SettingsStore]
+ * before the store is first read so the corruption handler below can
+ * preserve the unreadable file. The handler receives no file handle,
+ * so the path is derived from the well-known DataStore location.
+ */
+@Volatile
+private var settingsFilesDir: File? = null
+
 private val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(
-    name = "cassandra_settings",
-    corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
+    name = SETTINGS_DATASTORE_NAME,
+    corruptionHandler = ReplaceFileCorruptionHandler {
+        // File-level corruption (unreadable preferences file): copy
+        // the original bytes aside before DataStore replaces the file
+        // with empty preferences, so settings are never silently wiped
+        // without a preserved copy. SettingsStore surfaces the copy
+        // through its recovery state.
+        settingsFilesDir?.let { filesDir ->
+            SettingsStore.quarantineCorruptFile(File(filesDir, "datastore"))
+        }
+        emptyPreferences()
+    },
 )
+
+private fun settingsDataStoreFor(context: Context): DataStore<Preferences> {
+    // Register before the store can be read, so the corruption
+    // handler can always locate the file it must preserve.
+    settingsFilesDir = context.applicationContext.filesDir
+    return context.applicationContext.settingsDataStore
+}
 
 /**
  * Versioned settings storage.
@@ -48,15 +77,19 @@ private val Context.settingsDataStore: DataStore<Preferences> by preferencesData
  * are rewritten as an envelope on the next update. A payload that fails
  * to decode is preserved verbatim under a backup key before anything
  * else is written; the app runs on salvaged or default values meanwhile
- * and surfaces [recoveryState] instead of silently resetting.
+ * and surfaces [recoveryState] instead of silently resetting. An
+ * unreadable settings file is likewise copied aside before it is
+ * replaced and surfaced the same way.
  */
 class SettingsStore(
     private val dataStore: DataStore<Preferences>,
     private val json: Json,
+    private val datastoreDir: File? = null,
 ) {
     constructor(context: Context, json: Json) : this(
-        context.applicationContext.settingsDataStore,
+        settingsDataStoreFor(context),
         json,
+        File(context.applicationContext.filesDir, "datastore"),
     )
 
     private val settingsKey = stringPreferencesKey("app_settings_json")
@@ -190,6 +223,7 @@ class SettingsStore(
             preferences.remove(corruptKey)
             preferences.remove(corruptAtKey)
         }
+        quarantinedFiles().forEach { it.delete() }
         _recoveryState.value = SettingsRecoveryState.None
     }
 
@@ -202,7 +236,18 @@ class SettingsStore(
 
     suspend fun clear() {
         dataStore.edit { it.clear() }
+        quarantinedFiles().forEach { it.delete() }
         _recoveryState.value = SettingsRecoveryState.None
+    }
+
+    /** Preserved copies of an unreadable settings file, oldest first. */
+    private fun quarantinedFiles(): List<File> {
+        val dir = datastoreDir ?: return emptyList()
+        val prefix = "$SETTINGS_DATASTORE_NAME.corrupt"
+        return dir.listFiles { file ->
+            file.isFile && file.name.startsWith(prefix) &&
+                file.name.endsWith(".preferences_pb")
+        }?.sortedBy { it.lastModified() } ?: emptyList()
     }
 
     private data class Decoded(
@@ -212,6 +257,15 @@ class SettingsStore(
     )
 
     private fun decodePreferences(preferences: Preferences): Decoded {
+        if (_recoveryState.value is SettingsRecoveryState.None) {
+            quarantinedFiles().firstOrNull()?.let { quarantined ->
+                _recoveryState.value = SettingsRecoveryState.Corrupt(
+                    preservedAtMillis = quarantined.lastModified(),
+                    payloadBytes = quarantined.length().toInt(),
+                    salvaged = false,
+                )
+            }
+        }
         val preserved = preferences[corruptKey]
         if (preserved != null && _recoveryState.value is SettingsRecoveryState.None) {
             _recoveryState.value = SettingsRecoveryState.Corrupt(
@@ -365,6 +419,46 @@ class SettingsStore(
     }
 
     companion object {
+        /**
+         * Copies an unreadable settings file aside before it is
+         * replaced, returning the preserved copy. An earlier preserved
+         * copy is never overwritten; a later incident gets a
+         * timestamped name. Returns null when there is nothing to
+         * preserve or the copy fails.
+         */
+        fun quarantineCorruptFile(
+            datastoreDir: File,
+            nowMillis: Long = System.currentTimeMillis(),
+        ): File? {
+            val source = File(
+                datastoreDir,
+                "$SETTINGS_DATASTORE_NAME.preferences_pb",
+            )
+            if (!source.isFile) return null
+            var target = File(
+                datastoreDir,
+                "$SETTINGS_DATASTORE_NAME.corrupt.preferences_pb",
+            )
+            if (target.exists()) {
+                target = File(
+                    datastoreDir,
+                    "$SETTINGS_DATASTORE_NAME.corrupt-$nowMillis.preferences_pb",
+                )
+            }
+            if (target.exists()) return null
+            val staging = File(target.path + ".tmp")
+            return runCatching {
+                source.copyTo(staging, overwrite = true)
+                check(staging.renameTo(target)) {
+                    "Could not preserve the corrupt settings file."
+                }
+                target
+            }.getOrElse {
+                staging.delete()
+                null
+            }
+        }
+
         const val CURRENT_VERSION = 2
 
         /** Bare settings object written before the versioned envelope. */
