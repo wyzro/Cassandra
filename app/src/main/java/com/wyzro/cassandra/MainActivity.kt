@@ -173,6 +173,13 @@ class MainActivity : ComponentActivity() {
             updateBannerPreview = source
                 .getStringExtra("update_banner_preview")
                 ?.takeIf { it == "normal" || it == "very_old" }
+                ?: source.data
+                    ?.takeIf {
+                        it.scheme == "cassandra-preview" &&
+                            it.host == "update-banner"
+                    }
+                    ?.lastPathSegment
+                    ?.takeIf { it == "normal" || it == "very_old" }
             source.removeExtra("update_banner_preview")
         }
     }
