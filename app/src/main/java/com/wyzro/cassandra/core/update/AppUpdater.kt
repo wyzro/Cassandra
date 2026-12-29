@@ -587,10 +587,8 @@ object AppUpdater {
         return bytes.toString(Charsets.UTF_8)
     }
 
-    fun canInstall(context: Context): Boolean {
-        return Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
-            context.packageManager.canRequestPackageInstalls()
-    }
+    fun canInstall(context: Context): Boolean =
+        context.packageManager.canRequestPackageInstalls()
 
     fun installPermissionIntent(context: Context): Intent {
         return Intent(

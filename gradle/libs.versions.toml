@@ -24,8 +24,8 @@ kover = "0.9.11"
 detekt = "2.0.0-alpha.8"
 ktlintGradle = "15.0.1"
 ktlint = "2.0.0"
-jackson = "2.13.5"
-jacksonAnnotations = "2.13.5"
+jackson = "2.23.1"
+jacksonAnnotations = "2.23"
 commonsIo = "2.22.0"
 commonsCompress = "1.28.0"
 
@@ -68,7 +68,7 @@ androidx-test-ext-junit = { module = "androidx.test.ext:junit", version.ref = "a
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 # Constraint only: keeps the transitive Kotlin standard library aligned with the Kotlin plugin.
 kotlin-stdlib = { module = "org.jetbrains.kotlin:kotlin-stdlib", version.ref = "kotlin" }
-# Constraint only: pins Jackson databind; 2.13 is the last line supporting Android API 24.
+# Constraint only: pins the transitive Jackson databind version so upgrades are explicit.
 jackson-databind = { module = "com.fasterxml.jackson.core:jackson-databind", version.ref = "jackson" }
 # Constraint only: pins the transitive Jackson core version so upgrades are explicit.
 jackson-core = { module = "com.fasterxml.jackson.core:jackson-core", version.ref = "jackson" }

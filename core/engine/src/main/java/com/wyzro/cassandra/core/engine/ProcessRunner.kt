@@ -1,6 +1,5 @@
 package com.wyzro.cassandra.core.engine
 
-import android.os.Build
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 
@@ -14,9 +13,9 @@ data class ProcessOutcome(
  * Runs a short-lived helper process with a hard deadline. Output is
  * drained concurrently into a bounded tail, so a chatty or hung process
  * can neither block on a full pipe nor grow memory without limit.
- * On API 24-25 there is no destroyForcibly, so a process ignoring
- * SIGTERM can outlive the deadline; the outcome still reports the
- * timeout with a null exit code.
+ * A process ignoring SIGTERM is forcibly destroyed after the grace
+ * period; if it still has not exited, the outcome reports the timeout
+ * with a null exit code.
  */
 object ProcessRunner {
     private const val DEFAULT_MAX_OUTPUT_BYTES = 64 * 1024
@@ -47,7 +46,7 @@ object ProcessRunner {
         if (timedOut) {
             process.destroy()
             exitCode = pollExitQuietly(process, DESTROY_GRACE_MILLIS)
-            if (exitCode == null && Build.VERSION.SDK_INT >= 26) {
+            if (exitCode == null) {
                 process.destroyForcibly()
                 exitCode = pollExitQuietly(process, DESTROY_GRACE_MILLIS)
             }

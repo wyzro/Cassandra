@@ -10,7 +10,7 @@
   <p>
     <a href="https://github.com/wyzro/Cassandra/releases/latest"><img src="https://img.shields.io/github/v/release/wyzro/Cassandra" alt="Latest release"></a>
     <a href="LICENSE"><img src="https://img.shields.io/github/license/wyzro/Cassandra" alt="License: GPL-3.0"></a>
-    <img src="https://img.shields.io/badge/Android-7.0%2B-3DDC84" alt="Android 7.0 and newer">
+    <img src="https://img.shields.io/badge/Android-8.0%2B-3DDC84" alt="Android 8.0 and newer">
   </p>
 </div>
 
@@ -32,7 +32,7 @@
 
 Get the latest signed APK from [GitHub Releases](https://github.com/wyzro/Cassandra/releases/latest). Most phones use the `arm64-v8a` build.
 
-Cassandra supports Android 7.0 (API 24) and newer.
+Cassandra supports Android 8.0 (API 26) and newer.
 
 ## Usage
 

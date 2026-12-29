@@ -18,7 +18,7 @@ interface ThumbnailFrameExtractor {
     fun extract(context: Context, source: Uri): Bitmap?
 }
 
-/** [MediaMetadataRetriever] backed extractor, API 24 safe. */
+/** [MediaMetadataRetriever] backed extractor. */
 class MediaMetadataFrameExtractor : ThumbnailFrameExtractor {
     override fun extract(source: File): Bitmap? =
         extractWith { retriever -> retriever.setDataSource(source.absolutePath) }

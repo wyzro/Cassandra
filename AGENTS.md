@@ -3,8 +3,8 @@
 ## Project overview
 
 Cassandra is a native Android media downloader powered by yt-dlp. It is
-written in Kotlin with Jetpack Compose and Material 3, supports Android 7.0
-(API 24) and newer, and provides search, format selection, a persistent
+written in Kotlin with Jetpack Compose and Material 3, supports Android 8.0
+(API 26) and newer, and provides search, format selection, a persistent
 download queue, cookie profiles, and organized output files.
 
 ## Language
@@ -49,7 +49,7 @@ queue and history state.
 ## Development
 
 - Use JDK 21, Android SDK Platform 37.1, and Android SDK Build Tools 36.0.0.
-- Preserve API 24 compatibility. Guard newer platform APIs at runtime and
+- Preserve API 26 compatibility. Guard newer platform APIs at runtime and
   enable newer platform features when they are available.
 - Keep layouts adaptive across compact, medium, and expanded widths,
   landscape orientation, and large font scales.

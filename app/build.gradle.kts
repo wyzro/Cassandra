@@ -84,7 +84,7 @@ android {
 
     defaultConfig {
         applicationId = "com.wyzro.cassandra"
-        minSdk = 24
+        minSdk = 26
         targetSdk = 37
         versionCode = 24
         versionName = "1.5.1"

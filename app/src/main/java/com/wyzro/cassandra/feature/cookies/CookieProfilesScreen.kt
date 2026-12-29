@@ -4,7 +4,6 @@ import android.content.res.Resources
 import android.graphics.Bitmap
 import android.net.Uri
 import android.net.http.SslError
-import android.os.Build
 import android.webkit.CookieManager
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.SslErrorHandler
@@ -14,7 +13,6 @@ import android.webkit.WebViewClient
 import androidx.activity.compose.ManagedActivityResultLauncher
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.annotation.RequiresApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -169,7 +167,6 @@ internal open class LoginWebViewClient(
     }
 }
 
-@RequiresApi(Build.VERSION_CODES.O)
 internal class LoginWebViewClientApi26(
     onUrlChanged: (String) -> Unit,
     onProgressChanged: (Int) -> Unit,

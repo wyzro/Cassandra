@@ -72,7 +72,6 @@ class NotificationHelper(private val context: Context) : DownloadNotifier {
     private var lastActiveShownAt: Long = 0L
 
     fun createChannels() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val notificationManager = appContext.getSystemService(NotificationManager::class.java)
         notificationManager.createNotificationChannels(
             listOf(
