@@ -136,7 +136,16 @@ object LibraryInsights {
 
     fun queuedEstimateBytes(tasks: List<TaskSummary>): Long {
         return tasks
-            .filter { it.status in setOf(TaskStatus.QUEUED, TaskStatus.RUNNING, TaskStatus.PROBING, TaskStatus.SCHEDULED, TaskStatus.PAUSED, TaskStatus.INTERRUPTED) }
+            .filter {
+                it.status in setOf(
+                    TaskStatus.QUEUED,
+                    TaskStatus.RUNNING,
+                    TaskStatus.PROBING,
+                    TaskStatus.SCHEDULED,
+                    TaskStatus.PAUSED,
+                    TaskStatus.INTERRUPTED,
+                )
+            }
             .sumOf { task ->
                 val expected = task.totalBytes.takeIf { it > 0 }
                     ?: task.estimatedBytes
