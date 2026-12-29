@@ -587,6 +587,7 @@ internal fun TaskLogPage(
         }
     }
 }
+
 @Composable
 private fun LogFilterChip(
     label: String,

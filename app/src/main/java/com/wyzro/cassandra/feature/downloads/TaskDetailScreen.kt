@@ -146,7 +146,6 @@ fun TaskDetailScreen(
                 "[${label.source}/${label.stage}] ${log.message}"
         }
 
-
     val exportLogLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("text/plain"),
     ) { uri ->
