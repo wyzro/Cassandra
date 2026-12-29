@@ -101,7 +101,6 @@ internal fun AdvancedOptions(
     exactFormatContent: (@Composable () -> Unit)? = null,
     defaultOptions: DownloadOptions = DownloadOptions(),
     onSaveOptions: (DownloadOptions) -> Unit = onOptionsChange,
-    inlineCategory: Boolean = false,
     controlledCategoryName: String? = null,
     onCategoryNameChange: ((String?) -> Unit)? = null,
 ) {
@@ -132,22 +131,7 @@ internal fun AdvancedOptions(
         }
     }
 
-    if (category != null && inlineCategory) {
-        AdvancedCategoryEditor(
-            category = category,
-            options = options,
-            defaultOptions = defaultOptions,
-            exactFormatContent = exactFormatContent,
-            onCancel = { setCategoryName(null) },
-            onSave = { saved ->
-                onSaveOptions(saved)
-                setCategoryName(null)
-            },
-        )
-        return
-    }
-
-    if (category != null && !inlineCategory) {
+    if (category != null) {
         AdvancedCategoryPage(
             category = category,
             options = options,
@@ -532,9 +516,16 @@ internal fun AdvancedCategoryPage(
         { modifier, horizontalPadding ->
         Column(
             modifier = modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .imePadding()
+                .then(
+                    if (standalone) {
+                        Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .imePadding()
+                    } else {
+                        Modifier.fillMaxWidth()
+                    },
+                )
                 .padding(horizontal = horizontalPadding, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
@@ -581,7 +572,11 @@ internal fun AdvancedCategoryPage(
                             append(fields.size - 3)
                         }
                     },
-                    value = if (modified > 0) modified.toString() else "",
+                    value = if (modified > 0) {
+                        stringResource(R.string.config_modified_count, modified)
+                    } else {
+                        ""
+                    },
                     onClick = { groupIndex = index },
                 )
             }
@@ -674,81 +669,6 @@ private fun AdvancedGroupPopup(
             onOptionsChange = { draft = it },
             exactFormatContent = exactFormatContent,
         )
-    }
-}
-
-@Composable
-private fun AdvancedCategoryEditor(
-    category: AdvancedCategory,
-    options: DownloadOptions,
-    defaultOptions: DownloadOptions,
-    exactFormatContent: (@Composable () -> Unit)?,
-    onCancel: () -> Unit,
-    onSave: (DownloadOptions) -> Unit,
-) {
-    var draft by rememberSaveable(
-        category,
-        options,
-        stateSaver = DownloadOptionsSaver,
-    ) { mutableStateOf(options) }
-    val fields = configFieldsFor(category)
-    val validationError = validateFullOptions(draft, options)
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(
-            stringResource(category.labelRes),
-            style = MaterialTheme.typography.titleLarge,
-        )
-        Text(
-            stringResource(
-                R.string.config_modified_count,
-                modifiedFieldCount(fields, defaultOptions, draft),
-            ),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        AdvancedCategoryFields(
-            category = category,
-            options = draft,
-            defaultOptions = defaultOptions,
-            onOptionsChange = { draft = it },
-            exactFormatContent = exactFormatContent,
-        )
-        if (validationError != null) {
-            Text(
-                validationError,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.error,
-            )
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            TextButton(
-                onClick = { draft = resetFields(fields, defaultOptions, draft) },
-            ) {
-                Text(stringResource(R.string.config_reset_group))
-            }
-            Spacer(Modifier.weight(1f))
-            TextButton(
-                onClick = {
-                    draft = options
-                    onCancel()
-                },
-            ) {
-                Text(stringResource(R.string.cancel))
-            }
-            Button(
-                onClick = {
-                    val saved = draft
-                    draft = options
-                    onSave(saved)
-                },
-                enabled = validationError == null,
-            ) {
-                Text(stringResource(R.string.ui_save))
-            }
-        }
     }
 }
 

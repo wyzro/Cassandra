@@ -33,7 +33,6 @@ fun DownloadOptionsEditor(
     showModeAndPreset: Boolean = true,
     showAdvanced: Boolean = true,
     defaultOptions: DownloadOptions = DownloadOptions(),
-    inlineAdvancedCategory: Boolean = false,
 ) {
     DownloadOptionsDefaultScope(
         defaults = defaultOptions,
@@ -62,7 +61,6 @@ fun DownloadOptionsEditor(
                 options = options,
                 onOptionsChange = onOptionsChange,
                 defaultOptions = defaultOptions,
-                inlineCategory = inlineAdvancedCategory,
             )
         }
     }

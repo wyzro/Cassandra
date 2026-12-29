@@ -383,7 +383,7 @@ internal fun AdvancedCustomSection(
                 singleLine = false,
                 isError = customArgumentsError != null,
             )
-            if (options.mode == DownloadMode.CUSTOM || options.customCommand.isNotBlank()) {
+            run {
                 val customCommandError = Arguments.validateCustomArgumentText(
                     options.customCommand,
                     allowUrlPlaceholder = true,

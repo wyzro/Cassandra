@@ -266,7 +266,7 @@ internal fun AdvancedSubtitlesSection(
         // Audio shows the music fields with the format choices; other
         // modes reach them here so they are never shown twice.
         if (group < 0 || group == 0) {
-            if (options.mode != DownloadMode.AUDIO) {
+            if (options.mode != DownloadMode.AUDIO || group == 0) {
                 MusicOptions(
                     options = options,
                     onOptionsChange = onOptionsChange,

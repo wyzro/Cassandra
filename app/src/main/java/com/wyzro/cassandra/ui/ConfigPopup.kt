@@ -1,12 +1,13 @@
 package com.wyzro.cassandra.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -127,19 +128,24 @@ fun ConfigPopup(
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
         CompositionLocalProvider(LocalInConfigPopup provides true) {
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .imePadding()
+                    .padding(horizontal = 16.dp, vertical = 24.dp),
+                contentAlignment = Alignment.Center,
+            ) {
             Surface(
                 modifier = Modifier
-                    .padding(horizontal = 16.dp, vertical = 24.dp)
                     .widthIn(max = 640.dp)
                     .fillMaxWidth()
-                    .fillMaxHeight(0.88f)
-                    .imePadding(),
+                    .heightIn(max = maxHeight * 0.88f),
                 shape = MaterialTheme.shapes.extraLarge,
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
             ) {
                 Column(
                     modifier = Modifier
-                        .fillMaxSize()
+                        .fillMaxWidth()
                         .padding(horizontal = 20.dp, vertical = 20.dp),
                 ) {
                     Text(
@@ -168,7 +174,7 @@ fun ConfigPopup(
                     Spacer(Modifier.height(16.dp))
                     Column(
                         modifier = Modifier
-                            .weight(1f)
+                            .weight(1f, fill = false)
                             .fillMaxWidth()
                             .verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -214,6 +220,7 @@ fun ConfigPopup(
                         }
                     }
                 }
+            }
             }
         }
     }

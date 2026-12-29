@@ -60,6 +60,19 @@ class ConfigDefaultsTest {
     }
 
     @Test
+    fun configGroupsPartitionEveryAdvancedFieldExactlyOnce() {
+        for (category in AdvancedCategory.entries) {
+            val grouped = advancedConfigGroups(category)
+                .flatMap { advancedGroupFields(category, it) }
+            assertEquals(
+                configFieldsFor(category).toSet(),
+                grouped.toSet(),
+            )
+            assertEquals(grouped.size, grouped.toSet().size)
+        }
+    }
+
+    @Test
     fun fullValidationCarriesBaselineErrorOnly() {
         val baseline = DownloadOptions(retries = 999)
         // Unrelated edit: stored error carried over.
