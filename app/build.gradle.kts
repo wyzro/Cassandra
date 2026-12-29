@@ -212,6 +212,16 @@ tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
     )
 }
 
+// TaskSummary is an immutable data class from the pure Kotlin model
+// module, which has no Compose compiler to infer stability from.
+// Declaring it stable keeps unchanged download cards skippable on
+// progress ticks without relying on lambda memoization alone.
+composeCompiler {
+    stabilityConfigurationFiles.add(
+        layout.projectDirectory.file("stability_config.conf"),
+    )
+}
+
 kotlin {
     // Build with JDK 21 while keeping the bytecode target at 17.
     jvmToolchain(21)

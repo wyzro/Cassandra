@@ -120,7 +120,8 @@ fun DownloadsScreen(
     var selectedTab by rememberSaveable { mutableStateOf(DownloadTab.QUEUE) }
     var search by rememberSaveable { mutableStateOf("") }
     var searchExpanded by rememberSaveable { mutableStateOf(false) }
-    var selectionMode by rememberSaveable { mutableStateOf(false) }
+    val selectionModeState = rememberSaveable { mutableStateOf(false) }
+    var selectionMode by selectionModeState
     val selectedIds = rememberSaveable(
         saver = listSaver(
             save = { it.toList() },
@@ -166,6 +167,14 @@ fun DownloadsScreen(
         viewModel.visibleTasks(selectedTab == DownloadTab.QUEUE, search, filter)
     }
     val visibleTasks by visibleFlow.collectAsStateWithLifecycle(initialValue = tabTasks)
+    val onTaskLongPress = remember(selectedIds, selectionModeState) {
+        { task: TaskSummary ->
+            selectionModeState.value = true
+            if (!selectedIds.contains(task.id)) {
+                selectedIds.add(task.id)
+            }
+        }
+    }
     val duplicateRemovable = historyDerived.duplicateRemovable
     val queueEnvironment = com.wyzro.cassandra.ui.rememberQueueEnvironment()
 
@@ -420,12 +429,7 @@ fun DownloadsScreen(
                         layout = layout,
                         actions = actions,
                         onOpenTask = onOpenTask,
-                        onLongPress = { task ->
-                            selectionMode = true
-                            if (!selectedIds.contains(task.id)) {
-                                selectedIds.add(task.id)
-                            }
-                        },
+                        onLongPress = onTaskLongPress,
                         onClearFilters = ::clearFilters,
                         onOpenHome = onOpenHome,
                         onOpenSearch = onOpenSearch,
@@ -767,6 +771,17 @@ private fun ColumnScope.DownloadsTaskGrid(
             }
         }
     } else {
+        // One stable callback for every card: a fresh lambda per item
+        // would defeat skipping for cards whose task did not change.
+        val onSelectionChange = remember(selectedIds) {
+            { taskId: String, selected: Boolean ->
+                if (selected) {
+                    if (!selectedIds.contains(taskId)) selectedIds.add(taskId)
+                } else {
+                    selectedIds.remove(taskId)
+                }
+            }
+        }
         LazyVerticalGrid(
             columns = GridCells.Adaptive(
                 minSize = if (layout.isExpanded) 320.dp else 300.dp,
@@ -776,26 +791,24 @@ private fun ColumnScope.DownloadsTaskGrid(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            items(visibleTasks, key = { it.id }) { task ->
+            items(
+                visibleTasks,
+                key = { it.id },
+                contentType = { "task" },
+            ) { task ->
                 TaskRow(
                     task = task,
                     selectionMode = selectionMode,
                     selected = selectedIds.contains(task.id),
-                    onSelectionChange = { selected ->
-                        if (selected) {
-                            if (!selectedIds.contains(task.id)) selectedIds.add(task.id)
-                        } else {
-                            selectedIds.remove(task.id)
-                        }
-                    },
-                    onOpen = { onOpenTask(task.id) },
-                    onLongPress = { onLongPress(task) },
+                    onSelectionChange = onSelectionChange,
+                    onOpen = onOpenTask,
+                    onLongPress = onLongPress,
                     layout = layout,
                     compact = compactCards,
                     showThumbnail = showThumbnails,
-                    onPause = { actions.pause(task.id) },
-                    onResume = { actions.resume(task.id) },
-                    onRetry = { actions.retry(task.id) },
+                    onPause = actions.pause,
+                    onResume = actions.resume,
+                    onRetry = actions.retry,
                     meteredAllowed = meteredAllowed,
                     reduceMotion = reduceMotion,
                     queueEnvironment = queueEnvironment,

@@ -241,15 +241,15 @@ internal fun TaskRow(
     task: TaskSummary,
     selectionMode: Boolean,
     selected: Boolean,
-    onSelectionChange: (Boolean) -> Unit,
-    onOpen: () -> Unit,
-    onLongPress: () -> Unit,
+    onSelectionChange: (String, Boolean) -> Unit,
+    onOpen: (String) -> Unit,
+    onLongPress: (TaskSummary) -> Unit,
     layout: AdaptiveLayout,
     compact: Boolean,
     showThumbnail: Boolean,
-    onPause: () -> Unit,
-    onResume: () -> Unit,
-    onRetry: () -> Unit,
+    onPause: (String) -> Unit,
+    onResume: (String) -> Unit,
+    onRetry: (String) -> Unit,
     meteredAllowed: Boolean = true,
     reduceMotion: Boolean = false,
     queueEnvironment: com.wyzro.cassandra.ui.QueueEnvironment? = null,
@@ -284,9 +284,9 @@ internal fun TaskRow(
             .fillMaxWidth()
             .combinedClickable(
                 onClick = {
-                    if (selectionMode) onSelectionChange(!selected) else onOpen()
+                    if (selectionMode) onSelectionChange(task.id, !selected) else onOpen(task.id)
                 },
-                onLongClick = onLongPress,
+                onLongClick = { onLongPress(task) },
             )
             .padding(
                 horizontal = 12.dp,
@@ -296,7 +296,10 @@ internal fun TaskRow(
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (selectionMode) {
-                    Checkbox(checked = selected, onCheckedChange = onSelectionChange)
+                    Checkbox(
+                        checked = selected,
+                        onCheckedChange = { onSelectionChange(task.id, it) },
+                    )
                 }
                 if (showThumbnail) {
                     MediaThumbnail(
@@ -377,7 +380,7 @@ internal fun TaskRow(
                 if (!selectionMode) {
                     when (task.status) {
                         TaskStatus.RUNNING, TaskStatus.QUEUED, TaskStatus.PROBING -> IconButton(
-                            onClick = onPause,
+                            onClick = { onPause(task.id) },
                         ) {
                             Icon(
                                 Icons.Filled.Pause,
@@ -392,7 +395,7 @@ internal fun TaskRow(
                             )
                         }
                         TaskStatus.PAUSED, TaskStatus.INTERRUPTED, TaskStatus.SCHEDULED -> IconButton(
-                            onClick = onResume,
+                            onClick = { onResume(task.id) },
                         ) {
                             Icon(
                                 Icons.Filled.PlayArrow,
@@ -402,7 +405,7 @@ internal fun TaskRow(
                             )
                         }
                         TaskStatus.FAILED, TaskStatus.CANCELED -> IconButton(
-                            onClick = onRetry,
+                            onClick = { onRetry(task.id) },
                         ) {
                             Icon(
                                 Icons.Filled.Refresh,

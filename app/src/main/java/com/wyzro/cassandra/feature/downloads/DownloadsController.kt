@@ -135,6 +135,7 @@ class DownloadsController(
     ): Flow<List<TaskSummary>> =
         (if (queue) queueTasks else historyTasks)
             .map { DownloadsFilter.apply(it, search, filter) }
+            .distinctUntilChanged()
             .flowOn(Dispatchers.Default)
 
     fun task(taskId: String): Flow<TaskDetailUi?> = tasks.observeTask(taskId)

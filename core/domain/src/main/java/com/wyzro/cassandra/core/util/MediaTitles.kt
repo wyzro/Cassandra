@@ -10,6 +10,9 @@ package com.wyzro.cassandra.core.util
  * sources can name it.
  */
 object MediaTitles {
+    private val trailingIdSuffix = Regex("""\s*\[[^\]]*]\s*$""")
+    private val repeatedWhitespace = Regex("""\s+""")
+
     /** True when [title] carries no media name for [url]. */
     fun isPlaceholder(title: String, url: String): Boolean {
         val clean = title.trim()
@@ -30,11 +33,11 @@ object MediaTitles {
         val base = outputName.substringAfterLast('/').substringAfterLast('\\')
         val withoutExtension = base.substringBeforeLast('.', base)
         val withoutId = withoutExtension
-            .replace(Regex("""\s*\[[^\]]*]\s*$"""), "")
+            .replace(trailingIdSuffix, "")
             .trim()
         return withoutId
             .replace('_', ' ')
-            .replace(Regex("""\s+"""), " ")
+            .replace(repeatedWhitespace, " ")
             .trim()
             .trim('-', '·', '|')
             .trim()
