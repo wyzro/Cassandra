@@ -25,13 +25,7 @@ class DownloadService : Service() {
     @Volatile
     private var lastState: ActiveNotificationState = ActiveNotificationState()
 
-    // Guarded by stateLock: a start command that arrives while the queue
-    // owner is finishing must either relaunch the owner or be the startId
-    // the service stops with, never be dropped.
-    private val stateLock = Any()
-    private var queueRunning = false
-    private var restartRequested = false
-    private var latestStartId = 0
+    private val gate = DownloadServiceGate()
 
     override fun onCreate() {
         super.onCreate()
@@ -54,19 +48,13 @@ class DownloadService : Service() {
         val container = (application as CassandraApplication).container
         // Every startForegroundService call must be answered with
         // startForeground, including starts that arrive while the queue
-        // owner from an earlier start is still running.
-        startForegroundWith(lastState)
-        container.downloadManager.notifyQueueChanged()
-        val shouldLaunch = synchronized(stateLock) {
-            latestStartId = maxOf(latestStartId, startId)
-            if (queueRunning) {
-                restartRequested = true
-                false
-            } else {
-                queueRunning = true
-                true
-            }
+        // owner from an earlier start is still running. The gate runs
+        // promotion under the same lock as stopping, so a finisher can
+        // never remove this start's foreground state.
+        val shouldLaunch = gate.onStartCommand(startId) {
+            startForegroundWith(lastState)
         }
+        container.downloadManager.notifyQueueChanged()
         if (shouldLaunch) launchQueueOwner()
         return START_STICKY
     }
@@ -100,49 +88,31 @@ class DownloadService : Service() {
     }
 
     private fun onQueueOwnerFinished(outcome: QueueOutcome?) {
-        val container = (application as CassandraApplication).container
-        val relaunch: Boolean
-        val stopId: Int
-        synchronized(stateLock) {
-            // onTimeout clears restartRequested, so a set flag here means a
-            // start arrived after any timeout and deserves a new owner pass
-            // even when this pass halted.
-            relaunch = restartRequested
-            restartRequested = false
-            stopId = latestStartId
-            if (!relaunch) queueRunning = false
+        val relaunch = gate.onOwnerFinished { stopId ->
+            stopService(stopId)
         }
         if (relaunch) {
             launchQueueOwner()
-            return
         }
+    }
+
+    private fun stopService(stopId: Int) {
+        val container = (application as CassandraApplication).container
         container.notifications.cancelActive()
         stopForeground(STOP_FOREGROUND_REMOVE)
-        // stopSelf(startId) is a no-op when a newer start arrived after
-        // stopId was captured; that start launched its own queue owner
-        // because queueRunning was already cleared above.
         stopSelf(stopId)
     }
 
     override fun onTimeout(startId: Int, fgsType: Int) {
         val container = (application as CassandraApplication).container
-        synchronized(stateLock) {
-            latestStartId = maxOf(latestStartId, startId)
-            // The system is ending this foreground period; a restart
-            // requested before the timeout must not relaunch the owner.
-            // Starts after the timeout set the flag again.
-            restartRequested = false
-        }
+        gate.onTimeout(startId)
         scope.launch {
             // Destroys engine processes, joins task jobs, and only then
             // marks still-running tasks interrupted. The queue owner exits
             // HALTED and stops the service with the latest startId.
             container.downloadManager.stopActiveTasksForTimeout()
-            val ownerRunning = synchronized(stateLock) { queueRunning }
-            if (!ownerRunning) {
-                container.notifications.cancelActive()
-                stopForeground(STOP_FOREGROUND_REMOVE)
-                stopSelf(synchronized(stateLock) { latestStartId })
+            gate.stopIfOwnerIdle { stopId ->
+                stopService(stopId)
             }
         }
     }
