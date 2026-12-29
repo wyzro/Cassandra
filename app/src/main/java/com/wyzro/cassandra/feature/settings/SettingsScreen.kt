@@ -8,6 +8,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
@@ -21,9 +22,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -56,6 +60,8 @@ import com.wyzro.cassandra.core.util.Arguments
 import com.wyzro.cassandra.feature.SettingsRoute
 import com.wyzro.cassandra.feature.SettingsState
 import com.wyzro.cassandra.feature.applyTemplate
+import com.wyzro.cassandra.feature.options.AdvancedCategory
+import com.wyzro.cassandra.feature.options.AdvancedCategoryPage
 import com.wyzro.cassandra.feature.options.AdvancedOptions
 import com.wyzro.cassandra.feature.options.DownloadOptionsEditor
 import com.wyzro.cassandra.feature.options.DownloadOptionsSaver
@@ -179,6 +185,7 @@ fun SettingsScreen(
     val showDefaultOptionsState = rememberSaveable { mutableStateOf(false) }
     var showDefaultOptions by showDefaultOptionsState
     var confirmResetAdvanced by rememberSaveable { mutableStateOf(false) }
+    var advancedCategoryName by rememberSaveable { mutableStateOf<String?>(null) }
     val templateEditorIdState = rememberSaveable { mutableStateOf<String?>(null) }
     var templateEditorId by templateEditorIdState
     val creatingTemplateState = rememberSaveable { mutableStateOf(false) }
@@ -255,7 +262,9 @@ fun SettingsScreen(
         }
         pendingExit = null
     }
-    com.wyzro.cassandra.ui.PredictiveBack(enabled = showAdvancedDefaults) {
+    com.wyzro.cassandra.ui.PredictiveBack(
+        enabled = showAdvancedDefaults && advancedCategoryName == null,
+    ) {
         requestExitAdvanced()
     }
     com.wyzro.cassandra.ui.PredictiveBack(enabled = showDefaultOptions) {
@@ -371,6 +380,25 @@ fun SettingsScreen(
         }
     }
 
+    val advancedCategory = AdvancedCategory.entries
+        .firstOrNull { it.name == advancedCategoryName }
+    if (showAdvancedDefaults && advancedCategory != null) {
+        AdvancedCategoryPage(
+            category = advancedCategory,
+            options = defaultOptions,
+            defaultOptions = DownloadOptions(),
+            standalone = true,
+            onBack = { advancedCategoryName = null },
+            onSaveOptions = { saved ->
+                defaultOptions = saved
+                actions.updateSettings {
+                    it.copy(defaultOptions = saved)
+                }
+            },
+        )
+        return
+    }
+
     if (showAdvancedDefaults) {
         Scaffold(
             topBar = {
@@ -388,6 +416,16 @@ fun SettingsScreen(
                                 ),
                             )
                         }
+                    },
+                    actions = {
+                        AdvancedOverflowAction(
+                            canReset = modifiedFieldCount(
+                                advancedFields,
+                                DownloadOptions(),
+                                defaultOptions,
+                            ) > 0,
+                            onReset = { confirmResetAdvanced = true },
+                        )
                     },
                 )
             },
@@ -412,13 +450,6 @@ fun SettingsScreen(
                         )
                     }
                     item {
-                        FilledTonalButton(
-                            onClick = { confirmResetAdvanced = true },
-                        ) {
-                            Text(stringResource(R.string.ui_reset))
-                        }
-                    }
-                    item {
                         AdvancedOptions(
                             options = defaultOptions,
                             onOptionsChange = { saved ->
@@ -433,6 +464,8 @@ fun SettingsScreen(
                                     it.copy(defaultOptions = saved)
                                 }
                             },
+                            controlledCategoryName = advancedCategoryName,
+                            onCategoryNameChange = { advancedCategoryName = it },
                         )
                     }
                 }
@@ -441,20 +474,16 @@ fun SettingsScreen(
         if (confirmResetAdvanced) {
             AlertDialog(
                 onDismissRequest = { confirmResetAdvanced = false },
-                title = { Text(stringResource(R.string.config_reset_group)) },
-                text = { Text(stringResource(R.string.config_discard_body)) },
+                title = { Text(stringResource(R.string.advanced_reset_options)) },
+                text = { Text(stringResource(R.string.advanced_reset_body)) },
                 confirmButton = {
                     TextButton(
                         onClick = {
-                            val stock = DownloadOptions()
-                            var reset = defaultOptions.copy(
-                                filenameTemplate = stock.filenameTemplate,
-                                customArguments = stock.customArguments,
-                                formatSelector = stock.formatSelector,
+                            val reset = resetFields(
+                                advancedFields,
+                                DownloadOptions(),
+                                defaultOptions,
                             )
-                            advancedFields.forEach { field ->
-                                reset = field.reset(reset)
-                            }
                             defaultOptions = reset
                             actions.updateSettings {
                                 it.copy(defaultOptions = reset)
@@ -541,7 +570,10 @@ fun SettingsScreen(
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        androidx.compose.foundation.layout.FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
                             Button(onClick = viewModel::restoreCorruptSettings) {
                                 Text(stringResource(R.string.settings_recovery_restore))
                             }
@@ -844,4 +876,41 @@ internal fun SettingsTopBar(
             }
         },
     )
+}
+
+/** Page-level actions for Advanced options, kept out of the content. */
+@Composable
+private fun AdvancedOverflowAction(
+    canReset: Boolean,
+    onReset: () -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { expanded = true }) {
+            Icon(
+                Icons.Filled.MoreVert,
+                contentDescription = stringResource(
+                    R.string.advanced_more_actions,
+                ),
+            )
+        }
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+        ) {
+            DropdownMenuItem(
+                text = {
+                    Text(stringResource(R.string.advanced_reset_options))
+                },
+                leadingIcon = {
+                    Icon(Icons.Filled.Refresh, contentDescription = null)
+                },
+                enabled = canReset,
+                onClick = {
+                    expanded = false
+                    onReset()
+                },
+            )
+        }
+    }
 }

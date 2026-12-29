@@ -197,7 +197,6 @@ internal fun TemplateEditorPage(
             onOptionsChange = { options = it },
             cookieProfiles = cookieProfiles,
             defaultOptions = initialEditorOptions,
-            inlineAdvancedCategory = true,
         )
     }
 }
@@ -395,7 +394,6 @@ internal fun ObservedSourceEditorPage(
                 }
             },
             defaultOptions = initialEditorOptions,
-            inlineAdvancedCategory = true,
         )
     }
 }

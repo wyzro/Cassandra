@@ -1,33 +1,28 @@
 package com.wyzro.cassandra.ui
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.SheetValue
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
@@ -42,6 +37,8 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.wyzro.cassandra.R
 
 /** Default state shown under one config field. */
@@ -103,10 +100,10 @@ fun ConfigFieldMeta(
  * Controlled popup for one config form. Navigation and menus stay on
  * standalone pages; only editing happens here. The caller owns a
  * draft and applies it on Save, so Cancel never leaks partial edits.
- * Long forms get a full-height sheet with its own scroll area, a
- * pinned action row, keyboard insets, and a discard guard.
+ * It is a centered dialog, never a drawer: long forms scroll inside
+ * it with a pinned action row, keyboard insets, and a discard guard.
  */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ConfigPopup(
     title: String,
@@ -126,35 +123,30 @@ fun ConfigPopup(
     fun requestCancel() {
         if (dirty) confirmDiscard = true else onCancel()
     }
-    val sheetState = rememberModalBottomSheetState(
-        skipPartiallyExpanded = true,
-        confirmValueChange = { target ->
-            if (target == SheetValue.Hidden && dirty) {
-                confirmDiscard = true
-                false
-            } else {
-                true
-            }
-        },
-    )
-    ModalBottomSheet(
+    Dialog(
         onDismissRequest = { requestCancel() },
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
         CompositionLocalProvider(LocalInConfigPopup provides true) {
-            Box(
-                modifier = Modifier.fillMaxWidth(),
-                contentAlignment = Alignment.TopCenter,
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .imePadding()
+                    .padding(horizontal = 16.dp, vertical = 24.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+            Surface(
+                modifier = Modifier
+                    .widthIn(max = 640.dp)
+                    .fillMaxWidth()
+                    .heightIn(max = maxHeight * 0.88f),
+                shape = MaterialTheme.shapes.extraLarge,
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
             ) {
                 Column(
                     modifier = Modifier
-                        .widthIn(max = 720.dp)
                         .fillMaxWidth()
-                        .fillMaxHeight(0.94f)
-                        .imePadding()
-                        .navigationBarsPadding()
-                        .padding(horizontal = 20.dp),
+                        .padding(horizontal = 20.dp, vertical = 20.dp),
                 ) {
                     Text(
                         title,
@@ -182,7 +174,7 @@ fun ConfigPopup(
                     Spacer(Modifier.height(16.dp))
                     Column(
                         modifier = Modifier
-                            .weight(1f)
+                            .weight(1f, fill = false)
                             .fillMaxWidth()
                             .verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -227,8 +219,8 @@ fun ConfigPopup(
                             }
                         }
                     }
-                    Spacer(Modifier.height(16.dp))
                 }
+            }
             }
         }
     }

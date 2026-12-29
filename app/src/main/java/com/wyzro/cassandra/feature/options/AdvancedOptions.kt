@@ -2,7 +2,6 @@ package com.wyzro.cassandra.feature.options
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -10,9 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -26,7 +23,6 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -44,11 +40,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.wyzro.cassandra.R
 import com.wyzro.cassandra.core.model.DownloadOptions
-import com.wyzro.cassandra.core.util.Arguments
 import com.wyzro.cassandra.ui.AccentLeadingIcon
 import com.wyzro.cassandra.ui.ConfigFieldMeta
 import com.wyzro.cassandra.ui.ConfigPopup
@@ -108,10 +101,23 @@ internal fun AdvancedOptions(
     exactFormatContent: (@Composable () -> Unit)? = null,
     defaultOptions: DownloadOptions = DownloadOptions(),
     onSaveOptions: (DownloadOptions) -> Unit = onOptionsChange,
-    inlineCategory: Boolean = false,
+    controlledCategoryName: String? = null,
+    onCategoryNameChange: ((String?) -> Unit)? = null,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
-    var categoryName by rememberSaveable { mutableStateOf<String?>(null) }
+    var internalCategoryName by rememberSaveable { mutableStateOf<String?>(null) }
+    val categoryName = if (onCategoryNameChange != null) {
+        controlledCategoryName
+    } else {
+        internalCategoryName
+    }
+    fun setCategoryName(value: String?) {
+        if (onCategoryNameChange != null) {
+            onCategoryNameChange(value)
+        } else {
+            internalCategoryName = value
+        }
+    }
     val category = AdvancedCategory.entries.firstOrNull { it.name == categoryName }
     val labels = advancedFields.associateWith { stringResource(it.labelRes) }
     val needle = query.trim().lowercase()
@@ -125,17 +131,15 @@ internal fun AdvancedOptions(
         }
     }
 
-    if (category != null && inlineCategory) {
-        AdvancedCategoryEditor(
+    if (category != null) {
+        AdvancedCategoryPage(
             category = category,
             options = options,
             defaultOptions = defaultOptions,
             exactFormatContent = exactFormatContent,
-            onCancel = { categoryName = null },
-            onSave = { saved ->
-                onSaveOptions(saved)
-                categoryName = null
-            },
+            standalone = false,
+            onBack = { setCategoryName(null) },
+            onSaveOptions = onSaveOptions,
         )
         return
     }
@@ -176,7 +180,7 @@ internal fun AdvancedOptions(
                         defaultOptions = defaultOptions,
                         onOptionsChange = onSaveOptions,
                         onOpenCategory = {
-                            categoryName = field.category.name
+                            setCategoryName(field.category.name)
                             query = ""
                         },
                     )
@@ -195,7 +199,7 @@ internal fun AdvancedOptions(
                         options = options,
                         defaultOptions = defaultOptions,
                         onOptionsChange = onSaveOptions,
-                        onOpenCategory = { categoryName = field.category.name },
+                        onOpenCategory = { setCategoryName(field.category.name) },
                     )
                 }
             }
@@ -207,7 +211,7 @@ internal fun AdvancedOptions(
                         icon = advancedCategoryIcon(entry),
                         title = stringResource(entry.labelRes),
                         value = if (activeCount > 0) activeCount.toString() else "",
-                        onClick = { categoryName = entry.name },
+                        onClick = { setCategoryName(entry.name) },
                     )
                 }
             }
@@ -223,24 +227,407 @@ internal fun AdvancedOptions(
             }
         }
     }
-    if (category != null && !inlineCategory) {
-        AdvancedCategoryPopup(
+}
+
+/** One bounded config group inside a category page. */
+internal class AdvancedConfigGroup(
+    val titleRes: Int,
+    val fieldLabels: Set<Int>,
+)
+
+internal fun advancedConfigGroups(
+    category: AdvancedCategory,
+): List<AdvancedConfigGroup> = when (category) {
+    AdvancedCategory.FORMAT -> listOf(
+        AdvancedConfigGroup(
+            R.string.adv_group_format_selection,
+            setOf(R.string.ui_format_selector, R.string.ui_format_sort),
+        ),
+        AdvancedConfigGroup(
+            R.string.adv_group_container,
+            setOf(
+                R.string.ui_merge_container,
+                R.string.ui_remux_to,
+                R.string.ui_recode_video_to,
+            ),
+        ),
+        AdvancedConfigGroup(
+            R.string.adv_group_streams,
+            setOf(
+                R.string.ui_multiple_audio_streams,
+                R.string.adv_video_multistreams,
+                R.string.adv_prefer_free,
+                R.string.adv_format_sort_force,
+                R.string.adv_check_formats,
+                R.string.adv_keep_video,
+                R.string.adv_hls_mpegts,
+            ),
+        ),
+    )
+    AdvancedCategory.PLAYLIST -> listOf(
+        AdvancedConfigGroup(
+            R.string.adv_group_playlist_order,
+            setOf(
+                R.string.adv_playlist_reverse,
+                R.string.adv_playlist_random,
+                R.string.adv_playlist_items,
+                R.string.adv_max_downloads,
+                R.string.adv_skip_after_errors,
+            ),
+        ),
+        AdvancedConfigGroup(
+            R.string.adv_group_playlist_filters,
+            setOf(
+                R.string.adv_date_after,
+                R.string.adv_date_before,
+                R.string.adv_min_views,
+                R.string.adv_max_views,
+            ),
+        ),
+        AdvancedConfigGroup(
+            R.string.adv_group_playlist_matching,
+            setOf(
+                R.string.adv_match_title,
+                R.string.adv_reject_title,
+                R.string.adv_break_on_filter,
+                R.string.adv_lazy_playlist,
+                R.string.adv_break_on_existing,
+            ),
+        ),
+    )
+    AdvancedCategory.METADATA -> listOf(
+        AdvancedConfigGroup(
+            R.string.adv_group_subtitles,
+            setOf(
+                R.string.music_lyrics,
+                R.string.music_album,
+                R.string.music_cover_url,
+                R.string.download_subtitles,
+                R.string.ui_download_automatic_captions,
+                R.string.ui_embed_subtitles,
+                R.string.ui_subtitle_languages,
+                R.string.ui_subtitle_format,
+                R.string.ui_convert_subtitles,
+            ),
+        ),
+        AdvancedConfigGroup(
+            R.string.adv_group_embedded,
+            setOf(
+                R.string.ui_embed_metadata,
+                R.string.ui_embed_thumbnail,
+                R.string.ui_embed_chapters,
+                R.string.ui_save_thumbnail_file,
+                R.string.ui_save_description,
+                R.string.ui_save_info_json,
+                R.string.adv_write_comments,
+                R.string.adv_embed_info_json,
+                R.string.adv_write_playlist_metafiles,
+            ),
+        ),
+        AdvancedConfigGroup(
+            R.string.adv_group_metadata_rules,
+            setOf(
+                R.string.adv_link_file,
+                R.string.adv_convert_thumbnails,
+                R.string.adv_fixup,
+                R.string.adv_mark_watched,
+                R.string.adv_parse_metadata,
+                R.string.adv_replace_metadata_fields,
+                R.string.adv_replace_metadata_regex,
+                R.string.adv_replace_metadata_with,
+            ),
+        ),
+    )
+    AdvancedCategory.EDITING -> listOf(
+        AdvancedConfigGroup(
+            R.string.adv_group_crop_trim,
+            setOf(
+                R.string.edit_crop,
+                R.string.edit_trim_ranges,
+                R.string.ui_force_keyframes_at_cuts,
+            ),
+        ),
+        AdvancedConfigGroup(
+            R.string.adv_group_editing_extras,
+            setOf(
+                R.string.edit_burn_subtitles,
+                R.string.edit_preview_segments,
+                R.string.edit_dearrow,
+            ),
+        ),
+    )
+    AdvancedCategory.SPONSORBLOCK -> listOf(
+        AdvancedConfigGroup(
+            R.string.adv_group_sponsorblock,
+            setOf(
+                R.string.ui_sponsorblock,
+                R.string.ui_sponsorblock_categories,
+                R.string.ui_sponsorblock_api,
+                R.string.adv_sponsorblock_chapter_title,
+            ),
+        ),
+        AdvancedConfigGroup(
+            R.string.adv_group_chapters,
+            setOf(
+                R.string.ui_split_by_chapters,
+                R.string.ui_remove_chapters,
+            ),
+        ),
+    )
+    AdvancedCategory.FILE -> listOf(
+        AdvancedConfigGroup(
+            R.string.adv_group_filenames,
+            setOf(
+                R.string.ui_filename_template,
+                R.string.ui_restrict_filenames_to_ascii,
+                R.string.ui_trim_filename_length,
+            ),
+        ),
+        AdvancedConfigGroup(
+            R.string.adv_group_file_handling,
+            setOf(
+                R.string.ui_use_download_archive,
+                R.string.ui_do_not_overwrite_files,
+                R.string.ui_resume_partial_files,
+                R.string.adv_force_overwrites,
+                R.string.adv_windows_filenames,
+                R.string.adv_no_mtime,
+                R.string.adv_keep_fragments,
+            ),
+        ),
+        AdvancedConfigGroup(
+            R.string.adv_group_file_size,
+            setOf(
+                R.string.adv_min_file_size,
+                R.string.adv_max_file_size,
+            ),
+        ),
+    )
+    AdvancedCategory.NETWORK -> listOf(
+        AdvancedConfigGroup(
+            R.string.adv_group_downloader,
+            setOf(
+                R.string.ui_use_aria2c,
+                R.string.ui_aria2c_connections,
+                R.string.ui_concurrent_fragments,
+                R.string.ui_rate_limit,
+                R.string.ui_throttled_rate,
+            ),
+        ),
+        AdvancedConfigGroup(
+            R.string.adv_group_connection,
+            setOf(
+                R.string.ui_proxy,
+                R.string.ui_force_ipv4,
+                R.string.ui_force_ipv6,
+            ),
+        ),
+        AdvancedConfigGroup(
+            R.string.adv_group_retries,
+            setOf(
+                R.string.ui_socket_timeout,
+                R.string.ui_retries,
+                R.string.ui_fragment_retries,
+                R.string.ui_sleep_requests,
+                R.string.ui_sleep_interval,
+                R.string.ui_max_sleep,
+                R.string.adv_extractor_retries,
+                R.string.adv_file_access_retries,
+                R.string.adv_retry_sleep,
+                R.string.adv_http_chunk_size,
+            ),
+        ),
+        AdvancedConfigGroup(
+            R.string.adv_group_connection_safety,
+            setOf(
+                R.string.adv_source_address,
+                R.string.adv_abort_unavailable_fragments,
+                R.string.adv_no_check_certificates,
+            ),
+        ),
+    )
+    AdvancedCategory.EXTRACTOR -> listOf(
+        AdvancedConfigGroup(
+            R.string.adv_group_filters,
+            setOf(
+                R.string.ui_match_filters,
+                R.string.ui_break_match_filters,
+                R.string.ui_extractor_arguments,
+            ),
+        ),
+        AdvancedConfigGroup(
+            R.string.adv_group_access,
+            setOf(
+                R.string.ui_po_token,
+                R.string.ui_javascript_runtime,
+                R.string.ui_tls_impersonation_target,
+            ),
+        ),
+        AdvancedConfigGroup(
+            R.string.adv_group_request,
+            setOf(
+                R.string.ui_user_agent,
+                R.string.ui_referer,
+                R.string.ui_http_headers,
+                R.string.ui_geo_bypass_country,
+                R.string.ui_age_limit,
+                R.string.ui_live_from_start,
+                R.string.ui_wait_for_video_seconds,
+            ),
+        ),
+    )
+    AdvancedCategory.CUSTOM -> listOf(
+        AdvancedConfigGroup(
+            R.string.ui_custom_arguments,
+            setOf(
+                R.string.ui_additional_yt_dlp_arguments,
+                R.string.ui_custom_command_arguments,
+            ),
+        ),
+    )
+}
+
+internal fun advancedGroupFields(
+    category: AdvancedCategory,
+    group: AdvancedConfigGroup,
+): List<AdvancedField> = advancedFields.filter {
+    it.category == category && it.labelRes in group.fieldLabels
+}
+
+/**
+ * One advanced category as its own page: a short list of bounded
+ * config groups. Editing a group opens the controlled popup form;
+ * the category itself is never a drawer or sheet.
+ */
+@Composable
+internal fun AdvancedCategoryPage(
+    category: AdvancedCategory,
+    options: DownloadOptions,
+    defaultOptions: DownloadOptions,
+    exactFormatContent: (@Composable () -> Unit)? = null,
+    standalone: Boolean = true,
+    onBack: () -> Unit,
+    onSaveOptions: (DownloadOptions) -> Unit,
+) {
+    var groupIndex by rememberSaveable(category) { mutableStateOf(-1) }
+    val groups = advancedConfigGroups(category)
+    PredictiveBack(enabled = groupIndex < 0) { onBack() }
+    val content: @Composable (Modifier, androidx.compose.ui.unit.Dp) -> Unit =
+        { modifier, horizontalPadding ->
+        Column(
+            modifier = modifier
+                .then(
+                    if (standalone) {
+                        Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .imePadding()
+                    } else {
+                        Modifier.fillMaxWidth()
+                    },
+                )
+                .padding(horizontal = horizontalPadding, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            if (!standalone) {
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = stringResource(R.string.ui_back),
+                        )
+                    }
+                    Text(
+                        stringResource(category.labelRes),
+                        style = MaterialTheme.typography.titleLarge,
+                    )
+                }
+            }
+            Text(
+                stringResource(
+                    R.string.config_modified_count,
+                    modifiedFieldCount(
+                        configFieldsFor(category),
+                        defaultOptions,
+                        options,
+                    ),
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 16.dp, bottom = 8.dp),
+            )
+            groups.forEachIndexed { index, group ->
+                val fields = advancedGroupFields(category, group)
+                val modified = modifiedFieldCount(fields, defaultOptions, options)
+                val previewLabels = fields.take(3).map {
+                    stringResource(it.labelRes)
+                }
+                SettingRow(
+                    icon = advancedCategoryIcon(category),
+                    title = stringResource(group.titleRes),
+                    subtitle = buildString {
+                        append(previewLabels.joinToString(", "))
+                        if (fields.size > 3) {
+                            append(" · +")
+                            append(fields.size - 3)
+                        }
+                    },
+                    value = if (modified > 0) {
+                        stringResource(R.string.config_modified_count, modified)
+                    } else {
+                        ""
+                    },
+                    onClick = { groupIndex = index },
+                )
+            }
+        }
+    }
+    if (standalone) {
+        Scaffold(
+            topBar = {
+                PageTopBar(
+                    title = stringResource(category.labelRes),
+                    subtitle = stringResource(R.string.preview_advanced),
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = stringResource(R.string.ui_back),
+                            )
+                        }
+                    },
+                )
+            },
+        ) { padding ->
+            AdaptivePage(modifier = Modifier.padding(padding)) { layout ->
+                content(Modifier, layout.pagePadding)
+            }
+        }
+    } else {
+        content(Modifier, 0.dp)
+    }
+    if (groupIndex in groups.indices) {
+        AdvancedGroupPopup(
             category = category,
+            group = groups[groupIndex],
+            groupIndex = groupIndex,
             options = options,
             defaultOptions = defaultOptions,
             exactFormatContent = exactFormatContent,
-            onCancel = { categoryName = null },
+            onCancel = { groupIndex = -1 },
             onSave = { saved ->
                 onSaveOptions(saved)
-                categoryName = null
+                groupIndex = -1
             },
         )
     }
 }
 
 @Composable
-private fun AdvancedCategoryPopup(
+private fun AdvancedGroupPopup(
     category: AdvancedCategory,
+    group: AdvancedConfigGroup,
+    groupIndex: Int,
     options: DownloadOptions,
     defaultOptions: DownloadOptions,
     exactFormatContent: (@Composable () -> Unit)?,
@@ -252,13 +639,14 @@ private fun AdvancedCategoryPopup(
     // baseline changed elsewhere is never shown stale.
     var draft by rememberSaveable(
         category,
+        groupIndex,
         options,
         stateSaver = DownloadOptionsSaver,
     ) { mutableStateOf(options) }
-    val fields = configFieldsFor(category)
+    val fields = advancedGroupFields(category, group)
     ConfigPopup(
-        title = stringResource(category.labelRes),
-        subtitle = stringResource(R.string.preview_advanced),
+        title = stringResource(group.titleRes),
+        subtitle = stringResource(category.labelRes),
         dirty = draft != options,
         modifiedCount = modifiedFieldCount(fields, defaultOptions, draft),
         validationError = validateFullOptions(draft, options),
@@ -275,92 +663,19 @@ private fun AdvancedCategoryPopup(
     ) {
         AdvancedCategoryFields(
             category = category,
+            group = groupIndex,
             options = draft,
             defaultOptions = defaultOptions,
             onOptionsChange = { draft = it },
             exactFormatContent = exactFormatContent,
         )
-    }
-}
-
-@Composable
-private fun AdvancedCategoryEditor(
-    category: AdvancedCategory,
-    options: DownloadOptions,
-    defaultOptions: DownloadOptions,
-    exactFormatContent: (@Composable () -> Unit)?,
-    onCancel: () -> Unit,
-    onSave: (DownloadOptions) -> Unit,
-) {
-    var draft by rememberSaveable(
-        category,
-        options,
-        stateSaver = DownloadOptionsSaver,
-    ) { mutableStateOf(options) }
-    val fields = configFieldsFor(category)
-    val validationError = validateFullOptions(draft, options)
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(
-            stringResource(category.labelRes),
-            style = MaterialTheme.typography.titleLarge,
-        )
-        Text(
-            stringResource(
-                R.string.config_modified_count,
-                modifiedFieldCount(fields, defaultOptions, draft),
-            ),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        AdvancedCategoryFields(
-            category = category,
-            options = draft,
-            defaultOptions = defaultOptions,
-            onOptionsChange = { draft = it },
-            exactFormatContent = exactFormatContent,
-        )
-        if (validationError != null) {
-            Text(
-                validationError,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.error,
-            )
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            TextButton(
-                onClick = { draft = resetFields(fields, defaultOptions, draft) },
-            ) {
-                Text(stringResource(R.string.config_reset_group))
-            }
-            Spacer(Modifier.weight(1f))
-            TextButton(
-                onClick = {
-                    draft = options
-                    onCancel()
-                },
-            ) {
-                Text(stringResource(R.string.cancel))
-            }
-            Button(
-                onClick = {
-                    val saved = draft
-                    draft = options
-                    onSave(saved)
-                },
-                enabled = validationError == null,
-            ) {
-                Text(stringResource(R.string.ui_save))
-            }
-        }
     }
 }
 
 @Composable
 private fun AdvancedCategoryFields(
     category: AdvancedCategory,
+    group: Int = -1,
     options: DownloadOptions,
     defaultOptions: DownloadOptions,
     onOptionsChange: (DownloadOptions) -> Unit,
@@ -373,6 +688,7 @@ private fun AdvancedCategoryFields(
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             AdvancedFormatSection(
+                group = group,
                 options = options,
                 onOptionsChange = onOptionsChange,
                 visible = category == AdvancedCategory.FORMAT,
@@ -381,6 +697,7 @@ private fun AdvancedCategoryFields(
                 exactFormatContent = exactFormatContent,
             )
             AdvancedPlaylistSection(
+                group = group,
                 options = options,
                 onOptionsChange = onOptionsChange,
                 visible = category == AdvancedCategory.PLAYLIST,
@@ -388,6 +705,7 @@ private fun AdvancedCategoryFields(
                 onToggle = {},
             )
             AdvancedSubtitlesSection(
+                group = group,
                 options = options,
                 onOptionsChange = onOptionsChange,
                 visible = category == AdvancedCategory.METADATA,
@@ -395,6 +713,7 @@ private fun AdvancedCategoryFields(
                 onToggle = {},
             )
             AdvancedEditingSection(
+                group = group,
                 options = options,
                 onOptionsChange = onOptionsChange,
                 visible = category == AdvancedCategory.EDITING,
@@ -402,6 +721,7 @@ private fun AdvancedCategoryFields(
                 onToggle = {},
             )
             AdvancedSponsorBlockSection(
+                group = group,
                 options = options,
                 onOptionsChange = onOptionsChange,
                 visible = category == AdvancedCategory.SPONSORBLOCK,
@@ -409,6 +729,7 @@ private fun AdvancedCategoryFields(
                 onToggle = {},
             )
             AdvancedFilesSection(
+                group = group,
                 options = options,
                 onOptionsChange = onOptionsChange,
                 visible = category == AdvancedCategory.FILE,
@@ -416,6 +737,7 @@ private fun AdvancedCategoryFields(
                 onToggle = {},
             )
             AdvancedNetworkSection(
+                group = group,
                 options = options,
                 onOptionsChange = onOptionsChange,
                 visible = category == AdvancedCategory.NETWORK,
@@ -423,6 +745,7 @@ private fun AdvancedCategoryFields(
                 onToggle = {},
             )
             AdvancedExtractorSection(
+                group = group,
                 options = options,
                 onOptionsChange = onOptionsChange,
                 visible = category == AdvancedCategory.EXTRACTOR,
@@ -430,6 +753,7 @@ private fun AdvancedCategoryFields(
                 onToggle = {},
             )
             AdvancedCustomSection(
+                group = group,
                 options = options,
                 onOptionsChange = onOptionsChange,
                 visible = category == AdvancedCategory.CUSTOM,

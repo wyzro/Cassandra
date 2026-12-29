@@ -1229,6 +1229,7 @@ internal fun PotProviderSettings(
                 if (statusText.isNotBlank()) {
                     Text(
                         statusText,
+                        modifier = Modifier.weight(1f),
                         style = MaterialTheme.typography.bodyMedium,
                         color = if (pingState == "ok") {
                             MaterialTheme.colorScheme.primary
