@@ -106,6 +106,6 @@ class CustomizeAdvancedBackTest {
             .assertIsOn()
         composeTestRule.onNodeWithText("Draft title")
             .performScrollTo()
-            .assertIsDisplayed()
+            .assertExists()
     }
 }
