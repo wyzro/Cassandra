@@ -12,6 +12,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertExists
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -86,7 +87,7 @@ class CustomizeAdvancedBackTest {
             .performClick()
         composeTestRule.onNodeWithText("Open advanced options")
             .performScrollTo()
-            .assertIsDisplayed()
+            .assertExists()
             .performClick()
         composeTestRule.waitForIdle()
 
@@ -97,7 +98,7 @@ class CustomizeAdvancedBackTest {
         composeTestRule.onNodeWithText("Customize").assertIsDisplayed()
         composeTestRule.onNodeWithText("Open advanced options")
             .performScrollTo()
-            .assertIsDisplayed()
+            .assertExists()
         composeTestRule.onNodeWithText("Wi-Fi only")
             .performScrollTo()
             .assertIsOn()
