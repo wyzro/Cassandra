@@ -7,6 +7,8 @@ import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
+import com.wyzro.cassandra.core.domain.DownloadProgressState
+import com.wyzro.cassandra.core.domain.DownloadProgressTracker
 import com.wyzro.cassandra.core.domain.ReleaseAsset
 import com.wyzro.cassandra.core.domain.ReleaseCandidate
 import com.wyzro.cassandra.core.domain.UpdateLogic

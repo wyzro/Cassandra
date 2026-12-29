@@ -6,9 +6,6 @@ import com.wyzro.cassandra.core.model.TemplateUi
 import com.wyzro.cassandra.core.security.PrivacyMigration
 import com.wyzro.cassandra.core.security.shouldRunPrivacyMigration
 import com.wyzro.cassandra.core.settings.AppSettings
-import com.wyzro.cassandra.core.domain.DownloadProgressState
-import com.wyzro.cassandra.core.domain.DownloadProgressTracker
-import com.wyzro.cassandra.core.domain.UpdateLogic
 import com.wyzro.cassandra.fakes.FakeObservedSourceRepository
 import com.wyzro.cassandra.fakes.FakeSettingsRepository
 import com.wyzro.cassandra.fakes.FakeTemplateRepository
