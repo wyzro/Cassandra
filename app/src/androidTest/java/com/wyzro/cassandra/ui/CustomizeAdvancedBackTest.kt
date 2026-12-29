@@ -6,6 +6,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOn
@@ -35,34 +36,37 @@ class CustomizeAdvancedBackTest {
                 var showAdvanced by rememberSaveable {
                     mutableStateOf(false)
                 }
+                val stateHolder = rememberSaveableStateHolder()
                 if (showAdvanced) {
                     Text("Advanced options page")
                     Button(onClick = { showAdvanced = false }) {
                         Text("Back to download")
                     }
                 } else {
-                    PreviewContent(
-                        url = "https://example.com/video",
-                        metadata = MediaMetadata(
-                            id = "video-1",
-                            title = "Original title",
-                            uploader = "Creator",
-                            webpageUrl = "https://example.com/video",
-                        ),
-                        initialOptions = DownloadOptions(),
-                        defaultOptions = DownloadOptions(),
-                        destinationLabels = mapOf(
-                            DownloadMode.VIDEO to "Download/Cassandra",
-                        ),
-                        cookieProfiles = emptyList(),
-                        templates = emptyList(),
-                        page = DownloadFlowPage.CUSTOMIZE,
-                        onPageChange = {},
-                        onOpenAdvancedOptions = { showAdvanced = true },
-                        onDismiss = {},
-                        onMessage = {},
-                        onDownload = { _, _, _, _, _, _, _, _ -> },
-                    )
+                    stateHolder.SaveableStateProvider("customize") {
+                        PreviewContent(
+                            url = "https://example.com/video",
+                            metadata = MediaMetadata(
+                                id = "video-1",
+                                title = "Original title",
+                                uploader = "Creator",
+                                webpageUrl = "https://example.com/video",
+                            ),
+                            initialOptions = DownloadOptions(),
+                            defaultOptions = DownloadOptions(),
+                            destinationLabels = mapOf(
+                                DownloadMode.VIDEO to "Download/Cassandra",
+                            ),
+                            cookieProfiles = emptyList(),
+                            templates = emptyList(),
+                            page = DownloadFlowPage.CUSTOMIZE,
+                            onPageChange = {},
+                            onOpenAdvancedOptions = { showAdvanced = true },
+                            onDismiss = {},
+                            onMessage = {},
+                            onDownload = { _, _, _, _, _, _, _, _ -> },
+                        )
+                    }
                 }
             }
         }
@@ -82,7 +86,6 @@ class CustomizeAdvancedBackTest {
 
         composeTestRule.onNodeWithText("Customize").assertIsDisplayed()
         composeTestRule.onNodeWithText("Open advanced options")
-            .performScrollTo()
             .assertIsDisplayed()
         composeTestRule.onNodeWithText("Wi-Fi only")
             .performScrollTo()
