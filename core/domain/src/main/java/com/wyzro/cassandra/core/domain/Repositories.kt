@@ -53,6 +53,21 @@ interface SettingsRepository {
     suspend fun current(): AppSettings
     suspend fun update(transform: (AppSettings) -> AppSettings)
     suspend fun replace(settings: AppSettings)
+
+    /**
+     * Atomically restores [restored] only when the stored settings
+     * still equal [expected], so rolling back a failed write never
+     * overwrites a newer concurrent change. Returns true when the
+     * restore was applied.
+     */
+    suspend fun restoreIfCurrent(
+        expected: AppSettings,
+        restored: AppSettings,
+    ): Boolean {
+        if (current() != expected) return false
+        replace(restored)
+        return true
+    }
     suspend fun restoreCorruptSettings(): Boolean = false
     suspend fun discardCorruptSettings() = Unit
 }

@@ -64,6 +64,10 @@ class SettingsRepositoryAdapter(
     override suspend fun update(transform: (AppSettings) -> AppSettings) =
         store.update(transform)
     override suspend fun replace(settings: AppSettings) = store.replace(settings)
+    override suspend fun restoreIfCurrent(
+        expected: AppSettings,
+        restored: AppSettings,
+    ): Boolean = store.restoreIfCurrent(expected, restored)
     override suspend fun restoreCorruptSettings(): Boolean =
         store.restoreCorruptPayload()
     override suspend fun discardCorruptSettings() = store.discardCorruptPayload()

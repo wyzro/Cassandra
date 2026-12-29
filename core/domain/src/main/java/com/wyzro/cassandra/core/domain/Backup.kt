@@ -14,6 +14,8 @@ import java.util.UUID
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -152,6 +154,9 @@ class BackupManager(
     private val observedSources: ObservedSourceRepository,
     private val json: Json,
 ) {
+    // Imports run one at a time: overlapping imports would race the
+    // existing-item checks and each other's rollback.
+    private val importMutex = Mutex()
     suspend fun export(): String {
         val backup = CassandraBackup(
             exportedAtMillis = System.currentTimeMillis(),
@@ -192,6 +197,14 @@ class BackupManager(
      * never overwritten; the imported copy is reported as skipped.
      */
     suspend fun import(
+        text: String,
+        defaultTemplateName: String,
+        defaultObservedSourceName: String,
+    ): BackupImportResult = importMutex.withLock {
+        importLocked(text, defaultTemplateName, defaultObservedSourceName)
+    }
+
+    private suspend fun importLocked(
         text: String,
         defaultTemplateName: String,
         defaultObservedSourceName: String,
@@ -314,12 +327,14 @@ class BackupManager(
         val existingTemplates = templates.getAll()
         val existingSources = observedSources.getAll()
         val previousSettings = settings.current()
-        // Rollback journal: IDs this import is about to write, recorded
-        // before each write so a write that fails after landing is
-        // still undone. Only newly added items are written (existing
-        // items are never overwritten), so rollback is a delete.
-        val appliedTemplateIds = mutableListOf<String>()
-        val appliedSourceIds = mutableListOf<String>()
+        // Rollback journal: items this import is about to write,
+        // recorded before each write so a write that fails after
+        // landing is still undone. Only newly added items are written
+        // (existing items are never overwritten), so rollback is a
+        // delete, applied only while the stored item still matches
+        // what this import wrote.
+        val appliedTemplates = mutableListOf<PreparedTemplate>()
+        val appliedSources = mutableListOf<PreparedObservedSource>()
         var settingsReplaceAttempted = false
         try {
             currentCoroutineContext().ensureActive()
@@ -337,7 +352,7 @@ class BackupManager(
                         .ifBlank { defaultTemplateName }
                     return@forEach
                 }
-                appliedTemplateIds += template.id
+                appliedTemplates += template
                 templates.save(
                     id = template.id,
                     name = template.name,
@@ -364,7 +379,7 @@ class BackupManager(
                         .ifBlank { defaultObservedSourceName }
                     return@forEach
                 }
-                appliedSourceIds += source.id
+                appliedSources += source
                 observedSources.save(
                     id = source.id,
                     label = source.label,
@@ -380,33 +395,73 @@ class BackupManager(
             currentCoroutineContext().ensureActive()
             settingsReplaceAttempted = true
             settings.replace(restoredSettings)
-        } catch (error: Throwable) {
-            // Roll back even when the import was cancelled; the
-            // original error is always the one reported.
+        } catch (error: Exception) {
+            // Roll back even when the import was cancelled
+            // (CancellationException included); the original error is
+            // always the one reported.
             withContext(NonCancellable) {
                 if (settingsReplaceAttempted) {
                     // Restore only when the imported settings actually
-                    // landed; a replace that failed before writing
-                    // leaves the previous (or a newer concurrent)
-                    // settings untouched.
-                    runCatching {
-                        if (settings.current() == restoredSettings) {
-                            settings.replace(previousSettings)
+                    // landed, checked and written atomically so a
+                    // newer concurrent change is never overwritten.
+                    rollbackStep(error) {
+                        settings.restoreIfCurrent(
+                            expected = restoredSettings,
+                            restored = previousSettings,
+                        )
+                    }
+                }
+                // Delete only items still identical to what this
+                // import wrote; an item edited since is the user's
+                // now and stays.
+                if (appliedSources.isNotEmpty()) {
+                    rollbackStep(error) {
+                        val current = observedSources.getAll()
+                        appliedSources.asReversed().forEach { applied ->
+                            val stored = current.firstOrNull { it.id == applied.id }
+                            if (stored != null &&
+                                stored.label == applied.label &&
+                                stored.url == applied.url &&
+                                stored.options == applied.options &&
+                                stored.destinationUri == applied.destinationUri &&
+                                stored.intervalMinutes == applied.intervalMinutes &&
+                                stored.wifiOnly == applied.wifiOnly &&
+                                stored.chargingOnly == applied.chargingOnly &&
+                                stored.enabled == applied.enabled
+                            ) {
+                                observedSources.delete(applied.id)
+                            }
                         }
-                    }.onFailure { error.addSuppressed(it) }
+                    }
                 }
-                appliedSourceIds.asReversed().forEach { id ->
-                    runCatching { observedSources.delete(id) }
-                        .onFailure { error.addSuppressed(it) }
-                }
-                appliedTemplateIds.asReversed().forEach { id ->
-                    runCatching { templates.delete(id) }
-                        .onFailure { error.addSuppressed(it) }
+                if (appliedTemplates.isNotEmpty()) {
+                    rollbackStep(error) {
+                        val current = templates.getAll()
+                        appliedTemplates.asReversed().forEach { applied ->
+                            val stored = current.firstOrNull { it.id == applied.id }
+                            if (stored != null &&
+                                stored.name == applied.name &&
+                                stored.arguments == applied.arguments &&
+                                stored.options == applied.options
+                            ) {
+                                templates.delete(applied.id)
+                            }
+                        }
+                    }
                 }
             }
             throw error
         }
         return BackupImportResult(skipped, adjustedSettings, migratedSecrets)
+    }
+
+    /** Runs one rollback step, keeping its failure as suppressed. */
+    private suspend fun rollbackStep(error: Exception, step: suspend () -> Unit) {
+        try {
+            step()
+        } catch (rollbackError: Exception) {
+            error.addSuppressed(rollbackError)
+        }
     }
 
     private fun validateSettingsFields(settings: AppSettings) {

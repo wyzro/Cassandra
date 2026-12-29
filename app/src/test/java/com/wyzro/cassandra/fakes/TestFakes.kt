@@ -110,6 +110,12 @@ class FakeSettingsRepository(
     /** When set, the next replace fails once and the flag clears itself. */
     var failNextReplace = false
 
+    /**
+     * When set, the next replace writes the new value and only then
+     * fails, like a store error reported after the write landed.
+     */
+    var landThenThrowNextReplace = false
+
     override val settings: Flow<AppSettings> = state
 
     override suspend fun current(): AppSettings = state.value
@@ -125,6 +131,20 @@ class FakeSettingsRepository(
         }
         replacements++
         state.value = settings
+        if (landThenThrowNextReplace) {
+            landThenThrowNextReplace = false
+            throw IllegalStateException("replace landed then failed")
+        }
+    }
+
+    override suspend fun restoreIfCurrent(
+        expected: AppSettings,
+        restored: AppSettings,
+    ): Boolean {
+        if (state.value != expected) return false
+        replacements++
+        state.value = restored
+        return true
     }
 }
 
@@ -133,6 +153,12 @@ class FakeTemplateRepository : TemplateRepository {
 
     /** When set, the next save fails once and the flag clears itself. */
     var failNextSave = false
+
+    /** Runs inside save, after the item is stored. */
+    var onSave: (() -> Unit)? = null
+
+    /** When set, save suspends on it after storing the item. */
+    var saveGate: CompletableDeferred<Unit>? = null
 
     override fun observeAll(): Flow<List<TemplateUi>> = flowOf(saved)
 
@@ -151,6 +177,8 @@ class FakeTemplateRepository : TemplateRepository {
         val item = TemplateUi(id ?: "t${saved.size}", name, arguments, options, 1, 1)
         saved.removeAll { it.id == item.id }
         saved += item
+        onSave?.invoke()
+        saveGate?.await()
     }
 
     override suspend fun delete(id: String) {
@@ -163,6 +191,9 @@ class FakeObservedSourceRepository : ObservedSourceRepository {
 
     /** When set, the next save fails once and the flag clears itself. */
     var failNextSave = false
+
+    /** Runs inside save, before the item is stored. */
+    var onSave: (() -> Unit)? = null
 
     override fun observeAll(): Flow<List<ObservedSourceUi>> = flowOf(saved)
 
@@ -179,6 +210,7 @@ class FakeObservedSourceRepository : ObservedSourceRepository {
         chargingOnly: Boolean,
         enabled: Boolean,
     ) {
+        onSave?.invoke()
         if (failNextSave) {
             failNextSave = false
             throw IllegalStateException("save failed")
