@@ -213,6 +213,41 @@ class SafeguardsTest {
     }
 
     @Test
+    fun observedRunStartsSourceOnlyWhenReserveFitsBudget() {
+        val budget = 8 * 60_000L
+        val reserve = 150_000L
+        assertTrue(observedRunCanStartAnotherSource(0, budget, reserve))
+        assertTrue(
+            observedRunCanStartAnotherSource(budget - reserve, budget, reserve),
+        )
+        assertFalse(
+            observedRunCanStartAnotherSource(
+                budget - reserve + 1,
+                budget,
+                reserve,
+            ),
+        )
+        assertFalse(observedRunCanStartAnotherSource(budget, budget, reserve))
+    }
+
+    @Test
+    fun observedContinuationStagesAlternate() {
+        assertEquals(1, nextObservedContinuationStage(0))
+        assertEquals(0, nextObservedContinuationStage(1))
+        assertEquals(1, nextObservedContinuationStage(7))
+    }
+
+    @Test
+    fun observedContinuationChainIsBounded() {
+        assertTrue(observedContinuationAllowed(0))
+        assertTrue(
+            observedContinuationAllowed(MAX_OBSERVED_CONTINUATION_DEPTH - 1),
+        )
+        assertFalse(observedContinuationAllowed(MAX_OBSERVED_CONTINUATION_DEPTH))
+        assertFalse(observedContinuationAllowed(-1))
+    }
+
+    @Test
     fun migrationSnapshotTakenOncePerSourceVersion() {
         assertTrue(
             shouldSnapshotBeforeMigration(

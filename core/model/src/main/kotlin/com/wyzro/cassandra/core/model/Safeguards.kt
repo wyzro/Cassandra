@@ -68,6 +68,43 @@ fun shouldRetryWorker(attemptCount: Int, maxRetries: Int): Boolean =
     attemptCount < maxRetries.coerceAtLeast(0)
 
 /**
+ * Whether an observed-source worker run may start another source.
+ * WorkManager stops a worker after roughly ten minutes, while one
+ * source probe may run for its full timeout, so a run only starts a
+ * source when the whole per-source reserve still fits the run budget.
+ * Remaining due sources are handed to a continuation run instead of
+ * being cut off mid-probe with their claim lease still held.
+ */
+fun observedRunCanStartAnotherSource(
+    elapsedMillis: Long,
+    budgetMillis: Long,
+    reserveMillis: Long,
+): Boolean =
+    elapsedMillis.coerceAtLeast(0) + reserveMillis.coerceAtLeast(0) <=
+        budgetMillis.coerceAtLeast(0)
+
+/**
+ * Stage of the continuation run that takes over deferred observed
+ * sources. Continuations alternate between two unique-work names so
+ * a run never enqueues its successor under its own name.
+ */
+fun nextObservedContinuationStage(stage: Int): Int =
+    if (stage == 1) 0 else 1
+
+/** Continuation runs one observed-source check may chain. */
+const val MAX_OBSERVED_CONTINUATION_DEPTH = 4
+
+/**
+ * Whether a run at [depth] may hand deferred sources to a
+ * continuation. The chain is bounded so sources that become due
+ * again while it drains cannot keep it probing back to back past
+ * the periodic cadence; anything left waits for the next periodic
+ * run. The first run is depth 0.
+ */
+fun observedContinuationAllowed(depth: Int): Boolean =
+    depth in 0 until MAX_OBSERVED_CONTINUATION_DEPTH
+
+/**
  * The options a download runs with in Safe mode.
  *
  * Frequent per-download choices survive (mode, quality preset,

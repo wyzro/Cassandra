@@ -203,6 +203,32 @@ class WorkSchedulerTest {
     }
 
     @Test
+    fun observedContinuationAppendsAfterSameStageRun() {
+        WorkScheduler.enqueueObservedContinuation(context, stage = 1, depth = 1)
+        WorkScheduler.enqueueObservedContinuation(context, stage = 1, depth = 2)
+        WorkScheduler.enqueueObservedContinuation(context, stage = 0, depth = 1)
+
+        // The second stage-1 continuation appends after the first
+        // instead of being dropped, so a deferred wakeup cannot be
+        // lost against a run with an older due-source snapshot.
+        val deadline = System.currentTimeMillis() + 5_000
+        var stageOne = activeWork("cassandra_observed_sources_continue_1")
+        while (stageOne.size < 2 && System.currentTimeMillis() < deadline) {
+            Thread.sleep(25)
+            stageOne = activeWork("cassandra_observed_sources_continue_1")
+        }
+        assertEquals(2, stageOne.size)
+        assertEquals(
+            1,
+            awaitActiveWork("cassandra_observed_sources_continue_0").size,
+        )
+        assertEquals(
+            NetworkType.CONNECTED,
+            stageOne.first().constraints.requiredNetworkType,
+        )
+    }
+
+    @Test
     fun workersRecoverCleanAndRespectEngineSettings() = runTest {
         val app = context as CassandraApplication
         val database = app.container.database
