@@ -108,7 +108,6 @@ class DownloadManager(
         onOwnerReleased = notifications::endActive,
     )
     private val controls = TaskControlOperations(
-        appContext = appContext,
         database = database,
         registry = registry,
         stateStore = stateStore,

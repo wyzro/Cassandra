@@ -189,6 +189,49 @@ class DataReliabilityTest {
         assertEquals(0, database.taskLogs().countForTask("old"))
     }
 
+    @Test
+    fun queueIntegrityCandidatesPageInQueueOrder() = runTest {
+        val dao = database.downloadTasks()
+        dao.insert(task("queued", sortOrder = 2_000, createdAt = 2))
+        dao.insert(task("paused", status = "PAUSED", sortOrder = 1_000, createdAt = 1))
+        dao.insert(task("unknown", status = "BOGUS", sortOrder = 3_000, createdAt = 3))
+        dao.insert(task("done", status = "COMPLETED", sortOrder = 0, createdAt = 0))
+        dao.insert(task("failed", status = "FAILED", sortOrder = 0, createdAt = 0))
+        dao.insert(task("canceled", status = "CANCELED", sortOrder = 0, createdAt = 0))
+        dao.update(dao.getById("queued")!!.copy(updatedAtMillis = 42))
+
+        val firstPage = dao.getQueueIntegrityCandidates(limit = 2, offset = 0)
+        val secondPage = dao.getQueueIntegrityCandidates(limit = 2, offset = 2)
+
+        assertEquals(listOf("paused", "queued"), firstPage.map { it.id })
+        assertEquals(listOf("unknown"), secondPage.map { it.id })
+        assertEquals(
+            QueueIntegrityCandidateRow(
+                id = "queued",
+                status = "QUEUED",
+                phase = "QUEUED",
+                processId = "",
+                scheduledAtMillis = 0,
+                sortOrder = 2_000,
+                createdAtMillis = 2,
+                updatedAtMillis = 42,
+                extractor = "youtube",
+                mediaId = "queued",
+                specHash = "hash-queued",
+                incognito = false,
+                activeKey = "youtube|queued|hash-queued",
+                progressPercent = 0f,
+                downloadedBytes = 0,
+                totalBytes = 0,
+                speedBytesPerSecond = 0,
+                etaSeconds = 0,
+                attemptCount = 0,
+            ),
+            firstPage[1],
+        )
+        assertEquals("BOGUS", secondPage.single().status)
+    }
+
     // migration 1 -> 2 preserves data, drops orphan logs, backfills.
     @Test
     fun migration1To2PreservesDataAndAddsIntegrity() = runTest {

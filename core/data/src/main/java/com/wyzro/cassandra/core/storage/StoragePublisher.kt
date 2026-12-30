@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.os.StatFs
+import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.webkit.MimeTypeMap
 import androidx.core.content.ContextCompat
@@ -136,26 +137,44 @@ class StoragePublisher(private val context: Context) {
                 }
             },
             deleteOne = { published -> deletePublished(published.uri) },
-            existsOne = { published -> publishedExists(published.uri) },
+            existsOne = { published -> !publishedGone(published.uri) },
         )
     }
 
     private fun deletePublished(uri: Uri): Boolean = runCatching {
         when (uri.scheme) {
-            "content" -> appContext.contentResolver.delete(uri, null, null) > 0
+            // Document URIs from a chosen folder reject
+            // ContentResolver.delete; they delete through
+            // DocumentsContract instead.
+            "content" -> if (DocumentsContract.isDocumentUri(appContext, uri)) {
+                DocumentsContract.deleteDocument(appContext.contentResolver, uri)
+            } else {
+                appContext.contentResolver.delete(uri, null, null) > 0
+            }
             "file" -> uri.path?.let { File(it).delete() } ?: false
             else -> false
         }
     }.getOrDefault(false)
 
-    private fun publishedExists(uri: Uri): Boolean = runCatching {
-        when (uri.scheme) {
-            "content" -> appContext.contentResolver
-                .openFileDescriptor(uri, "r")?.use { it.statSize >= 0 } ?: false
-            "file" -> uri.path?.let { File(it).exists() } ?: false
-            else -> false
+    /**
+     * Only a proven absence counts as gone: a revoked permission or a
+     * provider that cannot report a size leaves the destination
+     * tracked instead of orphaning a file that may still exist.
+     */
+    private fun publishedGone(uri: Uri): Boolean =
+        publishedState(uri) == PublishedState.Missing
+
+    /**
+     * Deletes committed published files. A file that is already gone
+     * counts as deleted; returns false when any destination still
+     * exists after its delete attempt, so the caller can keep the
+     * record that tracks it instead of orphaning the file.
+     */
+    suspend fun deletePublishedFiles(uris: List<Uri>): Boolean =
+        withContext(Dispatchers.IO) {
+            uris.map { uri -> deletePublished(uri) || publishedGone(uri) }
+                .all { it }
         }
-    }.getOrDefault(false)
 
     suspend fun deleteTaskFiles(taskId: String) = withContext(Dispatchers.IO) {
         taskDirectory(taskId).deleteRecursively()
@@ -242,7 +261,7 @@ class StoragePublisher(private val context: Context) {
         val entries = PublishManifest.load(manifestFile)
         val deletedUris = mutableSetOf<String>()
         for (file in published.asReversed()) {
-            if (deletePublished(file.uri) || !publishedExists(file.uri)) {
+            if (deletePublished(file.uri) || publishedGone(file.uri)) {
                 deletedUris += file.uri.toString()
             }
         }
@@ -262,7 +281,7 @@ class StoragePublisher(private val context: Context) {
             if (entries.isEmpty()) return@withContext true
             val remaining = entries.filter { entry ->
                 val uri = entry.uri.toUri()
-                !deletePublished(uri) && publishedExists(uri)
+                !deletePublished(uri) && !publishedGone(uri)
             }
             PublishManifest.save(manifestFile, remaining)
             remaining.isEmpty()

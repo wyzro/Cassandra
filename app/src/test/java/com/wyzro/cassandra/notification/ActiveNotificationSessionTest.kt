@@ -132,4 +132,34 @@ class ActiveNotificationSessionTest {
         session.runIfCurrent(captured) { shows += 1 }
         assertEquals(1, shows)
     }
+
+    @Test
+    fun foregroundServiceStopClosesOnlyWithoutOwner() {
+        val session = ActiveNotificationSession()
+        var cancels = 0
+        session.setForegroundServiceActive(true)
+        session.begin()
+        // A worker owner outlives the service: updates keep posting.
+        session.setForegroundServiceActive(
+            false,
+            onClose = { cancels += 1 },
+        )
+        assertEquals(0, cancels)
+        var shows = 0
+        session.runIfCurrent(session.currentGeneration()) { shows += 1 }
+        assertEquals(1, shows)
+
+        // Owner released while the service was alive, then the
+        // service stops: the session closes and cancels.
+        session.setForegroundServiceActive(true)
+        session.endActive { cancels += 1 }
+        assertEquals(0, cancels)
+        session.setForegroundServiceActive(
+            false,
+            onClose = { cancels += 1 },
+        )
+        assertEquals(1, cancels)
+        session.runIfCurrent(session.currentGeneration()) { shows += 1 }
+        assertEquals(1, shows)
+    }
 }

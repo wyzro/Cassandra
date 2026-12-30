@@ -11,6 +11,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -80,12 +83,14 @@ internal class ActiveNotificationSession {
     private var generation = 0L
     private var minAcceptedGeneration = 0L
     private var foregroundServiceActive = false
+    private var ownerActive = false
 
     fun currentGeneration(): Long = synchronized(lock) { generation }
 
     fun begin(block: () -> Unit = {}) {
         synchronized(lock) {
             open = true
+            ownerActive = true
             generation += 1
             block()
         }
@@ -110,6 +115,7 @@ internal class ActiveNotificationSession {
      */
     fun endActive(cancel: () -> Unit) {
         synchronized(lock) {
+            ownerActive = false
             if (!foregroundServiceActive) {
                 closeLocked(cancel)
             }
@@ -132,15 +138,124 @@ internal class ActiveNotificationSession {
      * the session, so a cancel from an owner release that landed
      * just before the service was created cannot block its updates.
      */
-    fun setForegroundServiceActive(active: Boolean, onBegin: () -> Unit = {}) {
+    fun setForegroundServiceActive(
+        active: Boolean,
+        onBegin: () -> Unit = {},
+        onClose: () -> Unit = {},
+    ) {
         synchronized(lock) {
             foregroundServiceActive = active
             if (active) {
                 open = true
                 generation += 1
                 onBegin()
+            } else if (open && !ownerActive) {
+                // The service is gone and no queue owner remains:
+                // nothing may post or flush after this.
+                closeLocked(onClose)
             }
         }
+    }
+}
+
+/**
+ * Rate-limits active notification updates without losing the last
+ * one. Structural changes (task, title, pause/cancel actions) post
+ * immediately; progress-only changes (percent, phase, speed, ETA,
+ * counts in the text) post at most once per interval, with the
+ * newest suppressed update kept pending for a trailing flush so the
+ * visible text never stays stale when updates stop arriving.
+ * Identical content never reposts. All calls run under the
+ * [ActiveNotificationSession] lock.
+ */
+internal class ActiveNotificationThrottle<T>(private val intervalMs: Long) {
+    sealed interface Offer {
+        data object Post : Offer
+        data object Suppress : Offer
+        data class Schedule(val delayMs: Long) : Offer
+    }
+
+    private var lastStructuralKey: String? = null
+    private var lastContentKey: String? = null
+    private var lastShownAtMs: Long? = null
+    private var pending: T? = null
+    private var pendingContentKey: String? = null
+    private var flushScheduledAtMs: Long? = null
+
+    fun offer(
+        value: T,
+        structuralKey: String,
+        contentKey: String,
+        nowMs: Long,
+    ): Offer {
+        if (contentKey == lastContentKey) {
+            // Back to what is already visible; nothing to flush.
+            pending = null
+            pendingContentKey = null
+            return Offer.Suppress
+        }
+        val lastShownAt = lastShownAtMs
+        val structuralChange = structuralKey != lastStructuralKey
+        if (structuralChange || lastShownAt == null ||
+            nowMs - lastShownAt >= intervalMs
+        ) {
+            recordPosted(structuralKey, contentKey, nowMs)
+            return Offer.Post
+        }
+        pending = value
+        pendingContentKey = contentKey
+        val flushAtMs = lastShownAt + intervalMs
+        if (flushScheduledAtMs == flushAtMs) return Offer.Suppress
+        flushScheduledAtMs = flushAtMs
+        return Offer.Schedule(flushAtMs - nowMs)
+    }
+
+    /** Takes the pending update for the trailing flush, if any. */
+    fun takePending(nowMs: Long): T? {
+        flushScheduledAtMs = null
+        val value = pending
+        val contentKey = pendingContentKey
+        pending = null
+        pendingContentKey = null
+        if (value == null || contentKey == null ||
+            contentKey == lastContentKey
+        ) {
+            return null
+        }
+        // The structural key is unchanged by definition of pending.
+        lastContentKey = contentKey
+        lastShownAtMs = nowMs
+        return value
+    }
+
+    /**
+     * The trailing flush could not post (permission revoked).
+     * Pending stays, so the next offer after re-grant posts it
+     * instead of being suppressed as already visible.
+     */
+    fun noteFlushSkipped() {
+        flushScheduledAtMs = null
+    }
+
+    fun reset() {
+        lastStructuralKey = null
+        lastContentKey = null
+        lastShownAtMs = null
+        pending = null
+        pendingContentKey = null
+        flushScheduledAtMs = null
+    }
+
+    private fun recordPosted(
+        structuralKey: String,
+        contentKey: String,
+        nowMs: Long,
+    ) {
+        lastStructuralKey = structuralKey
+        lastContentKey = contentKey
+        lastShownAtMs = nowMs
+        pending = null
+        pendingContentKey = null
     }
 }
 
@@ -148,15 +263,41 @@ class NotificationHelper(private val context: Context) : DownloadNotifier {
     private val appContext = context.applicationContext
     private val manager = NotificationManagerCompat.from(appContext)
     private val activeSession = ActiveNotificationSession()
-    private var lastActiveKey: String = ""
-    private var lastActiveShownAt: Long = 0L
+    private val activeThrottle =
+        ActiveNotificationThrottle<ActiveNotificationState>(
+            ACTIVE_UPDATE_INTERVAL_MS,
+        )
+    private val flushHandler = Handler(Looper.getMainLooper())
+    private var flushToken = 0L
+    private var scheduledFlush: Runnable? = null
+
+    // Runs under the session lock. The token keeps an
+    // already-dispatched callback that removeCallbacks could not
+    // retract from flushing a later owner's pending update early.
+    private fun scheduleFlushLocked(delayMs: Long) {
+        flushToken += 1
+        val token = flushToken
+        scheduledFlush?.let { flushHandler.removeCallbacks(it) }
+        val flush = Runnable {
+            activeSession.runIfCurrent(null) {
+                if (token != flushToken) return@runIfCurrent
+                if (!canPost()) {
+                    activeThrottle.noteFlushSkipped()
+                    return@runIfCurrent
+                }
+                val pending = activeThrottle.takePending(
+                    SystemClock.elapsedRealtime(),
+                )
+                if (pending != null) notifyActive(pending)
+            }
+        }
+        scheduledFlush = flush
+        flushHandler.postDelayed(flush, delayMs)
+    }
 
     /** A new queue owner is starting; active updates may post again. */
     override fun beginActive() {
-        activeSession.begin {
-            lastActiveKey = ""
-            lastActiveShownAt = 0L
-        }
+        activeSession.begin { resetActiveThrottleLocked() }
     }
 
     override fun endActive() {
@@ -164,10 +305,19 @@ class NotificationHelper(private val context: Context) : DownloadNotifier {
     }
 
     fun setForegroundServiceActive(active: Boolean) {
-        activeSession.setForegroundServiceActive(active) {
-            lastActiveKey = ""
-            lastActiveShownAt = 0L
-        }
+        activeSession.setForegroundServiceActive(
+            active,
+            onBegin = { resetActiveThrottleLocked() },
+            onClose = { cancelActiveLocked() },
+        )
+    }
+
+    // Runs under the session lock.
+    private fun resetActiveThrottleLocked() {
+        activeThrottle.reset()
+        flushToken += 1
+        scheduledFlush?.let { flushHandler.removeCallbacks(it) }
+        scheduledFlush = null
     }
 
     override fun activeGeneration(): Long = activeSession.currentGeneration()
@@ -346,28 +496,36 @@ class NotificationHelper(private val context: Context) : DownloadNotifier {
         Notification.Action.Builder(null, title, actionIntent(action, taskId))
             .build()
 
-    @SuppressLint("MissingPermission")
     override fun showActive(state: ActiveNotificationState, generation: Long?) {
         if (!canPost()) return
         val content = contentFor(state, labels())
-        val key = listOf(
+        val structuralKey = listOf(
             content.primaryTaskId,
             content.title,
-            content.percent,
             content.primaryPaused,
             content.primaryCanceling,
         ).joinToString("|")
+        val contentKey = "$structuralKey|${content.percent}|${content.text}"
         activeSession.runIfCurrent(generation) {
-            val now = System.currentTimeMillis()
-            if (key == lastActiveKey &&
-                now - lastActiveShownAt < ACTIVE_UPDATE_INTERVAL_MS
+            when (
+                val offer = activeThrottle.offer(
+                    state,
+                    structuralKey,
+                    contentKey,
+                    SystemClock.elapsedRealtime(),
+                )
             ) {
-                return@runIfCurrent
+                ActiveNotificationThrottle.Offer.Post -> notifyActive(state)
+                ActiveNotificationThrottle.Offer.Suppress -> Unit
+                is ActiveNotificationThrottle.Offer.Schedule ->
+                    scheduleFlushLocked(offer.delayMs)
             }
-            lastActiveKey = key
-            lastActiveShownAt = now
-            manager.notify(ACTIVE_NOTIFICATION_ID, activeNotification(state))
         }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun notifyActive(state: ActiveNotificationState) {
+        manager.notify(ACTIVE_NOTIFICATION_ID, activeNotification(state))
     }
 
     fun cancelActive() {
@@ -376,8 +534,7 @@ class NotificationHelper(private val context: Context) : DownloadNotifier {
 
     // Runs under the session lock.
     private fun cancelActiveLocked() {
-        lastActiveKey = ""
-        lastActiveShownAt = 0L
+        resetActiveThrottleLocked()
         manager.cancel(ACTIVE_NOTIFICATION_ID)
     }
 

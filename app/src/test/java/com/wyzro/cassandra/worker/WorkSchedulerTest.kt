@@ -9,6 +9,7 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
+import androidx.work.workDataOf
 import com.wyzro.cassandra.CassandraApplication
 import com.wyzro.cassandra.core.data.DownloadTaskEntity
 import com.wyzro.cassandra.core.data.TaskLogEntity
@@ -298,6 +299,40 @@ class WorkSchedulerTest {
         }
         val engine = TestListenableWorkerBuilder<EngineUpdateWorker>(context).build()
         assertEquals(ListenableWorker.Result.success(), engine.doWork())
+    }
+
+    @Test
+    fun startupEngineCheckSkipsWithinDailyInterval() = runTest {
+        val app = context as CassandraApplication
+        val checkedAt = System.currentTimeMillis()
+        // Maintenance off is never urgent, so a startup check inside
+        // the daily interval is skipped whether the bundled engine
+        // is stale or fresh.
+        app.container.settingsStore.update {
+            it.copy(
+                autoCheckEngineUpdates = false,
+                autoUpdateEngine = false,
+                engineLastCheckedMillis = checkedAt,
+            )
+        }
+        val stored = app.container.settingsStore.current()
+        assertEquals(checkedAt, stored.engineLastCheckedMillis)
+        assertEquals(false, stored.autoCheckEngineUpdates)
+        assertEquals(false, stored.autoUpdateEngine)
+        val engine = TestListenableWorkerBuilder<EngineUpdateWorker>(context)
+            .setInputData(
+                workDataOf(WorkScheduler.ENGINE_CHECK_STARTUP_KEY to true),
+            )
+            // First run, not a WorkManager retry (retries bypass).
+            .setRunAttemptCount(0)
+            .build()
+        assertEquals(ListenableWorker.Result.success(), engine.doWork())
+        // The early return happens before any settings write, so the
+        // recorded check time is untouched.
+        assertEquals(
+            checkedAt,
+            app.container.settingsStore.current().engineLastCheckedMillis,
+        )
     }
 
     @Test

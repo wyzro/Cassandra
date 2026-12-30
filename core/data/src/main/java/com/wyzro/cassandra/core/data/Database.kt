@@ -198,6 +198,34 @@ data class DownloadArchiveEntity(
 
 data class TaskOrder(val id: String, val sortOrder: Long)
 
+/**
+ * The columns queue integrity repair judges, plus the update stamp
+ * its guarded write compares against. Projecting only these keeps
+ * startup recovery from loading every candidate's spec, URLs, and
+ * published-file lists into memory.
+ */
+data class QueueIntegrityCandidateRow(
+    val id: String,
+    val status: String,
+    val phase: String,
+    val processId: String,
+    val scheduledAtMillis: Long,
+    val sortOrder: Long,
+    val createdAtMillis: Long,
+    val updatedAtMillis: Long,
+    val extractor: String,
+    val mediaId: String,
+    val specHash: String,
+    val incognito: Boolean,
+    val activeKey: String?,
+    val progressPercent: Float,
+    val downloadedBytes: Long,
+    val totalBytes: Long,
+    val speedBytesPerSecond: Long,
+    val etaSeconds: Long,
+    val attemptCount: Int,
+)
+
 fun DownloadTaskEntity.toSummary(): TaskSummary = TaskSummary(
     id = id,
     parentId = parentId,
@@ -967,7 +995,11 @@ interface DownloadTaskDao {
      * healthy rows that sort earlier.
      */
     @Query(
-        "SELECT * FROM download_tasks WHERE " +
+        "SELECT id, status, phase, processId, scheduledAtMillis, " +
+            "sortOrder, createdAtMillis, updatedAtMillis, extractor, " +
+            "mediaId, specHash, incognito, activeKey, progressPercent, " +
+            "downloadedBytes, totalBytes, speedBytesPerSecond, " +
+            "etaSeconds, attemptCount FROM download_tasks WHERE " +
             "status NOT IN ('COMPLETED', 'CANCELED', 'FAILED') " +
             "OR activeKey IS NOT NULL " +
             "ORDER BY sortOrder ASC, createdAtMillis ASC, id ASC " +
@@ -976,7 +1008,7 @@ interface DownloadTaskDao {
     suspend fun getQueueIntegrityCandidates(
         limit: Int = 500,
         offset: Int = 0,
-    ): List<DownloadTaskEntity>
+    ): List<QueueIntegrityCandidateRow>
 
     /**
      * Applies one integrity repair only while the row still holds
