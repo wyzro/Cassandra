@@ -11,7 +11,7 @@ interface DownloadNotifier {
     /** A queue owner acquired the queue; active updates may post. */
     fun beginActive() {}
 
-    /** The queue owner released the queue; close the active session. */
+    /** The queue owner released the queue; end the active session. */
     fun endActive() {}
 
     /** Session token to capture before reading notification state. */

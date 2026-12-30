@@ -66,17 +66,20 @@ object NotificationActions {
 }
 
 /**
- * Serializes posting and canceling the active notification. Each
- * owner session has a generation: callers capture it before reading
- * state, and a show carrying an older generation is dropped, so
- * state read before the queue drained cannot land after the cancel
- * (or after the next owner reopened) and leave a stale ongoing
- * notification behind.
+ * Serializes posting and canceling the active notification. Callers
+ * capture the generation before reading state. Only closing raises
+ * the minimum accepted generation, so a show captured before the
+ * queue drained cannot land after the cancel (or after the next
+ * owner reopened) and leave a stale ongoing notification behind,
+ * while a show captured before a begin with no close in between is
+ * still the newest state and posts.
  */
 internal class ActiveNotificationSession {
     private val lock = Any()
     private var open = true
     private var generation = 0L
+    private var minAcceptedGeneration = 0L
+    private var foregroundServiceActive = false
 
     fun currentGeneration(): Long = synchronized(lock) { generation }
 
@@ -90,17 +93,53 @@ internal class ActiveNotificationSession {
 
     fun runIfCurrent(generation: Long?, block: () -> Unit) {
         synchronized(lock) {
-            if (open && (generation == null || generation == this.generation)) {
+            if (open &&
+                (generation == null || generation >= minAcceptedGeneration)
+            ) {
                 block()
             }
         }
     }
 
-    fun close(block: () -> Unit) {
+    /**
+     * The queue owner released the queue. While the foreground
+     * service is alive the active notification is its foreground
+     * notification, so it stays posted and updates keep flowing
+     * until the service stops and cancels explicitly; a worker-only
+     * owner has no such service and cancels here.
+     */
+    fun endActive(cancel: () -> Unit) {
         synchronized(lock) {
-            open = false
-            generation += 1
-            block()
+            if (!foregroundServiceActive) {
+                closeLocked(cancel)
+            }
+        }
+    }
+
+    fun close(block: () -> Unit) {
+        synchronized(lock) { closeLocked(block) }
+    }
+
+    private fun closeLocked(block: () -> Unit) {
+        open = false
+        generation += 1
+        minAcceptedGeneration = generation
+        block()
+    }
+
+    /**
+     * Tracks the foreground service. Becoming active also reopens
+     * the session, so a cancel from an owner release that landed
+     * just before the service was created cannot block its updates.
+     */
+    fun setForegroundServiceActive(active: Boolean, onBegin: () -> Unit = {}) {
+        synchronized(lock) {
+            foregroundServiceActive = active
+            if (active) {
+                open = true
+                generation += 1
+                onBegin()
+            }
         }
     }
 }
@@ -120,7 +159,16 @@ class NotificationHelper(private val context: Context) : DownloadNotifier {
         }
     }
 
-    override fun endActive() = cancelActive()
+    override fun endActive() {
+        activeSession.endActive { cancelActiveLocked() }
+    }
+
+    fun setForegroundServiceActive(active: Boolean) {
+        activeSession.setForegroundServiceActive(active) {
+            lastActiveKey = ""
+            lastActiveShownAt = 0L
+        }
+    }
 
     override fun activeGeneration(): Long = activeSession.currentGeneration()
 
@@ -323,11 +371,14 @@ class NotificationHelper(private val context: Context) : DownloadNotifier {
     }
 
     fun cancelActive() {
-        activeSession.close {
-            lastActiveKey = ""
-            lastActiveShownAt = 0L
-            manager.cancel(ACTIVE_NOTIFICATION_ID)
-        }
+        activeSession.close { cancelActiveLocked() }
+    }
+
+    // Runs under the session lock.
+    private fun cancelActiveLocked() {
+        lastActiveKey = ""
+        lastActiveShownAt = 0L
+        manager.cancel(ACTIVE_NOTIFICATION_ID)
     }
 
     @SuppressLint("MissingPermission")

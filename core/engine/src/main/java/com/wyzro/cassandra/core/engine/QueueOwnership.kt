@@ -597,9 +597,14 @@ internal class QueueOwnership(
         } finally {
             if (acquired) {
                 // Close before unlocking so the next owner's session
-                // cannot be closed by this owner's release.
-                onOwnerReleased()
-                queueMutex.unlock()
+                // cannot be closed by this owner's release. Unlock
+                // even if the release callback throws, or every later
+                // owner waits on the mutex forever.
+                try {
+                    onOwnerReleased()
+                } finally {
+                    queueMutex.unlock()
+                }
             }
             val orphaned = synchronized(queueStateLock) {
                 queueOwners -= 1

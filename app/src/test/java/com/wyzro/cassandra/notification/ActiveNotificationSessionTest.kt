@@ -75,4 +75,61 @@ class ActiveNotificationSessionTest {
         session.runIfCurrent(generation) { shownAfterClose = true }
         assertFalse(shownAfterClose)
     }
+
+    @Test
+    fun showCapturedBeforeBeginWithoutCloseIsAccepted() {
+        val session = ActiveNotificationSession()
+        session.close {}
+        session.begin()
+        // State read after the last close but before the next begin
+        // (a start command reopening the session) is still the
+        // newest state; dropping it would leave the foreground
+        // notification stale until the next emission.
+        val captured = session.currentGeneration()
+        session.begin()
+        var shows = 0
+        session.runIfCurrent(captured) { shows += 1 }
+        assertEquals(1, shows)
+    }
+
+    @Test
+    fun endActiveKeepsNotificationWhileForegroundServiceActive() {
+        val session = ActiveNotificationSession()
+        session.setForegroundServiceActive(true)
+        var cancels = 0
+        // Owner release must not cancel the foreground service
+        // notification it shares an ID with, and updates keep
+        // posting while the service may still relaunch the owner.
+        session.endActive { cancels += 1 }
+        assertEquals(0, cancels)
+        var shows = 0
+        session.runIfCurrent(session.currentGeneration()) { shows += 1 }
+        assertEquals(1, shows)
+
+        // The service stopping cancels explicitly.
+        session.close { cancels += 1 }
+        assertEquals(1, cancels)
+        session.runIfCurrent(session.currentGeneration()) { shows += 1 }
+        assertEquals(1, shows)
+    }
+
+    @Test
+    fun endActiveCancelsForWorkerOnlyOwner() {
+        val session = ActiveNotificationSession()
+        val captured = session.currentGeneration()
+        var cancels = 0
+        session.endActive { cancels += 1 }
+        assertEquals(1, cancels)
+        var shows = 0
+        session.runIfCurrent(captured) { shows += 1 }
+        assertEquals(0, shows)
+
+        // A foreground service created after that cancel reopens the
+        // session for its own updates.
+        session.setForegroundServiceActive(true)
+        session.runIfCurrent(session.currentGeneration()) { shows += 1 }
+        assertEquals(1, shows)
+        session.runIfCurrent(captured) { shows += 1 }
+        assertEquals(1, shows)
+    }
 }

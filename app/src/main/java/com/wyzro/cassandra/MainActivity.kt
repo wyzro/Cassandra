@@ -115,19 +115,41 @@ class MainActivity : ComponentActivity() {
     private var requestedSharedText by mutableStateOf<String?>(null)
     private var updateBannerPreview by mutableStateOf<String?>(null)
 
+    // Last handled request, kept so recreation can tell a redelivered
+    // original intent apart from a new one delivered while the
+    // process was dead. Shared text is recorded as hash and length
+    // only, to keep the saved-state bundle small.
+    private var handledTaskId: String? = null
+    private var handledSharedTextHash: Int? = null
+    private var handledSharedTextLength: Int? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         // Consume incoming extras exactly once. On recreation, restore
-        // only what is still pending: handled extras were cleared
-        // before saving, so they never replay, while a share or task
-        // request that arrived before process death is not lost.
+        // what is still pending, then consume the delivered intent
+        // only where it differs from the last handled request: a
+        // redelivered original intent never replays, while a new
+        // share or task request delivered while the process was dead
+        // is not lost. An intent carrying neither leaves the restored
+        // pending values untouched.
         if (savedInstanceState == null) {
-            consumeIntentExtras(intent)
+            consumeIntentExtras(intent, skipHandled = false)
         } else {
             requestedTaskId = savedInstanceState.getString(STATE_TASK_ID)
             requestedSharedText = savedInstanceState.getString(STATE_SHARED_TEXT)
             updateBannerPreview = savedInstanceState.getString(STATE_UPDATE_PREVIEW)
+            handledTaskId = savedInstanceState.getString(STATE_HANDLED_TASK_ID)
+            handledSharedTextHash =
+                if (savedInstanceState.containsKey(STATE_HANDLED_SHARED_HASH)) {
+                    savedInstanceState.getInt(STATE_HANDLED_SHARED_HASH)
+                } else {
+                    null
+                }
+            handledSharedTextLength = savedInstanceState
+                .getInt(STATE_HANDLED_SHARED_LENGTH, -1)
+                .takeIf { it >= 0 }
+            consumeIntentExtras(intent, skipHandled = true)
         }
         setContent {
             val viewModel: CassandraViewModel = viewModel(
@@ -151,8 +173,17 @@ class MainActivity : ComponentActivity() {
                         viewModel = viewModel,
                         requestedTaskId = requestedTaskId,
                         requestedSharedText = requestedSharedText,
-                        onRequestedTaskHandled = { requestedTaskId = null },
-                        onRequestedSharedTextHandled = { requestedSharedText = null },
+                        onRequestedTaskHandled = {
+                            requestedTaskId?.let { handledTaskId = it }
+                            requestedTaskId = null
+                        },
+                        onRequestedSharedTextHandled = {
+                            requestedSharedText?.let {
+                                handledSharedTextHash = it.hashCode()
+                                handledSharedTextLength = it.length
+                            }
+                            requestedSharedText = null
+                        },
                         updateBannerPreview = updateBannerPreview,
                         onExit = ::finish,
                     )
@@ -165,7 +196,9 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        consumeIntentExtras(intent)
+        // A live delivery is a new request even when it repeats the
+        // last handled one, so the handled marker does not apply.
+        consumeIntentExtras(intent, skipHandled = false)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -177,19 +210,41 @@ class MainActivity : ComponentActivity() {
             outState.putString(STATE_SHARED_TEXT, requestedSharedText)
         }
         outState.putString(STATE_UPDATE_PREVIEW, updateBannerPreview)
+        outState.putString(STATE_HANDLED_TASK_ID, handledTaskId)
+        handledSharedTextHash?.let {
+            outState.putInt(STATE_HANDLED_SHARED_HASH, it)
+        }
+        outState.putInt(
+            STATE_HANDLED_SHARED_LENGTH,
+            handledSharedTextLength ?: -1,
+        )
     }
 
-    private fun consumeIntentExtras(source: Intent) {
+    private fun consumeIntentExtras(source: Intent, skipHandled: Boolean) {
         // Only overwrite pending values the new intent actually
         // carries, so an unrelated intent cannot wipe a share or task
         // request that is still waiting to be handled.
-        source.getStringExtra(NotificationActions.EXTRA_TASK_ID)?.let {
-            requestedTaskId = it
+        val incomingTaskId =
+            source.getStringExtra(NotificationActions.EXTRA_TASK_ID)
+        val taskId = if (skipHandled) {
+            restoredTaskToConsume(incomingTaskId, handledTaskId)
+        } else {
+            incomingTaskId
         }
+        taskId?.let { requestedTaskId = it }
         source.removeExtra(NotificationActions.EXTRA_TASK_ID)
-        source.getStringExtra(QuickDownloadActivity.EXTRA_SHARED_TEXT)?.let {
-            requestedSharedText = it
+        val incomingSharedText =
+            source.getStringExtra(QuickDownloadActivity.EXTRA_SHARED_TEXT)
+        val sharedText = if (skipHandled) {
+            restoredSharedTextToConsume(
+                incomingSharedText,
+                handledSharedTextHash,
+                handledSharedTextLength,
+            )
+        } else {
+            incomingSharedText
         }
+        sharedText?.let { requestedSharedText = it }
         source.removeExtra(QuickDownloadActivity.EXTRA_SHARED_TEXT)
         // Debug builds only: preview the update banner without a
         // newer release, for screenshots and layout checks.
@@ -213,8 +268,35 @@ class MainActivity : ComponentActivity() {
         const val STATE_TASK_ID = "pending_task_id"
         const val STATE_SHARED_TEXT = "pending_shared_text"
         const val STATE_UPDATE_PREVIEW = "pending_update_preview"
+        const val STATE_HANDLED_TASK_ID = "handled_task_id"
+        const val STATE_HANDLED_SHARED_HASH = "handled_shared_hash"
+        const val STATE_HANDLED_SHARED_LENGTH = "handled_shared_length"
         const val MAX_SAVED_SHARED_TEXT = 100_000
     }
+}
+
+/**
+ * Task request to take from an intent delivered on recreation, or
+ * null when it carries none or repeats the last handled request.
+ * A request still pending compares unequal to the handled marker, so
+ * it is taken again and simply restores the same pending value.
+ */
+internal fun restoredTaskToConsume(
+    incomingTaskId: String?,
+    handledTaskId: String?,
+): String? = incomingTaskId?.takeIf { it != handledTaskId }
+
+/**
+ * Shared text to take from an intent delivered on recreation, or
+ * null when it carries none or matches the last handled share by
+ * hash and length.
+ */
+internal fun restoredSharedTextToConsume(
+    incomingSharedText: String?,
+    handledHash: Int?,
+    handledLength: Int?,
+): String? = incomingSharedText?.takeIf {
+    it.hashCode() != handledHash || it.length != handledLength
 }
 
 @Composable
