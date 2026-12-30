@@ -238,6 +238,7 @@ class CoreUtilitiesTest {
         assertEquals(1, thumbnailDecodeSampleSize(512, 512, 1024))
         assertEquals(1, thumbnailDecodeSampleSize(1024, 768, 1024))
         assertEquals(2, thumbnailDecodeSampleSize(2048, 1024, 1024))
+        assertEquals(4, thumbnailDecodeSampleSize(2049, 1024, 1024))
         assertEquals(4, thumbnailDecodeSampleSize(3000, 3000, 1024))
         assertEquals(8, thumbnailDecodeSampleSize(8000, 8000, 1024))
         assertEquals(8, thumbnailDecodeSampleSize(600, 8000, 1024))

@@ -51,12 +51,17 @@ object CoverArt {
             DOWNLOAD_DEADLINE_MILLIS * 1_000_000L
         var current = url.trim()
         repeat(MAX_REDIRECTS + 1) {
+            val remainingMillis =
+                (deadlineNanos - System.nanoTime()) / 1_000_000L
+            if (remainingMillis <= 0) return null
             var connection: HttpURLConnection? = null
             try {
                 connection = (URL(current).openConnection() as HttpURLConnection)
                     .apply {
-                        connectTimeout = 8_000
-                        readTimeout = 15_000
+                        // Socket timeouts shrink with the deadline so
+                        // connect and header phases count against it.
+                        connectTimeout = minOf(8_000L, remainingMillis).toInt()
+                        readTimeout = minOf(15_000L, remainingMillis).toInt()
                         instanceFollowRedirects = false
                         setRequestProperty(
                             "User-Agent",

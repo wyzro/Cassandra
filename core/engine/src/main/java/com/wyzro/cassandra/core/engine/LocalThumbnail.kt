@@ -47,13 +47,21 @@ class MediaMetadataFrameExtractor : ThumbnailFrameExtractor {
                 // only to shrink it to 512 px afterwards. Android 8.0
                 // has no scaled extraction, so there a frame is taken
                 // only when its dimensions are known and modest.
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-                    retriever.getScaledFrameAtTime(
-                        atMicros,
-                        MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
-                        THUMBNAIL_MAX_DIMENSION_PX,
-                        THUMBNAIL_MAX_DIMENSION_PX,
-                    )
+                val scaledFrame =
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+                        retriever.getScaledFrameAtTime(
+                            atMicros,
+                            MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
+                            THUMBNAIL_MAX_DIMENSION_PX,
+                            THUMBNAIL_MAX_DIMENSION_PX,
+                        )
+                    } else {
+                        null
+                    }
+                // Scaled extraction can refuse some codecs; a modest
+                // full frame is still a safe fallback.
+                if (scaledFrame != null) {
+                    scaledFrame
                 } else if (
                     fullFrameWithinBudget(
                         retriever.extractMetadata(
@@ -215,7 +223,7 @@ fun thumbnailDecodeSampleSize(
 ): Int {
     var sampleSize = 1
     val longest = maxOf(width, height)
-    while (longest / sampleSize > maxDimension &&
+    while ((longest + sampleSize - 1) / sampleSize > maxDimension &&
         sampleSize < (1 shl 30)
     ) {
         sampleSize *= 2
