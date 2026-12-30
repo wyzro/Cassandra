@@ -96,6 +96,7 @@ class LyricsFetcher(
 private const val LYRICS_USER_AGENT =
     "Cassandra/1.0.0 (https://github.com/wyzro/Cassandra)"
 private const val MAX_LYRICS_RESPONSE_BYTES = 512 * 1024
+private const val LYRICS_READ_DEADLINE_MILLIS = 15_000L
 internal const val MAX_LYRICS_CHARS = 30_000
 
 /** Blocking HTTPS GET with a bounded body; null on any failure. */
@@ -111,7 +112,13 @@ internal fun httpGetText(url: String): String? {
         }
         if (connection.responseCode != HttpURLConnection.HTTP_OK) return null
         val bytes = connection.inputStream.use { input ->
-            BoundedHttp.readBounded(input, MAX_LYRICS_RESPONSE_BYTES.toLong())
+            // Total deadline, not just the per-read socket timeout, so
+            // a trickling host cannot hold preparation indefinitely.
+            BoundedHttp.readBounded(
+                input,
+                MAX_LYRICS_RESPONSE_BYTES.toLong(),
+                maxMillis = LYRICS_READ_DEADLINE_MILLIS,
+            )
         } ?: return null
         bytes.toString(Charsets.UTF_8)
     } catch (error: Exception) {

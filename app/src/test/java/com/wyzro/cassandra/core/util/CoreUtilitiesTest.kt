@@ -87,6 +87,24 @@ class CoreUtilitiesTest {
                 rejectEmpty = true,
             ),
         )
+        // A trickling body hits the total deadline instead of reading
+        // until the size cap.
+        val trickle = object : InputStream() {
+            override fun read(): Int = 1
+
+            override fun read(bytes: ByteArray, offset: Int, length: Int): Int {
+                Thread.sleep(20)
+                bytes[offset] = 1
+                return 1
+            }
+        }
+        assertNull(
+            BoundedHttp.readBounded(
+                trickle,
+                maxBytes = 1_024L,
+                maxMillis = 50L,
+            ),
+        )
     }
 
     @Test

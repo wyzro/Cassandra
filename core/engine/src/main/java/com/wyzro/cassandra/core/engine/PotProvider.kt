@@ -257,7 +257,11 @@ object PotProviderPing {
                 return PotPingResult.BAD_RESPONSE
             }
             val bytes = connection.inputStream.use { stream ->
-                BoundedHttp.readBounded(stream, MAX_BODY_BYTES.toLong())
+                BoundedHttp.readBounded(
+                    stream,
+                    MAX_BODY_BYTES.toLong(),
+                    maxMillis = MAX_READ_MILLIS,
+                )
             } ?: return PotPingResult.BAD_RESPONSE
             val body = bytes.toString(Charsets.UTF_8)
             if (STATUS_OK.containsMatchIn(body)) {
@@ -273,6 +277,7 @@ object PotProviderPing {
     }
 
     private const val MAX_BODY_BYTES = 16 * 1024
+    private const val MAX_READ_MILLIS = 10_000L
     private val STATUS_OK = Regex("\"status\"\\s*:\\s*\"ok\"")
 }
 

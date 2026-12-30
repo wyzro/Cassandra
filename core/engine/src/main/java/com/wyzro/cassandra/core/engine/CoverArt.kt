@@ -20,6 +20,11 @@ object CoverArt {
     private const val MAX_REDIRECTS = 3
     private const val EMBED_TIMEOUT_MILLIS = 120_000L
 
+    // Whole download, redirects included: a trickling host must not
+    // hold a queue slot in preparation. The per-read socket timeout
+    // alone never fires while bytes keep arriving.
+    private const val DOWNLOAD_DEADLINE_MILLIS = 45_000L
+
     /** Image extension from magic bytes, or null when not an image. */
     fun imageExtension(bytes: ByteArray): String? = when {
         bytes.size >= 3 &&
@@ -42,6 +47,8 @@ object CoverArt {
      */
     fun download(url: String, directory: File): File? {
         if (!Urls.isValidCoverArtUrl(url)) return null
+        val deadlineNanos = System.nanoTime() +
+            DOWNLOAD_DEADLINE_MILLIS * 1_000_000L
         var current = url.trim()
         repeat(MAX_REDIRECTS + 1) {
             var connection: HttpURLConnection? = null
@@ -59,7 +66,8 @@ object CoverArt {
                     }
                 when (connection.responseCode) {
                     HttpURLConnection.HTTP_OK -> {
-                        val bytes = readBounded(connection) ?: return null
+                        val bytes = readBounded(connection, deadlineNanos)
+                            ?: return null
                         val extension = imageExtension(bytes) ?: return null
                         directory.mkdirs()
                         val file = File(
@@ -92,12 +100,19 @@ object CoverArt {
         return null
     }
 
-    private fun readBounded(connection: HttpURLConnection): ByteArray? {
+    private fun readBounded(
+        connection: HttpURLConnection,
+        deadlineNanos: Long,
+    ): ByteArray? {
         if (connection.contentLengthLong > MAX_COVER_BYTES) return null
+        val remainingMillis =
+            (deadlineNanos - System.nanoTime()) / 1_000_000L
+        if (remainingMillis <= 0) return null
         return connection.inputStream.use { input ->
             BoundedHttp.readBounded(
                 input,
                 MAX_COVER_BYTES.toLong(),
+                maxMillis = remainingMillis,
                 rejectEmpty = true,
             )
         }
