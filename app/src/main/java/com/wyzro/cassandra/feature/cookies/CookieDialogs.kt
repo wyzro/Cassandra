@@ -64,6 +64,8 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -388,6 +390,7 @@ internal fun LoginSetupPage(
                     label = stringResource(R.string.ui_profile_name),
                     value = label,
                     onValueChange = { label = it },
+                    autoCorrectEnabled = true,
                     fieldDefault = ConfigFieldDefault(
                         text = initialLabel.ifBlank {
                             stringResource(R.string.config_value_empty)
@@ -401,7 +404,8 @@ internal fun LoginSetupPage(
                     value = url,
                     onValueChange = { url = it },
                     supportingText = stringResource(R.string.ui_check_the_domain_before_entering_credentials),
-                    keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri,
+                    keyboardType = KeyboardType.Uri,
+                    imeAction = ImeAction.Done,
                     isError = url.isNotBlank() && !valid,
                     fieldDefault = ConfigFieldDefault(
                         text = initialUrl.ifBlank {
@@ -565,6 +569,7 @@ internal fun ImportCookiesPage(
                     label = stringResource(R.string.ui_profile_name),
                     value = label,
                     onValueChange = { label = it },
+                    autoCorrectEnabled = true,
                     fieldDefault = ConfigFieldDefault(
                         text = initialLabel.ifBlank {
                             stringResource(R.string.config_value_empty)
@@ -577,6 +582,8 @@ internal fun ImportCookiesPage(
                     label = stringResource(R.string.ui_only_import_domain),
                     value = domainFilter,
                     onValueChange = { domainFilter = it },
+                    keyboardType = KeyboardType.Uri,
+                    imeAction = ImeAction.Done,
                     supportingText = stringResource(R.string.ui_leave_blank_to_import_every_domain_in_the_file),
                     isError = !domainValid,
                     fieldDefault = ConfigFieldDefault(

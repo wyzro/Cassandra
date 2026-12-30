@@ -50,6 +50,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
@@ -174,6 +175,13 @@ private fun flatTextFieldColors() = TextFieldDefaults.colors(
     errorIndicatorColor = MaterialTheme.colorScheme.error,
 )
 
+/**
+ * Form field for option values. Most values are exact technical text
+ * (URLs, templates, filters, arguments), so autocorrect and automatic
+ * capitalization stay off unless a caller opts in for prose such as a
+ * name or title. Single-line fields advance with Next by default;
+ * the last field of a bounded form passes [ImeAction.Done] instead.
+ */
 @Composable
 fun OptionTextField(
     label: String,
@@ -183,6 +191,8 @@ fun OptionTextField(
     supportingText: String = "",
     singleLine: Boolean = true,
     keyboardType: KeyboardType = KeyboardType.Text,
+    imeAction: ImeAction? = null,
+    autoCorrectEnabled: Boolean = false,
     placeholder: String = "",
     isError: Boolean = false,
     focusRequester: FocusRequester? = null,
@@ -244,9 +254,11 @@ fun OptionTextField(
             singleLine = singleLine,
             minLines = if (singleLine) 1 else 2,
             maxLines = if (singleLine) 1 else 5,
-            keyboardOptions = KeyboardOptions(
+            keyboardOptions = optionKeyboardOptions(
                 keyboardType = keyboardType,
-                imeAction = if (singleLine) ImeAction.Next else ImeAction.Default,
+                singleLine = singleLine,
+                imeAction = imeAction,
+                autoCorrectEnabled = autoCorrectEnabled,
             ),
             visualTransformation = visualTransformation,
             shape = MaterialTheme.shapes.small,
@@ -254,6 +266,33 @@ fun OptionTextField(
         )
         ConfigFieldMeta(label = label, explicit = fieldDefault)
     }
+}
+
+/**
+ * Keyboard behavior for [OptionTextField]. Autocorrect only applies
+ * to prose text fields that opt in; URL, password, and numeric
+ * keyboards never autocorrect or capitalize, even if asked, so a
+ * typed address, token, or number reaches the engine unchanged.
+ */
+internal fun optionKeyboardOptions(
+    keyboardType: KeyboardType,
+    singleLine: Boolean,
+    imeAction: ImeAction? = null,
+    autoCorrectEnabled: Boolean = false,
+): KeyboardOptions {
+    val prose = autoCorrectEnabled &&
+        (keyboardType == KeyboardType.Text || keyboardType == KeyboardType.Ascii)
+    return KeyboardOptions(
+        capitalization = if (prose) {
+            KeyboardCapitalization.Sentences
+        } else {
+            KeyboardCapitalization.None
+        },
+        autoCorrectEnabled = prose,
+        keyboardType = keyboardType,
+        imeAction = imeAction
+            ?: if (singleLine) ImeAction.Next else ImeAction.Default,
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

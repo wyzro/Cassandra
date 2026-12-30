@@ -57,6 +57,7 @@ internal fun MusicOptions(
             label = stringResource(R.string.music_title),
             value = options.metadataTitle,
             onValueChange = { onOptionsChange(options.copy(metadataTitle = it)) },
+            autoCorrectEnabled = true,
             placeholder = metadata?.title.orEmpty(),
         )
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -67,6 +68,7 @@ internal fun MusicOptions(
                     onOptionsChange(options.copy(metadataArtist = it))
                 },
                 placeholder = metadata?.uploader.orEmpty(),
+                autoCorrectEnabled = true,
                 modifier = Modifier.weight(1f),
             )
             OptionTextField(
@@ -75,6 +77,7 @@ internal fun MusicOptions(
                 onValueChange = {
                     onOptionsChange(options.copy(metadataAlbum = it))
                 },
+                autoCorrectEnabled = true,
                 modifier = Modifier.weight(1f),
             )
         }
