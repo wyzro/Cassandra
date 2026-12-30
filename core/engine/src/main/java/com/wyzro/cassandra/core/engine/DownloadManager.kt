@@ -80,6 +80,7 @@ class DownloadManager(
         stateStore = stateStore,
         storagePublisher = storagePublisher,
         localThumbnails = localThumbnails,
+        backfillAttempts = SharedPreferencesMetadataBackfillAttemptStore(appContext),
     )
 
     // Queue ownership launches task bodies and execution signals the queue,

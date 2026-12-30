@@ -512,6 +512,63 @@ class DownloadManagerLifecycleTest {
     }
 
     @Test
+    fun backfillSpacesRetriesAndReachesOlderCandidates() = runTest {
+        // Unique ids: attempt records persist in preferences.
+        val suffix = System.nanoTime().toString()
+        val poisonId = "backfill-poison-$suffix"
+        val olderId = "backfill-older-$suffix"
+        thumbnailExtractor.failingUriParts += "poison-$suffix"
+        database.downloadTasks().insert(
+            DownloadTaskEntity(
+                id = poisonId,
+                url = "https://example.test/watch?v=poison",
+                title = "Poison clip",
+                extractor = "Example",
+                mediaId = "poison-$suffix",
+                specJson = "{}",
+                specHash = "hash-poison-$suffix",
+                status = TaskStatus.COMPLETED.name,
+                phase = "COMPLETED",
+                outputUri = "file:///media/poison-$suffix.mp4",
+                outputName = "Poison clip.mp4",
+                createdAtMillis = 10,
+                updatedAtMillis = 30,
+                completedAtMillis = 30,
+            ),
+        )
+        database.downloadTasks().insert(
+            DownloadTaskEntity(
+                id = olderId,
+                url = "https://example.test/watch?v=older",
+                title = "Untitled",
+                extractor = "Example",
+                mediaId = "older-$suffix",
+                specJson = "{}",
+                specHash = "hash-older-$suffix",
+                status = TaskStatus.COMPLETED.name,
+                phase = "COMPLETED",
+                outputUri = "file:///media/older-$suffix.mp4",
+                outputName = "Older clip.mp4",
+                createdAtMillis = 5,
+                updatedAtMillis = 20,
+                completedAtMillis = 20,
+            ),
+        )
+
+        // The newest row cannot yield a thumbnail and uses the one
+        // slot; the next pass skips it instead of retrying, so the
+        // older row behind it is reached.
+        assertEquals(0, manager.backfillCompletedMetadata(limit = 1))
+        assertEquals(1, thumbnailExtractor.uriSources.size)
+        assertEquals(1, manager.backfillCompletedMetadata(limit = 1))
+        assertEquals("Older clip", task(olderId)!!.title)
+        assertEquals(2, thumbnailExtractor.uriSources.size)
+        // The unfixable row stays spaced: no further extraction.
+        assertEquals(0, manager.backfillCompletedMetadata(limit = 1))
+        assertEquals(2, thumbnailExtractor.uriSources.size)
+    }
+
+    @Test
     fun bulkControlsAndReorderActOnQueuedTasks() = runBlocking {
         val firstId = enqueue("https://example.test/watch?v=bulk-first")
         val secondId = enqueue("https://example.test/watch?v=bulk-second")

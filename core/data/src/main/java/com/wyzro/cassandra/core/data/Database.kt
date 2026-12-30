@@ -743,10 +743,11 @@ interface DownloadTaskDao {
             "AND (localThumbnailPath = '' OR title = '' " +
             "OR title = 'Untitled' " +
             "OR (title LIKE '%.%' AND title NOT LIKE '% %')) " +
-            "ORDER BY updatedAtMillis DESC LIMIT :limit",
+            "ORDER BY updatedAtMillis DESC, id ASC LIMIT :limit OFFSET :offset",
     )
     suspend fun getMetadataBackfillCandidates(
         limit: Int,
+        offset: Int,
     ): List<DownloadTaskEntity>
 
     @Query(
