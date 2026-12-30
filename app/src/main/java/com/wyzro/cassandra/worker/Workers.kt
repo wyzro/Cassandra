@@ -36,6 +36,7 @@ import com.wyzro.cassandra.core.model.observedContinuationAllowed
 import com.wyzro.cassandra.core.model.observedRunCanStartAnotherSource
 import com.wyzro.cassandra.core.model.sanitizedForSafeMode
 import com.wyzro.cassandra.core.model.shouldRetryWorker
+import com.wyzro.cassandra.core.model.startupEngineCheckDue
 import com.wyzro.cassandra.core.model.withStableSitePreset
 import com.wyzro.cassandra.core.util.Arguments
 import com.wyzro.cassandra.core.util.ErrorCategory
@@ -509,6 +510,21 @@ class EngineUpdateWorker(
             if (!settings.autoCheckEngineUpdates && !staleBeforeCheck) {
                 return Result.success()
             }
+            // The startup one-time check must not turn the daily
+            // cadence into a network update check on every cold
+            // start. Periodic runs carry no startup flag and are
+            // never throttled here.
+            if (inputData.getBoolean(WorkScheduler.ENGINE_CHECK_STARTUP_KEY, false) &&
+                !startupEngineCheckDue(
+                    lastCheckedMillis = settings.engineLastCheckedMillis,
+                    nowMillis = System.currentTimeMillis(),
+                    urgent = staleBeforeCheck &&
+                        (settings.autoCheckEngineUpdates || settings.autoUpdateEngine),
+                    attemptCount = runAttemptCount,
+                )
+            ) {
+                return Result.success()
+            }
             container.settingsStore.update {
                 it.copy(
                     engineVersion = version,
@@ -733,6 +749,7 @@ private const val MAX_WORKER_RETRIES = 5
 private const val MAX_SCHEDULED_RETRIES = 20
 
 object WorkScheduler {
+    const val ENGINE_CHECK_STARTUP_KEY = "engine_check_startup"
     const val OBSERVED_STAGE_KEY = "observed_stage"
     const val OBSERVED_DEPTH_KEY = "observed_depth"
     private const val RECOVERY_WORK = "cassandra_recovery"
@@ -806,6 +823,7 @@ object WorkScheduler {
             ENGINE_UPDATE_WORK + "_once",
             ExistingWorkPolicy.KEEP,
             OneTimeWorkRequestBuilder<EngineUpdateWorker>()
+                .setInputData(workDataOf(ENGINE_CHECK_STARTUP_KEY to true))
                 .setConstraints(
                     Constraints.Builder()
                         .setRequiredNetworkType(NetworkType.CONNECTED)

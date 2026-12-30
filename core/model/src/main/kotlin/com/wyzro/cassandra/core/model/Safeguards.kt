@@ -67,6 +67,30 @@ object LoadCaps {
 fun shouldRetryWorker(attemptCount: Int, maxRetries: Int): Boolean =
     attemptCount < maxRetries.coerceAtLeast(0)
 
+/** Minimum spacing between startup-triggered engine update checks. */
+const val ENGINE_CHECK_MIN_INTERVAL_MILLIS = 24L * 60 * 60 * 1000
+
+/**
+ * Whether the one-time engine check enqueued at app startup should
+ * run. The daily periodic check already sets the intended cadence,
+ * so a startup check inside the interval would only repeat the
+ * network update check on every cold start. Urgent checks (a stale
+ * engine the user still wants maintained) and WorkManager retries of
+ * an already-started check always run; a missing or future timestamp
+ * never suppresses the check.
+ */
+fun startupEngineCheckDue(
+    lastCheckedMillis: Long,
+    nowMillis: Long,
+    urgent: Boolean,
+    attemptCount: Int,
+): Boolean =
+    urgent ||
+        attemptCount > 0 ||
+        lastCheckedMillis <= 0L ||
+        lastCheckedMillis > nowMillis ||
+        nowMillis - lastCheckedMillis >= ENGINE_CHECK_MIN_INTERVAL_MILLIS
+
 /**
  * Whether an observed-source worker run may start another source.
  * WorkManager stops a worker after roughly ten minutes, while one

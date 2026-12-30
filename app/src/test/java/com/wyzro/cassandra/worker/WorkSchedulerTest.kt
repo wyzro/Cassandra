@@ -9,8 +9,10 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
+import androidx.work.workDataOf
 import com.wyzro.cassandra.CassandraApplication
 import com.wyzro.cassandra.core.data.DownloadTaskEntity
+import com.wyzro.cassandra.core.engine.YtDlpEngine
 import com.wyzro.cassandra.core.data.TaskLogEntity
 import com.wyzro.cassandra.service.DownloadService
 import kotlinx.coroutines.runBlocking
@@ -298,6 +300,37 @@ class WorkSchedulerTest {
         }
         val engine = TestListenableWorkerBuilder<EngineUpdateWorker>(context).build()
         assertEquals(ListenableWorker.Result.success(), engine.doWork())
+    }
+
+    @Test
+    fun startupEngineCheckSkipsWithinDailyInterval() = runTest {
+        val app = context as CassandraApplication
+        val checkedAt = System.currentTimeMillis()
+        // Maintenance off: even a stale bundled engine is not urgent,
+        // so a startup check inside the daily interval is skipped.
+        // The stale precondition is what carries this run past the
+        // first gate to the throttle; fail loudly if a bundled
+        // engine bump ever makes it fresh instead of passing empty.
+        assertTrue(YtDlpEngine.isStale(app.container.engine.version()))
+        app.container.settingsStore.update {
+            it.copy(
+                autoCheckEngineUpdates = false,
+                autoUpdateEngine = false,
+                engineLastCheckedMillis = checkedAt,
+            )
+        }
+        val engine = TestListenableWorkerBuilder<EngineUpdateWorker>(context)
+            .setInputData(
+                workDataOf(WorkScheduler.ENGINE_CHECK_STARTUP_KEY to true),
+            )
+            .build()
+        assertEquals(ListenableWorker.Result.success(), engine.doWork())
+        // The early return happens before any settings write, so the
+        // recorded check time is untouched.
+        assertEquals(
+            checkedAt,
+            app.container.settingsStore.current().engineLastCheckedMillis,
+        )
     }
 
     @Test

@@ -213,6 +213,30 @@ class SafeguardsTest {
     }
 
     @Test
+    fun startupEngineCheckIsThrottledToDailyCadence() {
+        val now = 10L * ENGINE_CHECK_MIN_INTERVAL_MILLIS
+        fun due(
+            lastCheckedMillis: Long,
+            urgent: Boolean = false,
+            attemptCount: Int = 0,
+        ) = startupEngineCheckDue(lastCheckedMillis, now, urgent, attemptCount)
+
+        assertTrue(due(lastCheckedMillis = 0))
+        assertFalse(due(lastCheckedMillis = now))
+        assertFalse(
+            due(lastCheckedMillis = now - ENGINE_CHECK_MIN_INTERVAL_MILLIS + 1),
+        )
+        assertTrue(
+            due(lastCheckedMillis = now - ENGINE_CHECK_MIN_INTERVAL_MILLIS),
+        )
+        // A stale engine and a WorkManager retry bypass the throttle.
+        assertTrue(due(lastCheckedMillis = now, urgent = true))
+        assertTrue(due(lastCheckedMillis = now, attemptCount = 1))
+        // Clock skew or an imported future timestamp never suppresses.
+        assertTrue(due(lastCheckedMillis = now + 1))
+    }
+
+    @Test
     fun observedRunStartsSourceOnlyWhenReserveFitsBudget() {
         val budget = 8 * 60_000L
         val reserve = 150_000L
