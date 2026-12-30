@@ -61,6 +61,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -721,6 +722,19 @@ fun CassandraApp(
     }
 }
 
+/**
+ * Rail labels wrap to two centered lines instead of overflowing
+ * the fixed rail width at large font scales.
+ */
+@Composable
+internal fun NavigationRailLabel(text: String) {
+    Text(
+        text,
+        maxLines = 2,
+        textAlign = TextAlign.Center,
+    )
+}
+
 @Composable
 private fun CassandraNavigationRail(
     currentRoute: NavKey?,
@@ -753,13 +767,7 @@ private fun CassandraNavigationRail(
                     contentDescription = stringResource(R.string.nav_home),
                 )
             },
-            label = {
-                Text(
-                    stringResource(R.string.nav_home),
-                    maxLines = 1,
-                    softWrap = false,
-                )
-            },
+            label = { NavigationRailLabel(stringResource(R.string.nav_home)) },
             alwaysShowLabel = true,
         )
         NavigationRailItem(
@@ -783,13 +791,7 @@ private fun CassandraNavigationRail(
                     )
                 }
             },
-            label = {
-                Text(
-                    stringResource(R.string.nav_downloads),
-                    maxLines = 1,
-                    softWrap = false,
-                )
-            },
+            label = { NavigationRailLabel(stringResource(R.string.nav_downloads)) },
             alwaysShowLabel = true,
         )
         NavigationRailItem(
@@ -805,13 +807,7 @@ private fun CassandraNavigationRail(
                     contentDescription = stringResource(R.string.nav_settings),
                 )
             },
-            label = {
-                Text(
-                    stringResource(R.string.nav_settings),
-                    maxLines = 1,
-                    softWrap = false,
-                )
-            },
+            label = { NavigationRailLabel(stringResource(R.string.nav_settings)) },
             alwaysShowLabel = true,
         )
     }
