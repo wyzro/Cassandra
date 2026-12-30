@@ -46,6 +46,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import com.wyzro.cassandra.R
+import com.wyzro.cassandra.core.model.QueueBlockReason
 import com.wyzro.cassandra.core.model.TaskStatus
 import com.wyzro.cassandra.core.model.TaskSummary
 import com.wyzro.cassandra.core.util.Formatting
@@ -250,15 +251,14 @@ internal fun TaskRow(
     onPause: (String) -> Unit,
     onResume: (String) -> Unit,
     onRetry: (String) -> Unit,
-    meteredAllowed: Boolean = true,
     reduceMotion: Boolean = false,
-    queueEnvironment: com.wyzro.cassandra.ui.QueueEnvironment? = null,
+    // Resolved by the caller from the live queue environment, so an
+    // environment change that leaves this card's reason untouched
+    // does not recompose the card.
+    blockedReason: QueueBlockReason? = null,
 ) {
     val context = LocalContext.current
     val statusLabel = downloadStatusLabel(task.status)
-    val blockedReason = queueEnvironment?.let { environment ->
-        com.wyzro.cassandra.ui.queueBlockReason(task, meteredAllowed, environment)
-    }
     val blockedLabel = if (blockedReason != null) {
         com.wyzro.cassandra.ui.queueBlockReasonLabel(blockedReason)
     } else {

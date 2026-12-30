@@ -108,6 +108,8 @@ internal class QueueOwnership(
     },
     private val taskRunner: () -> TaskRunner,
     private val recordBackgroundError: (String?) -> Unit,
+    private val onOwnerAcquired: () -> Unit = {},
+    private val onOwnerReleased: () -> Unit = {},
 ) {
     private val queueMutex = Mutex()
     private val enqueueMutex = Mutex()
@@ -519,6 +521,10 @@ internal class QueueOwnership(
             registerConstraintWakeups()
             queueMutex.lock()
             acquired = true
+            // Reopen the active-notification session at acquisition:
+            // the previous owner may have closed it while this caller
+            // was still waiting for the mutex.
+            onOwnerAcquired()
             // A new owner after a timeout halt may accept work again. The
             // halted owner held the mutex until it exited, so clearing here
             // cannot un-halt it.
@@ -589,7 +595,17 @@ internal class QueueOwnership(
                 return QueueOutcome.BLOCKED
             }
         } finally {
-            if (acquired) queueMutex.unlock()
+            if (acquired) {
+                // Close before unlocking so the next owner's session
+                // cannot be closed by this owner's release. Unlock
+                // even if the release callback throws, or every later
+                // owner waits on the mutex forever.
+                try {
+                    onOwnerReleased()
+                } finally {
+                    queueMutex.unlock()
+                }
+            }
             val orphaned = synchronized(queueStateLock) {
                 queueOwners -= 1
                 if (queueOwners == 0) {

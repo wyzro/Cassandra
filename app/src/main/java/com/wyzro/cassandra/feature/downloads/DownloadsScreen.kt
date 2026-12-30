@@ -176,7 +176,6 @@ fun DownloadsScreen(
         }
     }
     val duplicateRemovable = historyDerived.duplicateRemovable
-    val queueEnvironment = com.wyzro.cassandra.ui.rememberQueueEnvironment()
 
     fun exitSelection() {
         selectionMode = false
@@ -420,7 +419,6 @@ fun DownloadsScreen(
                         meteredAllowed = settings.meteredAllowed,
                         reduceMotion = com.wyzro.cassandra.ui
                             .rememberEffectiveReduceMotion(settings.reduceMotion),
-                        queueEnvironment = queueEnvironment,
                         selectedTab = selectedTab,
                         hasAnyTasks = tabTasks.isNotEmpty(),
                         selectionMode = selectionMode,
@@ -725,7 +723,6 @@ private fun ColumnScope.DownloadsTaskGrid(
     showThumbnails: Boolean,
     meteredAllowed: Boolean,
     reduceMotion: Boolean,
-    queueEnvironment: com.wyzro.cassandra.ui.QueueEnvironment,
     selectedTab: DownloadTab,
     hasAnyTasks: Boolean,
     selectionMode: Boolean,
@@ -739,6 +736,10 @@ private fun ColumnScope.DownloadsTaskGrid(
     onOpenHome: () -> Unit,
     onOpenSearch: () -> Unit,
 ) {
+    // Read here rather than in the screen body, so a connectivity or
+    // battery change recomposes the grid alone; each card receives
+    // only its resolved block reason and skips when it is unchanged.
+    val queueEnvironment = com.wyzro.cassandra.ui.rememberQueueEnvironment()
     if (visibleTasks.isEmpty()) {
         Box(
             modifier = Modifier.fillMaxWidth().weight(1f),
@@ -809,9 +810,12 @@ private fun ColumnScope.DownloadsTaskGrid(
                     onPause = actions.pause,
                     onResume = actions.resume,
                     onRetry = actions.retry,
-                    meteredAllowed = meteredAllowed,
                     reduceMotion = reduceMotion,
-                    queueEnvironment = queueEnvironment,
+                    blockedReason = com.wyzro.cassandra.ui.queueBlockReason(
+                        task,
+                        meteredAllowed,
+                        queueEnvironment,
+                    ),
                 )
             }
         }

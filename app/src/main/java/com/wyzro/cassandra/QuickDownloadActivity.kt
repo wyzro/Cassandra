@@ -87,8 +87,18 @@ class QuickDownloadActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        if (savedInstanceState == null) {
-            sharedText = extractSharedText(intent)
+        // Restore the shared text after process death: the sheet state
+        // is keyed by it, and the auto-submit guard keyed the same way
+        // prevents a second submission for an already queued share.
+        sharedText = if (savedInstanceState == null) {
+            extractSharedText(intent)
+        } else {
+            val restored = savedInstanceState.getString(STATE_SHARED_TEXT).orEmpty()
+            // A different text in the intent means a new share arrived
+            // while the process was dead; the same text is the
+            // original share being redelivered with the saved state.
+            val incoming = extractSharedText(intent)
+            if (incoming.isNotBlank() && incoming != restored) incoming else restored
         }
         setContent {
             val viewModel: CassandraViewModel = viewModel(
@@ -147,6 +157,16 @@ class QuickDownloadActivity : ComponentActivity() {
         sharedText = extractSharedText(intent)
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        // Oversized shares stay out of the saved-state bundle, which
+        // shares a ~1 MB binder limit; the intent still carries the
+        // text for the restore comparison above.
+        if (sharedText.length <= MAX_SAVED_SHARED_TEXT) {
+            outState.putString(STATE_SHARED_TEXT, sharedText)
+        }
+    }
+
     private fun extractSharedText(intent: Intent?): String {
         if (intent == null) return ""
         val text = sharedTextFrom(
@@ -167,6 +187,8 @@ class QuickDownloadActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_SHARED_TEXT = "shared_text"
+        private const val STATE_SHARED_TEXT = "quick_shared_text"
+        private const val MAX_SAVED_SHARED_TEXT = 100_000
     }
 }
 
@@ -223,7 +245,11 @@ private fun QuickDownloadSheet(
     }
     var loaded by rememberSaveable { mutableStateOf(false) }
     var askBeforeDownload by rememberSaveable { mutableStateOf(true) }
-    var submitting by rememberSaveable { mutableStateOf(false) }
+    // Not saveable: process death mid-submit must restore an enabled
+    // sheet the user can retry from, not a permanent spinner. The
+    // auto-submit guard below stays saveable so an already queued
+    // share is not queued twice automatically.
+    var submitting by remember { mutableStateOf(false) }
     var autoSubmitted by rememberSaveable(sharedText) { mutableStateOf(false) }
     var pageName by rememberSaveable(sharedText) {
         mutableStateOf(DownloadFlowPage.PREVIEW.name)
