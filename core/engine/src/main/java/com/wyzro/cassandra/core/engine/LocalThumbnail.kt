@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.os.Build
 import java.io.File
 import java.io.FileOutputStream
 
@@ -41,17 +42,46 @@ class MediaMetadataFrameExtractor : ThumbnailFrameExtractor {
                 // the black first frame many social videos start with.
                 val atMicros = minOf(1_000_000L, durationMillis * 500L)
                     .coerceAtLeast(0L)
-                retriever.getFrameAtTime(
-                    atMicros,
-                    MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
-                ) ?: retriever.frameAtTime
+                // Decode at thumbnail size where the platform can: a
+                // full-resolution 4K/8K frame is tens of megabytes held
+                // only to shrink it to 512 px afterwards. Android 8.0
+                // has no scaled extraction, so there a frame is taken
+                // only when its dimensions are known and modest.
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+                    retriever.getScaledFrameAtTime(
+                        atMicros,
+                        MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
+                        THUMBNAIL_MAX_DIMENSION_PX,
+                        THUMBNAIL_MAX_DIMENSION_PX,
+                    )
+                } else if (
+                    fullFrameWithinBudget(
+                        retriever.extractMetadata(
+                            MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH,
+                        )?.toIntOrNull(),
+                        retriever.extractMetadata(
+                            MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT,
+                        )?.toIntOrNull(),
+                    )
+                ) {
+                    retriever.getFrameAtTime(
+                        atMicros,
+                        MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
+                    ) ?: retriever.frameAtTime
+                } else {
+                    null
+                }
             } else {
                 null
             }
             frame ?: retriever.embeddedPicture?.let { bytes ->
-                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                decodeEmbeddedPicture(bytes)
             }
         } catch (_: Exception) {
+            null
+        } catch (_: OutOfMemoryError) {
+            // A thumbnail is optional; never let its decode take the
+            // finished download down with it.
             null
         } finally {
             runCatching { retriever.release() }
@@ -100,14 +130,22 @@ class LocalThumbnailStore(
             extract()
         } catch (_: Exception) {
             null
+        } catch (_: OutOfMemoryError) {
+            null
         } ?: return ""
+        var scaled: Bitmap? = null
         return try {
-            val scaled = scaleDown(bitmap)
+            val scaledBitmap = scaleDown(bitmap)
+            scaled = scaledBitmap
             directory.mkdirs()
             val target = fileFor(taskId)
             val temporary = File(directory, "${target.name}.tmp")
             FileOutputStream(temporary).use { stream ->
-                scaled.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, stream)
+                scaledBitmap.compress(
+                    Bitmap.CompressFormat.JPEG,
+                    JPEG_QUALITY,
+                    stream,
+                )
             }
             if (temporary.length() == 0L || temporary.length() > MAX_BYTES) {
                 temporary.delete()
@@ -117,19 +155,23 @@ class LocalThumbnailStore(
                 temporary.copyTo(target, overwrite = true)
                 temporary.delete()
             }
-            if (scaled !== bitmap) scaled.recycle()
             target.absolutePath
         } catch (_: Exception) {
             ""
+        } catch (_: OutOfMemoryError) {
+            ""
         } finally {
+            if (scaled !== bitmap) {
+                runCatching { scaled?.recycle() }
+            }
             runCatching { bitmap.recycle() }
         }
     }
 
     private fun scaleDown(bitmap: Bitmap): Bitmap {
         val longest = maxOf(bitmap.width, bitmap.height)
-        if (longest <= MAX_DIMENSION_PX) return bitmap
-        val scale = MAX_DIMENSION_PX.toFloat() / longest
+        if (longest <= THUMBNAIL_MAX_DIMENSION_PX) return bitmap
+        val scale = THUMBNAIL_MAX_DIMENSION_PX.toFloat() / longest
         return Bitmap.createScaledBitmap(
             bitmap,
             (bitmap.width * scale).toInt().coerceAtLeast(1),
@@ -140,11 +182,65 @@ class LocalThumbnailStore(
 
     companion object {
         private const val DIRECTORY_NAME = "thumbnails"
-        private const val MAX_DIMENSION_PX = 512
         private const val MAX_BYTES = 512L * 1024L
         private const val JPEG_QUALITY = 80
         private val UNSAFE_CHARS = Regex("[^A-Za-z0-9-]")
     }
+}
+
+private const val THUMBNAIL_MAX_DIMENSION_PX = 512
+
+// Embedded art is sampled to at most this long side before the final
+// scale, so a huge cover never decodes at full size.
+private const val EMBEDDED_DECODE_MAX_DIMENSION_PX = 1024
+private const val MAX_EMBEDDED_PICTURE_BYTES = 20 * 1024 * 1024
+
+// Full frames (Android 8.0 only) are capped at about 1080p: roughly
+// 8 MB as ARGB, against 33 MB for 4K and 132 MB for 8K.
+private const val MAX_FULL_FRAME_PIXELS = 1920L * 1080L
+
+/** Whether a full-resolution frame of this size is safe to decode. */
+fun fullFrameWithinBudget(width: Int?, height: Int?): Boolean =
+    width != null && height != null && width > 0 && height > 0 &&
+        width.toLong() * height.toLong() <= MAX_FULL_FRAME_PIXELS
+
+/**
+ * Power-of-two [BitmapFactory.Options.inSampleSize] that brings the
+ * long side of a [width] x [height] image to at most [maxDimension].
+ */
+fun thumbnailDecodeSampleSize(
+    width: Int,
+    height: Int,
+    maxDimension: Int,
+): Int {
+    var sampleSize = 1
+    val longest = maxOf(width, height)
+    while (longest / sampleSize > maxDimension &&
+        sampleSize < (1 shl 30)
+    ) {
+        sampleSize *= 2
+    }
+    return sampleSize
+}
+
+/** Decodes embedded cover art sampled down, never at full size. */
+private fun decodeEmbeddedPicture(bytes: ByteArray): Bitmap? {
+    if (bytes.isEmpty() || bytes.size > MAX_EMBEDDED_PICTURE_BYTES) {
+        return null
+    }
+    val bounds = BitmapFactory.Options().apply {
+        inJustDecodeBounds = true
+    }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+    val options = BitmapFactory.Options().apply {
+        inSampleSize = thumbnailDecodeSampleSize(
+            bounds.outWidth,
+            bounds.outHeight,
+            EMBEDDED_DECODE_MAX_DIMENSION_PX,
+        )
+    }
+    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
 }
 
 /**

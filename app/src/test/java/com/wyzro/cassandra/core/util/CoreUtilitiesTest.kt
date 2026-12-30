@@ -4,7 +4,9 @@ import com.wyzro.cassandra.core.data.ProvenanceExport
 import com.wyzro.cassandra.core.data.encodeProvenanceExport
 import com.wyzro.cassandra.core.data.provenanceChecksum
 import com.wyzro.cassandra.core.domain.SettingsRepository
+import com.wyzro.cassandra.core.engine.fullFrameWithinBudget
 import com.wyzro.cassandra.core.engine.primaryMediaFile
+import com.wyzro.cassandra.core.engine.thumbnailDecodeSampleSize
 import com.wyzro.cassandra.core.settings.AppSettings
 import com.wyzro.cassandra.core.settings.SettingsRecoveryState
 import java.io.ByteArrayInputStream
@@ -202,6 +204,25 @@ class CoreUtilitiesTest {
             "Real title",
             MediaTitles.resolve("Real title", url, "Other name"),
         )
+    }
+
+    @Test
+    fun thumbnailDecodeStaysBoundedForLargeMedia() {
+        // Full frames are only decoded at modest sizes.
+        assertTrue(fullFrameWithinBudget(1920, 1080))
+        assertTrue(fullFrameWithinBudget(1080, 1920))
+        assertFalse(fullFrameWithinBudget(3840, 2160))
+        assertFalse(fullFrameWithinBudget(7680, 4320))
+        assertFalse(fullFrameWithinBudget(null, 1080))
+        assertFalse(fullFrameWithinBudget(1920, null))
+        assertFalse(fullFrameWithinBudget(0, 1080))
+        // Embedded art samples down to at most 1024 on the long side.
+        assertEquals(1, thumbnailDecodeSampleSize(512, 512, 1024))
+        assertEquals(1, thumbnailDecodeSampleSize(1024, 768, 1024))
+        assertEquals(2, thumbnailDecodeSampleSize(2048, 1024, 1024))
+        assertEquals(4, thumbnailDecodeSampleSize(3000, 3000, 1024))
+        assertEquals(8, thumbnailDecodeSampleSize(8000, 8000, 1024))
+        assertEquals(8, thumbnailDecodeSampleSize(600, 8000, 1024))
     }
 
     @Test
