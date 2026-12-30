@@ -1,5 +1,6 @@
 package com.wyzro.cassandra.feature.changelog
 
+import android.annotation.SuppressLint
 import android.content.Context
 import androidx.annotation.StringRes
 import com.wyzro.cassandra.R
@@ -136,6 +137,9 @@ class WhatsNewStore(context: Context) {
             .takeIf { it != NO_VERSION },
     )
 
+    // Synchronous: an acknowledged popup must not repeat after an
+    // immediate process death before an async flush lands.
+    @SuppressLint("ApplySharedPref")
     fun save(record: WhatsNewRecord) {
         preferences.edit()
             .putInt(
