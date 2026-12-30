@@ -1,5 +1,6 @@
 package com.wyzro.cassandra.feature.settings
 
+import android.content.Intent
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -49,6 +50,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -62,6 +64,10 @@ import com.wyzro.cassandra.core.util.Arguments
 import com.wyzro.cassandra.feature.SettingsRoute
 import com.wyzro.cassandra.feature.SettingsState
 import com.wyzro.cassandra.feature.applyTemplate
+import com.wyzro.cassandra.feature.changelog.Changelog
+import com.wyzro.cassandra.feature.changelog.ChangelogDialog
+import com.wyzro.cassandra.feature.changelog.WhatsNewPolicy
+import com.wyzro.cassandra.feature.changelog.WhatsNewStore
 import com.wyzro.cassandra.feature.options.AdvancedCategory
 import com.wyzro.cassandra.feature.options.AdvancedCategoryPage
 import com.wyzro.cassandra.feature.options.AdvancedOptions
@@ -208,6 +214,8 @@ fun SettingsScreen(
     var showLicense by showLicenseState
     val showNoticesState = rememberSaveable { mutableStateOf(false) }
     var showNotices by showNoticesState
+    val showWhatsNewState = rememberSaveable { mutableStateOf(false) }
+    var showWhatsNew by showWhatsNewState
     var resumeTick by remember { mutableIntStateOf(0) }
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
@@ -820,6 +828,7 @@ fun SettingsScreen(
                     resumeTick = resumeTick,
                     onShowLicense = { showLicense = true },
                     onShowNotices = { showNotices = true },
+                    onShowWhatsNew = { showWhatsNew = true },
                     onCheckUpdate = { viewModel.checkForAppUpdate(appVersion) },
                     onDownloadUpdate = { canInstall, onReady, onPermission ->
                         viewModel.downloadAppUpdate(canInstall, onReady, onPermission)
@@ -875,6 +884,45 @@ fun SettingsScreen(
         ),
         actions = actions,
     )
+
+    if (showWhatsNew) {
+        ChangelogDialog(
+            currentVersionName = appVersion,
+            onDismiss = {
+                showWhatsNew = false
+                // Reading it here also clears a pending Home notice.
+                val code = runCatching {
+                    val info = context.packageManager
+                        .getPackageInfo(context.packageName, 0)
+                    if (
+                        android.os.Build.VERSION.SDK_INT >=
+                        android.os.Build.VERSION_CODES.P
+                    ) {
+                        info.longVersionCode.toInt()
+                    } else {
+                        @Suppress("DEPRECATION")
+                        info.versionCode
+                    }
+                }.getOrDefault(0)
+                if (code > 0) {
+                    WhatsNewStore(context).save(
+                        WhatsNewPolicy.onAcknowledged(code),
+                    )
+                }
+            },
+            onViewFullChangelog = {
+                showWhatsNew = false
+                runCatching {
+                    context.startActivity(
+                        Intent(
+                            Intent.ACTION_VIEW,
+                            Changelog.releaseUrl(appVersion).toUri(),
+                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                    )
+                }
+            },
+        )
+    }
 }
 
 @Composable

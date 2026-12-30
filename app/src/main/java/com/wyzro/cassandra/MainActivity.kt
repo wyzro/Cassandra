@@ -114,6 +114,7 @@ class MainActivity : ComponentActivity() {
     private var requestedTaskId by mutableStateOf<String?>(null)
     private var requestedSharedText by mutableStateOf<String?>(null)
     private var updateBannerPreview by mutableStateOf<String?>(null)
+    private var whatsNewPreview by mutableStateOf<String?>(null)
 
     // Last handled request, kept so recreation can tell a redelivered
     // original intent apart from a new one delivered while the
@@ -139,6 +140,7 @@ class MainActivity : ComponentActivity() {
             requestedTaskId = savedInstanceState.getString(STATE_TASK_ID)
             requestedSharedText = savedInstanceState.getString(STATE_SHARED_TEXT)
             updateBannerPreview = savedInstanceState.getString(STATE_UPDATE_PREVIEW)
+            whatsNewPreview = savedInstanceState.getString(STATE_WHATS_NEW_PREVIEW)
             handledTaskId = savedInstanceState.getString(STATE_HANDLED_TASK_ID)
             handledSharedTextHash =
                 if (savedInstanceState.containsKey(STATE_HANDLED_SHARED_HASH)) {
@@ -185,6 +187,7 @@ class MainActivity : ComponentActivity() {
                             requestedSharedText = null
                         },
                         updateBannerPreview = updateBannerPreview,
+                        whatsNewPreview = whatsNewPreview,
                         onExit = ::finish,
                     )
                 }
@@ -210,6 +213,7 @@ class MainActivity : ComponentActivity() {
             outState.putString(STATE_SHARED_TEXT, requestedSharedText)
         }
         outState.putString(STATE_UPDATE_PREVIEW, updateBannerPreview)
+        outState.putString(STATE_WHATS_NEW_PREVIEW, whatsNewPreview)
         outState.putString(STATE_HANDLED_TASK_ID, handledTaskId)
         handledSharedTextHash?.let {
             outState.putInt(STATE_HANDLED_SHARED_HASH, it)
@@ -261,6 +265,18 @@ class MainActivity : ComponentActivity() {
                     ?.takeIf { it == "normal" || it == "very_old" }
             if (preview != null) updateBannerPreview = preview
             source.removeExtra("update_banner_preview")
+            val whatsNew = source
+                .getStringExtra("whats_new_preview")
+                ?.takeIf { it == "popup" || it == "notice" }
+                ?: source.data
+                    ?.takeIf {
+                        it.scheme == "cassandra-preview" &&
+                            it.host == "whats-new"
+                    }
+                    ?.lastPathSegment
+                    ?.takeIf { it == "popup" || it == "notice" }
+            if (whatsNew != null) whatsNewPreview = whatsNew
+            source.removeExtra("whats_new_preview")
         }
     }
 
@@ -268,6 +284,7 @@ class MainActivity : ComponentActivity() {
         const val STATE_TASK_ID = "pending_task_id"
         const val STATE_SHARED_TEXT = "pending_shared_text"
         const val STATE_UPDATE_PREVIEW = "pending_update_preview"
+        const val STATE_WHATS_NEW_PREVIEW = "pending_whats_new_preview"
         const val STATE_HANDLED_TASK_ID = "handled_task_id"
         const val STATE_HANDLED_SHARED_HASH = "handled_shared_hash"
         const val STATE_HANDLED_SHARED_LENGTH = "handled_shared_length"
@@ -308,6 +325,7 @@ fun CassandraApp(
     onRequestedSharedTextHandled: () -> Unit,
     onExit: () -> Unit,
     updateBannerPreview: String? = null,
+    whatsNewPreview: String? = null,
 ) {
     val settingsState by viewModel.settingsState.collectAsStateWithLifecycle()
     val secureScreen by viewModel.secureScreen.collectAsStateWithLifecycle()
@@ -583,6 +601,7 @@ fun CassandraApp(
                                 },
                                 onOpenSearch = { query -> openSearch(query) },
                                 updateBannerPreview = updateBannerPreview,
+                                whatsNewPreview = whatsNewPreview,
                             )
                         }
                         entry<SearchRoute>(

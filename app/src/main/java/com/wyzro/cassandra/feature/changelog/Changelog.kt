@@ -1,0 +1,158 @@
+package com.wyzro.cassandra.feature.changelog
+
+import android.content.Context
+import androidx.annotation.StringRes
+import com.wyzro.cassandra.R
+
+/**
+ * One bundled release entry. Add a new entry at the top whenever the
+ * version is bumped for a release, with a few short user-facing
+ * highlights. Entries ship with the app, so What's New never needs
+ * the network.
+ */
+data class ChangelogEntry(
+    val versionName: String,
+    @StringRes val highlights: List<Int>,
+)
+
+object Changelog {
+    val entries: List<ChangelogEntry> = listOf(
+        ChangelogEntry(
+            versionName = "1.8.0",
+            highlights = listOf(
+                R.string.changelog_180_1,
+                R.string.changelog_180_2,
+                R.string.changelog_180_3,
+            ),
+        ),
+        ChangelogEntry(
+            versionName = "1.7.2",
+            highlights = listOf(
+                R.string.changelog_172_1,
+                R.string.changelog_172_2,
+                R.string.changelog_172_3,
+            ),
+        ),
+        ChangelogEntry(
+            versionName = "1.7.1",
+            highlights = listOf(
+                R.string.changelog_171_1,
+                R.string.changelog_171_2,
+                R.string.changelog_171_3,
+            ),
+        ),
+        ChangelogEntry(
+            versionName = "1.7.0",
+            highlights = listOf(
+                R.string.changelog_170_1,
+                R.string.changelog_170_2,
+                R.string.changelog_170_3,
+            ),
+        ),
+    )
+
+    /** Entry for [versionName], or null when none was bundled. */
+    fun entryFor(versionName: String): ChangelogEntry? =
+        entries.firstOrNull { it.versionName == versionName }
+
+    fun releaseUrl(versionName: String): String =
+        "https://github.com/wyzro/Cassandra/releases/tag/v$versionName"
+}
+
+/** Persisted What's New state, kept out of backups and settings. */
+data class WhatsNewRecord(
+    val lastSeenVersionCode: Int? = null,
+    val pendingNoticeVersionCode: Int? = null,
+)
+
+enum class WhatsNewDecision { NONE, POPUP, NOTICE }
+
+/**
+ * Pure What's New rules. A fresh install records the current version
+ * silently, an upgrade shows the popup once, and closing that popup
+ * without confirming leaves a small Home notice instead. Downgrades
+ * never prompt.
+ */
+object WhatsNewPolicy {
+    fun evaluate(
+        record: WhatsNewRecord,
+        currentVersionCode: Int,
+        upgradedInstall: Boolean = false,
+    ): Pair<WhatsNewDecision, WhatsNewRecord> {
+        val lastSeen = record.lastSeenVersionCode
+        return when {
+            // No record yet: a fresh install stays silent, but an
+            // install that was updated in place is exactly the
+            // audience for What's New.
+            lastSeen == null && upgradedInstall ->
+                WhatsNewDecision.POPUP to record
+            lastSeen == null -> WhatsNewDecision.NONE to
+                WhatsNewRecord(lastSeenVersionCode = currentVersionCode)
+            currentVersionCode > lastSeen ->
+                WhatsNewDecision.POPUP to record
+            record.pendingNoticeVersionCode == currentVersionCode ->
+                WhatsNewDecision.NOTICE to record
+            else -> WhatsNewDecision.NONE to
+                record.copy(pendingNoticeVersionCode = null)
+        }
+    }
+
+    /** Popup closed with back or scrim: keep a quiet Home notice. */
+    fun onPopupDismissed(currentVersionCode: Int): WhatsNewRecord =
+        WhatsNewRecord(
+            lastSeenVersionCode = currentVersionCode,
+            pendingNoticeVersionCode = currentVersionCode,
+        )
+
+    /** Popup confirmed, or the notice dismissed: stay quiet. */
+    fun onAcknowledged(currentVersionCode: Int): WhatsNewRecord =
+        WhatsNewRecord(lastSeenVersionCode = currentVersionCode)
+
+    /**
+     * The notice never stacks under the update banner. It waits
+     * until that banner is gone, then appears on its own.
+     */
+    fun noticeVisible(
+        record: WhatsNewRecord,
+        currentVersionCode: Int,
+        updateBannerVisible: Boolean,
+    ): Boolean =
+        record.pendingNoticeVersionCode == currentVersionCode &&
+            !updateBannerVisible
+}
+
+class WhatsNewStore(context: Context) {
+    private val preferences = context.getSharedPreferences(
+        PREFERENCES_NAME,
+        Context.MODE_PRIVATE,
+    )
+
+    fun load(): WhatsNewRecord = WhatsNewRecord(
+        lastSeenVersionCode = preferences
+            .getInt(KEY_LAST_SEEN, NO_VERSION)
+            .takeIf { it != NO_VERSION },
+        pendingNoticeVersionCode = preferences
+            .getInt(KEY_PENDING_NOTICE, NO_VERSION)
+            .takeIf { it != NO_VERSION },
+    )
+
+    fun save(record: WhatsNewRecord) {
+        preferences.edit()
+            .putInt(
+                KEY_LAST_SEEN,
+                record.lastSeenVersionCode ?: NO_VERSION,
+            )
+            .putInt(
+                KEY_PENDING_NOTICE,
+                record.pendingNoticeVersionCode ?: NO_VERSION,
+            )
+            .commit()
+    }
+
+    private companion object {
+        const val PREFERENCES_NAME = "whats_new"
+        const val KEY_LAST_SEEN = "last_seen_version_code"
+        const val KEY_PENDING_NOTICE = "pending_notice_version_code"
+        const val NO_VERSION = -1
+    }
+}
