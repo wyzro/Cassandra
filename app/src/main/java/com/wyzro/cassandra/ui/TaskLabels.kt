@@ -110,7 +110,13 @@ fun preflightMessageRes(reason: PreflightRejection): Int = when (reason) {
     PreflightRejection.INSUFFICIENT_STORAGE -> R.string.msg_preflight_storage
 }
 
-/** Live network/charging snapshot for explaining blocked queue items. */
+/**
+ * Live network/charging snapshot for explaining blocked queue items.
+ * Battery and thermal values carry only the precision
+ * [queueBlockReason] reads (see [normalizedForBlockReason]), so a
+ * charge level drifting above the low-battery threshold does not
+ * republish the snapshot.
+ */
 data class QueueEnvironment(
     val hasInternet: Boolean,
     val wifiAvailable: Boolean,
@@ -164,8 +170,34 @@ private fun Context.queueEnvironment(): QueueEnvironment {
         },
         thermalStatus = thermal,
         availableBytes = availableBytes,
-    )
+    ).normalizedForBlockReason()
 }
+
+/**
+ * The same snapshot with battery and thermal values reduced to the
+ * thresholds [queueBlockReason] compares against: the exact charge
+ * level on either side of the low-battery threshold and the exact
+ * thermal status below severe never change a block reason, so each
+ * side collapses to one value. Every other field is kept exact,
+ * including free space, whose threshold depends on each task's
+ * remaining estimate.
+ */
+fun QueueEnvironment.normalizedForBlockReason(): QueueEnvironment = copy(
+    batteryPercent = batteryPercent?.let { percent ->
+        if (percent <= DownloadGuard.LOW_BATTERY_PERCENT) {
+            DownloadGuard.LOW_BATTERY_PERCENT
+        } else {
+            DownloadGuard.LOW_BATTERY_PERCENT + 1
+        }
+    },
+    thermalStatus = if (
+        thermalStatus >= DownloadGuard.THERMAL_DEFER_STATUS
+    ) {
+        DownloadGuard.THERMAL_DEFER_STATUS
+    } else {
+        0
+    },
+)
 
 /**
  * Observes connectivity and charging while composed, so a blocked queue

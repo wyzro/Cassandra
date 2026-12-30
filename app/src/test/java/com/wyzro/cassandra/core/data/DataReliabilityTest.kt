@@ -40,6 +40,7 @@ import com.wyzro.cassandra.core.util.runCatchingCancellable
 import com.wyzro.cassandra.fakes.clearFileProviderCache
 import com.wyzro.cassandra.notification.NotificationHelper
 import com.wyzro.cassandra.ui.QueueEnvironment
+import com.wyzro.cassandra.ui.normalizedForBlockReason
 import com.wyzro.cassandra.ui.queueBlockReason
 import java.io.File
 import java.io.IOException
@@ -1191,6 +1192,79 @@ class DataReliabilityTest {
                 online,
                 nowMillis = 1_000,
             ),
+        )
+    }
+
+    // The Downloads grid republishes its environment snapshot on
+    // every battery/connectivity event; values that cannot change a
+    // block reason must collapse so unchanged cards are not
+    // recomposed, without altering any reason.
+    @Test
+    fun normalizedEnvironmentKeepsEveryBlockReason() {
+        val task = TaskSummary(
+            id = "t",
+            url = "https://example.test",
+            title = "t",
+            status = TaskStatus.QUEUED,
+            phase = com.wyzro.cassandra.core.model.DownloadPhase.QUEUED,
+            createdAtMillis = 1,
+            updatedAtMillis = 1,
+        )
+        val base = QueueEnvironment(
+            hasInternet = true,
+            wifiAvailable = true,
+            metered = false,
+            charging = false,
+        )
+        for (battery in listOf<Int?>(null) + (0..100).toList()) {
+            for (thermal in 0..6) {
+                val raw = base.copy(
+                    batteryPercent = battery,
+                    thermalStatus = thermal,
+                )
+                assertEquals(
+                    "battery=$battery thermal=$thermal",
+                    queueBlockReason(task, true, raw),
+                    queueBlockReason(task, true, raw.normalizedForBlockReason()),
+                )
+            }
+        }
+        // Drift above the thresholds collapses to one snapshot;
+        // crossing a threshold still publishes a new one.
+        assertEquals(
+            base.copy(batteryPercent = 80, thermalStatus = 1)
+                .normalizedForBlockReason(),
+            base.copy(batteryPercent = 79, thermalStatus = 2)
+                .normalizedForBlockReason(),
+        )
+        assertEquals(
+            base.copy(batteryPercent = 12).normalizedForBlockReason(),
+            base.copy(batteryPercent = 10).normalizedForBlockReason(),
+        )
+        assertTrue(
+            base.copy(thermalStatus = 2).normalizedForBlockReason() !=
+                base.copy(thermalStatus = 3).normalizedForBlockReason(),
+        )
+        assertEquals(
+            QueueBlockReason.LOW_BATTERY,
+            queueBlockReason(
+                task,
+                true,
+                base.copy(batteryPercent = 15).normalizedForBlockReason(),
+            ),
+        )
+        assertNull(
+            queueBlockReason(
+                task,
+                true,
+                base.copy(batteryPercent = 16).normalizedForBlockReason(),
+            ),
+        )
+        // Free space stays exact: its threshold is per task.
+        assertEquals(
+            123_456_789L,
+            base.copy(availableBytes = 123_456_789L)
+                .normalizedForBlockReason().availableBytes,
         )
     }
 
