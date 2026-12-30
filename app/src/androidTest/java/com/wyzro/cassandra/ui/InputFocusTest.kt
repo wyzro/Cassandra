@@ -8,14 +8,18 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import com.wyzro.cassandra.ui.theme.CassandraTheme
 import org.junit.Rule
@@ -77,7 +81,19 @@ class InputFocusTest {
                 }
             }
         }
-        composeTestRule.onNodeWithText("Filename template").performClick()
+        // The field carries the label for screen readers, so the
+        // visible label is not a second stop; tapping where it sits
+        // still focuses the field.
+        val fieldBounds = composeTestRule
+            .onNodeWithContentDescription("Filename template")
+            .assertExists()
+            .fetchSemanticsNode().boundsInRoot
+        composeTestRule.onNodeWithText("Filename template")
+            .assertDoesNotExist()
+        val labelTap = with(composeTestRule.density) {
+            Offset(fieldBounds.left + 8.dp.toPx(), fieldBounds.top - 26.dp.toPx())
+        }
+        composeTestRule.onRoot().performTouchInput { click(labelTap) }
         awaitFocusedField()
         val field = composeTestRule.onNode(hasSetTextAction().and(isFocused()))
         field.assertIsFocused()

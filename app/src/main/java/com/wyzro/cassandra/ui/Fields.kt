@@ -47,6 +47,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -210,10 +211,14 @@ fun OptionTextField(
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         if (label.isNotBlank()) {
+            // The field itself carries the label for screen
+            // readers; clearing the visible label's semantics
+            // avoids a duplicate stop while keeping tap-to-focus.
             Text(
                 label,
                 style = MaterialTheme.typography.labelLarge,
                 modifier = Modifier.heightIn(min = 40.dp)
+                    .clearAndSetSemantics {}
                     .clickable { effectiveFocusRequester.requestFocus() },
                 color = if (isError) {
                     MaterialTheme.colorScheme.error
@@ -321,6 +326,7 @@ fun <T> DropdownField(
                 label,
                 style = MaterialTheme.typography.labelLarge,
                 modifier = Modifier.heightIn(min = 40.dp)
+                    .clearAndSetSemantics {}
                     .clickable { expanded = true },
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

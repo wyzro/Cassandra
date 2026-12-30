@@ -2,6 +2,8 @@ package com.wyzro.cassandra.ui
 
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -13,13 +15,21 @@ import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.wyzro.cassandra.NavigationRailLabel
@@ -166,5 +176,36 @@ class AdaptiveAccessibilityTest {
         val singleLinePx = with(composeTestRule.density) { 32.dp.toPx() }
         assertTrue(label.width <= railWidthPx + 1f)
         assertTrue(label.height > singleLinePx)
+    }
+
+    @Test
+    fun dropdownLabelIsNotADuplicateStopButStillOpens() {
+        composeTestRule.setContent {
+            CassandraTheme {
+                var value by remember { mutableStateOf("Stable") }
+                Column(modifier = Modifier.padding(16.dp)) {
+                    DropdownField(
+                        label = "Update channel",
+                        value = value,
+                        options = listOf("Stable", "Beta"),
+                        optionLabel = { it },
+                        onValueChange = { value = it },
+                    )
+                }
+            }
+        }
+        // The field carries the label; the visible label above it is
+        // not a second screen-reader stop.
+        val field = composeTestRule
+            .onNodeWithContentDescription("Update channel")
+            .assertIsDisplayed()
+            .fetchSemanticsNode().boundsInRoot
+        composeTestRule.onNodeWithText("Update channel").assertDoesNotExist()
+        // Tapping where the visible label sits still opens the menu.
+        val labelTap = with(composeTestRule.density) {
+            Offset(field.left + 8.dp.toPx(), field.top - 26.dp.toPx())
+        }
+        composeTestRule.onRoot().performTouchInput { click(labelTap) }
+        composeTestRule.onNodeWithText("Beta").assertIsDisplayed()
     }
 }
