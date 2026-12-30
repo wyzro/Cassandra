@@ -6,9 +6,11 @@ import com.wyzro.cassandra.core.data.CookieProfileDao
 import com.wyzro.cassandra.core.data.CookieProfileEntity
 import com.wyzro.cassandra.core.model.CookieImportPreview
 import com.wyzro.cassandra.core.model.CookieRecord
+import com.wyzro.cassandra.core.util.DocumentTooLargeException
 import com.wyzro.cassandra.core.util.KeyedMutex
 import com.wyzro.cassandra.core.util.Urls
 import java.io.File
+import java.io.Reader
 import java.util.UUID
 import javax.crypto.Cipher
 import javax.crypto.SecretKey
@@ -39,8 +41,31 @@ data class CookieProfileSummary(
 )
 
 object NetscapeCookies {
+    const val MAX_TEXT_CHARS = 5_000_000
+
+    /**
+     * Reads a cookie document without loading an unbounded file into
+     * memory first: reading stops as soon as [MAX_TEXT_CHARS] is
+     * exceeded, matching the limit [parse] enforces.
+     */
+    fun readCapped(reader: Reader): String {
+        val text = StringBuilder()
+        val buffer = CharArray(8192)
+        while (true) {
+            val read = reader.read(buffer)
+            if (read < 0) break
+            if (text.length + read > MAX_TEXT_CHARS) {
+                throw DocumentTooLargeException("Cookie file is too large.")
+            }
+            text.append(buffer, 0, read)
+        }
+        return text.toString()
+    }
+
     fun parse(text: String): List<CookieRecord> {
-        require(text.length <= 5_000_000) { "Cookie file is too large." }
+        if (text.length > MAX_TEXT_CHARS) {
+            throw DocumentTooLargeException("Cookie file is too large.")
+        }
         return text.lineSequence()
             .map { it.trimEnd('\r', '\n') }
             .filter { it.isNotBlank() }

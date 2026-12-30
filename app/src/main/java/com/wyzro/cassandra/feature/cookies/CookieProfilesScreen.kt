@@ -59,6 +59,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wyzro.cassandra.R
 import com.wyzro.cassandra.core.model.CookieImportPreview
 import com.wyzro.cassandra.core.model.CookieProfileUi
+import com.wyzro.cassandra.core.util.DocumentTooLargeException
+import com.wyzro.cassandra.core.util.runCatchingCancellable
 import com.wyzro.cassandra.feature.CookiesRoute
 import com.wyzro.cassandra.ui.AdaptivePage
 import com.wyzro.cassandra.ui.EmptyState
@@ -258,17 +260,25 @@ fun CookieProfilesScreen(
     ) { uri ->
         if (uri != null) {
             scope.launch {
-                val text = viewModel.readTextDocument(uri.toString())
-                runCatching { viewModel.previewCookieImport(text) }
-                    .onSuccess { preview ->
-                        importText = text
-                        importPreview = preview
-                    }
-                    .onFailure { error ->
-                        viewModel.showMessage(
-                            error.message ?: "Could not read that cookie file.",
-                        )
-                    }
+                runCatchingCancellable {
+                    val text = viewModel.readTextDocument(uri.toString())
+                    text to viewModel.previewCookieImport(text)
+                }.onSuccess { (text, preview) ->
+                    importText = text
+                    importPreview = preview
+                }.onFailure { error ->
+                    viewModel.showMessage(
+                        resources.getString(
+                            when (error) {
+                                is DocumentTooLargeException ->
+                                    R.string.ui_cookie_file_is_too_large
+                                is IllegalArgumentException ->
+                                    R.string.ui_no_valid_cookies_were_found
+                                else -> R.string.ui_could_not_read_that_cookie_file
+                            },
+                        ),
+                    )
+                }
             }
         }
     }

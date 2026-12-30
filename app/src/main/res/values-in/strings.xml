@@ -409,6 +409,11 @@
     <string name="ui_templates">Template</string>
     <string name="ui_test">Tes</string>
     <string name="ui_the_selected_backup_file_is_empty">File cadangan kosong.</string>
+    <string name="ui_backup_file_is_too_large">File cadangan terlalu besar.</string>
+    <string name="ui_cookie_file_is_too_large">File cookie terlalu besar.</string>
+    <string name="ui_could_not_read_that_backup_file">File cadangan itu tidak bisa dibaca.</string>
+    <string name="ui_could_not_read_that_cookie_file">File cookie itu tidak bisa dibaca.</string>
+    <string name="ui_no_valid_cookies_were_found">Tidak ada cookie Netscape yang valid.</string>
     <string name="ui_theme">Tema</string>
     <string name="ui_third_party_notices">Pemberitahuan pihak ketiga</string>
     <string name="ui_this_affects_the_whole_queue_not_only_visible_it">Berlaku untuk seluruh antrean.</string>

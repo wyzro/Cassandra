@@ -418,6 +418,11 @@
     <string name="ui_templates">Templates</string>
     <string name="ui_test">Test</string>
     <string name="ui_the_selected_backup_file_is_empty">The backup file is empty.</string>
+    <string name="ui_backup_file_is_too_large">The backup file is too large.</string>
+    <string name="ui_cookie_file_is_too_large">Cookie file is too large.</string>
+    <string name="ui_could_not_read_that_backup_file">Could not read that backup file.</string>
+    <string name="ui_could_not_read_that_cookie_file">Could not read that cookie file.</string>
+    <string name="ui_no_valid_cookies_were_found">No valid Netscape cookies were found.</string>
     <string name="ui_theme">Theme</string>
     <string name="ui_third_party_notices">Third-party notices</string>
     <string name="ui_this_affects_the_whole_queue_not_only_visible_it">Applies to the whole queue.</string>
