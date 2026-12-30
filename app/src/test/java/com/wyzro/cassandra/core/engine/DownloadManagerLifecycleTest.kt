@@ -3,6 +3,7 @@ package com.wyzro.cassandra.core.engine
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.wyzro.cassandra.CassandraApplication
 import com.wyzro.cassandra.core.data.CassandraDatabase
 import com.wyzro.cassandra.core.data.DownloadArchiveEntity
 import com.wyzro.cassandra.core.data.DownloadTaskEntity
@@ -73,6 +74,10 @@ class DownloadManagerLifecycleTest {
     fun setUp() {
         clearFileProviderCache()
         context = ApplicationProvider.getApplicationContext()
+        // Startup maintenance runs against the real database and
+        // shared preferences; let it finish so it cannot race the
+        // in-memory database and records under test.
+        runBlocking { (context as CassandraApplication).startupJob.join() }
         database = Room.inMemoryDatabaseBuilder(context, CassandraDatabase::class.java)
             .allowMainThreadQueries()
             .build()

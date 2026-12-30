@@ -269,15 +269,16 @@ internal class TaskRecovery(
             // A row that vanished or changed status earns no
             // suppression; it is simply not a candidate any more.
         }
-        val allTaskIds = database.downloadTasks().getAllTaskIds().toSet()
-        // Records for removed downloads do not linger.
-        attempts.keys.retainAll(allTaskIds)
+        // Records for removed downloads expire with the retry
+        // interval and the cap in the prune below.
         val prunedAttempts = pruneMetadataBackfillAttempts(attempts, now)
         if (loaded.isSuccess && prunedAttempts != loadedAttempts) {
             runCatching { backfillAttempts.save(prunedAttempts) }
         }
         withContext(Dispatchers.IO) {
-            localThumbnails.deleteOrphans(allTaskIds)
+            localThumbnails.deleteOrphans(
+                database.downloadTasks().getAllTaskIds().toSet(),
+            )
         }
         return updated
     }
