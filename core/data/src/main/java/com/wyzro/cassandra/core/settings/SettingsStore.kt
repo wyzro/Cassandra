@@ -162,6 +162,20 @@ class SettingsStore(
     @Volatile
     private var dismissedQuarantineNames: Set<String> = emptySet()
 
+    // The settings flow decodes once per collector and current()
+    // decodes again, so an unchanged payload would be parsed many
+    // times over. The last healthy payload and its result are kept;
+    // a changed payload simply replaces them. Failed decodes are
+    // never kept: a transient secret-reveal failure must stay
+    // retryable, and a corrupt payload must not be retained.
+    @Volatile
+    private var decodeCache: CachedDecode? = null
+
+    private data class CachedDecode(
+        val encoded: String,
+        val decoded: Decoded,
+    )
+
     val settings: Flow<AppSettings> = dataStore.data
         .catch { error ->
             if (error is IOException) {
@@ -237,6 +251,9 @@ class SettingsStore(
             preservePreMigrationSnapshot(preferences)
             preferences[settingsKey] = encodeEnvelope(decoded.settings)
         }
+        // The pre-migration payload may carry plaintext secrets; do
+        // not keep it in the decode cache after the rewrite.
+        decodeCache = null
     }
 
     suspend fun replace(settings: AppSettings) {
@@ -308,6 +325,7 @@ class SettingsStore(
      * the file copy leaves a payload copy the user has not seen.
      */
     suspend fun discardCorruptPayload() {
+        decodeCache = null
         val surfaced = _recoveryState.value as? SettingsRecoveryState.Corrupt
             ?: return
         when (surfaced.kind) {
@@ -346,6 +364,7 @@ class SettingsStore(
         dataStore.data.first()[preMigrationVersionKey]
 
     suspend fun clear() {
+        decodeCache = null
         var discardedPayload: String? = null
         dataStore.edit { preferences ->
             discardedPayload = preferences[corruptKey]
@@ -466,6 +485,17 @@ class SettingsStore(
      * callers preserve it before writing anything.
      */
     private fun decodePayload(encoded: String): Decoded {
+        decodeCache?.let { cached ->
+            if (cached.encoded == encoded) return cached.decoded
+        }
+        val decoded = decodePayloadUncached(encoded)
+        if (decoded.corruptPayload == null) {
+            decodeCache = CachedDecode(encoded, decoded)
+        }
+        return decoded
+    }
+
+    private fun decodePayloadUncached(encoded: String): Decoded {
         val root = runCatching { json.parseToJsonElement(encoded).jsonObject }
             .getOrNull()
             ?: return Decoded(AppSettings(), corruptPayload = encoded)
