@@ -40,6 +40,13 @@ class CassandraApplication : Application(), Configuration.Provider {
         startupJob = applicationScope.launch {
             // Each step is isolated: one transient failure must not
             // skip recovery, watchdog, and the queue wakeup below.
+            // Plaintext cookie files from jobs killed with the process
+            // must not linger behind slower maintenance below. The
+            // sweep only removes unleased files from before this
+            // process started, so it is safe before anything else.
+            runCatching {
+                container.cookieVault.sweepStaleMaterializedFiles()
+            }
             runCatching { container.privacyMigration.run() }
             runCatching { container.downloadManager.recoverInterrupted() }
             // Settle or requeue work that cannot make progress, bounded
@@ -62,11 +69,6 @@ class CassandraApplication : Application(), Configuration.Provider {
             }
             runCatching {
                 container.downloadManager.backfillCompletedMetadata()
-            }
-            // Plaintext cookie files from jobs killed with the process
-            // must not linger until the next boot/daily cleanup.
-            runCatching {
-                container.cookieVault.sweepStaleMaterializedFiles()
             }
         }
     }
