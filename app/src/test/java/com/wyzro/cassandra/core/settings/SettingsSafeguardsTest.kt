@@ -104,10 +104,10 @@ class SettingsSafeguardsTest {
         assertSame(first, store.current())
         assertSame(first, store.settings.first())
 
-        store.update { it.copy(maxConcurrentDownloads = 2) }
+        store.update { it.copy(maxConcurrentDownloads = 4) }
         val changed = store.current()
         assertNotSame(first, changed)
-        assertEquals(2, changed.maxConcurrentDownloads)
+        assertEquals(4, changed.maxConcurrentDownloads)
         assertTrue(changed.safeMode)
         assertSame(changed, store.current())
     }
