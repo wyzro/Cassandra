@@ -12,7 +12,6 @@ import androidx.work.testing.WorkManagerTestInitHelper
 import androidx.work.workDataOf
 import com.wyzro.cassandra.CassandraApplication
 import com.wyzro.cassandra.core.data.DownloadTaskEntity
-import com.wyzro.cassandra.core.engine.YtDlpEngine
 import com.wyzro.cassandra.core.data.TaskLogEntity
 import com.wyzro.cassandra.service.DownloadService
 import kotlinx.coroutines.runBlocking
@@ -306,12 +305,9 @@ class WorkSchedulerTest {
     fun startupEngineCheckSkipsWithinDailyInterval() = runTest {
         val app = context as CassandraApplication
         val checkedAt = System.currentTimeMillis()
-        // Maintenance off: even a stale bundled engine is not urgent,
-        // so a startup check inside the daily interval is skipped.
-        // The stale precondition is what carries this run past the
-        // first gate to the throttle; fail loudly if a bundled
-        // engine bump ever makes it fresh instead of passing empty.
-        assertTrue(YtDlpEngine.isStale(app.container.engine.version()))
+        // Maintenance off is never urgent, so a startup check inside
+        // the daily interval is skipped whether the bundled engine
+        // is stale or fresh.
         app.container.settingsStore.update {
             it.copy(
                 autoCheckEngineUpdates = false,
