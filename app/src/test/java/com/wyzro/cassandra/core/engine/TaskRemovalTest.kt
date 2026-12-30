@@ -132,6 +132,56 @@ class TaskRemovalTest {
     }
 
     @Test
+    fun removeWithDeleteKeepsTaskWhenPublishedFileCannotBeDeleted() = runTest {
+        // A non-empty directory stands in for a destination whose
+        // delete is refused: File.delete fails and the path remains.
+        val stuck = File(context.cacheDir, "stuck-${System.nanoTime()}")
+            .apply { mkdirs() }
+        val inner = File(stuck, "video.mp4").apply { writeText("video") }
+        val missing = File(context.cacheDir, "gone-${System.nanoTime()}.mp4")
+        val sidecar = File(context.cacheDir, "side-${System.nanoTime()}.srt")
+            .apply { writeText("subs") }
+        val dao = database.downloadTasks()
+        dao.insert(
+            DownloadTaskEntity(
+                id = "stuck",
+                url = "https://example.test/watch?v=1",
+                title = "Video",
+                specJson = json.encodeToString(spec()),
+                specHash = "hash",
+                status = TaskStatus.COMPLETED.name,
+                phase = "COMPLETED",
+                outputUri = stuck.toURI().toString(),
+                publishedUris = listOf(stuck, missing, sidecar)
+                    .joinToString("\n") { it.toURI().toString() },
+                createdAtMillis = 1,
+                updatedAtMillis = 1,
+            ),
+        )
+
+        manager.removeNow("stuck", deleteDownloadedFile = true)
+
+        // The row survives so removal can retry instead of orphaning
+        // the file; the already-missing file does not block on its own.
+        assertTrue(dao.getById("stuck") != null)
+        assertTrue(stuck.exists())
+        // Every destination is attempted: the deletable sidecar after
+        // the stuck file is gone, and the missing file never blocked.
+        assertFalse(sidecar.exists())
+        assertTrue(
+            database.taskLogs().getForTask("stuck")
+                .any { it.message.contains("could not be deleted") },
+        )
+
+        // Once the destination can be deleted, retrying the same
+        // removal succeeds instead of keeping the row forever.
+        inner.delete()
+        manager.removeNow("stuck", deleteDownloadedFile = true)
+        assertNull(dao.getById("stuck"))
+        assertFalse(stuck.exists())
+    }
+
+    @Test
     fun removeWithoutDeleteKeepsPublishedFiles() = runTest {
         val directory = File(context.cacheDir, "kept-${System.nanoTime()}")
             .apply { mkdirs() }

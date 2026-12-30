@@ -1,6 +1,5 @@
 package com.wyzro.cassandra.core.engine
 
-import android.content.Context
 import androidx.room.withTransaction
 import com.wyzro.cassandra.core.data.CassandraDatabase
 import com.wyzro.cassandra.core.data.DownloadTaskEntity
@@ -14,7 +13,6 @@ import com.wyzro.cassandra.core.model.scrubbedForIncognito
 import com.wyzro.cassandra.core.storage.StoragePublisher
 import com.wyzro.cassandra.core.util.Redaction
 import com.wyzro.cassandra.core.util.redactedMessage
-import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
@@ -31,7 +29,6 @@ import kotlinx.serialization.json.Json
  * through the registry control locks.
  */
 internal class TaskControlOperations(
-    private val appContext: Context,
     private val database: CassandraDatabase,
     private val registry: TaskRuntimeRegistry,
     private val stateStore: TaskStateStore,
@@ -339,15 +336,21 @@ internal class TaskControlOperations(
             val publishedUris = (fresh.publishedUris.split('\n') + fresh.outputUri)
                 .filter { it.isNotBlank() }
                 .distinct()
-            publishedUris.forEach { value ->
-                runCatching {
-                    val uri = android.net.Uri.parse(value)
-                    if (uri.scheme == "file") {
-                        uri.path?.let { File(it).delete() }
-                    } else {
-                        appContext.contentResolver.delete(uri, null, null)
-                    }
-                }
+                .map { android.net.Uri.parse(it) }
+            // Keep the row when a published file cannot be deleted
+            // (revoked folder access, provider refusal): deleting the
+            // row would orphan the file with no record left to retry
+            // from. Removing without deleting files stays available.
+            if (!storagePublisher.deletePublishedFiles(publishedUris)) {
+                log(
+                    taskId,
+                    "error",
+                    "A downloaded file could not be deleted, so this " +
+                        "download was kept. Remove it again to retry, " +
+                        "or remove it without deleting files.",
+                    fresh.incognito,
+                )
+                return
             }
         }
         storagePublisher.deleteTaskFiles(taskId)
