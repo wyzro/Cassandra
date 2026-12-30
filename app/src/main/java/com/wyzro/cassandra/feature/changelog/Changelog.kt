@@ -3,6 +3,7 @@ package com.wyzro.cassandra.feature.changelog
 import android.annotation.SuppressLint
 import android.content.Context
 import androidx.annotation.StringRes
+import androidx.core.content.edit
 import com.wyzro.cassandra.R
 
 /**
@@ -141,16 +142,16 @@ class WhatsNewStore(context: Context) {
     // immediate process death before an async flush lands.
     @SuppressLint("ApplySharedPref")
     fun save(record: WhatsNewRecord) {
-        preferences.edit()
-            .putInt(
+        preferences.edit(commit = true) {
+            putInt(
                 KEY_LAST_SEEN,
                 record.lastSeenVersionCode ?: NO_VERSION,
             )
-            .putInt(
+            putInt(
                 KEY_PENDING_NOTICE,
                 record.pendingNoticeVersionCode ?: NO_VERSION,
             )
-            .commit()
+        }
     }
 
     private companion object {
