@@ -323,6 +323,8 @@ class WorkSchedulerTest {
             .setInputData(
                 workDataOf(WorkScheduler.ENGINE_CHECK_STARTUP_KEY to true),
             )
+            // First run, not a WorkManager retry (retries bypass).
+            .setRunAttemptCount(0)
             .build()
         assertEquals(ListenableWorker.Result.success(), engine.doWork())
         // The early return happens before any settings write, so the
