@@ -315,6 +315,10 @@ class WorkSchedulerTest {
                 engineLastCheckedMillis = checkedAt,
             )
         }
+        val stored = app.container.settingsStore.current()
+        assertEquals(checkedAt, stored.engineLastCheckedMillis)
+        assertEquals(false, stored.autoCheckEngineUpdates)
+        assertEquals(false, stored.autoUpdateEngine)
         val engine = TestListenableWorkerBuilder<EngineUpdateWorker>(context)
             .setInputData(
                 workDataOf(WorkScheduler.ENGINE_CHECK_STARTUP_KEY to true),
