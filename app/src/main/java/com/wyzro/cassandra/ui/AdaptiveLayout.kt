@@ -125,15 +125,27 @@ fun PageTopBar(
         return
     }
     val density = LocalDensity.current
+    val typography = MaterialTheme.typography
     // The title column is measured without a height limit inside
     // the bar, at the width left by the actual navigation icon and
     // actions, and the bar then grows to hold it. The estimate only
-    // covers the first frame before that measurement lands.
+    // covers the first frame before that measurement lands, and
+    // never shrinks below the last measured bar, so an in-place
+    // title or subtitle change does not shrink then grow again.
     var textHeight by remember(title, subtitle) {
         mutableStateOf<Dp?>(null)
     }
-    val estimatedHeight = pageTopBarHeight(
-        ((if (subtitle.isBlank()) 28f else 44f) * density.fontScale).dp,
+    var lastBarHeight by remember { mutableStateOf<Dp?>(null) }
+    val titleLine = typography.titleLarge.lineHeight.value
+        .takeIf { it.isFinite() } ?: 28f
+    val subtitleLine = typography.bodySmall.lineHeight.value
+        .takeIf { it.isFinite() } ?: 16f
+    val estimatedHeight = maxOf(
+        pageTopBarHeight(
+            ((titleLine + if (subtitle.isBlank()) 0f else subtitleLine) *
+                density.fontScale).dp,
+        ),
+        lastBarHeight ?: 64.dp,
     )
     TopAppBar(
         title = {
@@ -141,7 +153,10 @@ fun PageTopBar(
                 Column(
                     modifier = Modifier.onSizeChanged { size ->
                         val measured = with(density) { size.height.toDp() }
-                        if (textHeight != measured) textHeight = measured
+                        if (textHeight != measured) {
+                            textHeight = measured
+                            lastBarHeight = pageTopBarHeight(measured)
+                        }
                     },
                 ) {
                     Text(

@@ -723,14 +723,13 @@ fun CassandraApp(
 }
 
 /**
- * Rail labels wrap to two centered lines instead of overflowing
+ * Rail labels wrap to centered lines instead of overflowing
  * the fixed rail width at large font scales.
  */
 @Composable
 internal fun NavigationRailLabel(text: String) {
     Text(
         text,
-        maxLines = 2,
         textAlign = TextAlign.Center,
     )
 }

@@ -26,6 +26,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -163,14 +164,14 @@ class AdaptiveAccessibilityTest {
                                     contentDescription = null,
                                 )
                             },
-                            label = { NavigationRailLabel("Pengaturan") },
+                            label = { NavigationRailLabel("Preferences") },
                             alwaysShowLabel = true,
                         )
                     }
                 }
             }
         }
-        val label = composeTestRule.onNodeWithText("Pengaturan")
+        val label = composeTestRule.onNodeWithText("Preferences")
             .assertIsDisplayed()
             .fetchSemanticsNode().boundsInRoot
         val railWidthPx = with(composeTestRule.density) { 80.dp.toPx() }
@@ -207,6 +208,10 @@ class AdaptiveAccessibilityTest {
             Offset(field.left + 8.dp.toPx(), field.top - 26.dp.toPx())
         }
         composeTestRule.onRoot().performTouchInput { click(labelTap) }
+        composeTestRule.waitUntil(timeoutMillis = 5_000) {
+            composeTestRule.onAllNodesWithText("Beta")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
         composeTestRule.onNodeWithText("Beta").assertIsDisplayed()
     }
 }

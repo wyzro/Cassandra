@@ -311,14 +311,12 @@ internal fun TaskRow(
                         // and status text room.
                         modifier = Modifier.size(
                             width = when {
-                                layout.width < 360.dp -> 72.dp
-                                layout.isMedium -> 72.dp
+                                layout.width < 360.dp || layout.isMedium -> 72.dp
                                 compact -> 76.dp
                                 else -> 88.dp
                             },
                             height = when {
-                                layout.width < 360.dp -> 44.dp
-                                layout.isMedium -> 44.dp
+                                layout.width < 360.dp || layout.isMedium -> 44.dp
                                 compact -> 46.dp
                                 else -> 52.dp
                             },
@@ -533,8 +531,7 @@ internal fun TaskRow(
                     modifier = Modifier.padding(
                         start = if (showThumbnail) {
                             when {
-                                layout.width < 360.dp -> 84.dp
-                                layout.isMedium -> 84.dp
+                                layout.width < 360.dp || layout.isMedium -> 84.dp
                                 compact -> 88.dp
                                 else -> 100.dp
                             }
