@@ -264,8 +264,10 @@ class ReliabilityTest {
         reporter.start(this)
         reporter.onProgress(EngineProgress(percent = 90f))
         runCurrent()
-        // Inside the throttle window, but a phase change is a state
-        // transition and must not sit behind the cadence.
+        // Inside the throttle window, but past the phase-change bound:
+        // a state transition after a quiet period must not sit behind
+        // the full cadence.
+        testScheduler.advanceTimeBy(500)
         reporter.onProgress(
             EngineProgress(phase = DownloadPhase.MERGING, percent = 100f),
         )
@@ -314,6 +316,154 @@ class ReliabilityTest {
         reporter.onProgress(progress.copy(downloadedBytes = 600, percent = 60f))
         runCurrent()
         assertEquals(3, writes)
+        reporter.closeAndJoin()
+    }
+
+    @Test
+    fun progressReporterBoundsAlternatingPhaseWrites() = runTest {
+        val writes = mutableListOf<DownloadPhase>()
+        val reporter = TaskProgressReporter(
+            applyProgress = { writes += it.phase },
+            applyLogs = {},
+            progressIntervalMillis = 1_000,
+            clock = { testScheduler.currentTime },
+            logBatchWindowMillis = 0,
+        )
+        reporter.start(this)
+        reporter.onProgress(EngineProgress(percent = 10f))
+        runCurrent()
+        // Alternating phases every 100 ms for two seconds must not
+        // write per event: at most one write per phase-change bound.
+        for (step in 1..20) {
+            testScheduler.advanceTimeBy(100)
+            reporter.onProgress(
+                EngineProgress(
+                    phase = if (step % 2 == 1) {
+                        DownloadPhase.MERGING
+                    } else {
+                        DownloadPhase.DOWNLOADING
+                    },
+                    percent = 10f + step,
+                ),
+            )
+            runCurrent()
+        }
+        assertEquals(
+            listOf(
+                DownloadPhase.DOWNLOADING,
+                DownloadPhase.MERGING,
+                DownloadPhase.DOWNLOADING,
+                DownloadPhase.MERGING,
+                DownloadPhase.DOWNLOADING,
+            ),
+            writes,
+        )
+        // The final phase still lands through the pending path once
+        // the events stop, instead of being dropped.
+        reporter.onProgress(
+            EngineProgress(phase = DownloadPhase.MERGING, percent = 100f),
+        )
+        runCurrent()
+        assertEquals(5, writes.size)
+        testScheduler.advanceTimeBy(1_001)
+        runCurrent()
+        assertEquals(6, writes.size)
+        assertEquals(DownloadPhase.MERGING, writes.last())
+        reporter.closeAndJoin()
+    }
+
+    @Test
+    fun progressReporterDoesNotRetryFailedPhaseChangePerEvent() = runTest {
+        var attempts = 0
+        var errors = 0
+        var failMerging = true
+        val writes = mutableListOf<DownloadPhase>()
+        val reporter = TaskProgressReporter(
+            applyProgress = { progress ->
+                attempts += 1
+                if (failMerging && progress.phase == DownloadPhase.MERGING) {
+                    throw IllegalStateException("database unavailable")
+                }
+                writes += progress.phase
+            },
+            applyLogs = {},
+            progressIntervalMillis = 1_000,
+            clock = { testScheduler.currentTime },
+            logBatchWindowMillis = 0,
+            onError = { errors += 1 },
+        )
+        reporter.start(this)
+        reporter.onProgress(EngineProgress(percent = 90f))
+        runCurrent()
+        testScheduler.advanceTimeBy(500)
+        reporter.onProgress(
+            EngineProgress(phase = DownloadPhase.MERGING, percent = 100f),
+        )
+        runCurrent()
+        assertEquals(2, attempts)
+        assertEquals(1, errors)
+        // The failed attempt counts toward the bound: further lines in
+        // the same phase stay pending instead of retrying per event.
+        repeat(10) { index ->
+            reporter.onProgress(
+                EngineProgress(
+                    phase = DownloadPhase.MERGING,
+                    percent = 100f,
+                    downloadedBytes = 1_000L + index,
+                ),
+            )
+            runCurrent()
+        }
+        testScheduler.advanceTimeBy(499)
+        reporter.onProgress(
+            EngineProgress(phase = DownloadPhase.MERGING, percent = 100f),
+        )
+        runCurrent()
+        assertEquals(2, attempts)
+        // Once the bound passes, the next line retries the phase change.
+        failMerging = false
+        testScheduler.advanceTimeBy(1)
+        reporter.onProgress(
+            EngineProgress(phase = DownloadPhase.MERGING, percent = 100f),
+        )
+        runCurrent()
+        assertEquals(3, attempts)
+        assertEquals(
+            listOf(DownloadPhase.DOWNLOADING, DownloadPhase.MERGING),
+            writes,
+        )
+        reporter.closeAndJoin()
+    }
+
+    @Test
+    fun progressReporterFailedHeartbeatDoesNotResetDuplicateWindow() = runTest {
+        var attempts = 0
+        val reporter = TaskProgressReporter(
+            applyProgress = {
+                attempts += 1
+                if (attempts == 2) {
+                    throw IllegalStateException("database unavailable")
+                }
+            },
+            applyLogs = {},
+            progressIntervalMillis = 0,
+            duplicateHeartbeatMillis = 60_000,
+            clock = { testScheduler.currentTime },
+            logBatchWindowMillis = 0,
+        )
+        reporter.start(this)
+        val progress = EngineProgress(percent = 50f, downloadedBytes = 500)
+        reporter.onProgress(progress)
+        runCurrent()
+        // The heartbeat rewrite fails, so the next duplicate must not
+        // be suppressed for another heartbeat window.
+        testScheduler.advanceTimeBy(60_000)
+        reporter.onProgress(progress)
+        runCurrent()
+        assertEquals(2, attempts)
+        reporter.onProgress(progress)
+        runCurrent()
+        assertEquals(3, attempts)
         reporter.closeAndJoin()
     }
 }

@@ -14,11 +14,15 @@ import kotlinx.coroutines.withTimeoutOrNull
  *
  * Engine callbacks only offer values to bounded channels; a single writer
  * coroutine per stream applies them. Progress is conflated and throttled to
- * one write per [progressIntervalMillis]; a phase change writes at once so
- * state transitions never wait out the throttle, and a value identical to
- * the last written one is skipped except for a heartbeat rewrite every
- * [duplicateHeartbeatMillis], which keeps the row's update time fresh
- * enough for stuck detection without a database write per repeated line.
+ * one write per [progressIntervalMillis]; a phase change writes ahead of
+ * the throttle once [PHASE_CHANGE_INTERVAL_MILLIS] has passed since the
+ * last write attempt, so a state transition after a quiet period lands at
+ * once while alternating phases cannot write faster than that bound. A
+ * phase change inside the bound stays pending and lands with the throttle.
+ * A value identical to the last written one is skipped except for a
+ * heartbeat rewrite every [duplicateHeartbeatMillis] since the last
+ * successful write, which keeps the row's update time fresh enough for
+ * stuck detection without a database write per repeated line.
  * Log lines are buffered with drop-oldest backpressure and
  * written in bounded batches instead of an unbounded launch per line. [closeAndJoin] drains both writers before
  * the caller records a terminal state, so no progress or log write can land
@@ -41,20 +45,26 @@ class TaskProgressReporter(
 
     fun start(scope: CoroutineScope) {
         progressJob = scope.launch {
-            var lastWrite = clock() - progressIntervalMillis
+            // Attempts bound the write cadence, including failed ones, so
+            // a failing write cannot retry on every engine line. Only a
+            // successful write starts the duplicate heartbeat window.
+            var lastWriteAttempt = clock() - progressIntervalMillis
+            var lastSuccessfulWrite = clock() - duplicateHeartbeatMillis
             var lastWritten: EngineProgress? = null
             var pending: EngineProgress? = null
             suspend fun flush(progress: EngineProgress) {
                 val previous = lastWritten
                 if (previous != null && progress.samePersistedValues(previous) &&
-                    clock() - lastWrite < duplicateHeartbeatMillis
+                    clock() - lastSuccessfulWrite < duplicateHeartbeatMillis
                 ) {
                     return
                 }
-                lastWrite = clock()
+                val attemptTime = clock()
+                lastWriteAttempt = attemptTime
                 try {
                     applyProgress(progress)
                     lastWritten = progress
+                    lastSuccessfulWrite = attemptTime
                 } catch (error: CancellationException) {
                     throw error
                 } catch (error: Exception) {
@@ -65,7 +75,7 @@ class TaskProgressReporter(
             }
             while (true) {
                 val waitMillis = pending?.let {
-                    progressIntervalMillis - (clock() - lastWrite)
+                    progressIntervalMillis - (clock() - lastWriteAttempt)
                 }
                 val progress = try {
                     if (waitMillis == null) {
@@ -84,8 +94,9 @@ class TaskProgressReporter(
                     // the UI never sits on a stale percent.
                     pending?.let { flush(it) }
                     pending = null
-                } else if (clock() - lastWrite >= progressIntervalMillis ||
-                    (lastWritten != null && progress.phase != lastWritten?.phase)
+                } else if (clock() - lastWriteAttempt >= progressIntervalMillis ||
+                    (lastWritten != null && progress.phase != lastWritten?.phase &&
+                        clock() - lastWriteAttempt >= PHASE_CHANGE_INTERVAL_MILLIS)
                 ) {
                     pending = null
                     flush(progress)
@@ -163,6 +174,7 @@ class TaskProgressReporter(
             etaSeconds == other.etaSeconds
 
     companion object {
+        const val PHASE_CHANGE_INTERVAL_MILLIS = 500L
         const val LOG_BUFFER_CAPACITY = 512
         const val LOG_BATCH_SIZE = 50
         const val LOG_BATCH_WINDOW_MILLIS = 250L
