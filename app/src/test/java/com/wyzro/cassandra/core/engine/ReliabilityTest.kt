@@ -1,5 +1,6 @@
 package com.wyzro.cassandra.core.engine
 
+import com.wyzro.cassandra.core.model.DownloadPhase
 import com.wyzro.cassandra.core.model.EngineProgress
 import com.wyzro.cassandra.core.model.ErrorKind
 import com.wyzro.cassandra.core.util.BoundedHttp
@@ -248,5 +249,71 @@ class ReliabilityTest {
         runCurrent()
         reporter.closeAndJoin()
         assertEquals(listOf(10f, 40f), writes)
+    }
+
+    @Test
+    fun progressReporterWritesPhaseChangesWithoutWaiting() = runTest {
+        val writes = mutableListOf<DownloadPhase>()
+        val reporter = TaskProgressReporter(
+            applyProgress = { writes += it.phase },
+            applyLogs = {},
+            progressIntervalMillis = 1_000,
+            clock = { testScheduler.currentTime },
+            logBatchWindowMillis = 0,
+        )
+        reporter.start(this)
+        reporter.onProgress(EngineProgress(percent = 90f))
+        runCurrent()
+        // Inside the throttle window, but a phase change is a state
+        // transition and must not sit behind the cadence.
+        reporter.onProgress(
+            EngineProgress(phase = DownloadPhase.MERGING, percent = 100f),
+        )
+        runCurrent()
+        assertEquals(
+            listOf(DownloadPhase.DOWNLOADING, DownloadPhase.MERGING),
+            writes,
+        )
+        reporter.closeAndJoin()
+    }
+
+    @Test
+    fun progressReporterSkipsDuplicatesExceptHeartbeat() = runTest {
+        var writes = 0
+        val reporter = TaskProgressReporter(
+            applyProgress = { writes += 1 },
+            applyLogs = {},
+            progressIntervalMillis = 0,
+            duplicateHeartbeatMillis = 60_000,
+            clock = { testScheduler.currentTime },
+            logBatchWindowMillis = 0,
+        )
+        reporter.start(this)
+        val progress = EngineProgress(
+            percent = 50f,
+            downloadedBytes = 500,
+            totalBytes = 1_000,
+            speedBytesPerSecond = 100,
+            etaSeconds = 5,
+        )
+        reporter.onProgress(progress)
+        runCurrent()
+        // Identical repeats write nothing, even with a different
+        // display message.
+        reporter.onProgress(progress.copy(message = "Downloading"))
+        reporter.onProgress(progress)
+        runCurrent()
+        assertEquals(1, writes)
+        // A changed value still writes at once.
+        reporter.onProgress(progress.copy(downloadedBytes = 600, percent = 60f))
+        runCurrent()
+        assertEquals(2, writes)
+        // Once the heartbeat window passes, a repeat rewrites so the
+        // row's update time stays fresh for stuck detection.
+        testScheduler.advanceTimeBy(60_000)
+        reporter.onProgress(progress.copy(downloadedBytes = 600, percent = 60f))
+        runCurrent()
+        assertEquals(3, writes)
+        reporter.closeAndJoin()
     }
 }

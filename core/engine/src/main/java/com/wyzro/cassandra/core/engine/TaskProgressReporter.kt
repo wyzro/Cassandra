@@ -14,8 +14,12 @@ import kotlinx.coroutines.withTimeoutOrNull
  *
  * Engine callbacks only offer values to bounded channels; a single writer
  * coroutine per stream applies them. Progress is conflated and throttled to
- * one write per [progressIntervalMillis] (matching the previous callback
- * behavior), log lines are buffered with drop-oldest backpressure and
+ * one write per [progressIntervalMillis]; a phase change writes at once so
+ * state transitions never wait out the throttle, and a value identical to
+ * the last written one is skipped except for a heartbeat rewrite every
+ * [duplicateHeartbeatMillis], which keeps the row's update time fresh
+ * enough for stuck detection without a database write per repeated line.
+ * Log lines are buffered with drop-oldest backpressure and
  * written in bounded batches instead of an unbounded launch per line. [closeAndJoin] drains both writers before
  * the caller records a terminal state, so no progress or log write can land
  * after completion, pause, or cancel.
@@ -23,7 +27,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 class TaskProgressReporter(
     private val applyProgress: suspend (EngineProgress) -> Unit,
     private val applyLogs: suspend (List<String>) -> Unit,
-    private val progressIntervalMillis: Long = 500,
+    private val progressIntervalMillis: Long = 1_000,
+    private val duplicateHeartbeatMillis: Long = 60_000,
     private val clock: () -> Long = System::currentTimeMillis,
     private val logBatchSize: Int = LOG_BATCH_SIZE,
     private val logBatchWindowMillis: Long = LOG_BATCH_WINDOW_MILLIS,
@@ -37,11 +42,19 @@ class TaskProgressReporter(
     fun start(scope: CoroutineScope) {
         progressJob = scope.launch {
             var lastWrite = clock() - progressIntervalMillis
+            var lastWritten: EngineProgress? = null
             var pending: EngineProgress? = null
             suspend fun flush(progress: EngineProgress) {
+                val previous = lastWritten
+                if (previous != null && progress.samePersistedValues(previous) &&
+                    clock() - lastWrite < duplicateHeartbeatMillis
+                ) {
+                    return
+                }
                 lastWrite = clock()
                 try {
                     applyProgress(progress)
+                    lastWritten = progress
                 } catch (error: CancellationException) {
                     throw error
                 } catch (error: Exception) {
@@ -71,7 +84,9 @@ class TaskProgressReporter(
                     // the UI never sits on a stale percent.
                     pending?.let { flush(it) }
                     pending = null
-                } else if (clock() - lastWrite >= progressIntervalMillis) {
+                } else if (clock() - lastWrite >= progressIntervalMillis ||
+                    (lastWritten != null && progress.phase != lastWritten?.phase)
+                ) {
                     pending = null
                     flush(progress)
                 } else {
@@ -136,6 +151,16 @@ class TaskProgressReporter(
         progressJob?.join()
         logJob?.join()
     }
+
+    // The message is display text derived from the phase; every field
+    // the progress write persists decides whether a repeat is a no-op.
+    private fun EngineProgress.samePersistedValues(other: EngineProgress): Boolean =
+        phase == other.phase &&
+            percent == other.percent &&
+            downloadedBytes == other.downloadedBytes &&
+            totalBytes == other.totalBytes &&
+            speedBytesPerSecond == other.speedBytesPerSecond &&
+            etaSeconds == other.etaSeconds
 
     companion object {
         const val LOG_BUFFER_CAPACITY = 512
