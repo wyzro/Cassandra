@@ -3,7 +3,7 @@ package com.wyzro.cassandra.core.engine
 import android.database.sqlite.SQLiteConstraintException
 import com.wyzro.cassandra.core.data.CassandraDatabase
 import com.wyzro.cassandra.core.data.DownloadArchiveEntity
-import com.wyzro.cassandra.core.data.DownloadTaskEntity
+import com.wyzro.cassandra.core.data.QueueIntegrityCandidateRow
 import com.wyzro.cassandra.core.model.QueueIntegrity
 import com.wyzro.cassandra.core.model.QueueRowSnapshot
 import com.wyzro.cassandra.core.model.TaskStatus
@@ -90,7 +90,7 @@ internal class TaskRecovery(
         // and sort-order decisions need the whole queue, and a
         // single bounded page would leave later rows unrepaired
         // forever behind healthy rows that sort earlier.
-        val rows = mutableListOf<DownloadTaskEntity>()
+        val rows = mutableListOf<QueueIntegrityCandidateRow>()
         while (true) {
             val page = database.downloadTasks().getQueueIntegrityCandidates(
                 limit = INTEGRITY_PAGE_SIZE,
