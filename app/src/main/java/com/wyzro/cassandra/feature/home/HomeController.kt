@@ -463,6 +463,7 @@ class HomeController(
             var cookieProfileId: String? = null
             var safeMode = false
             var effectiveKey = key
+
             // Process lines arrive on the engine output thread; the
             // run lock keeps ticker appends ordered, and only the
             // visible run may publish them.
