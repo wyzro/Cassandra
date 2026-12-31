@@ -14,6 +14,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -85,7 +86,10 @@ class CustomizeAdvancedBackTest {
             .performTextReplacement("Draft title")
         composeTestRule.onNodeWithText("Wi-Fi only")
             .performScrollTo()
+            .assertIsOff()
+        composeTestRule.onNodeWithText("Wi-Fi only")
             .performClick()
+        composeTestRule.onNodeWithText("Wi-Fi only").assertIsOn()
         composeTestRule.onNodeWithText("Open advanced options")
             .performScrollTo()
             .assertExists()
