@@ -9,6 +9,7 @@ import com.wyzro.cassandra.CassandraApplication
 import com.wyzro.cassandra.core.engine.QueueOutcome
 import com.wyzro.cassandra.core.model.ActiveNotificationState
 import com.wyzro.cassandra.core.util.isProgrammingError
+import com.wyzro.cassandra.worker.WorkScheduler
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -84,20 +85,20 @@ class DownloadService : Service() {
                     }
                     if (outcome == QueueOutcome.HALTED) {
                         // A halted owner stops with queued work
-                        // behind it; the persistent wakeup restarts
+                        // behind it; a persistent wakeup restarts
                         // the queue without a manual trigger.
-                        refreshWakeup()
+                        wakeQueueWorker()
                     }
                 } catch (error: CancellationException) {
                     throw error
                 } catch (error: Exception) {
                     if (error.isProgrammingError()) throw error
                     // Queue ownership is released by processQueue.
-                    // Leave a persistent wakeup so queued rows are
-                    // retried by the scheduled worker instead of
-                    // stranding until the next enqueue or resume.
+                    // Wake a persistent worker so queued rows are
+                    // retried instead of stranding until the next
+                    // enqueue or resume.
                     outcome = null
-                    refreshWakeup()
+                    wakeQueueWorker()
                 }
             } finally {
                 onQueueOwnerFinished(outcome)
@@ -105,18 +106,14 @@ class DownloadService : Service() {
         }
     }
 
-    /** Best-effort persistent wakeup; failure keeps the next trigger. */
-    @Suppress("TooGenericExceptionCaught")
-    private suspend fun refreshWakeup() {
-        val container = (application as CassandraApplication).container
-        try {
-            container.downloadManager.refreshQueueWakeup()
-        } catch (error: CancellationException) {
-            throw error
-        } catch (_: Exception) {
-            // The wakeup could not be registered; queued work still
-            // restarts on the next enqueue, resume, or recovery.
-        }
+    /**
+     * Best-effort persistent wakeup for queued work. This uses the
+     * immediate wakeup, which keeps an already pending or running
+     * scheduled worker instead of replacing it, so it can never
+     * cancel a worker that just started owning the queue.
+     */
+    private fun wakeQueueWorker() {
+        WorkScheduler.enqueueQueueWakeupNow(this)
     }
 
     private fun onQueueOwnerFinished(outcome: QueueOutcome?) {

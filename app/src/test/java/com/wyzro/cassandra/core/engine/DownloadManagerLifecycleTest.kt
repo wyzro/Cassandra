@@ -30,7 +30,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
@@ -402,19 +402,25 @@ class DownloadManagerLifecycleTest {
 
     @Test
     fun settingsChangeWakesQueuedWorkWithoutOwner() = runBlocking {
-        insertTask("waiting", TaskStatus.QUEUED)
-        val startsBefore = serviceStarts
+        val settings = MutableStateFlow(AppSettings(meteredAllowed = false))
         val collector = async(Dispatchers.Default) {
-            manager.collectSettingsWakeups(flowOf(AppSettings()))
+            manager.collectSettingsWakeups(settings)
         }
         try {
+            // Let the initial emission pass with nothing queued, so
+            // only the later change can wake the queue.
+            delay(300)
+            insertTask("waiting", TaskStatus.QUEUED)
+            val startsBefore = serviceStarts
+            settings.value = AppSettings(meteredAllowed = true)
             withTimeout(5_000) {
                 while (serviceStarts == startsBefore) delay(10)
             }
+            assertTrue(serviceStarts > startsBefore)
         } finally {
             collector.cancel()
+            collector.join()
         }
-        assertTrue(serviceStarts > startsBefore)
     }
 
     @Test

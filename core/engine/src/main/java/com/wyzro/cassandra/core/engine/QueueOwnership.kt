@@ -812,16 +812,27 @@ internal class QueueOwnership(
         retryDelayMillis: Long = 1_000,
     ) {
         var retryDelay = retryDelayMillis
+        var meteredAllowed: Boolean? = null
         while (true) {
             try {
-                settings.distinctUntilChanged().collect {
+                settings.distinctUntilChanged().collect { current ->
                     retryDelay = retryDelayMillis
-                    // A settings change can unblock queued work
-                    // (for example allowing metered data) after the
-                    // owner already exited; waking only a live owner
-                    // would strand it until the next trigger.
-                    wakeIfQueued()
+                    // Allowing metered data can unblock queued work
+                    // after the owner already exited; waking only a
+                    // live owner would strand it until the next
+                    // trigger. Other settings changes only wake a
+                    // live owner, so unrelated writes do not start
+                    // the service for still-blocked work.
+                    if (meteredAllowed != current.meteredAllowed) {
+                        meteredAllowed = current.meteredAllowed
+                        wakeIfQueued()
+                    } else {
+                        notifyQueueChanged()
+                    }
                 }
+                // A completed settings flow must not spin the
+                // collector; wait before collecting again.
+                delay(retryDelayMillis)
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
