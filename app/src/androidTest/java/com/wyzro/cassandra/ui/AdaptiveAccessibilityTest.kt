@@ -23,13 +23,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.click
-import androidx.compose.ui.test.hasSetProgressAction
 import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -263,7 +264,7 @@ class AdaptiveAccessibilityTest {
         composeTestRule.onNodeWithContentDescription(
             "Concurrent downloads",
         ).assert(hasStateDescription("3"))
-            .assert(hasSetProgressAction())
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress))
     }
 
     @Test
