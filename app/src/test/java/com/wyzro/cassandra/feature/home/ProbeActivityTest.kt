@@ -70,6 +70,10 @@ class ProbeActivityTest {
                 ProbeActivity(ProbeActivityKind.CHALLENGE, "QuickJS"),
             "[youtube] JS challenge solved" to
                 ProbeActivity(ProbeActivityKind.CHALLENGE_RESOLVED),
+            "[generic] Solving captcha challenge" to
+                ProbeActivity(ProbeActivityKind.CAPTCHA),
+            "[generic] Captcha solved" to
+                ProbeActivity(ProbeActivityKind.CAPTCHA_RESOLVED),
             "WARNING: [youtube] [jsc] Error solving 2 challenge requests " +
                 "using \"quickjs\" provider" to
                 ProbeActivity(ProbeActivityKind.CHALLENGE, "QuickJS"),
@@ -102,6 +106,7 @@ class ProbeActivityTest {
             "[youtube] po_token=supersecret Downloading webpage",
             "--add-header \"Cookie: session=supersecret\"",
             "[youtube] Some extractor-specific note with a title",
+            "[youtube] Note about the xejsx identifier",
             "ERROR: Sign in to confirm you are not a bot",
             "",
             "   ",

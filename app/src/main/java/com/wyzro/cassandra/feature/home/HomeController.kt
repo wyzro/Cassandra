@@ -160,6 +160,8 @@ class HomeController(
                     )
                     ProbeActivityKind.CHALLENGE,
                     ProbeActivityKind.CHALLENGE_RESOLVED,
+                    ProbeActivityKind.CAPTCHA,
+                    ProbeActivityKind.CAPTCHA_RESOLVED,
                     ProbeActivityKind.RETRY,
                     -> rawActivity
                     else -> return

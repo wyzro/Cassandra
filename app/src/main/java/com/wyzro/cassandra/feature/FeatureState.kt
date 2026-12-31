@@ -33,6 +33,8 @@ enum class ProbeActivityKind {
     SEARCH,
     CHALLENGE,
     CHALLENGE_RESOLVED,
+    CAPTCHA,
+    CAPTCHA_RESOLVED,
     COOKIE_PROFILE,
     RETRY,
 }

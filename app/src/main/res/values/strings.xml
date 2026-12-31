@@ -34,8 +34,10 @@
     <string name="probe_stage_chapters">Reading chapters</string>
     <string name="probe_stage_playlist">Fetching playlist</string>
     <string name="probe_stage_search">Searching %1$s</string>
-    <string name="probe_stage_challenge">Resolving captcha</string>
-    <string name="probe_stage_challenge_resolved">Captcha resolved</string>
+    <string name="probe_stage_challenge">Solving challenge</string>
+    <string name="probe_stage_challenge_resolved">Challenge solved</string>
+    <string name="probe_stage_captcha">Resolving captcha</string>
+    <string name="probe_stage_captcha_resolved">Captcha resolved</string>
     <string name="probe_stage_retry">Trying again</string>
     <string name="log_filter_search">Search log</string>
     <string name="log_follow">Follow</string>

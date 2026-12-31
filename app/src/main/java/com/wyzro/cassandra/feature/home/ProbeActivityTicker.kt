@@ -190,6 +190,10 @@ internal fun probeActivityText(activity: ProbeActivity): String =
             stringResource(R.string.probe_stage_challenge)
         ProbeActivityKind.CHALLENGE_RESOLVED ->
             stringResource(R.string.probe_stage_challenge_resolved)
+        ProbeActivityKind.CAPTCHA ->
+            stringResource(R.string.probe_stage_captcha)
+        ProbeActivityKind.CAPTCHA_RESOLVED ->
+            stringResource(R.string.probe_stage_captcha_resolved)
         ProbeActivityKind.RETRY ->
             stringResource(R.string.probe_stage_retry)
     }

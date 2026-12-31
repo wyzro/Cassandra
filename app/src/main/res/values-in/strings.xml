@@ -33,8 +33,10 @@
     <string name="probe_stage_chapters">Membaca bab</string>
     <string name="probe_stage_playlist">Mengambil playlist</string>
     <string name="probe_stage_search">Mencari di %1$s</string>
-    <string name="probe_stage_challenge">Menyelesaikan captcha</string>
-    <string name="probe_stage_challenge_resolved">Captcha selesai</string>
+    <string name="probe_stage_challenge">Menyelesaikan tantangan</string>
+    <string name="probe_stage_challenge_resolved">Tantangan selesai</string>
+    <string name="probe_stage_captcha">Menyelesaikan captcha</string>
+    <string name="probe_stage_captcha_resolved">Captcha selesai</string>
     <string name="probe_stage_retry">Mencoba lagi</string>
     <string name="log_filter_search">Cari log</string>
     <string name="log_follow">Ikuti</string>

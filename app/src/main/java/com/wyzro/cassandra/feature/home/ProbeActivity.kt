@@ -39,6 +39,7 @@ internal object ProbeActivityParser {
     private val subtitleLanguagePattern = Regex(
         """(?i)subtitles?\s*:\s*([a-z]{2,3}(?:-[A-Za-z0-9]{2,8})?)\b""",
     )
+    private val solverTokenPattern = Regex("""\b(?:jsc|ejs)\b""")
     private val searchPrefixPattern = Regex(
         """(?i)^(ytsearch|ytmusicsearch|scsearch|ytsearchdate|bilisearch|nicosearch)\d*:""",
     )
@@ -81,9 +82,7 @@ internal object ProbeActivityParser {
 
         if (secretPattern.containsMatchIn(line)) return null
 
-        if (isChallengeResolved(line)) {
-            return ProbeActivity(ProbeActivityKind.CHALLENGE_RESOLVED)
-        }
+        resolvedActivity(line)?.let { return it }
         challengeActivity(line)?.let { return it }
 
         retryPattern.find(line)?.let { match ->
@@ -165,19 +164,30 @@ internal object ProbeActivityParser {
 
     /**
      * Only an explicit solved/resolved line counts as evidence;
-     * the resolved stage is never inferred or timed.
+     * the resolved stage is never inferred or timed. A captcha is
+     * only named when the line itself says captcha; a JavaScript
+     * challenge is not a captcha.
      */
-    private fun isChallengeResolved(line: String): Boolean {
+    private fun resolvedActivity(line: String): ProbeActivity? {
         val lower = line.lowercase()
         val solved = "solved" in lower || "resolved" in lower ||
             "passed" in lower
-        val challenge = "challenge" in lower || "captcha" in lower ||
-            "jsc" in lower || "n-sig" in lower || "nsig" in lower
-        return solved && challenge
+        if (!solved) return null
+        return when {
+            "captcha" in lower ->
+                ProbeActivity(ProbeActivityKind.CAPTCHA_RESOLVED)
+            "challenge" in lower || solverTokenPattern.containsMatchIn(lower) ||
+                "n-sig" in lower || "nsig" in lower ->
+                ProbeActivity(ProbeActivityKind.CHALLENGE_RESOLVED)
+            else -> null
+        }
     }
 
     private fun challengeActivity(line: String): ProbeActivity? {
         val lower = line.lowercase()
+        if ("captcha" in lower) {
+            return ProbeActivity(ProbeActivityKind.CAPTCHA)
+        }
         val runtime = when {
             "quickjs" in lower -> "QuickJS"
             "deno" in lower -> "Deno"
@@ -185,9 +195,9 @@ internal object ProbeActivityParser {
             "node" in lower -> "Node"
             else -> ""
         }
-        val isChallenge = "captcha" in lower || "jsc" in lower ||
+        val isChallenge = solverTokenPattern.containsMatchIn(lower) ||
             "js challenge" in lower ||
-            "javascript challenge" in lower || "ejs" in lower ||
+            "javascript challenge" in lower ||
             "n-sig" in lower || "nsig" in lower ||
             ("challenge" in lower && runtime.isNotEmpty()) ||
             ("solving" in lower && runtime.isNotEmpty())
