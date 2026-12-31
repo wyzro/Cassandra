@@ -280,10 +280,13 @@ class ProbeActivityTest {
 
         home.search(SearchSource.YOUTUBE, "lofi", DownloadOptions())
         val searching = home.searchState.value as SearchState.Searching
+        // A search stays a search: playlist framing never replaces
+        // the searching stage.
         assertEquals(
-            listOf(ProbeActivityKind.PLAYLIST),
+            listOf(ProbeActivityKind.SEARCH),
             searching.activity.map { it.kind },
         )
+        assertEquals("YouTube", searching.activity.single().primary)
 
         home.cancelSearch()
         assertEquals(SearchState.Idle, home.searchState.value)

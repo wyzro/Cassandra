@@ -147,7 +147,23 @@ class HomeController(
             // the lock keeps appends ordered and the state current.
             val activityLock = Any()
             var searchActivity: List<ProbeActivity> = emptyList()
-            fun appendSearchActivity(activity: ProbeActivity) {
+            fun appendSearchActivity(rawActivity: ProbeActivity) {
+                // A search stays a search: playlist/resolving lines
+                // are engine framing, not a user stage. Only the
+                // searching stage itself, a real challenge, or a
+                // retry may replace the line, always under the
+                // source the user picked.
+                val activity = when (rawActivity.kind) {
+                    ProbeActivityKind.SEARCH -> ProbeActivity(
+                        ProbeActivityKind.SEARCH,
+                        primary = source.label,
+                    )
+                    ProbeActivityKind.CHALLENGE,
+                    ProbeActivityKind.CHALLENGE_RESOLVED,
+                    ProbeActivityKind.RETRY,
+                    -> rawActivity
+                    else -> return
+                }
                 synchronized(activityLock) {
                     searchActivity =
                         ProbeActivityLog.append(searchActivity, activity)

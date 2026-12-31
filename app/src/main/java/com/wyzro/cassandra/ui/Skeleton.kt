@@ -184,7 +184,7 @@ fun PreviewSkeleton(
                 pulse,
                 shape = MaterialTheme.shapes.large,
             )
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column {
                 // Title is titleLarge, creator line is bodyMedium.
                 SkeletonTextLine(0.92f, 28, 16, reduceMotion, pulse)
                 SkeletonTextLine(0.64f, 28, 16, reduceMotion, pulse)

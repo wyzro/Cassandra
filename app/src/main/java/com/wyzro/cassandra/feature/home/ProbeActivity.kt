@@ -40,7 +40,7 @@ internal object ProbeActivityParser {
         """(?i)subtitles?\s*:\s*([a-z]{2,3}(?:-[A-Za-z0-9]{2,8})?)\b""",
     )
     private val searchPrefixPattern = Regex(
-        """(?i)^(ytsearch|ytmusicsearch|scsearch|ytsearchdate)\d*:""",
+        """(?i)^(ytsearch|ytmusicsearch|scsearch|ytsearchdate|bilisearch|nicosearch)\d*:""",
     )
 
     fun parse(rawLine: String): ProbeActivity? {

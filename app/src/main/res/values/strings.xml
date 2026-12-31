@@ -25,7 +25,7 @@
     <string name="bulk_flow_manual">Manual</string>
     <string name="bulk_flow_manual_sub">One setup for every link.</string>
     <string name="search_source">Source</string>
-    <string name="search_searching">Searching…</string>
+    <string name="search_searching">Searching</string>
     <string name="search_no_results_title">Nothing found</string>
     <string name="probe_stage_resolving_link">Resolving link</string>
     <string name="probe_stage_details">Fetching details</string>

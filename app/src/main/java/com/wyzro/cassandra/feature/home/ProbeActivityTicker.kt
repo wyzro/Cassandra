@@ -67,9 +67,18 @@ internal fun ProbeLoadingState(
     onCancel: (() -> Unit)? = null,
 ) {
     val latest = activity.lastOrNull()
-    val stageText = latest?.let { probeActivityText(it) }
+    val targetStage = latest?.let { probeActivityText(it) }
         ?.takeIf { it.isNotBlank() }
         ?: fallbackStage
+    // Process lines arrive in bursts; each stage stays readable
+    // for a beat instead of flashing past or spamming TalkBack.
+    var stageText by remember { mutableStateOf(targetStage) }
+    LaunchedEffect(targetStage) {
+        if (stageText != targetStage) {
+            kotlinx.coroutines.delay(600)
+            stageText = targetStage
+        }
+    }
     // Elapsed time is the one thing that always moves, even while
     // the engine library has not streamed a new process line yet.
     // It stays out of the TalkBack summary so it cannot spam.
@@ -91,8 +100,10 @@ internal fun ProbeLoadingState(
                         .clearAndSetSemantics { },
                     strokeWidth = 2.dp,
                 )
-                Spacer(Modifier.width(12.dp))
+            } else {
+                Spacer(Modifier.size(18.dp))
             }
+            Spacer(Modifier.width(12.dp))
             AnimatedContent(
                 targetState = stageText,
                 transitionSpec = {
@@ -221,9 +232,10 @@ private fun searchSourceLabel(token: String): String =
         "soundcloud" -> "SoundCloud"
         "bilibili" -> "Bilibili"
         "niconico", "nicovideo" -> "NicoNico"
-        else -> token.trim().takeIf {
-            it.isNotBlank() && it.none { char -> char.isISOControl() }
-        }.orEmpty()
+        // Known source labels set by the controller; any other
+        // extractor token is a function name and never displayed.
+        "youtube music" -> "YouTube Music"
+        else -> ""
     }
 
 /** Blank for the first moments, then seconds, then minutes. */
