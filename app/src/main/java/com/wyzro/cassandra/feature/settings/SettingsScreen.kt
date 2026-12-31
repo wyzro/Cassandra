@@ -544,7 +544,7 @@ fun SettingsScreen(
     ) { padding ->
         AdaptivePage(
             modifier = Modifier.padding(padding),
-            expandedMaxWidth = 1200.dp,
+            expandedMaxWidth = 1040.dp,
         ) { layout ->
         val reduceMotion = com.wyzro.cassandra.ui
             .rememberEffectiveReduceMotion(settings.reduceMotion)

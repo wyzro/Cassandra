@@ -50,11 +50,11 @@ import com.wyzro.cassandra.core.settings.withAppearance
 import com.wyzro.cassandra.ui.OptionTextField
 import com.wyzro.cassandra.ui.SettingSwitch
 import com.wyzro.cassandra.ui.StockSearchField
+import com.wyzro.cassandra.ui.icons.filled.Palette
 import com.wyzro.cassandra.ui.theme.CustomThemeLimits
 import com.wyzro.cassandra.ui.theme.exportCustomTheme
 import com.wyzro.cassandra.ui.theme.formatHexColor
 import com.wyzro.cassandra.ui.theme.importCustomTheme
-import com.wyzro.cassandra.ui.icons.filled.Palette
 import com.wyzro.cassandra.ui.theme.parseHexColor
 import kotlin.math.roundToInt
 
@@ -125,8 +125,7 @@ internal fun CustomThemeSection(
         CustomThemeSlider(
             label = stringResource(R.string.custom_theme_radius),
             value = appearance.customRadiusDp,
-            range = CustomThemeLimits.MIN_RADIUS_DP..
-                CustomThemeLimits.MAX_RADIUS_DP,
+            range = CustomThemeLimits.MIN_RADIUS_DP..CustomThemeLimits.MAX_RADIUS_DP,
             valueLabel = "${appearance.customRadiusDp} dp",
             onValueChange = { value ->
                 update { it.copy(customRadiusDp = value) }
@@ -135,8 +134,7 @@ internal fun CustomThemeSection(
         CustomThemeSlider(
             label = stringResource(R.string.custom_theme_title_size),
             value = appearance.customTitleScalePercent,
-            range = CustomThemeLimits.MIN_SCALE_PERCENT..
-                CustomThemeLimits.MAX_SCALE_PERCENT,
+            range = CustomThemeLimits.MIN_SCALE_PERCENT..CustomThemeLimits.MAX_SCALE_PERCENT,
             valueLabel = "${appearance.customTitleScalePercent}%",
             onValueChange = { value ->
                 update { it.copy(customTitleScalePercent = value) }
@@ -145,8 +143,7 @@ internal fun CustomThemeSection(
         CustomThemeSlider(
             label = stringResource(R.string.custom_theme_body_size),
             value = appearance.customBodyScalePercent,
-            range = CustomThemeLimits.MIN_SCALE_PERCENT..
-                CustomThemeLimits.MAX_SCALE_PERCENT,
+            range = CustomThemeLimits.MIN_SCALE_PERCENT..CustomThemeLimits.MAX_SCALE_PERCENT,
             valueLabel = "${appearance.customBodyScalePercent}%",
             onValueChange = { value ->
                 update { it.copy(customBodyScalePercent = value) }
