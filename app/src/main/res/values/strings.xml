@@ -503,6 +503,10 @@
     <string name="whats_new_view">View</string>
     <string name="changelog_generic_1">Fixes and improvements for a smoother download.</string>
     <string name="changelog_generic_2">Open the full changelog for every change in this release.</string>
+    <string name="changelog_1100_1">Custom theme: pick colors, corner radius, and text size with a live preview.</string>
+    <string name="changelog_1100_2">Settings and Downloads use two panes on tablets and other wide screens.</string>
+    <string name="changelog_1100_3">Download details open beside the list on wide screens, without leaving Downloads.</string>
+    <string name="changelog_1100_4">Storage totals stay current with less repeated work while downloads run.</string>
     <string name="changelog_191_1">Loading now names the real stage: extractor, formats, subtitles, chapters, and playlist entries.</string>
     <string name="changelog_191_2">Cookie stages show whether a profile is being tried, valid, or rejected.</string>
     <string name="changelog_191_3">PO token, challenge, retry, rate limit, and login or age gates appear only when they happen.</string>
