@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -63,8 +62,6 @@ internal fun ProbeLoadingState(
     skeleton: ProbeSkeleton = ProbeSkeleton.NONE,
     showThumbnails: Boolean = true,
     reduceMotion: Boolean = false,
-    cancelLabel: String? = null,
-    onCancel: (() -> Unit)? = null,
 ) {
     val latest = activity.lastOrNull()
     val targetStage = latest?.let { probeActivityText(it) }
@@ -77,18 +74,6 @@ internal fun ProbeLoadingState(
         if (stageText != targetStage) {
             kotlinx.coroutines.delay(600)
             stageText = targetStage
-        }
-    }
-    // Elapsed time is the one thing that always moves, even while
-    // the engine library has not streamed a new process line yet.
-    // It stays out of the TalkBack summary so it cannot spam.
-    var elapsedSeconds by remember(fallbackStage) { mutableStateOf(0L) }
-    LaunchedEffect(fallbackStage) {
-        val startedAt = System.currentTimeMillis()
-        while (true) {
-            elapsedSeconds =
-                (System.currentTimeMillis() - startedAt) / 1_000
-            kotlinx.coroutines.delay(1_000)
         }
     }
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -139,22 +124,6 @@ internal fun ProbeLoadingState(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-            }
-            val elapsed = probeElapsedLabel(elapsedSeconds)
-            if (elapsed.isNotBlank()) {
-                Spacer(Modifier.width(12.dp))
-                Text(
-                    elapsed,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    modifier = Modifier.clearAndSetSemantics { },
-                )
-            }
-            if (cancelLabel != null && onCancel != null) {
-                TextButton(onClick = onCancel) {
-                    Text(cancelLabel)
-                }
             }
         }
         when (skeleton) {
@@ -237,11 +206,3 @@ private fun searchSourceLabel(token: String): String =
         "youtube music" -> "YouTube Music"
         else -> ""
     }
-
-/** Blank for the first moments, then seconds, then minutes. */
-internal fun probeElapsedLabel(elapsedSeconds: Long): String = when {
-    elapsedSeconds < 2 -> ""
-    elapsedSeconds < 60 -> "${elapsedSeconds}s"
-    else -> "${elapsedSeconds / 60}:${(elapsedSeconds % 60)
-        .toString().padStart(2, '0')}"
-}

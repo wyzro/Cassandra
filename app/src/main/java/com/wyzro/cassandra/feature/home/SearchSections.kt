@@ -401,7 +401,6 @@ internal fun LazyListScope.searchSearchingSection(
     state: SearchState.Searching,
     showThumbnails: Boolean,
     reduceMotion: Boolean,
-    onCancelSearch: () -> Unit,
 ) {
     item {
         ProbeLoadingState(
@@ -413,8 +412,6 @@ internal fun LazyListScope.searchSearchingSection(
             skeleton = ProbeSkeleton.SEARCH_RESULTS,
             showThumbnails = showThumbnails,
             reduceMotion = reduceMotion,
-            cancelLabel = stringResource(R.string.cancel),
-            onCancel = onCancelSearch,
         )
     }
 }

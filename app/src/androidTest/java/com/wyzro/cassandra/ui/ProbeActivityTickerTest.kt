@@ -11,13 +11,11 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
 import com.wyzro.cassandra.feature.ProbeActivity
 import com.wyzro.cassandra.feature.ProbeActivityKind
 import com.wyzro.cassandra.feature.home.ProbeLoadingState
 import com.wyzro.cassandra.feature.home.ProbeSkeleton
 import com.wyzro.cassandra.ui.theme.CassandraTheme
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -33,7 +31,6 @@ class ProbeActivityTickerTest {
 
     @Test
     fun singleStageLineIsPoliteAndClean() {
-        var canceled = false
         composeTestRule.setContent {
             CassandraTheme {
                 ProbeLoadingState(
@@ -43,8 +40,6 @@ class ProbeActivityTickerTest {
                     ),
                     skeleton = ProbeSkeleton.PREVIEW,
                     reduceMotion = true,
-                    cancelLabel = "Cancel",
-                    onCancel = { canceled = true },
                 )
             }
         }
@@ -62,8 +57,7 @@ class ProbeActivityTickerTest {
             .assertCountEquals(0)
         composeTestRule.onAllNodesWithText("137", substring = true)
             .assertCountEquals(0)
-
-        composeTestRule.onNodeWithText("Cancel").performClick()
-        assertTrue(canceled)
+        composeTestRule.onAllNodesWithText("Cancel")
+            .assertCountEquals(0)
     }
 }
