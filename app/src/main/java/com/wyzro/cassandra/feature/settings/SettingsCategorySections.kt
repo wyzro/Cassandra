@@ -665,6 +665,8 @@ internal fun SettingsAppearanceSection(
             )
         }
 
+        CustomThemeSection(appearance = appearance, actions = actions)
+
         SectionTitle(stringResource(R.string.appearance_display))
         Column(modifier = Modifier.fillMaxWidth()) {
             SettingDropdown(
