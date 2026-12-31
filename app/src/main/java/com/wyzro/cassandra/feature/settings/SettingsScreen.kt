@@ -921,6 +921,7 @@ fun SettingsScreen(
         }
         }
         }
+        }
     }
 
     SettingsDialogsHost(
