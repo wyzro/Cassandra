@@ -84,6 +84,36 @@ private fun textLineHeight(lineHeightSp: Int) =
     (lineHeightSp * LocalDensity.current.fontScale).dp
 
 /**
+ * One text line: the box keeps the real line height so layout does
+ * not jump, while the visible bar is glyph height, centered.
+ */
+@Composable
+private fun SkeletonTextLine(
+    widthFraction: Float,
+    lineHeightSp: Int,
+    barHeightSp: Int,
+    reduceMotion: Boolean,
+    pulse: Float,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth(widthFraction)
+            .height(textLineHeight(lineHeightSp)),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        SkeletonBlock(
+            Modifier
+                .fillMaxWidth()
+                .height(textLineHeight(barHeightSp)),
+            reduceMotion,
+            pulse,
+            shape = MaterialTheme.shapes.small,
+        )
+    }
+}
+
+/**
  * Search result rows: the same tonal container, corner shape,
  * padding, thumbnail size, and headline/supporting line heights as
  * the real result ListItem.
@@ -118,30 +148,9 @@ fun SearchResultsSkeleton(
                 Column(modifier = Modifier.weight(1f)) {
                     // Headline is titleSmall over at most two lines,
                     // supporting text is one bodyMedium line.
-                    SkeletonBlock(
-                        Modifier
-                            .fillMaxWidth(0.88f)
-                            .height(textLineHeight(20)),
-                        reduceMotion,
-                        pulse,
-                        shape = MaterialTheme.shapes.small,
-                    )
-                    SkeletonBlock(
-                        Modifier
-                            .fillMaxWidth(0.62f)
-                            .height(textLineHeight(20)),
-                        reduceMotion,
-                        pulse,
-                        shape = MaterialTheme.shapes.small,
-                    )
-                    SkeletonBlock(
-                        Modifier
-                            .fillMaxWidth(0.48f)
-                            .height(textLineHeight(20)),
-                        reduceMotion,
-                        pulse,
-                        shape = MaterialTheme.shapes.small,
-                    )
+                    SkeletonTextLine(0.88f, 20, 12, reduceMotion, pulse)
+                    SkeletonTextLine(0.62f, 20, 12, reduceMotion, pulse)
+                    SkeletonTextLine(0.48f, 20, 12, reduceMotion, pulse)
                 }
             }
         }
@@ -177,30 +186,9 @@ fun PreviewSkeleton(
             )
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 // Title is titleLarge, creator line is bodyMedium.
-                SkeletonBlock(
-                    Modifier
-                        .fillMaxWidth(0.92f)
-                        .height(textLineHeight(28)),
-                    reduceMotion,
-                    pulse,
-                    shape = MaterialTheme.shapes.small,
-                )
-                SkeletonBlock(
-                    Modifier
-                        .fillMaxWidth(0.64f)
-                        .height(textLineHeight(28)),
-                    reduceMotion,
-                    pulse,
-                    shape = MaterialTheme.shapes.small,
-                )
-                SkeletonBlock(
-                    Modifier
-                        .fillMaxWidth(0.45f)
-                        .height(textLineHeight(20)),
-                    reduceMotion,
-                    pulse,
-                    shape = MaterialTheme.shapes.small,
-                )
+                SkeletonTextLine(0.92f, 28, 16, reduceMotion, pulse)
+                SkeletonTextLine(0.64f, 28, 16, reduceMotion, pulse)
+                SkeletonTextLine(0.45f, 20, 12, reduceMotion, pulse)
             }
         }
         ModeSegmentsSkeleton(reduceMotion, pulse)
@@ -254,14 +242,7 @@ private fun ModeSegmentsSkeleton(reduceMotion: Boolean, pulse: Float) {
                     ),
                 contentAlignment = Alignment.Center,
             ) {
-                SkeletonBlock(
-                    Modifier
-                        .fillMaxWidth(0.5f)
-                        .height(textLineHeight(20)),
-                    reduceMotion,
-                    pulse,
-                    shape = MaterialTheme.shapes.small,
-                )
+                SkeletonTextLine(0.5f, 20, 12, reduceMotion, pulse)
             }
         }
     }
@@ -295,22 +276,8 @@ private fun PreviewRowSkeleton(
         )
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
-            SkeletonBlock(
-                Modifier
-                    .fillMaxWidth(0.55f)
-                    .height(textLineHeight(24)),
-                reduceMotion,
-                pulse,
-                shape = MaterialTheme.shapes.small,
-            )
-            SkeletonBlock(
-                Modifier
-                    .fillMaxWidth(0.4f)
-                    .height(textLineHeight(20)),
-                reduceMotion,
-                pulse,
-                shape = MaterialTheme.shapes.small,
-            )
+            SkeletonTextLine(0.55f, 24, 14, reduceMotion, pulse)
+            SkeletonTextLine(0.4f, 20, 12, reduceMotion, pulse)
         }
         if (trailingButton) {
             Spacer(Modifier.width(12.dp))
@@ -341,7 +308,7 @@ private fun DownloadButtonSkeleton(reduceMotion: Boolean, pulse: Float) {
         SkeletonBlock(
             Modifier
                 .width(120.dp)
-                .height(textLineHeight(24)),
+                .height(textLineHeight(14)),
             reduceMotion,
             pulse,
             shape = MaterialTheme.shapes.small,
