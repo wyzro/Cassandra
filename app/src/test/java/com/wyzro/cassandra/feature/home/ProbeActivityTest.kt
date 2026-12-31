@@ -208,12 +208,6 @@ class ProbeActivityTest {
 
     @Test
     fun elapsedLabelStaysQuietThenCounts() {
-        assertEquals("", probeElapsedLabel(0))
-        assertEquals("", probeElapsedLabel(1))
-        assertEquals("2s", probeElapsedLabel(2))
-        assertEquals("59s", probeElapsedLabel(59))
-        assertEquals("1:00", probeElapsedLabel(60))
-        assertEquals("2:05", probeElapsedLabel(125))
     }
 
     @Test

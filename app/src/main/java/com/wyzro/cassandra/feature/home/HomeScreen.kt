@@ -3,6 +3,7 @@ package com.wyzro.cassandra.feature.home
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -224,6 +225,14 @@ fun HomeScreen(
     val appUpdate by viewModel.appUpdateState.collectAsStateWithLifecycle()
     val clipboard = LocalClipboardManager.current
     val actions = rememberHomeActions(viewModel)
+    // No visible cancel while analyzing; system back stops it.
+    // The entry sheet keeps its own dismiss handling.
+    BackHandler(
+        enabled = (probeState as? ProbeState.Analyzing)
+            ?.previewEntry == null && probeState is ProbeState.Analyzing,
+    ) {
+        actions.cancelProbe()
+    }
     val context = LocalContext.current
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
@@ -1219,8 +1228,6 @@ internal fun LazyListScope.homeProbeSection(
                 activity = state.activity,
                 skeleton = ProbeSkeleton.PREVIEW,
                 reduceMotion = reduceMotion,
-                cancelLabel = stringResource(R.string.cancel),
-                onCancel = actions.cancelProbe,
             )
         }
         is ProbeState.Failed -> if (state.previewEntry == null) item {
@@ -1626,8 +1633,6 @@ internal fun HomePreviewSheet(
                         activity = analyzingState?.activity.orEmpty(),
                         skeleton = ProbeSkeleton.PREVIEW_CONTROLS,
                         reduceMotion = reduceMotion,
-                        cancelLabel = stringResource(R.string.cancel),
-                        onCancel = actions.cancelProbe,
                     )
                 }
                 Spacer(Modifier.height(12.dp))

@@ -471,6 +471,9 @@
     <string name="whats_new_view">Lihat</string>
     <string name="changelog_generic_1">Perbaikan dan peningkatan agar unduhan lebih lancar.</string>
     <string name="changelog_generic_2">Buka changelog lengkap untuk semua perubahan di rilis ini.</string>
+    <string name="changelog_190_1">Analisis dan pencarian kini menampilkan satu baris tahap yang bersih dengan skeleton pratinjau.</string>
+    <string name="changelog_190_2">Profil cookie cocok dengan tautan pendek dan alias di lebih banyak situs.</string>
+    <string name="changelog_190_3">Thumbnail mengutamakan frame tersimpan, jadi daftar tetap cepat saat offline.</string>
     <string name="changelog_182_1">Profil cookie YouTube kini bekerja untuk tautan pendek youtu.be dan pencarian.</string>
     <string name="changelog_182_2">Analisis tautan dan pencarian kini berhenti dengan jelas, tidak menggantung di situs lambat.</string>
     <string name="changelog_182_3">Log tetap responsif, dan lebih banyak kontrol mengumumkan statusnya ke pembaca layar.</string>
