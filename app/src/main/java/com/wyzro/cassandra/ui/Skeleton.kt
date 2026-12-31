@@ -174,21 +174,6 @@ fun PreviewSkeleton(
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         if (!controlsOnly) {
-            // Preview header: titleLarge label and 48dp close button.
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(modifier = Modifier.weight(1f)) {
-                    SkeletonTextLine(0.42f, 28, 16, reduceMotion, pulse)
-                }
-                SkeletonBlock(
-                    Modifier.size(48.dp),
-                    reduceMotion,
-                    pulse,
-                    shape = RoundedCornerShape(percent = 50),
-                )
-            }
             SkeletonBlock(
                 Modifier
                     .fillMaxWidth()
