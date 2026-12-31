@@ -83,7 +83,11 @@ class SelectionRowSemanticsTest {
     fun subtitleLanguageRowCarriesLabelRoleAndCheckedState() {
         composeTestRule.setContent {
             CassandraTheme {
-                var options by remember { mutableStateOf(DownloadOptions()) }
+                var options by remember {
+                    mutableStateOf(
+                        DownloadOptions(subtitleLanguages = ""),
+                    )
+                }
                 Column {
                     SubtitleLanguageList(
                         tracks = listOf(
