@@ -42,7 +42,9 @@ import com.wyzro.cassandra.ui.theme.ThemePresets
 import com.wyzro.cassandra.ui.theme.cassandraColorScheme
 import com.wyzro.cassandra.ui.theme.resolveThemePreset
 import com.wyzro.cassandra.ui.theme.selectColorScheme
+import com.wyzro.cassandra.ui.ThumbnailSource
 import com.wyzro.cassandra.ui.thumbnailBucket
+import com.wyzro.cassandra.ui.thumbnailSource
 import com.wyzro.cassandra.ui.thumbnailUrlForWidth
 import kotlin.math.max
 import kotlin.math.min
@@ -346,6 +348,44 @@ class UiFlowLogicTest {
         assertEquals(
             "https://example.com/image.jpg",
             thumbnailUrlForWidth("https://example.com/image.jpg", 320),
+        )
+    }
+
+    @Test
+    fun thumbnailPrefersLocalFrameAndFallsBackBothWays() {
+        val url = "https://example.com/image.jpg"
+        val local = "/data/thumb.jpg"
+        // A captured frame needs no network and cannot expire.
+        assertEquals(
+            ThumbnailSource.LOCAL,
+            thumbnailSource(url, local, localFailed = false, remoteFailed = false),
+        )
+        assertEquals(
+            ThumbnailSource.LOCAL,
+            thumbnailSource("", local, localFailed = false, remoteFailed = false),
+        )
+        // A deleted local file falls back to the remote address.
+        assertEquals(
+            ThumbnailSource.REMOTE,
+            thumbnailSource(url, local, localFailed = true, remoteFailed = false),
+        )
+        // No local frame: remote only, as before.
+        assertEquals(
+            ThumbnailSource.REMOTE,
+            thumbnailSource(url, "", localFailed = false, remoteFailed = false),
+        )
+        // Both sources gone or failed: placeholder, no request.
+        assertEquals(
+            ThumbnailSource.NONE,
+            thumbnailSource(url, local, localFailed = true, remoteFailed = true),
+        )
+        assertEquals(
+            ThumbnailSource.NONE,
+            thumbnailSource("", "", localFailed = false, remoteFailed = false),
+        )
+        assertEquals(
+            ThumbnailSource.NONE,
+            thumbnailSource(url, "", localFailed = false, remoteFailed = true),
         )
     }
 

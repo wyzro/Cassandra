@@ -22,3 +22,23 @@ internal fun thumbnailBucket(targetPx: Int): Int = when {
     targetPx <= 960 -> 960
     else -> 960
 }
+
+internal enum class ThumbnailSource { LOCAL, REMOTE, NONE }
+
+/**
+ * A captured local frame wins over the remote address: remote social
+ * thumbnail addresses are signed and expire, and the local frame needs
+ * no network. A failed source falls through to the other one, so a
+ * deleted local file still shows the remote image and an expired
+ * remote address still shows the local frame.
+ */
+internal fun thumbnailSource(
+    url: String,
+    localPath: String,
+    localFailed: Boolean,
+    remoteFailed: Boolean,
+): ThumbnailSource = when {
+    localPath.isNotBlank() && !localFailed -> ThumbnailSource.LOCAL
+    url.isNotBlank() && !remoteFailed -> ThumbnailSource.REMOTE
+    else -> ThumbnailSource.NONE
+}
