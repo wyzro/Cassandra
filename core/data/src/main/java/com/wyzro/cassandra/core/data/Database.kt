@@ -33,6 +33,7 @@ import com.wyzro.cassandra.core.model.TaskStatuses
 import com.wyzro.cassandra.core.model.TaskSummary
 import com.wyzro.cassandra.core.model.shouldSnapshotBeforeMigration
 import com.wyzro.cassandra.core.model.sqliteUserVersion
+import com.wyzro.cassandra.core.util.Urls
 import java.io.File
 import kotlinx.coroutines.flow.Flow
 
@@ -1138,13 +1139,7 @@ interface CookieProfileDao {
     @Transaction
     suspend fun saveAsDefault(profile: CookieProfileEntity) {
         if (profile.isDefaultForSite) {
-            clearDefaultForSite(profile.siteKey)
-            // Profiles saved before alias canonicalization may still
-            // carry a short/embed host as their site key.
-            if (profile.siteKey == "youtube.com") {
-                clearDefaultForSite("youtu.be")
-                clearDefaultForSite("youtube-nocookie.com")
-            }
+            clearDefaultForSiteIdentity(profile.siteKey)
         }
         insert(profile)
     }
@@ -1152,11 +1147,7 @@ interface CookieProfileDao {
     @Transaction
     suspend fun setDefault(id: String, siteKey: String, isDefault: Boolean, now: Long) {
         if (isDefault) {
-            clearDefaultForSite(siteKey)
-            if (siteKey == "youtube.com") {
-                clearDefaultForSite("youtu.be")
-                clearDefaultForSite("youtube-nocookie.com")
-            }
+            clearDefaultForSiteIdentity(siteKey)
         }
         setDefaultFlag(id, isDefault, now)
     }
@@ -1201,6 +1192,22 @@ interface CookieProfileDao {
 
     @Query("DELETE FROM cookie_profiles")
     suspend fun clearAll()
+}
+
+/**
+ * Clears the default flag for a whole site identity: the canonical
+ * site key plus any alias keys profiles saved before
+ * canonicalization may still carry, so a site never keeps two
+ * defaults under different names.
+ */
+private suspend fun CookieProfileDao.clearDefaultForSiteIdentity(siteKey: String) {
+    val canonical = Urls.siteKey(
+        "https://" + siteKey.trim().removePrefix("."),
+    )
+    (listOf(canonical) + Urls.legacySiteKeys(canonical))
+        .filter { it.isNotBlank() }
+        .distinct()
+        .forEach { clearDefaultForSite(it) }
 }
 
 @Dao

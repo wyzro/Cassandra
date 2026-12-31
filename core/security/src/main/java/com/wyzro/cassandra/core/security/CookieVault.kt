@@ -325,10 +325,10 @@ class CookieVault(
         val siteKey = Urls.siteKey(url)
         if (siteKey.isBlank()) return null
         dao.getDefaultForSite(siteKey)?.let { return it.id }
-        if (siteKey == "youtube.com") {
-            // Default saved before alias canonicalization.
-            return dao.getDefaultForSite("youtu.be")?.id
-                ?: dao.getDefaultForSite("youtube-nocookie.com")?.id
+        // Default saved before alias canonicalization may still be
+        // stored under an alias site key.
+        for (legacySiteKey in Urls.legacySiteKeys(siteKey)) {
+            dao.getDefaultForSite(legacySiteKey)?.let { return it.id }
         }
         return null
     }

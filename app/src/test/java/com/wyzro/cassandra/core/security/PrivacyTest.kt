@@ -308,6 +308,8 @@ class PrivacyTest {
     fun cookieLoginThirdPartyAndPerSiteClearingPolicy() {
         assertTrue(CookieCapture.needsThirdPartyCookies("youtube.com", "https://youtube.com/"))
         assertTrue(CookieCapture.needsThirdPartyCookies("", "https://www.instagram.com/"))
+        assertTrue(CookieCapture.needsThirdPartyCookies("fb.watch", "https://fb.watch/abc"))
+        assertTrue(CookieCapture.needsThirdPartyCookies("twitter.com", "https://twitter.com/login"))
         assertFalse(CookieCapture.needsThirdPartyCookies("example.com", "https://example.com/login"))
         assertFalse(CookieCapture.needsThirdPartyCookies("vimeo.com", "https://vimeo.com/login"))
 
@@ -318,6 +320,34 @@ class PrivacyTest {
                 "https://login.example.com/auth",
                 "https://other.test/auth",
                 "https://www.example.com/",
+            ),
+        )
+        // Alias and canonical origins belong to one login site, and
+        // unrelated sites stay out of capture and clearing.
+        assertEquals(
+            listOf(
+                "https://facebook.com",
+                "https://www.facebook.com",
+                "https://fb.watch",
+                "https://www.fb.watch",
+                "https://m.facebook.com",
+            ),
+            CookieCapture.siteOrigins(
+                "fb.watch",
+                "https://m.facebook.com/login",
+                "https://other.test/auth",
+            ),
+        )
+        assertEquals(
+            listOf(
+                "https://threads.com",
+                "https://www.threads.com",
+                "https://threads.net",
+                "https://www.threads.net",
+            ),
+            CookieCapture.siteOrigins(
+                "threads.net",
+                "https://www.instagram.com/accounts/login/",
             ),
         )
         val headers = CookieCapture.expiredCookieHeaders("SID=abc; HSID=def", "example.com")

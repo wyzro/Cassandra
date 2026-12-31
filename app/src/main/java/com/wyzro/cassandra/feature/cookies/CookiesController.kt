@@ -69,11 +69,7 @@ class CookiesController(
                     preview.records
                 } else {
                     preview.records.filter { record ->
-                        val domain = record.domain.removePrefix(".").lowercase()
-                        val filter = domainFilter.removePrefix(".").lowercase()
-                        domain == filter || domain.endsWith(".$filter") ||
-                            Urls.siteKey("https://$domain") ==
-                            Urls.siteKey("https://$filter")
+                        Urls.sameSite(record.domain, domainFilter)
                     }
                 }
                 require(records.isNotEmpty()) {
