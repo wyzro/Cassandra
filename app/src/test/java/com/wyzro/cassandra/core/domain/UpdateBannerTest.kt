@@ -503,6 +503,7 @@ class UpdateBannerTest {
             override suspend fun check(
                 currentVersion: String,
                 channel: AppUpdateChannel,
+                forceRefresh: Boolean,
             ): UpdateInfo? {
                 checkedChannels += channel
                 if (channel == AppUpdateChannel.STABLE) gate.await()
