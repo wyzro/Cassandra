@@ -394,6 +394,97 @@ class CookieLeaseTest {
     }
 
     @Test
+    fun legacyAliasDefaultsResolveAndClearForEverySite() = runTest {
+        val database = cassandraInMemoryDatabase(context)
+        val vault = vault(database)
+        val dao = database.cookieProfiles()
+        val aliases = listOf(
+            "fb.watch" to "facebook.com",
+            "twitter.com" to "x.com",
+            "b23.tv" to "bilibili.com",
+            "nico.ms" to "nicovideo.jp",
+            "redd.it" to "reddit.com",
+            "dai.ly" to "dailymotion.com",
+            "pin.it" to "pinterest.com",
+            "threads.net" to "threads.com",
+        )
+        for ((alias, canonical) in aliases) {
+            val records = listOf(
+                CookieRecord(
+                    domain = ".$canonical",
+                    name = "SID",
+                    value = "secret-value",
+                    expiresAtSeconds = 1_900_000_000,
+                ),
+            )
+            // Saved through the alias, stored under the canonical key.
+            val profile = vault.saveProfile(
+                existingId = null,
+                label = canonical,
+                siteKey = alias,
+                records = records,
+                captureMode = "snapshot",
+                isDefaultForSite = true,
+            )
+            assertEquals(canonical, dao.getById(profile.id)!!.siteKey)
+            assertEquals(
+                profile.id,
+                vault.resolveProfileId(null, "https://$alias/item"),
+            )
+            assertEquals(
+                profile.id,
+                vault.resolveProfileId(null, "https://www.$canonical/item"),
+            )
+
+            // A default row stored under the alias key before
+            // canonicalization still resolves for both names.
+            val legacy = dao.getById(profile.id)!!
+                .copy(id = "legacy-$alias", siteKey = alias)
+            dao.insert(legacy)
+            dao.setDefaultFlag(profile.id, false, 1)
+            assertEquals(
+                legacy.id,
+                vault.resolveProfileId(null, "https://www.$canonical/item"),
+            )
+            assertEquals(
+                legacy.id,
+                vault.resolveProfileId(null, "https://$alias/item"),
+            )
+
+            // Setting the canonical default clears the alias default.
+            vault.setDefault(profile.id, true)
+            assertFalse(dao.getById(legacy.id)!!.isDefaultForSite)
+            assertEquals(
+                profile.id,
+                vault.resolveProfileId(null, "https://$alias/item"),
+            )
+
+            // Saving a new canonical default clears it too, even when
+            // the alias row was made default again meanwhile.
+            dao.insert(legacy.copy(isDefaultForSite = true))
+            val replacement = vault.saveProfile(
+                existingId = null,
+                label = "$canonical replacement",
+                siteKey = canonical,
+                records = records,
+                captureMode = "snapshot",
+                isDefaultForSite = true,
+            )
+            assertFalse(dao.getById(legacy.id)!!.isDefaultForSite)
+            assertFalse(dao.getById(profile.id)!!.isDefaultForSite)
+            assertEquals(
+                replacement.id,
+                vault.resolveProfileId(null, "https://$alias/item"),
+            )
+        }
+        // Threads never resolves through an Instagram default.
+        assertNull(
+            vault.resolveProfileId(null, "https://www.instagram.com/reel/abc"),
+        )
+        database.close()
+    }
+
+    @Test
     fun cookieVaultTamperedPayloadFailsClosed() = runTest {
         val database = cassandraInMemoryDatabase(context)
         val vault = vault(database)

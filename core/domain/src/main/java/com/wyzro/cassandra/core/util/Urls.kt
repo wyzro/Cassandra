@@ -41,10 +41,10 @@ object Urls {
     }
 
     fun registrableDomain(value: String): String {
-        val host = host(value).removePrefix("www.")
+        val host = host(value).removePrefix("www.").removeSuffix(".")
         if (host.isBlank()) return ""
         val parts = host.split('.').filter { it.isNotBlank() }
-        if (parts.size <= 2) return host
+        if (parts.size <= 2) return parts.joinToString(".")
         val secondLevelSuffixes = setOf("co", "com", "net", "org", "ac", "gov")
         return if (parts[parts.lastIndex - 1] in secondLevelSuffixes && parts.size >= 3) {
             parts.takeLast(3).joinToString(".")
@@ -54,11 +54,31 @@ object Urls {
     }
 
     /**
+     * Hosts that are another name for a site rather than a site of
+     * their own: short links, former names, and embed hosts belong to
+     * the same signed-in site as the main host. Keys and values are
+     * registrable domains, so subdomains of either side share the
+     * identity while lookalike hosts that merely contain those names
+     * never match. Threads and Instagram stay separate sites.
+     */
+    private val siteAliases = linkedMapOf(
+        "youtu.be" to "youtube.com",
+        "youtube-nocookie.com" to "youtube.com",
+        "fb.watch" to "facebook.com",
+        "twitter.com" to "x.com",
+        "b23.tv" to "bilibili.com",
+        "nico.ms" to "nicovideo.jp",
+        "redd.it" to "reddit.com",
+        "dai.ly" to "dailymotion.com",
+        "pin.it" to "pinterest.com",
+        "threads.net" to "threads.com",
+    )
+
+    /**
      * Canonical site identity for defaults such as cookie profiles.
-     * Short and embed hosts belong to the same signed-in site as the
-     * main host, so a profile saved for youtube.com also applies to
-     * youtu.be links and youtube-nocookie.com embeds. Lookalike hosts
-     * that merely contain those names never match.
+     * A profile saved for the main host also applies to its alias
+     * hosts, and a profile saved through an alias is stored under
+     * the main host.
      */
     fun siteKey(value: String): String {
         val lower = value.trim().lowercase()
@@ -68,14 +88,34 @@ object Urls {
             lower.startsWith("bilisearch") -> return "bilibili.com"
             lower.startsWith("nicosearch") -> return "nicovideo.jp"
         }
-        val host = host(value).removeSuffix(".")
-        return when {
-            host == "youtu.be" || host.endsWith(".youtu.be") ||
-                host == "youtube.com" || host.endsWith(".youtube.com") ||
-                host == "youtube-nocookie.com" ||
-                host.endsWith(".youtube-nocookie.com") -> "youtube.com"
-            else -> registrableDomain(value)
-        }
+        val domain = registrableDomain(value)
+        return siteAliases[domain] ?: domain
+    }
+
+    /**
+     * Alias site keys a profile may still be stored under from before
+     * canonicalization, for the site [siteKey] belongs to. Empty for
+     * a site without aliases.
+     */
+    fun legacySiteKeys(siteKey: String): List<String> {
+        val canonical = siteKey(hostInput(siteKey))
+        if (canonical.isBlank()) return emptyList()
+        return siteAliases.filterValues { it == canonical }.keys.toList()
+    }
+
+    /**
+     * Whether two hosts, domains, or addresses belong to the same
+     * canonical site. Bare domains may carry a leading dot, as cookie
+     * domains do. Blank or unparseable values never match.
+     */
+    fun sameSite(first: String, second: String): Boolean {
+        val firstKey = siteKey(hostInput(first))
+        return firstKey.isNotBlank() && firstKey == siteKey(hostInput(second))
+    }
+
+    private fun hostInput(value: String): String {
+        val trimmed = value.trim().removePrefix(".")
+        return if (trimmed.contains("://")) trimmed else "https://$trimmed"
     }
 
     fun displayHost(value: String): String = host(value).removePrefix("www.")

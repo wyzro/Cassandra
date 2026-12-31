@@ -88,6 +88,123 @@ class CoreLogicTest {
     }
 
     @Test
+    fun siteKeyCanonicalizesAliasHosts() {
+        val aliases = mapOf(
+            "facebook.com" to listOf(
+                "https://fb.watch/abc",
+                "https://www.fb.watch/abc",
+                "https://fb.watch./abc",
+                "https://m.facebook.com/watch",
+                "https://www.facebook.com/watch",
+            ),
+            "x.com" to listOf(
+                "https://twitter.com/user/status/1",
+                "https://mobile.twitter.com/user/status/1",
+                "https://www.twitter.com/user",
+                "https://mobile.x.com/user/status/1",
+                "https://x.com/user/status/1",
+            ),
+            "bilibili.com" to listOf(
+                "https://b23.tv/abc",
+                "https://www.b23.tv/abc",
+                "https://www.bilibili.com/video/abc",
+                "https://m.bilibili.com/video/abc",
+            ),
+            "nicovideo.jp" to listOf(
+                "https://nico.ms/sm1",
+                "https://www.nico.ms/sm1",
+                "https://www.nicovideo.jp/watch/sm1",
+            ),
+            "reddit.com" to listOf(
+                "https://redd.it/abc",
+                "https://www.redd.it/abc",
+                "https://old.reddit.com/r/example",
+                "https://www.reddit.com/r/example",
+            ),
+            "dailymotion.com" to listOf(
+                "https://dai.ly/abc",
+                "https://www.dai.ly/abc",
+                "https://www.dailymotion.com/video/abc",
+            ),
+            "pinterest.com" to listOf(
+                "https://pin.it/abc",
+                "https://www.pin.it/abc",
+                "https://www.pinterest.com/pin/1",
+            ),
+            "threads.com" to listOf(
+                "https://threads.net/@user/post/1",
+                "https://www.threads.net/@user",
+                "https://threads.com/@user/post/1",
+                "https://www.threads.com/@user",
+            ),
+            // Subdomains of the main host already share its identity.
+            "soundcloud.com" to listOf("https://on.soundcloud.com/abc"),
+            "twitch.tv" to listOf("https://clips.twitch.tv/abc"),
+            "tiktok.com" to listOf(
+                "https://vm.tiktok.com/abc",
+                "https://vt.tiktok.com/abc",
+                "https://m.tiktok.com/v/1",
+            ),
+            "instagram.com" to listOf(
+                "https://m.instagram.com/reel/abc",
+                "https://www.instagram.com/reel/abc",
+            ),
+            "vimeo.com" to listOf("https://player.vimeo.com/video/1"),
+        )
+        aliases.forEach { (canonical, urls) ->
+            urls.forEach { url ->
+                assertEquals(url, canonical, Urls.siteKey(url))
+            }
+        }
+        // Threads and Instagram are separate sites.
+        assertFalse(Urls.sameSite("threads.net", "instagram.com"))
+        assertFalse(Urls.sameSite("threads.com", "m.instagram.com"))
+        // Lookalike hosts never inherit an alias identity.
+        listOf(
+            "https://fb.watch.example.test/abc" to "example.test",
+            "https://facebook.com.example.test/watch" to "example.test",
+            "https://notfacebook.com/watch" to "notfacebook.com",
+            "https://twitter.com.example.test/user" to "example.test",
+            "https://x.com.example.test/user" to "example.test",
+            "https://b23.tv.example.test/abc" to "example.test",
+            "https://fakeb23.tv/abc" to "fakeb23.tv",
+            "https://nico.ms.example.test/sm1" to "example.test",
+            "https://redd.it.example.test/abc" to "example.test",
+            "https://dai.ly.example.test/abc" to "example.test",
+            "https://pin.it.example.test/abc" to "example.test",
+            "https://threads.net.example.test/@user" to "example.test",
+            "https://threads.com.example.test/@user" to "example.test",
+            "https://notthreads.net/@user" to "notthreads.net",
+        ).forEach { (url, expected) ->
+            assertEquals(url, expected, Urls.siteKey(url))
+        }
+        // Stored alias keys are reported for legacy default handling.
+        assertEquals(listOf("fb.watch"), Urls.legacySiteKeys("facebook.com"))
+        assertEquals(listOf("twitter.com"), Urls.legacySiteKeys("x.com"))
+        assertEquals(listOf("b23.tv"), Urls.legacySiteKeys("bilibili.com"))
+        assertEquals(listOf("nico.ms"), Urls.legacySiteKeys("nicovideo.jp"))
+        assertEquals(listOf("redd.it"), Urls.legacySiteKeys("reddit.com"))
+        assertEquals(listOf("dai.ly"), Urls.legacySiteKeys("dailymotion.com"))
+        assertEquals(listOf("pin.it"), Urls.legacySiteKeys("pinterest.com"))
+        assertEquals(listOf("threads.net"), Urls.legacySiteKeys("threads.com"))
+        assertEquals(
+            listOf("youtu.be", "youtube-nocookie.com"),
+            Urls.legacySiteKeys("youtube.com"),
+        )
+        assertTrue(Urls.legacySiteKeys("instagram.com").isEmpty())
+        assertTrue(Urls.legacySiteKeys("example.com").isEmpty())
+        assertTrue(Urls.legacySiteKeys("").isEmpty())
+        // Capture and import filtering use the same identity.
+        assertTrue(Urls.sameSite(".facebook.com", "fb.watch"))
+        assertTrue(Urls.sameSite("www.twitter.com", "x.com"))
+        assertTrue(Urls.sameSite(".threads.net", "threads.com"))
+        assertTrue(Urls.sameSite("clips.twitch.tv", "twitch.tv"))
+        assertFalse(Urls.sameSite("fb.watch.example.test", "facebook.com"))
+        assertFalse(Urls.sameSite("", "facebook.com"))
+        assertFalse(Urls.sameSite("facebook.com", ""))
+    }
+
+    @Test
     fun buildsSearchQueriesForSupportedSources() {
         assertEquals("ytsearch20:lofi beats", SearchSource.YOUTUBE.query("  lofi beats "))
         assertEquals("scsearch20:lofi", SearchSource.SOUNDCLOUD.query("lofi"))
