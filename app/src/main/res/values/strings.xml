@@ -505,6 +505,7 @@
     <string name="changelog_191_1">Loading now names the real stage: extractor, formats, subtitles, chapters, and playlist entries.</string>
     <string name="changelog_191_2">Cookie stages show whether a profile is being tried, valid, or rejected.</string>
     <string name="changelog_191_3">PO token, challenge, retry, rate limit, and login or age gates appear only when they happen.</string>
+    <string name="changelog_191_4">Search results are now a compact flat list with title, channel, and duration.</string>
     <string name="changelog_190_1">Analyzing and searching now show one clean stage line with a preview skeleton.</string>
     <string name="changelog_190_2">Cookie profiles match short links and aliases across more sites.</string>
     <string name="changelog_190_3">Thumbnails prefer the captured frame, so lists stay fast offline.</string>
@@ -872,7 +873,6 @@
         <item quantity="one">1 saved</item>
         <item quantity="other">%1$d saved</item>
     </plurals>
-    <string name="search_results_for">Results for “%1$s”</string>
     <string name="ui_state_on">On</string>
     <string name="appearance_accent">Palette</string>
     <string name="theme_system">System</string>

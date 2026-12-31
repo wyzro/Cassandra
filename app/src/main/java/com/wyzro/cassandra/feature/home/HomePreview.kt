@@ -623,9 +623,11 @@ private fun PreviewWhenSwitch(
             )
         }
         Spacer(Modifier.width(16.dp))
+        // The row owns the toggle; a second handler on the switch
+        // would toggle twice when the switch itself is tapped.
         Switch(
             checked = checked,
-            onCheckedChange = onCheckedChange,
+            onCheckedChange = null,
             modifier = Modifier.clearAndSetSemantics {},
         )
     }

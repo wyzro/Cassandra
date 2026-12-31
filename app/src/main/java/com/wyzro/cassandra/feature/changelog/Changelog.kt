@@ -25,6 +25,7 @@ object Changelog {
                 R.string.changelog_191_1,
                 R.string.changelog_191_2,
                 R.string.changelog_191_3,
+                R.string.changelog_191_4,
             ),
         ),
         ChangelogEntry(

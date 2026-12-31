@@ -496,6 +496,7 @@
     <string name="changelog_191_1">Loading kini menyebut tahap sebenarnya: extractor, format, subtitle, bab, dan entri playlist.</string>
     <string name="changelog_191_2">Tahap cookie menunjukkan profil sedang dicoba, valid, atau ditolak.</string>
     <string name="changelog_191_3">PO token, tantangan, retry, rate limit, dan gerbang login atau usia hanya muncul saat terjadi.</string>
+    <string name="changelog_191_4">Hasil pencarian kini berupa daftar datar ringkas dengan judul, kanal, dan durasi.</string>
     <string name="changelog_190_1">Analisis dan pencarian kini menampilkan satu baris tahap yang bersih dengan skeleton pratinjau.</string>
     <string name="changelog_190_2">Profil cookie cocok dengan tautan pendek dan alias di lebih banyak situs.</string>
     <string name="changelog_190_3">Thumbnail mengutamakan frame tersimpan, jadi daftar tetap cepat saat offline.</string>
@@ -846,7 +847,6 @@
     <plurals name="cookies_saved_count">
         <item quantity="other">%1$d tersimpan</item>
     </plurals>
-    <string name="search_results_for">Hasil untuk “%1$s”</string>
     <string name="ui_state_on">Nyala</string>
     <string name="appearance_accent">Palet</string>
     <string name="theme_system">Sistem</string>
