@@ -105,7 +105,7 @@ class ChangelogTest {
     @Test
     fun bundledEntriesCoverRecentReleases() {
         assertEquals(
-            "1.8.1",
+            "1.8.2",
             Changelog.entries.first().versionName,
         )
         assertTrue(Changelog.entryFor("1.8.0") != null)
