@@ -7,11 +7,13 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -65,6 +67,7 @@ import com.wyzro.cassandra.R
 import com.wyzro.cassandra.core.model.TaskSummary
 import com.wyzro.cassandra.core.util.Formatting
 import com.wyzro.cassandra.feature.DownloadsRoute
+import com.wyzro.cassandra.feature.TaskDetailRoute
 import com.wyzro.cassandra.ui.AdaptiveLayout
 import com.wyzro.cassandra.ui.AdaptivePage
 import com.wyzro.cassandra.ui.DropdownField
@@ -112,6 +115,11 @@ fun DownloadsScreen(
     onOpenTask: (String) -> Unit,
     onOpenHome: () -> Unit = {},
     onOpenSearch: () -> Unit = {},
+    // Expanded widths show the selected task beside the list when a
+    // detail route is supplied; without one, opening a task always
+    // navigates to the full detail page.
+    detailViewModel: TaskDetailRoute? = null,
+    onOpenCookieProfiles: () -> Unit = {},
 ) {
     val queueTasks by viewModel.queueTasks.collectAsStateWithLifecycle()
     val taskListCounts by viewModel.taskListCounts.collectAsStateWithLifecycle()
@@ -138,6 +146,7 @@ fun DownloadsScreen(
     var sourceFilter by rememberSaveable { mutableStateOf("") }
     var sortName by rememberSaveable { mutableStateOf(DownloadSort.NEWEST.name) }
     var showFilterSheet by rememberSaveable { mutableStateOf(false) }
+    var detailTaskId by rememberSaveable { mutableStateOf<String?>(null) }
     var confirmName by rememberSaveable { mutableStateOf<String?>(null) }
     val confirm = DownloadsConfirm.entries.firstOrNull { it.name == confirmName }
     val actions = remember(viewModel) {
@@ -184,12 +193,12 @@ fun DownloadsScreen(
     }
 
     com.wyzro.cassandra.ui.PredictiveBack(
-        enabled = selectionMode || searchExpanded,
+        enabled = selectionMode || searchExpanded || detailTaskId != null,
     ) {
-        if (selectionMode) {
-            exitSelection()
-        } else {
-            searchExpanded = false
+        when {
+            selectionMode -> exitSelection()
+            searchExpanded -> searchExpanded = false
+            else -> detailTaskId = null
         }
     }
 
@@ -204,6 +213,12 @@ fun DownloadsScreen(
     LaunchedEffect(queueTasks, historyTasks) {
         val ids = (queueTasks + historyTasks).mapTo(mutableSetOf()) { it.id }
         if (selectedIds.any { it !in ids }) selectedIds.retainAll(ids)
+        // A removed task must not leave a stale detail pane behind.
+        if (detailTaskId != null && detailTaskId !in ids &&
+            (queueTasks.isNotEmpty() || historyTasks.isNotEmpty())
+        ) {
+            detailTaskId = null
+        }
     }
 
     Scaffold(
@@ -229,10 +244,16 @@ fun DownloadsScreen(
         },
     ) { padding ->
         Box(modifier = Modifier.fillMaxSize().padding(padding)) {
-            AdaptivePage { layout ->
+            AdaptivePage(expandedMaxWidth = 1200.dp) { layout ->
+                // Expanded widths keep the list and the selected
+                // task's detail side by side; compact and medium
+                // widths keep the single-page flow.
+                val twoPane = layout.isExpanded && detailViewModel != null
+                Row(modifier = Modifier.fillMaxSize()) {
                 Column(
                     modifier = Modifier
-                        .fillMaxSize()
+                        .weight(1f)
+                        .fillMaxHeight()
                         .padding(
                             start = layout.pagePadding,
                             end = layout.pagePadding,
@@ -325,6 +346,7 @@ fun DownloadsScreen(
                                 onClick = {
                                     if (selectedTab != tab) {
                                         selectedTab = tab
+                                        detailTaskId = null
                                         exitSelection()
                                     }
                                 },
@@ -427,12 +449,52 @@ fun DownloadsScreen(
                         visibleTasks = visibleTasks,
                         layout = layout,
                         actions = actions,
-                        onOpenTask = onOpenTask,
+                        detailTaskId = if (twoPane) detailTaskId else null,
+                        onOpenTask = { taskId ->
+                            if (twoPane && !selectionMode) {
+                                detailTaskId = taskId
+                            } else {
+                                onOpenTask(taskId)
+                            }
+                        },
                         onLongPress = onTaskLongPress,
                         onClearFilters = ::clearFilters,
                         onOpenHome = onOpenHome,
                         onOpenSearch = onOpenSearch,
                     )
+                }
+                if (twoPane) {
+                    Box(
+                        modifier = Modifier
+                            .width(400.dp)
+                            .fillMaxSize(),
+                    ) {
+                        val paneTaskId = detailTaskId
+                        val paneViewModel = detailViewModel
+                        if (paneTaskId == null || paneViewModel == null) {
+                            Box(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                EmptyState(
+                                    icon = Icons.Filled.Download,
+                                    title = stringResource(
+                                        R.string.downloads_detail_placeholder,
+                                    ),
+                                    message = "",
+                                )
+                            }
+                        } else {
+                            TaskDetailScreen(
+                                viewModel = paneViewModel,
+                                taskId = paneTaskId,
+                                onBack = { detailTaskId = null },
+                                onOpenCookieProfiles = onOpenCookieProfiles,
+                                embedded = true,
+                            )
+                        }
+                    }
+                }
                 }
             }
         }
@@ -741,6 +803,7 @@ private fun ColumnScope.DownloadsTaskGrid(
     visibleTasks: List<TaskSummary>,
     layout: AdaptiveLayout,
     actions: DownloadsActions,
+    detailTaskId: String? = null,
     onOpenTask: (String) -> Unit,
     onLongPress: (TaskSummary) -> Unit,
     onClearFilters: () -> Unit,
@@ -811,7 +874,13 @@ private fun ColumnScope.DownloadsTaskGrid(
                 TaskRow(
                     task = task,
                     selectionMode = selectionMode,
-                    selected = selectedIds.contains(task.id),
+                    // Outside selection mode the highlight marks the
+                    // task shown in the detail pane.
+                    selected = if (selectionMode) {
+                        selectedIds.contains(task.id)
+                    } else {
+                        task.id == detailTaskId
+                    },
                     onSelectionChange = onSelectionChange,
                     onOpen = onOpenTask,
                     onLongPress = onLongPress,

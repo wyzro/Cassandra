@@ -693,6 +693,10 @@ fun CassandraApp(
                                 },
                                 onOpenHome = ::goHome,
                                 onOpenSearch = { openSearch("") },
+                                detailViewModel = viewModel,
+                                onOpenCookieProfiles = {
+                                    backStack.add(CookieProfilesRoute)
+                                },
                             )
                         }
                         entry<SettingsRoute>(

@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
@@ -98,6 +99,9 @@ fun TaskDetailScreen(
     taskId: String,
     onBack: () -> Unit,
     onOpenCookieProfiles: () -> Unit,
+    // In a side pane the leading action closes the pane instead of
+    // navigating back.
+    embedded: Boolean = false,
 ) {
     var showLogPage by rememberSaveable { mutableStateOf(false) }
     val taskFlow = remember(viewModel, taskId) { viewModel.task(taskId) }
@@ -267,8 +271,14 @@ fun TaskDetailScreen(
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.ui_back),
+                            if (embedded) {
+                                Icons.Filled.Close
+                            } else {
+                                Icons.AutoMirrored.Filled.ArrowBack
+                            },
+                            contentDescription = stringResource(
+                                if (embedded) R.string.dismiss else R.string.ui_back,
+                            ),
                         )
                     }
                 },
