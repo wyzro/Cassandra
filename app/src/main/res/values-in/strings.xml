@@ -458,6 +458,9 @@
     <string name="whats_new_view">Lihat</string>
     <string name="changelog_generic_1">Perbaikan dan peningkatan agar unduhan lebih lancar.</string>
     <string name="changelog_generic_2">Buka changelog lengkap untuk semua perubahan di rilis ini.</string>
+    <string name="changelog_181_1">Sakelar kini mengumumkan status aktif atau nonaktif ke pembaca layar.</string>
+    <string name="changelog_181_2">Pilihan format, subtitle, dan playlist kini mengumumkan status terpilihnya.</string>
+    <string name="changelog_181_3">Unduhan terpilih kini lebih jelas saat memakai pembaca layar.</string>
     <string name="changelog_180_1">Sesudah pembaruan, popup Yang baru menampilkan sorotannya sekali.</string>
     <string name="changelog_180_2">Keburu ditutup? Pemberitahuan kecil di Beranda bisa membukanya lagi.</string>
     <string name="changelog_180_3">Sorotan terbaru selalu ada di Pengaturan, bagian Tentang.</string>

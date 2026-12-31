@@ -1,7 +1,6 @@
 package com.wyzro.cassandra.feature.home
 
 import androidx.compose.foundation.ScrollState
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -830,13 +829,23 @@ internal fun PreviewPlaylistSection(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable {
-                                if (selectedIdSet.contains(key)) {
-                                    selectedIds.remove(key)
-                                } else if (!selectedIds.contains(key)) {
-                                    selectedIds.add(key)
-                                }
-                            }
+                            // The row is the checkbox for screen
+                            // readers, so the entry title and checked
+                            // state are announced together. The edit
+                            // button inside keeps its own stop.
+                            .toggleable(
+                                value = selectedIdSet.contains(key),
+                                role = Role.Checkbox,
+                                onValueChange = { checked ->
+                                    if (checked) {
+                                        if (!selectedIds.contains(key)) {
+                                            selectedIds.add(key)
+                                        }
+                                    } else {
+                                        selectedIds.remove(key)
+                                    }
+                                },
+                            )
                             .padding(horizontal = 8.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -849,6 +858,7 @@ internal fun PreviewPlaylistSection(
                                     selectedIds.remove(key)
                                 }
                             },
+                            modifier = Modifier.clearAndSetSemantics {},
                         )
                         MediaThumbnail(
                             url = entry.thumbnailUrl,

@@ -42,6 +42,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
@@ -289,6 +295,25 @@ internal fun TaskRow(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .then(
+                if (selectionMode) {
+                    // In selection mode the card itself is the
+                    // checkbox, so the title and checked state are
+                    // announced together. This only adds semantics
+                    // to the combined-clickable node below, keeping
+                    // the long-press action that enters selection.
+                    Modifier.semantics {
+                        role = Role.Checkbox
+                        toggleableState = if (selected) {
+                            ToggleableState.On
+                        } else {
+                            ToggleableState.Off
+                        }
+                    }
+                } else {
+                    Modifier
+                },
+            )
             .combinedClickable(
                 onClick = {
                     if (selectionMode) onSelectionChange(task.id, !selected) else onOpen(task.id)
@@ -306,6 +331,9 @@ internal fun TaskRow(
                     Checkbox(
                         checked = selected,
                         onCheckedChange = { onSelectionChange(task.id, it) },
+                        // The card carries the checkbox semantics;
+                        // the box itself adds no separate stop.
+                        modifier = Modifier.clearAndSetSemantics {},
                     )
                 }
                 if (showThumbnail) {
