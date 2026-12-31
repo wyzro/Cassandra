@@ -390,10 +390,23 @@ fun CassandraTheme(
             )
         }
     }
-    // Stock Material 3 typography, shapes, and component defaults.
-    // The selected theme scheme is the customization.
-    MaterialTheme(
-        colorScheme = colorScheme,
-        content = content,
-    )
+    // Stock Material 3 components and defaults. A custom theme only
+    // overrides color, shape, and typography tokens.
+    val custom = appearance.clampedCustomTheme()
+    if (custom.customThemeEnabled) {
+        MaterialTheme(
+            colorScheme = colorScheme.withCustomColors(custom),
+            shapes = customShapes(custom.customRadiusDp),
+            typography = customTypography(
+                custom.customTitleScalePercent,
+                custom.customBodyScalePercent,
+            ),
+            content = content,
+        )
+    } else {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            content = content,
+        )
+    }
 }

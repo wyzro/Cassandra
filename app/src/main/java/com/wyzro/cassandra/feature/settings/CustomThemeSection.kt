@@ -1,0 +1,448 @@
+package com.wyzro.cassandra.feature.settings
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.dp
+import com.wyzro.cassandra.R
+import com.wyzro.cassandra.core.settings.AppearanceSettings
+import com.wyzro.cassandra.core.settings.withAppearance
+import com.wyzro.cassandra.ui.OptionTextField
+import com.wyzro.cassandra.ui.SettingSwitch
+import com.wyzro.cassandra.ui.StockSearchField
+import com.wyzro.cassandra.ui.theme.CustomThemeLimits
+import com.wyzro.cassandra.ui.theme.exportCustomTheme
+import com.wyzro.cassandra.ui.theme.formatHexColor
+import com.wyzro.cassandra.ui.theme.importCustomTheme
+import com.wyzro.cassandra.ui.icons.filled.Palette
+import com.wyzro.cassandra.ui.theme.parseHexColor
+import kotlin.math.roundToInt
+
+private val CustomThemeSwatches = listOf(
+    0xFF6750A4, 0xFF0B57D0, 0xFF006A63, 0xFF4A6B00,
+    0xFF9C4368, 0xFFB3261E, 0xFF8A5A00, 0xFF37474F,
+    0xFFFFFFFF, 0xFFF2F0F7, 0xFF1C1B1F, 0xFF000000,
+)
+
+/**
+ * Custom theme controls with a live preview on the same page.
+ * Every control writes settings immediately, so the preview and
+ * the rest of the app update in place; the preview uses the real
+ * stock components each control affects.
+ */
+@Composable
+internal fun CustomThemeSection(
+    appearance: AppearanceSettings,
+    actions: SettingsActions,
+) {
+    val clipboard = LocalClipboardManager.current
+    val copiedMessage = stringResource(R.string.custom_theme_copied)
+    val importInvalidMessage =
+        stringResource(R.string.custom_theme_import_invalid)
+    var showImport by remember { mutableStateOf(false) }
+
+    fun update(transform: (AppearanceSettings) -> AppearanceSettings) {
+        actions.updateSettings { settings ->
+            settings.withAppearance(transform)
+        }
+    }
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        SettingSwitch(
+            icon = Icons.Filled.Palette,
+            title = stringResource(R.string.custom_theme),
+            subtitle = stringResource(R.string.custom_theme_sub),
+            checked = appearance.customThemeEnabled,
+            onCheckedChange = { checked ->
+                update { it.copy(customThemeEnabled = checked) }
+            },
+        )
+        if (!appearance.customThemeEnabled) return@Column
+
+        CustomThemePreview()
+        Spacer(Modifier.height(8.dp))
+        CustomThemeColorRow(
+            label = stringResource(R.string.custom_theme_primary),
+            argb = appearance.customPrimaryArgb,
+            onSelect = { value ->
+                update { it.copy(customPrimaryArgb = value) }
+            },
+        )
+        CustomThemeColorRow(
+            label = stringResource(R.string.custom_theme_surface),
+            argb = appearance.customSurfaceArgb,
+            onSelect = { value ->
+                update { it.copy(customSurfaceArgb = value) }
+            },
+        )
+        CustomThemeColorRow(
+            label = stringResource(R.string.custom_theme_text),
+            argb = appearance.customTextArgb,
+            onSelect = { value ->
+                update { it.copy(customTextArgb = value) }
+            },
+        )
+        CustomThemeSlider(
+            label = stringResource(R.string.custom_theme_radius),
+            value = appearance.customRadiusDp,
+            range = CustomThemeLimits.MIN_RADIUS_DP..
+                CustomThemeLimits.MAX_RADIUS_DP,
+            valueLabel = "${appearance.customRadiusDp} dp",
+            onValueChange = { value ->
+                update { it.copy(customRadiusDp = value) }
+            },
+        )
+        CustomThemeSlider(
+            label = stringResource(R.string.custom_theme_title_size),
+            value = appearance.customTitleScalePercent,
+            range = CustomThemeLimits.MIN_SCALE_PERCENT..
+                CustomThemeLimits.MAX_SCALE_PERCENT,
+            valueLabel = "${appearance.customTitleScalePercent}%",
+            onValueChange = { value ->
+                update { it.copy(customTitleScalePercent = value) }
+            },
+        )
+        CustomThemeSlider(
+            label = stringResource(R.string.custom_theme_body_size),
+            value = appearance.customBodyScalePercent,
+            range = CustomThemeLimits.MIN_SCALE_PERCENT..
+                CustomThemeLimits.MAX_SCALE_PERCENT,
+            valueLabel = "${appearance.customBodyScalePercent}%",
+            onValueChange = { value ->
+                update { it.copy(customBodyScalePercent = value) }
+            },
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            OutlinedButton(
+                onClick = {
+                    clipboard.setText(
+                        AnnotatedString(appearance.exportCustomTheme()),
+                    )
+                    actions.showMessage(copiedMessage)
+                },
+                modifier = Modifier.weight(1f),
+            ) {
+                Text(stringResource(R.string.custom_theme_export))
+            }
+            OutlinedButton(
+                onClick = { showImport = true },
+                modifier = Modifier.weight(1f),
+            ) {
+                Text(stringResource(R.string.custom_theme_import))
+            }
+        }
+        TextButton(
+            onClick = {
+                update {
+                    it.copy(
+                        customPrimaryArgb = 0,
+                        customSurfaceArgb = 0,
+                        customTextArgb = 0,
+                        customRadiusDp = 16,
+                        customTitleScalePercent = 100,
+                        customBodyScalePercent = 100,
+                    )
+                }
+            },
+            modifier = Modifier.padding(horizontal = 8.dp),
+        ) {
+            Text(stringResource(R.string.custom_theme_reset))
+        }
+    }
+
+    if (showImport) {
+        var importText by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showImport = false },
+            title = {
+                Text(stringResource(R.string.custom_theme_import_title))
+            },
+            text = {
+                OptionTextField(
+                    label = stringResource(R.string.custom_theme_import),
+                    value = importText,
+                    onValueChange = { importText = it },
+                    singleLine = false,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val imported = appearance.importCustomTheme(importText)
+                        if (imported == null) {
+                            actions.showMessage(importInvalidMessage)
+                        } else {
+                            update { imported }
+                            showImport = false
+                        }
+                    },
+                ) {
+                    Text(stringResource(R.string.custom_theme_import))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showImport = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun CustomThemePreview() {
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        shape = MaterialTheme.shapes.large,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            StockSearchField(
+                value = "",
+                onValueChange = {},
+                placeholder = stringResource(
+                    R.string.custom_theme_preview_search,
+                ),
+                leadingIcon = {
+                    Icon(Icons.Filled.Search, contentDescription = null)
+                },
+                readOnly = true,
+            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                FilterChip(
+                    selected = true,
+                    onClick = {},
+                    label = {
+                        Text(
+                            stringResource(
+                                R.string.custom_theme_preview_chip,
+                            ),
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(Icons.Filled.Check, contentDescription = null)
+                    },
+                )
+                FilterChip(
+                    selected = false,
+                    onClick = {},
+                    label = {
+                        Text(
+                            stringResource(
+                                R.string.custom_theme_preview_chip,
+                            ),
+                        )
+                    },
+                )
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(width = 76.dp, height = 48.dp)
+                        .clip(MaterialTheme.shapes.medium)
+                        .background(MaterialTheme.colorScheme.primaryContainer),
+                )
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        stringResource(R.string.custom_theme_preview_title),
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    Text(
+                        stringResource(R.string.custom_theme_preview_body),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            ListItem(
+                headlineContent = {
+                    Text(
+                        stringResource(R.string.custom_theme_preview_title),
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                },
+                supportingContent = {
+                    Text(
+                        stringResource(R.string.custom_theme_preview_body),
+                    )
+                },
+                trailingContent = {
+                    Switch(checked = true, onCheckedChange = null)
+                },
+                colors = ListItemDefaults.colors(
+                    containerColor = Color.Transparent,
+                ),
+            )
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                shape = MaterialTheme.shapes.extraLarge,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    stringResource(R.string.custom_theme_preview_dialog),
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(16.dp),
+                )
+            }
+            Button(onClick = {}, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.custom_theme_preview_button))
+            }
+        }
+    }
+}
+
+@Composable
+private fun CustomThemeColorRow(
+    label: String,
+    argb: Long,
+    onSelect: (Long) -> Unit,
+) {
+    var hexText by remember(argb) {
+        mutableStateOf(if (argb == 0L) "" else formatHexColor(argb))
+    }
+    var hexInvalid by remember { mutableStateOf(false) }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(label, style = MaterialTheme.typography.titleSmall)
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(CustomThemeSwatches) { swatch ->
+                val selected = swatch == argb
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(MaterialTheme.shapes.small)
+                        .background(Color(swatch))
+                        .border(
+                            width = if (selected) 3.dp else 1.dp,
+                            color = if (selected) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.outlineVariant
+                            },
+                            shape = MaterialTheme.shapes.small,
+                        )
+                        .clickable { onSelect(swatch) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (selected) {
+                        Icon(
+                            Icons.Filled.Check,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimary,
+                        )
+                    }
+                }
+            }
+        }
+        OptionTextField(
+            label = label,
+            value = hexText,
+            onValueChange = { value ->
+                hexText = value
+                val parsed = parseHexColor(value)
+                hexInvalid = value.isNotBlank() && parsed == null
+                if (parsed != null) onSelect(parsed)
+                if (value.isBlank()) onSelect(0)
+            },
+            placeholder = stringResource(R.string.custom_theme_hex_hint),
+            isError = hexInvalid,
+            supportingText = if (hexInvalid) {
+                stringResource(R.string.custom_theme_hex_invalid)
+            } else {
+                ""
+            },
+        )
+    }
+}
+
+@Composable
+private fun CustomThemeSlider(
+    label: String,
+    value: Int,
+    range: IntRange,
+    valueLabel: String,
+    onValueChange: (Int) -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                label,
+                style = MaterialTheme.typography.titleSmall,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                valueLabel,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Slider(
+            value = value.toFloat(),
+            onValueChange = { onValueChange(it.roundToInt()) },
+            valueRange = range.first.toFloat()..range.last.toFloat(),
+            steps = (range.last - range.first - 1).coerceAtLeast(0),
+        )
+    }
+}
