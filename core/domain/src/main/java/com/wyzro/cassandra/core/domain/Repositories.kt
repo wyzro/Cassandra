@@ -342,6 +342,7 @@ interface AppUpdateGateway {
     suspend fun check(
         currentVersion: String,
         channel: com.wyzro.cassandra.core.model.AppUpdateChannel,
+        forceRefresh: Boolean = false,
     ): UpdateInfo?
     suspend fun download(info: UpdateInfo, onProgress: (Float) -> Unit): File
 }
