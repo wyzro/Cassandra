@@ -24,7 +24,7 @@
     <string name="bulk_flow_manual">Manual</string>
     <string name="bulk_flow_manual_sub">Satu pengaturan untuk semua tautan.</string>
     <string name="search_source">Sumber</string>
-    <string name="search_searching">Mencari…</string>
+    <string name="search_searching">Mencari</string>
     <string name="search_no_results_title">Tidak ditemukan</string>
     <string name="probe_stage_resolving_link">Membuka tautan</string>
     <string name="probe_stage_details">Mengambil detail</string>
