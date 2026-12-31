@@ -91,11 +91,11 @@ class AppContainer(
                 WorkScheduler.enqueueQueueWakeupNow(appContext)
             }
         },
-        wakeupScheduler = { scheduledAtMillis, wifiOnly, chargingOnly ->
+        wakeupScheduler = { scheduledAtMillis, unmeteredOnly, chargingOnly ->
             WorkScheduler.scheduleDownload(
                 appContext,
                 scheduledAtMillis,
-                wifiOnly,
+                unmeteredOnly,
                 chargingOnly,
             )
         },

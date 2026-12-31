@@ -48,7 +48,7 @@ class DownloadManager(
      */
     wakeupScheduler: ((
         scheduledAtMillis: Long,
-        wifiOnly: Boolean,
+        unmeteredOnly: Boolean,
         chargingOnly: Boolean,
     ) -> Unit)? = null,
     wakeupCanceler: (() -> Unit)? = null,

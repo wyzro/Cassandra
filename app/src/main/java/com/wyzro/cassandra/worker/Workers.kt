@@ -850,13 +850,15 @@ object WorkScheduler {
     fun scheduleDownload(
         context: Context,
         scheduledAtMillis: Long,
-        wifiOnly: Boolean,
+        unmeteredOnly: Boolean,
         chargingOnly: Boolean,
         nowMillis: Long = System.currentTimeMillis(),
     ) {
         val delayMillis = (scheduledAtMillis - nowMillis).coerceAtLeast(0)
         val constraints = Constraints.Builder()
-            .setRequiredNetworkType(if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED)
+            .setRequiredNetworkType(
+                if (unmeteredOnly) NetworkType.UNMETERED else NetworkType.CONNECTED,
+            )
             .setRequiresCharging(chargingOnly)
             .build()
         val request = OneTimeWorkRequestBuilder<ScheduledDownloadWorker>()

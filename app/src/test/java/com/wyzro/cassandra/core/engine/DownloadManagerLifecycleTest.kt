@@ -104,10 +104,10 @@ class DownloadManagerLifecycleTest {
                 )
             },
             settingsUpdater = {},
-            wakeupScheduler = { scheduledAtMillis, wifiOnly, chargingOnly ->
+            wakeupScheduler = { scheduledAtMillis, unmeteredOnly, chargingOnly ->
                 wakeupSchedules += Triple(
                     scheduledAtMillis,
-                    wifiOnly,
+                    unmeteredOnly,
                     chargingOnly,
                 )
             },
@@ -401,7 +401,10 @@ class DownloadManagerLifecycleTest {
         insertTask("wifi-first", TaskStatus.QUEUED, wifiOnly = true)
         insertTask("wifi-second", TaskStatus.QUEUED, wifiOnly = true)
         assertEquals(QueueOutcome.BLOCKED, manager.processQueue())
-        assertTrue(wakeupSchedules.last().second)
+        // Wi-Fi-only tasks keep a connected-network wakeup, not an
+        // unmetered-only one: metered Wi-Fi must still wake them,
+        // and metered data is allowed in these settings.
+        assertFalse(wakeupSchedules.last().second)
         assertEquals(0, wakeupCancels)
 
         // No scheduled task remains, but the second queued task is
@@ -412,7 +415,7 @@ class DownloadManagerLifecycleTest {
         assertEquals(TaskStatus.PAUSED.name, task("wifi-first")!!.status)
         assertEquals(TaskStatus.QUEUED.name, task("wifi-second")!!.status)
         assertTrue(wakeupSchedules.size > schedulesBeforePause)
-        assertTrue(wakeupSchedules.last().second)
+        assertFalse(wakeupSchedules.last().second)
         assertEquals(0, wakeupCancels)
 
         // Cancelling the last queued task leaves nothing to wake for.

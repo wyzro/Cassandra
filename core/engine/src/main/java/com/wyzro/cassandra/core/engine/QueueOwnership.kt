@@ -97,7 +97,7 @@ internal class QueueOwnership(
     private val settingsFlow: Flow<AppSettings>,
     private val wakeupScheduler: ((
         scheduledAtMillis: Long,
-        wifiOnly: Boolean,
+        unmeteredOnly: Boolean,
         chargingOnly: Boolean,
     ) -> Unit)?,
     private val wakeupCanceler: (() -> Unit)?,
@@ -121,6 +121,16 @@ internal class QueueOwnership(
 
         /** Recheck delay when battery, heat, storage, or folder blocks. */
         const val DEVICE_RECHECK_DELAY_MILLIS = 15 * 60_000L
+
+        /**
+         * Recheck delay when only Wi-Fi is missing. The persistent
+         * wakeup cannot express Wi-Fi (its network constraint is
+         * connected/unmetered), so an immediate wakeup on unmetered
+         * cellular would run, find the queue still blocked, and
+         * reschedule itself in a churn loop. The live network
+         * callback wakes sooner when Wi-Fi actually arrives.
+         */
+        const val WIFI_RECHECK_DELAY_MILLIS = 5 * 60_000L
 
         /** Candidates scanned per page so one blocked head cannot starve. */
         const val START_CANDIDATE_LIMIT = 50
@@ -492,9 +502,13 @@ internal class QueueOwnership(
                 } else {
                     next ?: System.currentTimeMillis()
                 }
+                // Wi-Fi-only work does not make the wakeup
+                // unmetered-only: metered Wi-Fi must still wake it,
+                // and the queue itself decides whether the current
+                // network satisfies a task when the wakeup runs.
                 scheduler(
                     wakeAtMillis,
-                    needs.needsWifi || !meteredAllowed,
+                    !meteredAllowed,
                     needs.needsCharging,
                 )
             }
@@ -580,16 +594,19 @@ internal class QueueOwnership(
                 // platform constraint to wake on, so recheck on a
                 // delay instead of spinning the persistent worker;
                 // live battery and thermal listeners wake sooner.
-                val deviceBlocked = lastStartBlock in setOf(
+                val recheckDelayMillis = when (lastStartBlock) {
                     QueueBlockReason.LOW_BATTERY,
                     QueueBlockReason.THERMAL,
                     QueueBlockReason.INSUFFICIENT_STORAGE,
                     QueueBlockReason.DESTINATION_UNAVAILABLE,
-                )
+                    -> DEVICE_RECHECK_DELAY_MILLIS
+                    QueueBlockReason.WAITING_FOR_WIFI ->
+                        WIFI_RECHECK_DELAY_MILLIS
+                    else -> 0L
+                }
                 wakeupScheduler?.invoke(
-                    System.currentTimeMillis() +
-                        if (deviceBlocked) DEVICE_RECHECK_DELAY_MILLIS else 0,
-                    needs.needsWifi || !settings.meteredAllowed,
+                    System.currentTimeMillis() + recheckDelayMillis,
+                    !settings.meteredAllowed,
                     needs.needsCharging,
                 )
                 return QueueOutcome.BLOCKED
