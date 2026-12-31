@@ -399,15 +399,19 @@ internal fun LazyListScope.searchIdleSection(
 
 internal fun LazyListScope.searchSearchingSection(
     state: SearchState.Searching,
+    showThumbnails: Boolean,
     reduceMotion: Boolean,
     onCancelSearch: () -> Unit,
 ) {
     item {
         ProbeLoadingState(
-            title = stringResource(R.string.search_searching),
-            detail = "${state.source.label} · ${state.query}",
+            fallbackStage = stringResource(
+                R.string.probe_stage_search,
+                state.source.label,
+            ),
             activity = state.activity,
-            rows = 4,
+            skeleton = ProbeSkeleton.SEARCH_RESULTS,
+            showThumbnails = showThumbnails,
             reduceMotion = reduceMotion,
             cancelLabel = stringResource(R.string.cancel),
             onCancel = onCancelSearch,

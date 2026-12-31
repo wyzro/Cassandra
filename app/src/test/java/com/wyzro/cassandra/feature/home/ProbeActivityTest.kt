@@ -114,62 +114,72 @@ class ProbeActivityTest {
     }
 
     @Test
-    fun logBoundsSanitizesAndDedupes() {
-        var lines = emptyList<ProbeActivity>()
-        repeat(20) { index ->
-            lines = ProbeActivityLog.append(
-                lines,
-                ProbeActivity(ProbeActivityKind.WEBPAGE, "extractor$index"),
-            )
-        }
-        assertEquals(ProbeActivityLog.MAX_LINES, lines.size)
-        assertEquals("extractor19", lines.last().primary)
-
-        // Consecutive duplicates collapse.
-        val once = ProbeActivityLog.append(
+    fun logKeepsOnlyCurrentHumanStage() {
+        // Only the latest stage survives; equivalent stages collapse
+        // so the single line never restarts for the same phrase.
+        var lines = ProbeActivityLog.append(
             emptyList(),
-            ProbeActivity(ProbeActivityKind.METADATA, "youtube"),
-        )
-        assertEquals(
-            once,
-            ProbeActivityLog.append(
-                once,
-                ProbeActivity(ProbeActivityKind.METADATA, "youtube"),
-            ),
-        )
-
-        // Fast counters update in place instead of flooding the ticker.
-        var playlist = ProbeActivityLog.append(
-            emptyList(),
-            ProbeActivity(ProbeActivityKind.PLAYLIST),
-        )
-        playlist = ProbeActivityLog.append(
-            playlist,
-            ProbeActivity(ProbeActivityKind.PLAYLIST, "1", "20"),
-        )
-        playlist = ProbeActivityLog.append(
-            playlist,
-            ProbeActivity(ProbeActivityKind.PLAYLIST, "2", "20"),
-        )
-        assertEquals(
-            listOf(ProbeActivity(ProbeActivityKind.PLAYLIST, "2", "20")),
-            playlist,
-        )
-
-        // Controller resolving line merges with the extractor line.
-        var resolving = ProbeActivityLog.append(
-            emptyList(),
-            ProbeActivity(ProbeActivityKind.RESOLVING, secondary = "youtube.com"),
-        )
-        resolving = ProbeActivityLog.append(
-            resolving,
             ProbeActivity(ProbeActivityKind.RESOLVING, "youtube", "youtube.com"),
         )
         assertEquals(
-            listOf(
-                ProbeActivity(ProbeActivityKind.RESOLVING, "youtube", "youtube.com"),
+            listOf(ProbeActivity(ProbeActivityKind.RESOLVING)),
+            lines,
+        )
+        lines = ProbeActivityLog.append(
+            lines,
+            ProbeActivity(ProbeActivityKind.WEBPAGE, "youtube"),
+        )
+        assertEquals(
+            listOf(ProbeActivity(ProbeActivityKind.RESOLVING)),
+            lines,
+        )
+        lines = ProbeActivityLog.append(
+            lines,
+            ProbeActivity(ProbeActivityKind.METADATA, "youtube"),
+        )
+        lines = ProbeActivityLog.append(
+            lines,
+            ProbeActivity(ProbeActivityKind.PLAYER, "youtube"),
+        )
+        assertEquals(
+            listOf(ProbeActivity(ProbeActivityKind.METADATA)),
+            lines,
+        )
+        // Counts, languages, and runtimes never reach the line.
+        lines = ProbeActivityLog.append(
+            lines,
+            ProbeActivity(ProbeActivityKind.FORMATS, "137"),
+        )
+        assertEquals(
+            listOf(ProbeActivity(ProbeActivityKind.FORMATS)),
+            lines,
+        )
+        // Engine and cookie stages are never shown.
+        assertEquals(
+            lines,
+            ProbeActivityLog.append(
+                lines,
+                ProbeActivity(ProbeActivityKind.ENGINE, "2026.01.01", "QuickJS"),
             ),
-            resolving,
+        )
+        assertEquals(
+            lines,
+            ProbeActivityLog.append(
+                lines,
+                ProbeActivity(
+                    ProbeActivityKind.COOKIE_PROFILE,
+                    "Main account",
+                    "youtube.com",
+                ),
+            ),
+        )
+        // The search source name is the one field kept.
+        assertEquals(
+            listOf(ProbeActivity(ProbeActivityKind.SEARCH, "YouTube")),
+            ProbeActivityLog.append(
+                lines,
+                ProbeActivity(ProbeActivityKind.SEARCH, "YouTube", "lofi beats"),
+            ),
         )
 
         // Fields are single-line, bounded, and secret-free.
@@ -192,38 +202,6 @@ class ProbeActivityTest {
         assertTrue(long.length <= ProbeActivityLog.MAX_FIELD_CHARS)
         assertTrue(long.endsWith("…"))
         assertFalse(long.contains("\n"))
-    }
-
-    @Test
-    fun engineAndCookieStagesCarryNamesOnly() {
-        assertEquals(
-            ProbeActivity(ProbeActivityKind.ENGINE, "2025.11.12", "QuickJS"),
-            ProbeActivityLog.engine("2025.11.12", "quickjs"),
-        )
-        assertEquals(
-            ProbeActivity(ProbeActivityKind.ENGINE, "2025.11.12", "QuickJS"),
-            ProbeActivityLog.engine("v2025.11.12", ""),
-        )
-        assertEquals(
-            ProbeActivity(ProbeActivityKind.ENGINE, "", "Deno"),
-            ProbeActivityLog.engine("not a version", "deno"),
-        )
-        // A runtime path is never shown.
-        assertEquals("", ProbeActivityLog.runtimeLabel("/data/user/0/node"))
-        val cookie = ProbeActivityLog.append(
-            emptyList(),
-            ProbeActivityLog.cookieProfile("Main account", "youtube.com"),
-        )
-        assertEquals(
-            listOf(
-                ProbeActivity(
-                    ProbeActivityKind.COOKIE_PROFILE,
-                    "Main account",
-                    "youtube.com",
-                ),
-            ),
-            cookie,
-        )
     }
 
     @Test
@@ -269,20 +247,11 @@ class ProbeActivityTest {
             null,
         )
         val analyzing = home.probeState.value as ProbeState.Analyzing
+        // One current stage only: the last real process stage.
         assertEquals(
-            listOf(
-                ProbeActivityKind.ENGINE,
-                ProbeActivityKind.RESOLVING,
-                ProbeActivityKind.COOKIE_PROFILE,
-                ProbeActivityKind.WEBPAGE,
-                ProbeActivityKind.CHALLENGE,
-                ProbeActivityKind.FORMATS,
-            ),
+            listOf(ProbeActivityKind.FORMATS),
             analyzing.activity.map { it.kind },
         )
-        assertEquals("2026.01.01", analyzing.activity.first().primary)
-        assertEquals("QuickJS", analyzing.activity.first().secondary)
-        assertEquals("Main account", analyzing.activity[2].primary)
         assertFalse(
             analyzing.activity.any { line ->
                 "secret" in line.primary || "secret" in line.secondary
@@ -310,17 +279,9 @@ class ProbeActivityTest {
         home.search(SearchSource.YOUTUBE, "lofi", DownloadOptions())
         val searching = home.searchState.value as SearchState.Searching
         assertEquals(
-            listOf(
-                ProbeActivityKind.ENGINE,
-                ProbeActivityKind.SEARCH,
-                ProbeActivityKind.PLAYLIST,
-            ),
+            listOf(ProbeActivityKind.PLAYLIST),
             searching.activity.map { it.kind },
         )
-        assertEquals("YouTube", searching.activity[1].primary)
-        assertEquals("lofi", searching.activity[1].secondary)
-        assertEquals("2", searching.activity[2].primary)
-        assertEquals("10", searching.activity[2].secondary)
 
         home.cancelSearch()
         assertEquals(SearchState.Idle, home.searchState.value)

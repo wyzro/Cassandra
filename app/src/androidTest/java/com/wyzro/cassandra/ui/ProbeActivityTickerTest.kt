@@ -15,41 +15,33 @@ import androidx.compose.ui.test.performClick
 import com.wyzro.cassandra.feature.ProbeActivity
 import com.wyzro.cassandra.feature.ProbeActivityKind
 import com.wyzro.cassandra.feature.home.ProbeLoadingState
+import com.wyzro.cassandra.feature.home.ProbeSkeleton
 import com.wyzro.cassandra.ui.theme.CassandraTheme
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
 /**
- * The analyzing ticker shows real stages visually while TalkBack
- * gets one polite summary; individual lines are not separate
- * semantics stops, and cancel stays reachable.
+ * The analyzing state shows one human stage line, replaced in
+ * place, with the same phrase as a polite live region for
+ * TalkBack. Engine names, hosts, and counts never appear, and
+ * cancel stays reachable.
  */
 class ProbeActivityTickerTest {
     @get:Rule
     val composeTestRule = createAndroidComposeRule<ComponentActivity>()
 
     @Test
-    fun tickerLinesAreVisualOnlyAndSummaryIsPolite() {
+    fun singleStageLineIsPoliteAndClean() {
         var canceled = false
         composeTestRule.setContent {
             CassandraTheme {
                 ProbeLoadingState(
-                    title = "Analyzing link",
-                    detail = "youtube.com",
+                    fallbackStage = "Resolving link",
                     activity = listOf(
-                        ProbeActivity(
-                            ProbeActivityKind.ENGINE,
-                            "2025.11.12",
-                            "QuickJS",
-                        ),
-                        ProbeActivity(
-                            ProbeActivityKind.RESOLVING,
-                            "youtube",
-                            "youtube.com",
-                        ),
-                        ProbeActivity(ProbeActivityKind.FORMATS, "1"),
+                        ProbeActivity(ProbeActivityKind.FORMATS, "137"),
                     ),
+                    skeleton = ProbeSkeleton.PREVIEW,
                     reduceMotion = true,
                     cancelLabel = "Cancel",
                     onCancel = { canceled = true },
@@ -57,12 +49,8 @@ class ProbeActivityTickerTest {
             }
         }
 
-        // The summary merges title and latest stage into one polite
-        // live region instead of announcing every ticker line.
         composeTestRule
-            .onNodeWithContentDescription(
-                "Analyzing link. Fetching 1 format",
-            )
+            .onNodeWithContentDescription("Checking formats")
             .assertIsDisplayed()
             .assert(
                 SemanticsMatcher.expectValue(
@@ -70,10 +58,9 @@ class ProbeActivityTickerTest {
                     LiveRegionMode.Polite,
                 ),
             )
-        // Ticker lines are cleared from semantics.
-        composeTestRule.onAllNodesWithText("yt-dlp 2025.11.12 · QuickJS")
+        composeTestRule.onAllNodesWithText("Resolving link")
             .assertCountEquals(0)
-        composeTestRule.onAllNodesWithText("youtube extractor · youtube.com")
+        composeTestRule.onAllNodesWithText("137", substring = true)
             .assertCountEquals(0)
 
         composeTestRule.onNodeWithText("Cancel").performClick()

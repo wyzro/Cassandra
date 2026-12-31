@@ -193,40 +193,22 @@ class HomeController(
                         return@launch
                     }
                 }
-                searchActivity = ProbeActivityLog.appendAll(
+                searchActivity = ProbeActivityLog.append(
                     emptyList(),
-                    listOf(
-                        ProbeActivityLog.engine(
-                            engine.version(),
-                            effectiveForKey.jsRuntime,
-                        ),
-                        ProbeActivity(
-                            ProbeActivityKind.SEARCH,
-                            primary = source.label,
-                            secondary = query,
-                        ),
+                    ProbeActivity(
+                        ProbeActivityKind.SEARCH,
+                        primary = source.label,
                     ),
                 )
                 _searchState.value =
                     SearchState.Searching(source, query, searchActivity)
                 settingsController.ensureEngineFresh()
-                // An engine update during the freshness check replaces
-                // the opening engine line with the version that runs.
-                appendSearchActivity(
-                    ProbeActivityLog.engine(
-                        engine.version(),
-                        effectiveForKey.jsRuntime,
-                    ),
-                )
                 val effectiveOptions = effectiveForKey
                 if (cookieProfileId != null) {
                     cookieFile = cookies.materialize(
                         cookieProfileId,
                         run.stage(0),
                     )
-                    appendCookieActivity(cookieProfileId) { activity ->
-                        appendSearchActivity(activity)
-                    }
                 }
                 val metadata = engine.probe(
                     url = searchUrl,
@@ -469,19 +451,11 @@ class HomeController(
             },
             retainResult = !settings.incognito,
         )
-        // Opening stages are facts already known at submit time: the
-        // engine and JS runtime that will run, and the host being
-        // resolved. Everything after this comes from the process.
-        run.activity = ProbeActivityLog.appendAll(
-            emptyList(),
-            listOfNotNull(
-                ProbeActivityLog.engine(
-                    engine.version(),
-                    effectiveOptions.jsRuntime,
-                ),
-                ProbeActivityLog.resolving(url),
-            ),
-        )
+        // The opening stage is a fact known at submit time; every
+        // stage after it comes from the process output.
+        run.activity = ProbeActivityLog.resolving(url)
+            ?.let { ProbeActivityLog.append(emptyList(), it) }
+            .orEmpty()
         probes.runs[key] = run
         _probeState.value = ProbeState.Analyzing(url, previewEntry, run.activity)
         run.job = scope.launch {
@@ -510,12 +484,6 @@ class HomeController(
             }
             try {
                 settingsController.ensureEngineFresh()
-                appendProbeActivity(
-                    ProbeActivityLog.engine(
-                        engine.version(),
-                        effectiveOptions.jsRuntime,
-                    ),
-                )
                 val currentSettings = settingsRepository.current()
                 safeMode = currentSettings.safeMode
                 val metadata = probes.slots.withPermit {
@@ -552,9 +520,6 @@ class HomeController(
                                 cookieProfileId,
                                 run.processIds[0],
                             )
-                            appendCookieActivity(cookieProfileId) { activity ->
-                                appendProbeActivity(activity)
-                            }
                         }
                         probeMedia(
                             url = url,
@@ -650,30 +615,6 @@ class HomeController(
                 }
             }
         }
-    }
-
-    /**
-     * Announces an applied cookie profile by name and site only.
-     * The profile lookup is best-effort: a missing label still shows
-     * the generic stage, and cookie values never enter the ticker.
-     */
-    private suspend fun appendCookieActivity(
-        cookieProfileId: String,
-        append: (ProbeActivity) -> Unit,
-    ) {
-        val profile = try {
-            cookies.profile(cookieProfileId)
-        } catch (error: kotlinx.coroutines.CancellationException) {
-            throw error
-        } catch (_: Exception) {
-            null
-        }
-        append(
-            ProbeActivityLog.cookieProfile(
-                label = profile?.label.orEmpty(),
-                siteKey = profile?.siteKey.orEmpty(),
-            ),
-        )
     }
 
     private suspend fun probeMedia(
