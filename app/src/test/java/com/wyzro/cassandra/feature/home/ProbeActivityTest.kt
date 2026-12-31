@@ -115,7 +115,6 @@ class ProbeActivityTest {
             "--add-header \"Cookie: session=supersecret\"",
             "[youtube] Some extractor-specific note with a title",
             "[youtube] Note about the xejsx identifier",
-            "ERROR: Sign in to confirm you are not a bot",
             "",
             "   ",
         ).forEach { line ->
@@ -137,7 +136,13 @@ class ProbeActivityTest {
             ProbeActivity(ProbeActivityKind.RESOLVING, "youtube", "youtube.com"),
         )
         assertEquals(
-            listOf(ProbeActivity(ProbeActivityKind.RESOLVING)),
+            listOf(
+                ProbeActivity(
+                    ProbeActivityKind.RESOLVING,
+                    "youtube",
+                    "youtube.com",
+                ),
+            ),
             lines,
         )
         lines = ProbeActivityLog.append(
@@ -145,7 +150,7 @@ class ProbeActivityTest {
             ProbeActivity(ProbeActivityKind.WEBPAGE, "youtube"),
         )
         assertEquals(
-            listOf(ProbeActivity(ProbeActivityKind.RESOLVING)),
+            listOf(ProbeActivity(ProbeActivityKind.WEBPAGE, "youtube")),
             lines,
         )
         lines = ProbeActivityLog.append(

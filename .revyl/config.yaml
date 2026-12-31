@@ -1,0 +1,15 @@
+project:
+    id: f6fd007f-5177-40ae-acc2-73907854b451
+session:
+    idle_timeout_seconds: 1800
+build:
+    framework: android
+    profiles:
+        development:
+            android:
+                app_id: e88b054b-032b-4212-823f-b070bf474846
+                setup_commands:
+                    - arch=$(uname -m); case "$arch" in aarch64|arm64) jdk_arch=aarch64;; x86_64|amd64) jdk_arch=x64;; *) echo unsupported:$arch; exit 2;; esac; curl -fsSL -o $HOME/jdk21.tar.gz "https://api.adoptium.net/v3/binary/latest/21/ga/linux/$jdk_arch/jdk/hotspot/normal/eclipse" && mkdir -p $HOME/jdk21 && tar -xzf $HOME/jdk21.tar.gz -C $HOME/jdk21 --strip-components=1 && $HOME/jdk21/bin/java -version
+                build_commands:
+                    - JAVA_HOME=$HOME/jdk21 ./gradlew assembleDebug -Dorg.gradle.java.installations.paths=$HOME/jdk21 && find app/build/outputs/apk -name "*.apk" -print
+                output_path: app/build/outputs/apk/debug/app-x86_64-debug.apk
