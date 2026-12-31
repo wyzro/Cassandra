@@ -405,6 +405,63 @@ class StateHandlingTest {
     }
 
     @Test
+    fun duplicateCandidatesMatchCaseAndSkipMissingSiblings() = runTest {
+        val dao = database.downloadTasks()
+        dao.insert(
+            task("pair-a", "COMPLETED", 1).copy(extractor = "YouTube", mediaId = "v1"),
+        )
+        dao.insert(
+            task("pair-b", "COMPLETED", 2).copy(extractor = "youtube", mediaId = "v1"),
+        )
+        dao.insert(task("unidentified", "COMPLETED", 3))
+        dao.insert(
+            task("lonely", "COMPLETED", 4).copy(extractor = "vimeo", mediaId = "v2"),
+        )
+        dao.insert(
+            task("missing-sibling", "COMPLETED", 5).copy(
+                extractor = "vimeo",
+                mediaId = "v3",
+            ),
+        )
+        dao.insert(
+            task("missing", "COMPLETED", 6).copy(
+                extractor = "vimeo",
+                mediaId = "v3",
+                outputMissing = true,
+            ),
+        )
+        dao.insert(
+            task("failed-sibling", "COMPLETED", 7).copy(
+                extractor = "vimeo",
+                mediaId = "v4",
+            ),
+        )
+        dao.insert(
+            task("failed", "FAILED", 8).copy(extractor = "vimeo", mediaId = "v4"),
+        )
+        dao.insert(
+            task("no-extractor", "COMPLETED", 9).copy(mediaId = "v1"),
+        )
+        dao.insert(
+            task("no-media", "COMPLETED", 10).copy(extractor = "youtube"),
+        )
+        dao.insert(
+            task("media-case", "COMPLETED", 11).copy(
+                extractor = "youtube",
+                mediaId = "V1",
+            ),
+        )
+        dao.insert(
+            task("pair-c", "COMPLETED", 12).copy(extractor = "YOUTUBE", mediaId = "v1"),
+        )
+
+        assertEquals(
+            listOf("pair-a", "pair-b", "unidentified", "no-extractor", "no-media", "pair-c"),
+            dao.observeDuplicateCandidates().first().map { it.id },
+        )
+    }
+
+    @Test
     fun logCapTrimsToNewestRows() = runTest {
         database.downloadTasks().insert(task("logged", "RUNNING"))
         val logs = (1..30).map { index ->

@@ -532,20 +532,30 @@ interface DownloadTaskDao {
      */
     @Query(
         """
-        SELECT id, title, url, extractor, mediaId, outputSizeBytes,
-            completedAtMillis, sidecarBytes, specJson, incognito,
-            outputMissing
+        SELECT download_tasks.id, download_tasks.title, download_tasks.url,
+            download_tasks.extractor, download_tasks.mediaId,
+            download_tasks.outputSizeBytes, download_tasks.completedAtMillis,
+            download_tasks.sidecarBytes, download_tasks.specJson,
+            download_tasks.incognito, download_tasks.outputMissing
         FROM download_tasks
-        WHERE status = 'COMPLETED' AND outputMissing = 0 AND (
-            extractor = '' OR mediaId = '' OR EXISTS (
-                SELECT 1 FROM download_tasks AS sibling
-                WHERE sibling.status = 'COMPLETED' AND sibling.outputMissing = 0
-                AND sibling.extractor = download_tasks.extractor COLLATE NOCASE
-                AND sibling.mediaId = download_tasks.mediaId
-                AND sibling.id <> download_tasks.id
+        LEFT JOIN (
+            SELECT lower(extractor) AS groupedExtractor, mediaId AS groupedMediaId
+            FROM download_tasks
+            WHERE status = 'COMPLETED' AND outputMissing = 0
+                AND extractor <> '' AND mediaId <> ''
+            GROUP BY lower(extractor), mediaId
+            HAVING COUNT(*) > 1
+        ) AS duplicateGroup
+            ON duplicateGroup.groupedExtractor = lower(download_tasks.extractor)
+            AND duplicateGroup.groupedMediaId = download_tasks.mediaId
+        WHERE download_tasks.status = 'COMPLETED'
+            AND download_tasks.outputMissing = 0
+            AND (
+                download_tasks.extractor = ''
+                OR download_tasks.mediaId = ''
+                OR duplicateGroup.groupedExtractor IS NOT NULL
             )
-        )
-        ORDER BY sortOrder ASC, createdAtMillis ASC
+        ORDER BY download_tasks.sortOrder ASC, download_tasks.createdAtMillis ASC
         """,
     )
     fun observeDuplicateCandidates(): Flow<List<StorageCompletedRow>>
