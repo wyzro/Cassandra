@@ -36,7 +36,6 @@
     <string name="probe_stage_player">Mengambil data pemutar</string>
     <string name="probe_stage_formats">Mengambil format</string>
     <plurals name="probe_stage_formats_count">
-        <item quantity="one">Mengambil %1$d format</item>
         <item quantity="other">Mengambil %1$d format</item>
     </plurals>
     <string name="probe_stage_subtitles">Mengambil subtitle</string>
@@ -46,7 +45,6 @@
     <string name="probe_stage_playlist">Mengambil playlist</string>
     <string name="probe_stage_playlist_item">Mengambil item playlist %1$s dari %2$s</string>
     <plurals name="probe_stage_playlist_count">
-        <item quantity="one">Mengambil playlist · %1$d item</item>
         <item quantity="other">Mengambil playlist · %1$d item</item>
     </plurals>
     <string name="probe_stage_search">Mencari di %1$s</string>
