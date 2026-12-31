@@ -27,6 +27,8 @@ import com.wyzro.cassandra.feature.CookieFailureAction
 import com.wyzro.cassandra.feature.EnqueueDownloads
 import com.wyzro.cassandra.feature.MessageSink
 import com.wyzro.cassandra.feature.OneShotEvents
+import com.wyzro.cassandra.feature.ProbeActivity
+import com.wyzro.cassandra.feature.ProbeActivityKind
 import com.wyzro.cassandra.feature.ProbeState
 import com.wyzro.cassandra.feature.ProcessRegistry
 import com.wyzro.cassandra.feature.QueuedEvent
@@ -141,6 +143,25 @@ class HomeController(
             var cookieProfileId: String? = null
             var cookieFile: File? = null
             var safeMode = false
+            // Ticker stages stream in from the engine output thread;
+            // the lock keeps appends ordered and the state current.
+            val activityLock = Any()
+            var searchActivity: List<ProbeActivity> = emptyList()
+            fun appendSearchActivity(activity: ProbeActivity) {
+                synchronized(activityLock) {
+                    searchActivity =
+                        ProbeActivityLog.append(searchActivity, activity)
+                    if (searchRegistry.isCurrent(run) &&
+                        _searchState.value is SearchState.Searching
+                    ) {
+                        _searchState.value = SearchState.Searching(
+                            source,
+                            query,
+                            searchActivity,
+                        )
+                    }
+                }
+            }
             try {
                 val settings = settingsRepository.current()
                 safeMode = settings.safeMode
@@ -172,14 +193,40 @@ class HomeController(
                         return@launch
                     }
                 }
-                _searchState.value = SearchState.Searching(source, query)
+                searchActivity = ProbeActivityLog.appendAll(
+                    emptyList(),
+                    listOf(
+                        ProbeActivityLog.engine(
+                            engine.version(),
+                            effectiveForKey.jsRuntime,
+                        ),
+                        ProbeActivity(
+                            ProbeActivityKind.SEARCH,
+                            primary = source.label,
+                            secondary = query,
+                        ),
+                    ),
+                )
+                _searchState.value =
+                    SearchState.Searching(source, query, searchActivity)
                 settingsController.ensureEngineFresh()
+                // An engine update during the freshness check replaces
+                // the opening engine line with the version that runs.
+                appendSearchActivity(
+                    ProbeActivityLog.engine(
+                        engine.version(),
+                        effectiveForKey.jsRuntime,
+                    ),
+                )
                 val effectiveOptions = effectiveForKey
                 if (cookieProfileId != null) {
                     cookieFile = cookies.materialize(
                         cookieProfileId,
                         run.stage(0),
                     )
+                    appendCookieActivity(cookieProfileId) { activity ->
+                        appendSearchActivity(activity)
+                    }
                 }
                 val metadata = engine.probe(
                     url = searchUrl,
@@ -194,6 +241,10 @@ class HomeController(
                         options = effectiveOptions,
                         incognito = settings.incognito,
                     ),
+                    onLog = { line ->
+                        ProbeActivityParser.parse(line)
+                            ?.let(::appendSearchActivity)
+                    },
                     // A search lists a short result set, so it gets a
                     // shorter total deadline than a playlist listing.
                     timeoutMillis = probeDeadlineMillis(
@@ -401,8 +452,12 @@ class HomeController(
                 "\u0000safe=" + settings.safeMode,
         )
         probes.visibleKey = key
-        if (probes.runs.containsKey(key)) {
-            _probeState.value = ProbeState.Analyzing(url, previewEntry)
+        probes.runs[key]?.let { existing ->
+            _probeState.value = ProbeState.Analyzing(
+                url,
+                previewEntry,
+                synchronized(existing) { existing.activity },
+            )
             return
         }
 
@@ -414,15 +469,53 @@ class HomeController(
             },
             retainResult = !settings.incognito,
         )
+        // Opening stages are facts already known at submit time: the
+        // engine and JS runtime that will run, and the host being
+        // resolved. Everything after this comes from the process.
+        run.activity = ProbeActivityLog.appendAll(
+            emptyList(),
+            listOfNotNull(
+                ProbeActivityLog.engine(
+                    engine.version(),
+                    effectiveOptions.jsRuntime,
+                ),
+                ProbeActivityLog.resolving(url),
+            ),
+        )
         probes.runs[key] = run
-        _probeState.value = ProbeState.Analyzing(url, previewEntry)
+        _probeState.value = ProbeState.Analyzing(url, previewEntry, run.activity)
         run.job = scope.launch {
             var cookieFile: File? = null
             var cookieProfileId: String? = null
             var safeMode = false
             var effectiveKey = key
+            // Process lines arrive on the engine output thread; the
+            // run lock keeps ticker appends ordered, and only the
+            // visible run may publish them.
+            fun appendProbeActivity(activity: ProbeActivity) {
+                synchronized(run) {
+                    run.activity =
+                        ProbeActivityLog.append(run.activity, activity)
+                    val current =
+                        _probeState.value as? ProbeState.Analyzing
+                    if (probes.visibleKey == key &&
+                        current != null && current.url == url
+                    ) {
+                        // Keep the visible preview entry, which may
+                        // differ from the one this run started with.
+                        _probeState.value =
+                            current.copy(activity = run.activity)
+                    }
+                }
+            }
             try {
                 settingsController.ensureEngineFresh()
+                appendProbeActivity(
+                    ProbeActivityLog.engine(
+                        engine.version(),
+                        effectiveOptions.jsRuntime,
+                    ),
+                )
                 val currentSettings = settingsRepository.current()
                 safeMode = currentSettings.safeMode
                 val metadata = probes.slots.withPermit {
@@ -459,6 +552,9 @@ class HomeController(
                                 cookieProfileId,
                                 run.processIds[0],
                             )
+                            appendCookieActivity(cookieProfileId) { activity ->
+                                appendProbeActivity(activity)
+                            }
                         }
                         probeMedia(
                             url = url,
@@ -467,6 +563,7 @@ class HomeController(
                             cookieFile = cookieFile,
                             processIds = run.processIds,
                             potProvider = potProvider,
+                            onActivity = ::appendProbeActivity,
                         )
                     }
                 }
@@ -555,6 +652,30 @@ class HomeController(
         }
     }
 
+    /**
+     * Announces an applied cookie profile by name and site only.
+     * The profile lookup is best-effort: a missing label still shows
+     * the generic stage, and cookie values never enter the ticker.
+     */
+    private suspend fun appendCookieActivity(
+        cookieProfileId: String,
+        append: (ProbeActivity) -> Unit,
+    ) {
+        val profile = try {
+            cookies.profile(cookieProfileId)
+        } catch (error: kotlinx.coroutines.CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            null
+        }
+        append(
+            ProbeActivityLog.cookieProfile(
+                label = profile?.label.orEmpty(),
+                siteKey = profile?.siteKey.orEmpty(),
+            ),
+        )
+    }
+
     private suspend fun probeMedia(
         url: String,
         previewEntry: PlaylistEntry?,
@@ -562,7 +683,11 @@ class HomeController(
         cookieFile: File?,
         processIds: List<String>,
         potProvider: com.wyzro.cassandra.core.model.PotProviderInjection?,
+        onActivity: (ProbeActivity) -> Unit,
     ): MediaMetadata {
+        val onLog: (String) -> Unit = { line ->
+            ProbeActivityParser.parse(line)?.let(onActivity)
+        }
         if (previewEntry != null || isSingleMediaUrl(url)) {
             return engine.probe(
                 url = url,
@@ -571,6 +696,7 @@ class HomeController(
                 cookieFile = cookieFile,
                 processId = processIds[0],
                 potProvider = potProvider,
+                onLog = onLog,
             )
         }
         // Both stages share one budget so a single analyze cannot hold
@@ -596,6 +722,7 @@ class HomeController(
             cookieFile = cookieFile,
             processId = processIds[0],
             potProvider = potProvider,
+            onLog = onLog,
             timeoutMillis = flatDeadlineMillis,
         )
         return when {
@@ -609,6 +736,7 @@ class HomeController(
                         cookieFile = cookieFile,
                         processId = processIds[1],
                         potProvider = potProvider,
+                        onLog = onLog,
                         timeoutMillis = minOf(
                             singleDeadlineMillis,
                             remainingStageMillis(),
@@ -630,6 +758,7 @@ class HomeController(
                         cookieFile = cookieFile,
                         processId = processIds[2],
                         potProvider = potProvider,
+                        onLog = onLog,
                         timeoutMillis = minOf(
                             singleDeadlineMillis,
                             remainingStageMillis(),

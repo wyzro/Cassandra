@@ -126,7 +126,6 @@ import com.wyzro.cassandra.ui.AccentIconButton
 import com.wyzro.cassandra.ui.AdaptivePage
 import com.wyzro.cassandra.ui.DropdownField
 import com.wyzro.cassandra.ui.EmptyState
-import com.wyzro.cassandra.ui.LoadingState
 import com.wyzro.cassandra.ui.MediaThumbnail
 import com.wyzro.cassandra.ui.OptionTextField
 import com.wyzro.cassandra.ui.PageTopBar
@@ -1213,10 +1212,10 @@ internal fun LazyListScope.homeProbeSection(
 ) {
     when (val state = probeState) {
         is ProbeState.Analyzing -> if (state.previewEntry == null) item {
-            LoadingState(
+            ProbeLoadingState(
                 title = stringResource(R.string.analyzing_link),
-                detail = Urls.displayHost(state.url).ifBlank { state.url } +
-                    " · " + stringResource(R.string.analyzing_detail),
+                detail = Urls.displayHost(state.url),
+                activity = state.activity,
                 rows = 0,
                 reduceMotion = reduceMotion,
                 cancelLabel = stringResource(R.string.cancel),
@@ -1452,7 +1451,8 @@ internal fun HomePreviewSheet(
     onOpenCookieProfiles: () -> Unit = {},
 ) {
     val readyState = probeState as? ProbeState.Ready
-    val analyzingEntry = (probeState as? ProbeState.Analyzing)?.previewEntry
+    val analyzingState = probeState as? ProbeState.Analyzing
+    val analyzingEntry = analyzingState?.previewEntry
     val failedEntryState = (probeState as? ProbeState.Failed)?.takeIf { it.previewEntry != null }
     var pageName by rememberSaveable(readyState?.url) {
         mutableStateOf(DownloadFlowPage.PREVIEW.name)
@@ -1625,13 +1625,16 @@ internal fun HomePreviewSheet(
                         }
                     }
                 } else {
-                    LoadingState(
+                    ProbeLoadingState(
                         title = stringResource(R.string.analyzing_link),
-                        detail = stringResource(R.string.analyzing_detail),
+                        activity = analyzingState?.activity.orEmpty(),
                         rows = 0,
                         reduceMotion = reduceMotion,
                         cancelLabel = stringResource(R.string.cancel),
                         onCancel = actions.cancelProbe,
+                        // The sheet also carries the entry card, so
+                        // it shows fewer lines than the home list.
+                        maxActivityLines = 4,
                     )
                 }
                 Spacer(Modifier.height(12.dp))

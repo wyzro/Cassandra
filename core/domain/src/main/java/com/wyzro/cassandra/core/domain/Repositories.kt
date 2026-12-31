@@ -176,6 +176,12 @@ interface EngineGateway {
     fun version(): String
     fun isStale(version: String): Boolean
     suspend fun initialize()
+    /**
+     * Probes one link or listing. [onLog] receives raw process output
+     * lines as they stream in (and any remainder at exit); callers
+     * must treat them as untrusted and secret-bearing, and only ever
+     * display parsed, sanitized stages derived from them.
+     */
     suspend fun probe(
         url: String,
         flatPlaylist: Boolean,
@@ -183,6 +189,7 @@ interface EngineGateway {
         cookieFile: File? = null,
         processId: String,
         potProvider: PotProviderInjection? = null,
+        onLog: ((String) -> Unit)? = null,
         timeoutMillis: Long? = null,
     ): MediaMetadata
 
