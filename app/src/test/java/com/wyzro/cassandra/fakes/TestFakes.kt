@@ -377,7 +377,11 @@ class FakeTaskRepository(
 
 class FakeCookieRepository(
     private val profiles: List<CookieProfileUi> = emptyList(),
+    private val resolvedProfileId: String? = null,
 ) : CookieRepository {
+    val resolveUrls = mutableListOf<String>()
+    val materializedProfileIds = mutableListOf<String>()
+    val markedStatuses = mutableListOf<Pair<String, String>>()
     override fun observeProfiles(): Flow<List<CookieProfileUi>> = flowOf(profiles)
 
     override suspend fun profile(profileId: String): CookieProfileUi? =
@@ -395,10 +399,15 @@ class FakeCookieRepository(
     override suspend fun resolveProfileId(
         explicitProfileId: String?,
         url: String,
-    ): String? = null
+    ): String? {
+        resolveUrls += url
+        return explicitProfileId ?: resolvedProfileId
+    }
 
-    override suspend fun materialize(profileId: String, jobId: String): File =
-        File.createTempFile("cookies", ".txt")
+    override suspend fun materialize(profileId: String, jobId: String): File {
+        materializedProfileIds += profileId
+        return File.createTempFile("cookies", ".txt")
+    }
 
     override suspend fun readBackAndDelete(profileId: String, file: File) {
         file.delete()
@@ -406,7 +415,9 @@ class FakeCookieRepository(
 
     override suspend fun exportText(profileId: String): String = ""
 
-    override suspend fun markStatus(profileId: String, status: String) = Unit
+    override suspend fun markStatus(profileId: String, status: String) {
+        markedStatuses += profileId to status
+    }
 
     override suspend fun setDefault(profileId: String, isDefault: Boolean) = Unit
 
@@ -419,10 +430,13 @@ class FakeEngineGateway(
     private val versionName: String = "2026.01.01",
     private val updateResult: String? = null,
     private val probeGate: CompletableDeferred<Unit>? = null,
+    private val probeFailure: Throwable? = null,
 ) : EngineGateway {
     var probeCalls = 0
         private set
     val probeFlatFlags = mutableListOf<Boolean>()
+    val probeTimeouts = mutableListOf<Long?>()
+    val probeCookieFiles = mutableListOf<Boolean>()
 
     override val state: StateFlow<EngineState> = MutableStateFlow(EngineState.READY)
 
@@ -439,14 +453,30 @@ class FakeEngineGateway(
         cookieFile: File?,
         processId: String,
         potProvider: PotProviderInjection?,
+        timeoutMillis: Long?,
     ): MediaMetadata {
         probeCalls += 1
         probeFlatFlags += flatPlaylist
+        probeTimeouts += timeoutMillis
+        probeCookieFiles += cookieFile != null
+        probeFailure?.let { throw it }
         probeGate?.await()
         return MediaMetadata(id = "id", title = "Title", webpageUrl = url)
     }
 
     override fun cancel(processId: String): Boolean = true
+
+    override fun classifyError(output: String, exitCode: Int) =
+        if ("sign in" in output.lowercase()) {
+            com.wyzro.cassandra.core.model.ClassifiedError(
+                com.wyzro.cassandra.core.model.ErrorKind.AUTH_REQUIRED,
+                "This media requires an account session. Add a cookie profile and retry.",
+                output,
+                needsCookies = true,
+            )
+        } else {
+            super.classifyError(output, exitCode)
+        }
 
     override suspend fun update(channel: UpdateChannel): String =
         updateResult ?: versionName
@@ -642,6 +672,10 @@ class FakeBlockingEngineGateway : BlockingEngineGateway {
 
     @Volatile var probeFailure: Throwable? = null
 
+    /** When true, probe executions block until destroyed or released. */
+
+    @Volatile var blockProbe = false
+
     /** Finished media file to create in the output directory. */
 
     @Volatile var outputFileName: String? = null
@@ -675,6 +709,10 @@ class FakeBlockingEngineGateway : BlockingEngineGateway {
         }
         if ("--dump-single-json" in arguments) {
             probeFailure?.let { throw it }
+            if (blockProbe) {
+                executeStarted.countDown()
+                awaitReleaseOrDestroy(processId)
+            }
             return GatewayResponse(
                 exitCode = 0,
                 output = probeJson
@@ -695,17 +733,7 @@ class FakeBlockingEngineGateway : BlockingEngineGateway {
         }
         executeStarted.countDown()
         if (blockExecute) {
-            // Poll so destroyProcess can end the fake process like the real
-            // library does.
-            while (!executeRelease.await(10, TimeUnit.MILLISECONDS)) {
-                if (destroyUnblocks) {
-                    synchronized(destroyedLock) {
-                        if (processId in destroyedProcessIds) {
-                            throw EngineCanceledException()
-                        }
-                    }
-                }
-            }
+            awaitReleaseOrDestroy(processId)
         }
         executeFailure?.let { throw it }
         outputFileName?.let { name ->
@@ -718,6 +746,20 @@ class FakeBlockingEngineGateway : BlockingEngineGateway {
         }
         executeFinished.set(true)
         return GatewayResponse(exitCode = 0, output = "", elapsedMillis = 1)
+    }
+
+    // Poll so destroyProcess can end the fake process like the real
+    // library does.
+    private fun awaitReleaseOrDestroy(processId: String) {
+        while (!executeRelease.await(10, TimeUnit.MILLISECONDS)) {
+            if (destroyUnblocks) {
+                synchronized(destroyedLock) {
+                    if (processId in destroyedProcessIds) {
+                        throw EngineCanceledException()
+                    }
+                }
+            }
+        }
     }
 
     override fun destroyProcess(processId: String): Boolean {

@@ -37,6 +37,11 @@
     <string name="retry">Retry</string>
     <string name="dismiss">Dismiss</string>
     <string name="analyze_failed_title">Could not analyze this link</string>
+    <string name="cookie_session_missing">This media requires an account session. Add a cookie profile for this site and retry.</string>
+    <string name="cookie_session_rejected">Your saved cookie profile could not access this media. Test or refresh that profile, or check that the account can open it, then retry.</string>
+    <string name="cookie_add_profile_action">Add cookie profile</string>
+    <string name="cookie_safe_mode">This media requires an account session, but Safe mode ignores cookie profiles. Turn off Safe mode to use one.</string>
+    <string name="cookie_test_refresh_action">Test or refresh profile</string>
     <string name="active_downloads">Active downloads</string>
     <string name="in_queue">%1$d in queue</string>
     <string name="view_queue">View download queue</string>
@@ -467,6 +472,9 @@
     <string name="whats_new_view">View</string>
     <string name="changelog_generic_1">Fixes and improvements for a smoother download.</string>
     <string name="changelog_generic_2">Open the full changelog for every change in this release.</string>
+    <string name="changelog_182_1">YouTube cookie profiles now work with youtu.be short links and search.</string>
+    <string name="changelog_182_2">Link analysis and search now time out cleanly instead of hanging on slow sites.</string>
+    <string name="changelog_182_3">Logs stay responsive, and more controls announce their state to screen readers.</string>
     <string name="changelog_181_1">Switches now announce whether they are on or off to screen readers.</string>
     <string name="changelog_181_2">Format, subtitle, and playlist choices now announce their selected state.</string>
     <string name="changelog_181_3">Selected downloads are clearer when using a screen reader.</string>
@@ -777,6 +785,8 @@
     <string name="search_failed_title">Search failed</string>
     <string name="search_failed_body">The search could not finish. Check your connection and try again.</string>
     <string name="analyze_failed_body">This link could not be read. Check the link and your connection, then try again.</string>
+    <string name="search_timed_out_body">The search timed out. Check your connection and try again.</string>
+    <string name="analyze_timed_out_body">Analyzing this link timed out. Check your connection and try again.</string>
     <string name="settings_cookies_sub">Accounts, import, and export</string>
     <string name="downloads_filter">Filter and sort</string>
     <string name="downloads_filter_status">Status</string>

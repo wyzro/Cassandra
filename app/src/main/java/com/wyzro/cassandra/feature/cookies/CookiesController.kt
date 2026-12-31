@@ -68,14 +68,18 @@ class CookiesController(
                 val records = if (domainFilter.isBlank()) {
                     preview.records
                 } else {
-                    preview.records.filter {
-                        it.domain.removePrefix(".").endsWith(domainFilter.removePrefix("."), ignoreCase = true)
+                    preview.records.filter { record ->
+                        val domain = record.domain.removePrefix(".").lowercase()
+                        val filter = domainFilter.removePrefix(".").lowercase()
+                        domain == filter || domain.endsWith(".$filter") ||
+                            Urls.siteKey("https://$domain") ==
+                            Urls.siteKey("https://$filter")
                     }
                 }
                 require(records.isNotEmpty()) {
                     platform.string(R.string.msg_no_cookies_matched)
                 }
-                val siteKey = Urls.registrableDomain(
+                val siteKey = Urls.siteKey(
                     "https://${records.first().domain.removePrefix(".")}",
                 )
                 cookies.saveProfile(

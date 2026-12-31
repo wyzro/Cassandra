@@ -50,6 +50,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import org.junit.After
@@ -1140,9 +1141,11 @@ class DataReliabilityTest {
         assertTrue(runCatchingCancellable { throw IOException("x") }.isFailure)
     }
 
-    // real yt-dlp exit code is checked and carried.
+    // real yt-dlp exit code is checked and carried. Real time: the
+    // probe deadline uses withTimeout, which virtual test time would
+    // fire before the blocking gateway call returns.
     @Test
-    fun engineNonZeroExitThrowsWithRealCode() = runTest {
+    fun engineNonZeroExitThrowsWithRealCode() = runBlocking {
         val gateway = object : EngineGateway {
             override fun initialize() = Unit
             override fun version(): String = "2026.01.01"

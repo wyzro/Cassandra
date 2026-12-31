@@ -6,15 +6,17 @@ import java.net.URLEncoder
 enum class SearchSource(
     val label: String,
     val prefix: String,
+    /** Canonical site used to resolve the default cookie profile. */
+    val siteUrl: String,
 ) {
-    YOUTUBE("YouTube", "ytsearch"),
+    YOUTUBE("YouTube", "ytsearch", "https://www.youtube.com/"),
 
     // yt-dlp has no YouTube Music search prefix; its
     // youtube:music:search_url extractor handles this URL.
-    YOUTUBE_MUSIC("YouTube Music", ""),
-    SOUNDCLOUD("SoundCloud", "scsearch"),
-    BILIBILI("Bilibili", "bilisearch"),
-    NICONICO("NicoNico", "nicosearch"),
+    YOUTUBE_MUSIC("YouTube Music", "", "https://music.youtube.com/"),
+    SOUNDCLOUD("SoundCloud", "scsearch", "https://soundcloud.com/"),
+    BILIBILI("Bilibili", "bilisearch", "https://www.bilibili.com/"),
+    NICONICO("NicoNico", "nicosearch", "https://www.nicovideo.jp/"),
     ;
 
     fun query(text: String, limit: Int = 20): String {

@@ -331,6 +331,9 @@ internal class TaskExecution(
                     onLog = { line ->
                         probeLogLines += line
                     },
+                    // Best-effort metadata only; never delay the
+                    // download itself for a full probe deadline.
+                    timeoutMillis = 45_000,
                 )
             }
         } catch (error: CancellationException) {
@@ -958,18 +961,41 @@ internal class TaskExecution(
                 ErrorClassifier.classify(error.output, error.exitCode)
             else -> ErrorClassifier.classifyLocal(error)
         }
-        if (classified.kind == ErrorKind.COOKIE_INVALID && cookieProfileId != null) {
+        val cookieFailure = classified.kind == ErrorKind.AUTH_REQUIRED ||
+            classified.kind == ErrorKind.COOKIE_INVALID
+        if (classified.kind == ErrorKind.COOKIE_INVALID &&
+            cookieProfileId != null
+        ) {
             cookieVault.markStatus(cookieProfileId, "needs-login")
         }
+        val effectiveClassified = if (cookieFailure) {
+            classified.copy(
+                message = when {
+                    freshSettings.safeMode ->
+                        "This media requires an account session, but Safe " +
+                            "mode ignores cookie profiles. Turn off Safe " +
+                            "mode to use one."
+                    cookieProfileId != null ->
+                        "Your saved cookie profile could not access this " +
+                            "media. Test or refresh that profile, or check " +
+                            "that the account can open it, then retry."
+                    else ->
+                        "This media requires an account session. Add a " +
+                            "cookie profile for this site and retry."
+                },
+            )
+        } else {
+            classified
+        }
         val shouldRetry = DownloadRetryPolicy.shouldAutoRetry(
-            classified = classified,
+            classified = effectiveClassified,
             attempt = attempt,
             autoRetryEnabled = freshSettings.autoRetry,
             maxAutoRetries = freshSettings.maxAutoRetries,
             stopRequested = registry.desiredTerminalStatus[taskId] != null,
         )
         if (shouldRetry) {
-            val delayMillis = DownloadRetryPolicy.autoRetryDelayMillis(attempt, classified.kind)
+            val delayMillis = DownloadRetryPolicy.autoRetryDelayMillis(attempt, effectiveClassified.kind)
             val scheduled = stateStore.updateIfStatus(
                 taskId,
                 setOf(TaskStatus.RUNNING, TaskStatus.PROBING),
@@ -980,8 +1006,8 @@ internal class TaskExecution(
                     processId = "",
                     speedBytesPerSecond = 0,
                     etaSeconds = 0,
-                    errorKind = classified.kind.name,
-                    errorMessage = classified.message,
+                    errorKind = effectiveClassified.kind.name,
+                    errorMessage = effectiveClassified.message,
                     scheduledAtMillis = System.currentTimeMillis() + delayMillis,
                 )
             }
@@ -989,7 +1015,7 @@ internal class TaskExecution(
                 log(
                     taskId,
                     "warning",
-                    "${classified.message} Automatic retry scheduled.",
+                    "${effectiveClassified.message} Automatic retry scheduled.",
                     spec.incognito,
                 )
                 // Persistent wakeup first: process death must not lose
@@ -1020,7 +1046,7 @@ internal class TaskExecution(
             )
             return
         }
-        if (failTask(latest, classified) && freshSettings.notificationsEnabled) {
+        if (failTask(latest, effectiveClassified) && freshSettings.notificationsEnabled) {
             database.downloadTasks().getById(taskId)?.let(notifications::showFailed)
         }
     }

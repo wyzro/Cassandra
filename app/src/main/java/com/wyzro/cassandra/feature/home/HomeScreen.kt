@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -104,6 +105,7 @@ import com.wyzro.cassandra.core.util.LinkImportResult
 import com.wyzro.cassandra.core.util.MediaTitles
 import com.wyzro.cassandra.core.util.SearchSource
 import com.wyzro.cassandra.core.util.Urls
+import com.wyzro.cassandra.feature.CookieFailureAction
 import com.wyzro.cassandra.feature.HomeRoute
 import com.wyzro.cassandra.feature.ProbeState
 import com.wyzro.cassandra.feature.SearchState
@@ -202,6 +204,7 @@ fun HomeScreen(
     showNavigationActions: Boolean = true,
     onOpenSettings: () -> Unit = {},
     onOpenAdvancedOptions: () -> Unit = {},
+    onOpenCookieProfiles: () -> Unit = {},
     onOpenDownloads: () -> Unit,
     onOpenTask: (String) -> Unit,
     onOpenSearch: (String) -> Unit = {},
@@ -615,6 +618,7 @@ fun HomeScreen(
             probeState = probeState,
             options = options,
             actions = actions,
+            onOpenCookieProfiles = onOpenCookieProfiles,
         )
 
         homeActiveTasksSection(
@@ -657,6 +661,7 @@ fun HomeScreen(
         actions = actions,
         onOpenDownloads = onOpenDownloads,
         onOpenAdvancedOptions = onOpenAdvancedOptions,
+        onOpenCookieProfiles = onOpenCookieProfiles,
     )
 
     if (
@@ -1198,11 +1203,13 @@ internal fun HomeInputSection(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 internal fun LazyListScope.homeProbeSection(
     reduceMotion: Boolean,
     probeState: ProbeState,
     options: DownloadOptions,
     actions: HomeActions,
+    onOpenCookieProfiles: () -> Unit = {},
 ) {
     when (val state = probeState) {
         is ProbeState.Analyzing -> if (state.previewEntry == null) item {
@@ -1230,9 +1237,26 @@ internal fun LazyListScope.homeProbeSection(
                     Spacer(Modifier.height(8.dp))
                     Text(state.message, style = MaterialTheme.typography.bodyMedium)
                     Spacer(Modifier.height(12.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
                         Button(onClick = { actions.analyze(state.url, options, null) }) {
                             Text(stringResource(R.string.retry))
+                        }
+                        state.cookieFailureAction?.let { action ->
+                            FilledTonalButton(onClick = onOpenCookieProfiles) {
+                                Text(
+                                    stringResource(
+                                        when (action) {
+                                            CookieFailureAction.ADD_PROFILE ->
+                                                R.string.cookie_add_profile_action
+                                            CookieFailureAction.TEST_OR_REFRESH_PROFILE ->
+                                                R.string.cookie_test_refresh_action
+                                        },
+                                    ),
+                                )
+                            }
                         }
                         FilledTonalButton(onClick = actions.clearProbe) {
                             Text(stringResource(R.string.dismiss))
@@ -1412,6 +1436,7 @@ internal fun LazyListScope.homeRecentTasksSection(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun HomePreviewSheet(
     settings: AppSettings,
@@ -1424,6 +1449,7 @@ internal fun HomePreviewSheet(
     actions: HomeActions,
     onOpenDownloads: () -> Unit,
     onOpenAdvancedOptions: () -> Unit = {},
+    onOpenCookieProfiles: () -> Unit = {},
 ) {
     val readyState = probeState as? ProbeState.Ready
     val analyzingEntry = (probeState as? ProbeState.Analyzing)?.previewEntry
@@ -1566,7 +1592,10 @@ internal fun HomePreviewSheet(
                         failedEntryState.message,
                         style = MaterialTheme.typography.bodyMedium,
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
                         Button(onClick = {
                                 actions.analyze(
                                     failedEntryState.url,
@@ -1576,6 +1605,20 @@ internal fun HomePreviewSheet(
                             },
                         ) {
                             Text(stringResource(R.string.retry))
+                        }
+                        failedEntryState.cookieFailureAction?.let { action ->
+                            FilledTonalButton(onClick = onOpenCookieProfiles) {
+                                Text(
+                                    stringResource(
+                                        when (action) {
+                                            CookieFailureAction.ADD_PROFILE ->
+                                                R.string.cookie_add_profile_action
+                                            CookieFailureAction.TEST_OR_REFRESH_PROFILE ->
+                                                R.string.cookie_test_refresh_action
+                                        },
+                                    ),
+                                )
+                            }
                         }
                         FilledTonalButton(onClick = actions.clearProbe) {
                             Text(stringResource(R.string.dismiss))

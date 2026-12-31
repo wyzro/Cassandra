@@ -1,6 +1,7 @@
 package com.wyzro.cassandra.core.engine
 
 import com.wyzro.cassandra.core.model.ClassifiedError
+import com.wyzro.cassandra.core.model.EngineTimeoutException
 import com.wyzro.cassandra.core.model.ErrorKind
 import com.wyzro.cassandra.core.util.Redaction
 import com.wyzro.cassandra.core.util.redactedMessage
@@ -88,6 +89,12 @@ object ErrorClassifier {
     fun classifyLocal(error: Throwable): ClassifiedError {
         val detail = error.redactedMessage(2000)
         return when (error) {
+            is EngineTimeoutException -> ClassifiedError(
+                kind = ErrorKind.NETWORK,
+                message = "The request timed out. Check your connection and retry.",
+                technicalDetail = detail,
+                retryable = true,
+            )
             is SecurityException -> ClassifiedError(
                 kind = ErrorKind.PERMISSION,
                 message = "Cassandra does not have permission to write to the selected destination.",

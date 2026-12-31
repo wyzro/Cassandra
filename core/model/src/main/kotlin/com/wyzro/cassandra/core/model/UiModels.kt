@@ -349,6 +349,21 @@ data class EngineFreshnessResult(
 
 class EngineCanceledException : Exception("Download canceled.")
 
+/**
+ * A probe exceeded its total deadline and its process was destroyed.
+ * Distinct from user cancellation so callers can report a timeout
+ * instead of silently returning to idle.
+ */
+class EngineTimeoutException(
+    val deadlineMillis: Long = 0,
+) : Exception(
+    if (deadlineMillis > 0) {
+        "The request timed out after ${deadlineMillis / 1_000} seconds."
+    } else {
+        "The request timed out."
+    },
+)
+
 class EngineExecutionException(
     val output: String,
     val exitCode: Int = 1,

@@ -36,6 +36,11 @@
     <string name="retry">Coba lagi</string>
     <string name="dismiss">Tutup</string>
     <string name="analyze_failed_title">Gagal menganalisis tautan ini</string>
+    <string name="cookie_session_missing">Media ini butuh sesi akun. Tambah profil cookie untuk situs ini lalu coba lagi.</string>
+    <string name="cookie_session_rejected">Profil cookie tersimpan tidak bisa mengakses media ini. Uji atau perbarui profil itu, atau periksa apakah akunnya bisa membukanya, lalu coba lagi.</string>
+    <string name="cookie_add_profile_action">Tambah profil cookie</string>
+    <string name="cookie_safe_mode">Media ini butuh sesi akun, tapi Mode aman mengabaikan profil cookie. Matikan Mode aman untuk memakainya.</string>
+    <string name="cookie_test_refresh_action">Uji atau perbarui profil</string>
     <string name="active_downloads">Unduhan aktif</string>
     <string name="in_queue">%1$d dalam antrean</string>
     <string name="view_queue">Lihat antrean unduhan</string>
@@ -458,6 +463,9 @@
     <string name="whats_new_view">Lihat</string>
     <string name="changelog_generic_1">Perbaikan dan peningkatan agar unduhan lebih lancar.</string>
     <string name="changelog_generic_2">Buka changelog lengkap untuk semua perubahan di rilis ini.</string>
+    <string name="changelog_182_1">Profil cookie YouTube kini bekerja untuk tautan pendek youtu.be dan pencarian.</string>
+    <string name="changelog_182_2">Analisis tautan dan pencarian kini berhenti dengan jelas, tidak menggantung di situs lambat.</string>
+    <string name="changelog_182_3">Log tetap responsif, dan lebih banyak kontrol mengumumkan statusnya ke pembaca layar.</string>
     <string name="changelog_181_1">Sakelar kini mengumumkan status aktif atau nonaktif ke pembaca layar.</string>
     <string name="changelog_181_2">Pilihan format, subtitle, dan playlist kini mengumumkan status terpilihnya.</string>
     <string name="changelog_181_3">Unduhan terpilih kini lebih jelas saat memakai pembaca layar.</string>
@@ -756,6 +764,8 @@
     <string name="search_failed_title">Pencarian gagal</string>
     <string name="search_failed_body">Pencarian tidak selesai. Periksa koneksi lalu coba lagi.</string>
     <string name="analyze_failed_body">Tautan ini tidak bisa dibaca. Periksa tautan dan koneksi, lalu coba lagi.</string>
+    <string name="search_timed_out_body">Pencarian kehabisan waktu. Periksa koneksi lalu coba lagi.</string>
+    <string name="analyze_timed_out_body">Analisis tautan ini kehabisan waktu. Periksa koneksi lalu coba lagi.</string>
     <string name="settings_cookies_sub">Akun, impor, dan ekspor</string>
     <string name="downloads_filter">Filter dan urutan</string>
     <string name="downloads_filter_status">Status</string>

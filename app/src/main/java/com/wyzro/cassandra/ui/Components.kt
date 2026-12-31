@@ -47,8 +47,11 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -110,6 +113,7 @@ fun SectionTitle(
             text = title,
             style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp, lineHeight = 22.sp),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.semantics { heading() },
         )
         if (subtitle.isNotBlank()) {
             Spacer(Modifier.height(2.dp))
@@ -559,7 +563,13 @@ fun SettingSlider(
             onValueChange = onValueChange,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp),
+                .padding(horizontal = 16.dp)
+                // Title and value are separate text stops; bind both
+                // to the control so its announcement is complete.
+                .semantics {
+                    contentDescription = title
+                    stateDescription = valueLabel
+                },
             enabled = enabled,
             interactionSource = interactionSource,
             thumb = {
@@ -684,6 +694,8 @@ fun EmptyState(
     onPrimaryAction: (() -> Unit)? = null,
     secondaryActionLabel: String? = null,
     onSecondaryAction: (() -> Unit)? = null,
+    tertiaryActionLabel: String? = null,
+    onTertiaryAction: (() -> Unit)? = null,
 ) {
     Column(
         modifier = modifier
@@ -726,6 +738,12 @@ fun EmptyState(
                 onClick = onSecondaryAction,
                 ) {
                 Text(secondaryActionLabel, textAlign = TextAlign.Center)
+            }
+        }
+        if (tertiaryActionLabel != null && onTertiaryAction != null) {
+            Spacer(Modifier.height(8.dp))
+            FilledTonalButton(onClick = onTertiaryAction) {
+                Text(tertiaryActionLabel, textAlign = TextAlign.Center)
             }
         }
     }

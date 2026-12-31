@@ -2,12 +2,15 @@ package com.wyzro.cassandra.feature
 
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
+import com.wyzro.cassandra.R
 import com.wyzro.cassandra.core.domain.BackupManager
 import com.wyzro.cassandra.core.domain.CassandraBackup
 import com.wyzro.cassandra.core.domain.EngineGateway
 import com.wyzro.cassandra.core.domain.redactedForExport
 import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.model.DownloadPhase
+import com.wyzro.cassandra.core.model.EngineExecutionException
+import com.wyzro.cassandra.core.model.EngineTimeoutException
 import com.wyzro.cassandra.core.model.PlaylistEntry
 import com.wyzro.cassandra.core.model.TaskStatus
 import com.wyzro.cassandra.core.model.TaskSummary
@@ -233,6 +236,97 @@ class UiFlowLogicTest {
     }
 
     @Test
+    fun probeTimeoutSurfacesTimedOutFailureNotIdle() = runTest {
+        val engine = FakeEngineGateway(probeFailure = EngineTimeoutException())
+        val home = homeController(engine)
+
+        home.search(SearchSource.YOUTUBE, "lofi", DownloadOptions())
+        val searchState = home.searchState.value
+        assertTrue(searchState is SearchState.Failed)
+        assertEquals(
+            "string-${R.string.search_timed_out_body}",
+            (searchState as SearchState.Failed).message,
+        )
+        // Search passes its own shorter total deadline to the engine.
+        assertEquals(listOf(90_000L), engine.probeTimeouts)
+
+        home.analyze(
+            "https://www.youtube.com/watch?v=abc",
+            DownloadOptions(),
+            null,
+        )
+        val probeState = home.probeState.value
+        assertTrue(probeState is ProbeState.Failed)
+        assertEquals(
+            "string-${R.string.analyze_timed_out_body}",
+            (probeState as ProbeState.Failed).message,
+        )
+    }
+
+    @Test
+    fun searchAndAnalyzeApplyResolvedCookieProfile() = runTest {
+        val engine = FakeEngineGateway()
+        val cookies = FakeCookieRepository(resolvedProfileId = "youtube-profile")
+        val home = homeController(engine, cookies = cookies)
+
+        home.search(SearchSource.YOUTUBE, "MrBeast", DownloadOptions())
+        assertTrue(home.searchState.value is SearchState.Results)
+        assertEquals(listOf(true), engine.probeCookieFiles)
+        assertEquals(listOf("youtube-profile"), cookies.materializedProfileIds)
+
+        home.analyze("https://youtu.be/cmGMlzXlbUQ", DownloadOptions(), null)
+        assertTrue(home.probeState.value is ProbeState.Ready)
+        assertEquals(listOf(true, true), engine.probeCookieFiles)
+        assertTrue(cookies.resolveUrls.any { it.contains("youtu.be") })
+    }
+
+    @Test
+    fun cookieFailureCopyDistinguishesMissingFromRejectedProfile() = runTest {
+        val failure = EngineExecutionException(
+            "ERROR: Sign in to confirm you are not a bot",
+            1,
+        )
+        val rejectedCookies =
+            FakeCookieRepository(resolvedProfileId = "youtube-profile")
+        val rejectedHome = homeController(
+            FakeEngineGateway(probeFailure = failure),
+            cookies = rejectedCookies,
+        )
+        rejectedHome.analyze(
+            "https://youtu.be/cmGMlzXlbUQ",
+            DownloadOptions(),
+            null,
+        )
+        val rejected = rejectedHome.probeState.value as ProbeState.Failed
+        assertEquals(
+            "string-${R.string.cookie_session_rejected}",
+            rejected.message,
+        )
+        assertEquals(
+            CookieFailureAction.TEST_OR_REFRESH_PROFILE,
+            rejected.cookieFailureAction,
+        )
+        // Auth-required can be private/members-only; it must not
+        // condemn an otherwise valid profile.
+        assertTrue(rejectedCookies.markedStatuses.isEmpty())
+
+        val missingHome = homeController(
+            FakeEngineGateway(probeFailure = failure),
+        )
+        missingHome.analyze(
+            "https://youtu.be/cmGMlzXlbUQ",
+            DownloadOptions(),
+            null,
+        )
+        val missing = missingHome.probeState.value as ProbeState.Failed
+        assertEquals(
+            "string-${R.string.cookie_session_missing}",
+            missing.message,
+        )
+        assertEquals(CookieFailureAction.ADD_PROFILE, missing.cookieFailureAction)
+    }
+
+    @Test
     fun thumbnailVariantMatchesDisplayWidth() {
         val url = "https://i.ytimg.com/vi/abc/maxresdefault.jpg"
         assertEquals(
@@ -314,6 +408,7 @@ class UiFlowLogicTest {
     private fun homeController(
         engine: EngineGateway,
         settings: FakeSettingsRepository = FakeSettingsRepository(),
+        cookies: FakeCookieRepository = FakeCookieRepository(),
     ): HomeController {
         val templates = FakeTemplateRepository()
         val observed = FakeObservedSourceRepository()
@@ -340,7 +435,7 @@ class UiFlowLogicTest {
             settingsController = settingsController,
             clock = { 1_000L },
             engine = engine,
-            cookies = FakeCookieRepository(),
+            cookies = cookies,
             downloads = downloads,
             platform = FakePlatformActions(),
             messages = messages,

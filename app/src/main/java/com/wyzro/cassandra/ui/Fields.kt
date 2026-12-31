@@ -49,6 +49,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -360,6 +361,11 @@ fun <T> DropdownField(
                 ) {
                     options.forEach { option ->
                         DropdownMenuItem(
+                            // The check icon is visual only; expose the
+                            // current value to screen readers too.
+                            modifier = Modifier.semantics {
+                                this.selected = option == value
+                            },
                             text = {
                                 Column {
                                     Text(optionLabel(option))

@@ -1,16 +1,19 @@
 package com.wyzro.cassandra.core.engine
 
+import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.model.DownloadSpec
 import com.wyzro.cassandra.core.model.EngineCanceledException
 import com.wyzro.cassandra.core.model.EngineExecutionException
 import com.wyzro.cassandra.core.model.EngineFreshnessStatus
 import com.wyzro.cassandra.core.model.EngineState
+import com.wyzro.cassandra.core.model.EngineTimeoutException
 import com.wyzro.cassandra.core.model.UpdateChannel
 import com.wyzro.cassandra.fakes.FakeBlockingEngineGateway
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -312,6 +315,63 @@ class YtDlpEngineConcurrencyTest {
         withTimeout(2_000) { download.await() }
         val result = withTimeout(5_000) { update.await() }
         assertEquals(EngineFreshnessStatus.UPDATED, result.status)
+    }
+
+    @Test
+    fun probeDeadlineDestroysProcessAndReportsTimeout(): Unit = runBlocking {
+        val gateway = FakeBlockingEngineGateway().apply { blockProbe = true }
+        val engine = engine(gateway)
+        // Supervisor so the expected timeout surfaces at await instead
+        // of canceling the test scope.
+        val probe = async(Dispatchers.Default + SupervisorJob()) {
+            engine.probe(
+                url = "https://example.test/watch?v=1",
+                flatPlaylist = false,
+                options = DownloadOptions(),
+                processId = "probe-timeout",
+                timeoutMillis = 500,
+            )
+        }
+        // The process really started, so the deadline (not a startup
+        // race) is what destroys it.
+        assertTrue(gateway.executeStarted.await(2, TimeUnit.SECONDS))
+        try {
+            withTimeout(5_000) { probe.await() }
+            fail("probe past its deadline must time out")
+        } catch (expected: EngineTimeoutException) {
+            // The deadline destroyed the process instead of leaving the
+            // analyzing slot held by a trickling host.
+            assertTrue("probe-timeout" in gateway.destroyedSnapshot())
+            assertEquals(500L, expected.deadlineMillis)
+        }
+    }
+
+    @Test
+    fun probeUserCancelStaysCancellationNotTimeout(): Unit = runBlocking {
+        val gateway = FakeBlockingEngineGateway().apply { blockProbe = true }
+        val engine = engine(gateway)
+        val probe = async(Dispatchers.Default) {
+            engine.probe(
+                url = "https://example.test/watch?v=1",
+                flatPlaylist = false,
+                options = DownloadOptions(),
+                processId = "probe-cancel",
+                timeoutMillis = 60_000,
+            )
+        }
+        assertTrue(gateway.executeStarted.await(2, TimeUnit.SECONDS))
+        probe.cancel()
+        try {
+            withTimeout(5_000) { probe.await() }
+            fail("canceled probe must not complete")
+        } catch (expected: CancellationException) {
+            // The outer withTimeout must not be what ended the probe;
+            // that would false-pass if cancel never unblocked it.
+            assertFalse(
+                expected is kotlinx.coroutines.TimeoutCancellationException,
+            )
+            assertTrue("probe-cancel" in gateway.destroyedSnapshot())
+        }
     }
 
     @Test

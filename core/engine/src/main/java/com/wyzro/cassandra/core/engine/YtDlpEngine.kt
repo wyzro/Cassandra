@@ -11,9 +11,12 @@ import com.wyzro.cassandra.core.model.EngineFreshnessStatus
 import com.wyzro.cassandra.core.model.EngineProgress
 import com.wyzro.cassandra.core.model.EngineResult
 import com.wyzro.cassandra.core.model.EngineState
+import com.wyzro.cassandra.core.model.EngineTimeoutException
 import com.wyzro.cassandra.core.model.MediaMetadata
 import com.wyzro.cassandra.core.model.PotProviderInjection
+import com.wyzro.cassandra.core.model.ProbeKind
 import com.wyzro.cassandra.core.model.UpdateChannel
+import com.wyzro.cassandra.core.model.probeDeadlineMillis
 import com.wyzro.cassandra.core.settings.AppSettings
 import com.wyzro.cassandra.core.util.isProgrammingError
 import com.yausername.aria2c.Aria2c
@@ -30,6 +33,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
@@ -43,6 +47,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -348,6 +353,14 @@ class YtDlpEngine constructor(
         }
     }
 
+    /**
+     * Probes one link or listing under a total deadline (see
+     * [probeDeadlineMillis]); [timeoutMillis] overrides it for callers
+     * such as search that know a shorter budget fits. Expiry destroys
+     * the process through the same cancellation watcher downloads use
+     * and surfaces as [EngineTimeoutException], never as user
+     * cancellation.
+     */
     suspend fun probe(
         url: String,
         flatPlaylist: Boolean,
@@ -356,6 +369,7 @@ class YtDlpEngine constructor(
         processId: String = "probe-${UUID.randomUUID()}",
         potProvider: PotProviderInjection? = null,
         onLog: ((String) -> Unit)? = null,
+        timeoutMillis: Long? = null,
     ): MediaMetadata {
         initialize()
         val arguments = CommandBuilder.probeArguments(
@@ -364,18 +378,37 @@ class YtDlpEngine constructor(
             options = options,
             potProvider = potProvider,
         )
-        val result = execute(
-            url,
-            arguments,
-            processId,
-            onLog?.let { log ->
-                { line: String ->
-                    if (!line.trimStart().startsWith("{")) log(line)
-                }
-            },
-            null,
-            retainFullOutput = true,
-        )
+        val deadlineMillis = (timeoutMillis ?: probeDeadlineMillis(
+            kind = if (flatPlaylist) ProbeKind.PLAYLIST else ProbeKind.SINGLE,
+            socketTimeoutSeconds = options.socketTimeoutSeconds,
+            sleepRequestsSeconds = options.sleepRequestsSeconds,
+        )).coerceIn(1, 1_800_000L)
+        val result = try {
+            execute(
+                url,
+                arguments,
+                processId,
+                onLog?.let { log ->
+                    { line: String ->
+                        if (!line.trimStart().startsWith("{")) log(line)
+                    }
+                },
+                null,
+                retainFullOutput = true,
+                // The deadline starts once the shared gate permit is
+                // held, so queueing behind an engine update does not
+                // consume the probe budget or report as a connection
+                // problem. Expiry destroys the process through the
+                // cancellation watcher; completion still depends on
+                // the process actually exiting after destroy.
+                deadlineMillis = deadlineMillis,
+            )
+        } catch (error: TimeoutCancellationException) {
+            // A canceled parent (user cancel, worker budget) must stay
+            // cancellation; only this probe's own deadline is a timeout.
+            if (!currentCoroutineContext().isActive) throw error
+            throw EngineTimeoutException(deadlineMillis)
+        }
         return probeParser.parse(result.output, flatPlaylist)
     }
 
@@ -983,6 +1016,7 @@ class YtDlpEngine constructor(
         onLine: ((String) -> Unit)?,
         onLibraryProgress: ((Float, Long, String) -> Unit)?,
         retainFullOutput: Boolean = false,
+        deadlineMillis: Long? = null,
     ): EngineResult {
         if (_state.value == EngineState.UPDATE_STUCK) {
             throw EngineExecutionException(
@@ -995,7 +1029,7 @@ class YtDlpEngine constructor(
         var failure: EngineExecutionException? = null
         try {
             currentCoroutineContext().ensureActive()
-            val result = coroutineScope {
+            suspend fun runProcess(): EngineResult = coroutineScope {
                 // Coroutine cancellation cannot interrupt the blocking
                 // library call, and a completion handler would only run
                 // after it returns. A watcher coroutine is canceled
@@ -1080,6 +1114,13 @@ class YtDlpEngine constructor(
                     finished.set(true)
                     watcher.cancel()
                 }
+            }
+            // Probes run under a total deadline that starts here, after
+            // the gate permit is held; downloads pass no deadline.
+            val result = if (deadlineMillis != null) {
+                withTimeout(deadlineMillis) { runProcess() }
+            } else {
+                runProcess()
             }
             // A successful probe or download proves the active version.
             recordKnownGoodVersion(version())

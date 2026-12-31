@@ -23,9 +23,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -219,6 +225,43 @@ class AdaptiveAccessibilityTest {
                 .fetchSemanticsNodes().isNotEmpty()
         }
         composeTestRule.onNodeWithText("Beta").assertIsDisplayed()
+        // The menu announces which option is current, not only the
+        // visual check icon. The field also shows "Stable", so match
+        // the selected menu item by its state.
+        composeTestRule.onAllNodes(
+            SemanticsMatcher.expectValue(
+                SemanticsProperties.Selected,
+                true,
+            ),
+        ).assertCountEquals(1)
+        composeTestRule.onNodeWithText("Beta").assertIsNotSelected()
+    }
+
+    @Test
+    fun sliderAnnouncesTitleAndValueAndSectionTitleIsHeading() {
+        composeTestRule.setContent {
+            CassandraTheme {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    SectionTitle("Queue", subtitle = "Runs in order")
+                    SettingSlider(
+                        icon = Icons.Filled.Search,
+                        title = "Concurrent downloads",
+                        valueLabel = "3",
+                        value = 3f,
+                        onValueChange = {},
+                        valueRange = 1f..5f,
+                        steps = 3,
+                    )
+                }
+            }
+        }
+        composeTestRule.onNodeWithText("Queue").assert(
+            SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading),
+        )
+        composeTestRule.onNodeWithContentDescription(
+            "Concurrent downloads",
+        ).assert(hasStateDescription("3"))
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress))
     }
 
     @Test

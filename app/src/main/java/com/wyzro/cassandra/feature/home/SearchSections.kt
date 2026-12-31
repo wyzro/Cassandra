@@ -49,6 +49,7 @@ import com.wyzro.cassandra.core.model.PlaylistEntry
 import com.wyzro.cassandra.core.model.QualityPreset
 import com.wyzro.cassandra.core.util.Formatting
 import com.wyzro.cassandra.core.util.SearchSource
+import com.wyzro.cassandra.feature.CookieFailureAction
 import com.wyzro.cassandra.feature.SearchState
 import com.wyzro.cassandra.feature.options.CommonOptions
 import com.wyzro.cassandra.ui.AccentLeadingIcon
@@ -418,6 +419,7 @@ internal fun LazyListScope.searchFailedSection(
     state: SearchState.Failed,
     onRetry: () -> Unit,
     onDismiss: () -> Unit,
+    onOpenCookieProfiles: () -> Unit = {},
 ) {
     item {
         EmptyState(
@@ -427,8 +429,31 @@ internal fun LazyListScope.searchFailedSection(
             message = state.message,
             primaryActionLabel = stringResource(R.string.retry),
             onPrimaryAction = onRetry,
-            secondaryActionLabel = stringResource(R.string.dismiss),
-            onSecondaryAction = onDismiss,
+            secondaryActionLabel = state.cookieFailureAction?.let { action ->
+                stringResource(
+                    when (action) {
+                        CookieFailureAction.ADD_PROFILE ->
+                            R.string.cookie_add_profile_action
+                        CookieFailureAction.TEST_OR_REFRESH_PROFILE ->
+                            R.string.cookie_test_refresh_action
+                    },
+                )
+            } ?: stringResource(R.string.dismiss),
+            onSecondaryAction = if (state.cookieFailureAction != null) {
+                onOpenCookieProfiles
+            } else {
+                onDismiss
+            },
+            tertiaryActionLabel = if (state.cookieFailureAction != null) {
+                stringResource(R.string.dismiss)
+            } else {
+                null
+            },
+            onTertiaryAction = if (state.cookieFailureAction != null) {
+                onDismiss
+            } else {
+                null
+            },
         )
     }
 }

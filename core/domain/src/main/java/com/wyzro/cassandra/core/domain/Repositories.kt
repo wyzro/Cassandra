@@ -183,6 +183,7 @@ interface EngineGateway {
         cookieFile: File? = null,
         processId: String,
         potProvider: PotProviderInjection? = null,
+        timeoutMillis: Long? = null,
     ): MediaMetadata
 
     /**

@@ -45,6 +45,7 @@ fun SearchScreen(
     onBack: () -> Unit = {},
     onOpenDownloads: () -> Unit,
     onOpenHome: () -> Unit = {},
+    onOpenCookieProfiles: () -> Unit = {},
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val settingsState by viewModel.settingsState.collectAsStateWithLifecycle()
@@ -235,6 +236,7 @@ fun SearchScreen(
                                 state = state,
                                 onRetry = { submit(state.source, state.query) },
                                 onDismiss = actions.clearSearchResults,
+                                onOpenCookieProfiles = onOpenCookieProfiles,
                             )
                             is SearchState.Results -> searchResultsSection(
                                 state = state,

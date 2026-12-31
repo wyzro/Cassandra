@@ -504,7 +504,7 @@ internal fun ImportCookiesPage(
     }
     var domainFilter by rememberSaveable(preview.domains) {
         mutableStateOf(
-            preview.domains.firstOrNull()?.let { Urls.registrableDomain("https://$it") }
+            preview.domains.firstOrNull()?.let { Urls.siteKey("https://$it") }
                 .orEmpty(),
         )
     }
@@ -512,7 +512,7 @@ internal fun ImportCookiesPage(
 
     val initialLabel = preview.domains.firstOrNull().orEmpty()
     val initialDomainFilter = preview.domains.firstOrNull()
-        ?.let { Urls.registrableDomain("https://$it") }.orEmpty()
+        ?.let { Urls.siteKey("https://$it") }.orEmpty()
     val domainValid = domainFilter.isBlank() ||
         domainFilter.trim().matches(
             Regex("[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)+"),

@@ -73,7 +73,7 @@ object CookieCapture {
         return records
             .filter { record ->
                 val domain = record.domain.removePrefix(".").lowercase()
-                Urls.registrableDomain("https://$domain") == siteKey ||
+                Urls.siteKey("https://$domain") == Urls.siteKey("https://$siteKey") ||
                     domain == siteKey ||
                     domain.endsWith(".$siteKey")
             }
@@ -150,8 +150,11 @@ object CookieCapture {
      * off, so an ordinary login page cannot set cross-site cookies.
      */
     fun needsThirdPartyCookies(siteKey: String, startUrl: String): Boolean {
-        val site = siteKey.ifBlank { Urls.registrableDomain(startUrl) }
-            .removePrefix(".").lowercase()
+        val site = Urls.siteKey(
+            siteKey.ifBlank { startUrl }.let {
+                if (it.contains("://")) it else "https://$it"
+            },
+        )
         return site in THIRD_PARTY_COOKIE_SITES
     }
 

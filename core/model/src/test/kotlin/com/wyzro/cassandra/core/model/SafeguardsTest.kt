@@ -205,6 +205,45 @@ class SafeguardsTest {
     }
 
     @Test
+    fun probeDeadlineBoundsEveryKind() {
+        // Default socket timeout: search shortest, playlist longest.
+        assertEquals(90_000L, probeDeadlineMillis(ProbeKind.SEARCH, 30))
+        assertEquals(120_000L, probeDeadlineMillis(ProbeKind.SINGLE, 30))
+        assertEquals(300_000L, probeDeadlineMillis(ProbeKind.PLAYLIST, 30))
+        // A short socket timeout never shrinks the base budget.
+        assertEquals(90_000L, probeDeadlineMillis(ProbeKind.SEARCH, 5))
+        assertEquals(300_000L, probeDeadlineMillis(ProbeKind.PLAYLIST, 0))
+        // A user-raised socket timeout extends past one socket window.
+        assertEquals(345_000L, probeDeadlineMillis(ProbeKind.SEARCH, 300))
+        assertEquals(360_000L, probeDeadlineMillis(ProbeKind.SINGLE, 300))
+        assertEquals(450_000L, probeDeadlineMillis(ProbeKind.PLAYLIST, 300))
+        // Out-of-range socket values are clamped, deadline stays finite.
+        assertEquals(345_000L, probeDeadlineMillis(ProbeKind.SEARCH, 10_000))
+        // User request pacing extends the budget per kind.
+        assertEquals(
+            140_000L,
+            probeDeadlineMillis(ProbeKind.SEARCH, 30, sleepRequestsSeconds = 10),
+        )
+        assertEquals(
+            270_000L,
+            probeDeadlineMillis(ProbeKind.SINGLE, 30, sleepRequestsSeconds = 10),
+        )
+        assertEquals(
+            600_000L,
+            probeDeadlineMillis(ProbeKind.PLAYLIST, 30, sleepRequestsSeconds = 10),
+        )
+        // Extreme pacing is capped so the bound always holds.
+        assertEquals(
+            1_800_000L,
+            probeDeadlineMillis(ProbeKind.PLAYLIST, 300, sleepRequestsSeconds = 3_600),
+        )
+        assertEquals(
+            90_000L,
+            probeDeadlineMillis(ProbeKind.SEARCH, 30, sleepRequestsSeconds = -5),
+        )
+    }
+
+    @Test
     fun workerRetryBudgetIsBounded() {
         assertTrue(shouldRetryWorker(attemptCount = 0, maxRetries = 5))
         assertTrue(shouldRetryWorker(attemptCount = 4, maxRetries = 5))

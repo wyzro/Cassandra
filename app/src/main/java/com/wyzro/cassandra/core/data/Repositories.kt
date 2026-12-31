@@ -486,7 +486,16 @@ class EngineGatewayAdapter(
         cookieFile: File?,
         processId: String,
         potProvider: com.wyzro.cassandra.core.model.PotProviderInjection?,
-    ) = engine.probe(url, flatPlaylist, options, cookieFile, processId, potProvider)
+        timeoutMillis: Long?,
+    ) = engine.probe(
+        url = url,
+        flatPlaylist = flatPlaylist,
+        options = options,
+        cookieFile = cookieFile,
+        processId = processId,
+        potProvider = potProvider,
+        timeoutMillis = timeoutMillis,
+    )
     override fun potProviderInjection(
         settings: AppSettings,
         url: String,

@@ -287,9 +287,11 @@ class CookieVault(
         require(records.isNotEmpty()) { "No cookies were captured." }
         val now = System.currentTimeMillis()
         val existing = dao.getById(id)
-        val normalizedSite = siteKey.ifBlank {
-            Urls.registrableDomain("https://${records.first().domain.removePrefix(".")}")
-        }
+        val normalizedSite = Urls.siteKey(
+            "https://" + siteKey.ifBlank {
+                records.first().domain.removePrefix(".")
+            },
+        )
         val allowedDomains = records.map { it.domain.removePrefix(".").lowercase() }.distinct().sorted()
         val encrypted = encrypt(id, records)
         val entity = CookieProfileEntity(
@@ -322,7 +324,13 @@ class CookieVault(
         }
         val siteKey = Urls.siteKey(url)
         if (siteKey.isBlank()) return null
-        return dao.getDefaultForSite(siteKey)?.id
+        dao.getDefaultForSite(siteKey)?.let { return it.id }
+        if (siteKey == "youtube.com") {
+            // Default saved before alias canonicalization.
+            return dao.getDefaultForSite("youtu.be")?.id
+                ?: dao.getDefaultForSite("youtube-nocookie.com")?.id
+        }
+        return null
     }
 
     /**
@@ -449,7 +457,7 @@ class CookieVault(
             val entity = dao.getById(profileId) ?: return@withProfileLock
             dao.setDefault(
                 id = profileId,
-                siteKey = entity.siteKey,
+                siteKey = Urls.siteKey("https://${entity.siteKey}"),
                 isDefault = isDefault,
                 now = System.currentTimeMillis(),
             )

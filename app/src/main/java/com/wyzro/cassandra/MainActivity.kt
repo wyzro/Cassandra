@@ -597,6 +597,13 @@ fun CassandraApp(
                                         backStack.add(route)
                                     }
                                 },
+                                onOpenCookieProfiles = {
+                                    if (backStack.lastOrNull() !=
+                                        CookieProfilesRoute
+                                    ) {
+                                        backStack.add(CookieProfilesRoute)
+                                    }
+                                },
                                 onOpenDownloads = { openPage(DownloadsRoute) },
                                 onOpenTask = { taskId ->
                                     backStack.add(TaskDetailRoute(taskId))
@@ -665,6 +672,13 @@ fun CassandraApp(
                                 onBack = ::goBack,
                                 onOpenDownloads = { openPage(DownloadsRoute) },
                                 onOpenHome = ::goHome,
+                                onOpenCookieProfiles = {
+                                    if (backStack.lastOrNull() !=
+                                        CookieProfilesRoute
+                                    ) {
+                                        backStack.add(CookieProfilesRoute)
+                                    }
+                                },
                             )
                             }
                         }

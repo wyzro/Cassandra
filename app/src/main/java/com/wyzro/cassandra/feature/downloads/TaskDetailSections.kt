@@ -265,6 +265,9 @@ private fun DetailRow(
 
 internal enum class LogFilter { ALL, ERRORS, PROGRESS }
 
+private val progressLogStages =
+    setOf("download", "probe", "post", "publish", "retry", "engine")
+
 internal fun logMatchesFilter(
     log: TaskLogUi,
     filter: LogFilter,
@@ -273,11 +276,21 @@ internal fun logMatchesFilter(
 ): Boolean {
     if (LogLabel.isVerboseNoise(log.message)) return false
     val label = LogLabel.parse(log.level, log.message)
+    return logLabelMatches(log, label, filter, query, source)
+}
+
+private fun logLabelMatches(
+    log: TaskLogUi,
+    label: LogLabel,
+    filter: LogFilter,
+    query: String,
+    source: String,
+): Boolean {
     if (source.isNotBlank() && label.source != source) return false
     if (query.isNotBlank() &&
-        query.lowercase(Locale.ROOT) !in log.message.lowercase(Locale.ROOT) &&
-        query.lowercase(Locale.ROOT) !in label.source &&
-        query.lowercase(Locale.ROOT) !in label.stage
+        !log.message.contains(query, ignoreCase = true) &&
+        !label.source.contains(query, ignoreCase = true) &&
+        !label.stage.contains(query, ignoreCase = true)
     ) {
         return false
     }
@@ -285,9 +298,33 @@ internal fun logMatchesFilter(
     return when (filter) {
         LogFilter.ALL -> true
         LogFilter.ERRORS -> isError
-        LogFilter.PROGRESS -> !isError && label.stage in
-            setOf("download", "probe", "post", "publish", "retry", "engine")
+        LogFilter.PROGRESS -> !isError && label.stage in progressLogStages
     }
+}
+
+/**
+ * Visible rows and the total error count in one pass, so a streaming
+ * log parses each label once instead of once per derivation.
+ */
+internal fun filterTaskLogs(
+    logs: List<TaskLogUi>,
+    filter: LogFilter,
+    query: String,
+    source: String,
+): Pair<List<TaskLogUi>, Int> {
+    val visible = ArrayList<TaskLogUi>(logs.size)
+    var errorCount = 0
+    for (log in logs) {
+        if (LogLabel.isVerboseNoise(log.message)) continue
+        val label = LogLabel.parse(log.level, log.message)
+        if (label.severity == "error" || label.severity == "warning") {
+            errorCount++
+        }
+        if (logLabelMatches(log, label, filter, query, source)) {
+            visible += log
+        }
+    }
+    return visible to errorCount
 }
 
 /** Full log page with its own back arrow and overflow actions. */
@@ -310,13 +347,15 @@ internal fun TaskLogPage(
     var source by rememberSaveable { mutableStateOf("") }
     var follow by rememberSaveable { mutableStateOf(true) }
     var wrap by rememberSaveable { mutableStateOf(true) }
-    val visible = remember(logs, filter, query, source) {
-        logs.filter { logMatchesFilter(it, filter, query, source) }
+    val (visible, errorCount) = remember(logs, filter, query, source) {
+        filterTaskLogs(logs, filter, query, source)
     }
     val listState = rememberLazyListState()
     LaunchedEffect(visible.size, follow) {
         if (follow && visible.isNotEmpty()) {
-            listState.animateScrollToItem(visible.size)
+            // Instant, not animated: batches arrive while streaming,
+            // and restarting an animation per batch only adds jank.
+            listState.scrollToItem(visible.lastIndex)
         }
     }
     val timeFormat = remember {
@@ -391,13 +430,6 @@ internal fun TaskLogPage(
                     modifier = Modifier.padding(top = 12.dp, bottom = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    val errorCount = remember(logs) {
-                        logs.count {
-                            !LogLabel.isVerboseNoise(it.message) &&
-                                LogLabel.parse(it.level, it.message)
-                                    .severity in setOf("error", "warning")
-                        }
-                    }
                     SingleChoiceSegmentedButtonRow(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
@@ -552,7 +584,7 @@ internal fun TaskLogPage(
                         }
                     }
                 } else {
-                    items(visible) { log ->
+                    items(visible, key = { it.id }) { log ->
                         val label = LogLabel.parse(log.level, log.message)
                         val color = when (label.severity) {
                             "error" -> MaterialTheme.colorScheme.error
