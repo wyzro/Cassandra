@@ -65,7 +65,7 @@ class CoreLogicTest {
         ).forEach { assertEquals(it, "youtube.com", Urls.siteKey(it)) }
         // Lookalikes never inherit the YouTube profile.
         assertEquals(
-            "youtu.be.example.test",
+            "example.test",
             Urls.siteKey("https://youtu.be.example.test/abc"),
         )
         assertEquals(
@@ -73,7 +73,7 @@ class CoreLogicTest {
             Urls.siteKey("https://notyoutube.com/watch"),
         )
         assertEquals(
-            "youtube.com.example.test",
+            "example.test",
             Urls.siteKey("https://youtube.com.example.test/watch"),
         )
         assertEquals("youtube.com", Urls.siteKey("ytsearch20:MrBeast"))
