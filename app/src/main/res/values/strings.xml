@@ -138,6 +138,7 @@
     <string name="views_count">%1$s views</string>
     <string name="live">Live</string>
     <string name="downloads_empty_queue_title">Queue is empty</string>
+    <string name="downloads_detail_placeholder">Select a download</string>
     <string name="cookies_empty_title">No cookie profiles</string>
     <string name="downloads_search">Search downloads</string>
     <string name="downloads_clear_search">Clear search</string>

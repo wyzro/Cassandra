@@ -134,6 +134,7 @@
     <string name="views_count">%1$s tayangan</string>
     <string name="live">Live</string>
     <string name="downloads_empty_queue_title">Antrean kosong</string>
+    <string name="downloads_detail_placeholder">Pilih unduhan</string>
     <string name="cookies_empty_title">Belum ada profil Cookies</string>
     <string name="downloads_search">Cari unduhan</string>
     <string name="downloads_clear_search">Hapus pencarian</string>
