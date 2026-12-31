@@ -7,6 +7,7 @@ import com.wyzro.cassandra.CassandraApplication
 import com.wyzro.cassandra.core.data.CassandraDatabase
 import com.wyzro.cassandra.core.data.DownloadArchiveEntity
 import com.wyzro.cassandra.core.data.DownloadTaskEntity
+import com.wyzro.cassandra.core.model.DeviceState
 import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.model.DownloadSpec
 import com.wyzro.cassandra.core.model.TaskStatus
@@ -29,6 +30,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
@@ -112,6 +114,9 @@ class DownloadManagerLifecycleTest {
                 )
             },
             wakeupCanceler = { wakeupCancels += 1 },
+            deviceStateProvider = {
+                DeviceState(batteryPercent = 100, charging = true)
+            },
             localThumbnails = thumbnailStore,
         )
     }
@@ -393,6 +398,23 @@ class DownloadManagerLifecycleTest {
         // stranding in QUEUED.
         assertEquals(TaskStatus.FAILED.name, task(id)!!.status)
         assertEquals(1, gateway.executeCount.get())
+    }
+
+    @Test
+    fun settingsChangeWakesQueuedWorkWithoutOwner() = runBlocking {
+        insertTask("waiting", TaskStatus.QUEUED)
+        val startsBefore = serviceStarts
+        val collector = async(Dispatchers.Default) {
+            manager.collectSettingsWakeups(flowOf(AppSettings()))
+        }
+        try {
+            withTimeout(5_000) {
+                while (serviceStarts == startsBefore) delay(10)
+            }
+        } finally {
+            collector.cancel()
+        }
+        assertTrue(serviceStarts > startsBefore)
     }
 
     @Test

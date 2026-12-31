@@ -804,7 +804,11 @@ internal class QueueOwnership(
             try {
                 settings.distinctUntilChanged().collect {
                     retryDelay = retryDelayMillis
-                    notifyQueueChanged()
+                    // A settings change can unblock queued work
+                    // (for example allowing metered data) after the
+                    // owner already exited; waking only a live owner
+                    // would strand it until the next trigger.
+                    wakeIfQueued()
                 }
             } catch (error: CancellationException) {
                 throw error

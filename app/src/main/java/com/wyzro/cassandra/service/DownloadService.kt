@@ -69,26 +69,53 @@ class DownloadService : Service() {
         scope.launch {
             var outcome: QueueOutcome? = null
             try {
-                val generationAtStart = container.downloadManager.queueGeneration.value
-                outcome = container.downloadManager.processQueue()
-                // A wakeup that landed after the owner's final empty check
-                // gets one more pass instead of stranding queued work.
-                if (outcome == QueueOutcome.DRAINED &&
-                    container.downloadManager.queueGeneration.value != generationAtStart
-                ) {
+                try {
+                    val generationAtStart =
+                        container.downloadManager.queueGeneration.value
                     outcome = container.downloadManager.processQueue()
+                    // A wakeup that landed after the owner's final
+                    // empty check gets one more pass instead of
+                    // stranding queued work.
+                    if (outcome == QueueOutcome.DRAINED &&
+                        container.downloadManager.queueGeneration.value !=
+                        generationAtStart
+                    ) {
+                        outcome = container.downloadManager.processQueue()
+                    }
+                    if (outcome == QueueOutcome.HALTED) {
+                        // A halted owner stops with queued work
+                        // behind it; the persistent wakeup restarts
+                        // the queue without a manual trigger.
+                        refreshWakeup()
+                    }
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    if (error.isProgrammingError()) throw error
+                    // Queue ownership is released by processQueue.
+                    // Leave a persistent wakeup so queued rows are
+                    // retried by the scheduled worker instead of
+                    // stranding until the next enqueue or resume.
+                    outcome = null
+                    refreshWakeup()
                 }
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Exception) {
-                if (error.isProgrammingError()) throw error
-                // Queue ownership is released by processQueue; stopping the
-                // service below leaves queued rows for the next trigger
-                // (enqueue, resume, scheduled worker, or recovery).
-                outcome = null
             } finally {
                 onQueueOwnerFinished(outcome)
             }
+        }
+    }
+
+    /** Best-effort persistent wakeup; failure keeps the next trigger. */
+    @Suppress("TooGenericExceptionCaught")
+    private suspend fun refreshWakeup() {
+        val container = (application as CassandraApplication).container
+        try {
+            container.downloadManager.refreshQueueWakeup()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            // The wakeup could not be registered; queued work still
+            // restarts on the next enqueue, resume, or recovery.
         }
     }
 

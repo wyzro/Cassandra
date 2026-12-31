@@ -186,7 +186,7 @@ class DownloadManager(
 
     suspend fun stopActiveTasksForTimeout() = queue.stopActiveTasksForTimeout()
 
-    internal suspend fun collectSettingsWakeups(
+    suspend fun collectSettingsWakeups(
         settings: Flow<AppSettings>,
         retryDelayMillis: Long = 1_000,
     ) = queue.collectSettingsWakeups(settings, retryDelayMillis)
