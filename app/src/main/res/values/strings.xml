@@ -467,6 +467,9 @@
     <string name="whats_new_view">View</string>
     <string name="changelog_generic_1">Fixes and improvements for a smoother download.</string>
     <string name="changelog_generic_2">Open the full changelog for every change in this release.</string>
+    <string name="changelog_181_1">Switches now announce whether they are on or off to screen readers.</string>
+    <string name="changelog_181_2">Format, subtitle, and playlist choices now announce their selected state.</string>
+    <string name="changelog_181_3">Selected downloads are clearer when using a screen reader.</string>
     <string name="changelog_180_1">After an update, a short What\'s new popup shows the highlights once.</string>
     <string name="changelog_180_2">Closed it too fast? A small notice on Home lets you reopen it.</string>
     <string name="changelog_180_3">Recent highlights stay available any time in Settings, under About.</string>
