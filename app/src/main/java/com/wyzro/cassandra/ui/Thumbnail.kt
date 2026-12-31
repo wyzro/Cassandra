@@ -17,6 +17,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import coil3.compose.AsyncImage
+import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import coil3.request.allowRgb565
 import coil3.request.crossfade
@@ -39,18 +40,16 @@ fun MediaThumbnail(
         contentAlignment = Alignment.Center,
     ) {
         Icon(Icons.Filled.Image, contentDescription = null)
-        // Remote social thumbnail addresses are signed and expire.
-        // When the remote image is missing or fails to load, fall
-        // back to the frame captured from the finished file.
+        // No file check here: composition must not touch the disk.
+        // The loader reads the local file off the main thread and a
+        // missing or unreadable file arrives through onError, which
+        // falls back to the remote address (and the other way round
+        // when a signed remote address has expired).
+        var localFailed by remember(url, localPath) { mutableStateOf(false) }
         var remoteFailed by remember(url, localPath) { mutableStateOf(false) }
-        val localFile = remember(localPath) {
-            localPath.takeIf { it.isNotBlank() }
-                ?.let { File(it) }
-                ?.takeIf { it.isFile }
-        }
+        val source = thumbnailSource(url, localPath, localFailed, remoteFailed)
         val reduceMotion = LocalReduceMotion.current
-        val useLocal = localFile != null && (url.isBlank() || remoteFailed)
-        if (url.isNotBlank() || useLocal) {
+        if (source != ThumbnailSource.NONE) {
             val context = LocalContext.current
             val density = LocalDensity.current
             val targetWidth = thumbnailBucket(
@@ -64,34 +63,39 @@ fun MediaThumbnail(
                 },
             ).coerceAtMost(720)
             val displayUrl = thumbnailUrlForWidth(url, targetWidth)
+            val useLocal = source == ThumbnailSource.LOCAL
             val request = remember(
                 context,
                 displayUrl,
-                localFile,
+                localPath,
                 useLocal,
                 reduceMotion,
                 targetWidth,
                 targetHeight,
             ) {
                 ImageRequest.Builder(context)
-                    .data(if (useLocal) localFile else displayUrl)
+                    .data(if (useLocal) File(localPath) else displayUrl)
                     .size(targetWidth, targetHeight)
                     .scale(Scale.FILL)
                     .precision(Precision.INEXACT)
                     .memoryCacheKey(
                         if (useLocal) {
-                            "local:${localFile?.absolutePath}@${targetWidth}x$targetHeight"
+                            "local:$localPath@${targetWidth}x$targetHeight"
                         } else {
                             "$displayUrl@${targetWidth}x$targetHeight"
                         },
                     )
-                    .diskCacheKey(
+                    .apply {
                         if (useLocal) {
-                            "local:${localFile?.absolutePath}"
+                            // The frame already lives in a local file;
+                            // a disk-cache copy only wastes storage
+                            // and can outlive a re-captured frame at
+                            // the same path.
+                            diskCachePolicy(CachePolicy.DISABLED)
                         } else {
-                            displayUrl
-                        },
-                    )
+                            diskCacheKey(displayUrl)
+                        }
+                    }
                     .allowRgb565(true)
                     .crossfade(if (reduceMotion) 0 else 200)
                     .build()
@@ -101,7 +105,9 @@ fun MediaThumbnail(
                 contentDescription = contentDescription,
                 modifier = Modifier.matchParentSize(),
                 contentScale = ContentScale.Crop,
-                onError = { if (!useLocal) remoteFailed = true },
+                onError = {
+                    if (useLocal) localFailed = true else remoteFailed = true
+                },
             )
         }
     }

@@ -55,7 +55,6 @@ import com.wyzro.cassandra.feature.options.CommonOptions
 import com.wyzro.cassandra.ui.AccentLeadingIcon
 import com.wyzro.cassandra.ui.DropdownField
 import com.wyzro.cassandra.ui.EmptyState
-import com.wyzro.cassandra.ui.LoadingState
 import com.wyzro.cassandra.ui.MediaThumbnail
 import com.wyzro.cassandra.ui.OptionTextField
 import com.wyzro.cassandra.ui.SectionTitle
@@ -400,17 +399,19 @@ internal fun LazyListScope.searchIdleSection(
 
 internal fun LazyListScope.searchSearchingSection(
     state: SearchState.Searching,
+    showThumbnails: Boolean,
     reduceMotion: Boolean,
-    onCancelSearch: () -> Unit,
 ) {
     item {
-        LoadingState(
-            title = stringResource(R.string.search_searching),
-            detail = "${state.source.label} · ${state.query}",
-            rows = 4,
+        ProbeLoadingState(
+            fallbackStage = stringResource(
+                R.string.probe_stage_search,
+                state.source.label,
+            ),
+            activity = state.activity,
+            skeleton = ProbeSkeleton.SEARCH_RESULTS,
+            showThumbnails = showThumbnails,
             reduceMotion = reduceMotion,
-            cancelLabel = stringResource(R.string.cancel),
-            onCancel = onCancelSearch,
         )
     }
 }

@@ -3,6 +3,7 @@ package com.wyzro.cassandra.feature.home
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -14,6 +15,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,8 +45,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -126,7 +127,6 @@ import com.wyzro.cassandra.ui.AccentIconButton
 import com.wyzro.cassandra.ui.AdaptivePage
 import com.wyzro.cassandra.ui.DropdownField
 import com.wyzro.cassandra.ui.EmptyState
-import com.wyzro.cassandra.ui.LoadingState
 import com.wyzro.cassandra.ui.MediaThumbnail
 import com.wyzro.cassandra.ui.OptionTextField
 import com.wyzro.cassandra.ui.PageTopBar
@@ -225,6 +225,14 @@ fun HomeScreen(
     val appUpdate by viewModel.appUpdateState.collectAsStateWithLifecycle()
     val clipboard = LocalClipboardManager.current
     val actions = rememberHomeActions(viewModel)
+    // No visible cancel while analyzing; system back stops it.
+    // The entry sheet keeps its own dismiss handling.
+    val analyzingWithoutEntry =
+        (probeState as? ProbeState.Analyzing)?.previewEntry == null &&
+            probeState is ProbeState.Analyzing
+    BackHandler(enabled = analyzingWithoutEntry) {
+        actions.cancelProbe()
+    }
     val context = LocalContext.current
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
@@ -1213,14 +1221,13 @@ internal fun LazyListScope.homeProbeSection(
 ) {
     when (val state = probeState) {
         is ProbeState.Analyzing -> if (state.previewEntry == null) item {
-            LoadingState(
-                title = stringResource(R.string.analyzing_link),
-                detail = Urls.displayHost(state.url).ifBlank { state.url } +
-                    " · " + stringResource(R.string.analyzing_detail),
-                rows = 0,
+            ProbeLoadingState(
+                fallbackStage = stringResource(
+                    R.string.probe_stage_resolving_link,
+                ),
+                activity = state.activity,
+                skeleton = ProbeSkeleton.PREVIEW,
                 reduceMotion = reduceMotion,
-                cancelLabel = stringResource(R.string.cancel),
-                onCancel = actions.cancelProbe,
             )
         }
         is ProbeState.Failed -> if (state.previewEntry == null) item {
@@ -1452,7 +1459,8 @@ internal fun HomePreviewSheet(
     onOpenCookieProfiles: () -> Unit = {},
 ) {
     val readyState = probeState as? ProbeState.Ready
-    val analyzingEntry = (probeState as? ProbeState.Analyzing)?.previewEntry
+    val analyzingState = probeState as? ProbeState.Analyzing
+    val analyzingEntry = analyzingState?.previewEntry
     val failedEntryState = (probeState as? ProbeState.Failed)?.takeIf { it.previewEntry != null }
     var pageName by rememberSaveable(readyState?.url) {
         mutableStateOf(DownloadFlowPage.PREVIEW.name)
@@ -1520,6 +1528,7 @@ internal fun HomePreviewSheet(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp, vertical = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
@@ -1536,15 +1545,8 @@ internal fun HomePreviewSheet(
                         )
                     }
                 }
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                        contentColor = MaterialTheme.colorScheme.onSurface,
-                    ),
-                ) {
                 Row(
-                    modifier = Modifier.padding(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.Top,
                 ) {
                     if (entry.thumbnailUrl.isNotBlank()) {
@@ -1577,7 +1579,6 @@ internal fun HomePreviewSheet(
                             )
                         }
                     }
-                }
                 }
                 if (failedEntryState != null) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1625,13 +1626,13 @@ internal fun HomePreviewSheet(
                         }
                     }
                 } else {
-                    LoadingState(
-                        title = stringResource(R.string.analyzing_link),
-                        detail = stringResource(R.string.analyzing_detail),
-                        rows = 0,
+                    ProbeLoadingState(
+                        fallbackStage = stringResource(
+                            R.string.probe_stage_resolving_link,
+                        ),
+                        activity = analyzingState?.activity.orEmpty(),
+                        skeleton = ProbeSkeleton.PREVIEW_CONTROLS,
                         reduceMotion = reduceMotion,
-                        cancelLabel = stringResource(R.string.cancel),
-                        onCancel = actions.cancelProbe,
                     )
                 }
                 Spacer(Modifier.height(12.dp))

@@ -5,9 +5,47 @@ import com.wyzro.cassandra.core.model.PlaylistEntry
 import com.wyzro.cassandra.core.settings.AppSettings
 import com.wyzro.cassandra.core.util.SearchSource
 
+/**
+ * One real stage of a running probe, shown as a single ticker line.
+ * [primary] and [secondary] carry only bounded, sanitized tokens such
+ * as an extractor name, a host, a count, or a cookie profile label;
+ * raw process output, URLs with query strings, and secret values
+ * never reach this model.
+ */
+data class ProbeActivity(
+    val kind: ProbeActivityKind,
+    val primary: String = "",
+    val secondary: String = "",
+)
+
+enum class ProbeActivityKind {
+    ENGINE,
+    RESOLVING,
+    EXTRACTOR,
+    WEBPAGE,
+    METADATA,
+    PLAYER,
+    FORMATS,
+    SUBTITLES,
+    CHAPTERS,
+    THUMBNAIL,
+    PLAYLIST,
+    SEARCH,
+    CHALLENGE,
+    CHALLENGE_RESOLVED,
+    CAPTCHA,
+    CAPTCHA_RESOLVED,
+    COOKIE_PROFILE,
+    RETRY,
+}
+
 sealed interface SearchState {
     data object Idle : SearchState
-    data class Searching(val source: SearchSource, val query: String) : SearchState
+    data class Searching(
+        val source: SearchSource,
+        val query: String,
+        val activity: List<ProbeActivity> = emptyList(),
+    ) : SearchState
     data class Results(
         val source: SearchSource,
         val query: String,
@@ -35,7 +73,11 @@ enum class CookieFailureAction {
 
 sealed interface ProbeState {
     data object Idle : ProbeState
-    data class Analyzing(val url: String, val previewEntry: PlaylistEntry? = null) : ProbeState
+    data class Analyzing(
+        val url: String,
+        val previewEntry: PlaylistEntry? = null,
+        val activity: List<ProbeActivity> = emptyList(),
+    ) : ProbeState
     data class Ready(val url: String, val metadata: MediaMetadata) : ProbeState
     data class Failed(
         val url: String,

@@ -431,6 +431,7 @@ class FakeEngineGateway(
     private val updateResult: String? = null,
     private val probeGate: CompletableDeferred<Unit>? = null,
     private val probeFailure: Throwable? = null,
+    private val probeLines: List<String> = emptyList(),
 ) : EngineGateway {
     var probeCalls = 0
         private set
@@ -453,12 +454,14 @@ class FakeEngineGateway(
         cookieFile: File?,
         processId: String,
         potProvider: PotProviderInjection?,
+        onLog: ((String) -> Unit)?,
         timeoutMillis: Long?,
     ): MediaMetadata {
         probeCalls += 1
         probeFlatFlags += flatPlaylist
         probeTimeouts += timeoutMillis
         probeCookieFiles += cookieFile != null
+        probeLines.forEach { line -> onLog?.invoke(line) }
         probeFailure?.let { throw it }
         probeGate?.await()
         return MediaMetadata(id = "id", title = "Title", webpageUrl = url)

@@ -486,6 +486,7 @@ class EngineGatewayAdapter(
         cookieFile: File?,
         processId: String,
         potProvider: com.wyzro.cassandra.core.model.PotProviderInjection?,
+        onLog: ((String) -> Unit)?,
         timeoutMillis: Long?,
     ) = engine.probe(
         url = url,
@@ -494,6 +495,7 @@ class EngineGatewayAdapter(
         cookieFile = cookieFile,
         processId = processId,
         potProvider = potProvider,
+        onLog = onLog,
         timeoutMillis = timeoutMillis,
     )
     override fun potProviderInjection(

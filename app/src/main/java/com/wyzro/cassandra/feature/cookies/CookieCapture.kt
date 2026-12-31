@@ -26,12 +26,11 @@ object CookieCapture {
     ): List<CookieRecord> {
         val cookieManager = CookieManager.getInstance()
         cookieManager.flush()
-        val urls = listOf(
-            currentUrl,
-            startUrl,
-            "https://$siteKey",
-            "https://www.$siteKey",
-        ).filter { it.startsWith("https://", ignoreCase = true) }.distinct()
+        // Query the canonical site and its alias origins, so cookies
+        // set on either name are captured for the same profile.
+        val urls = (
+            listOf(currentUrl, startUrl) + siteOrigins(siteKey)
+            ).filter { it.startsWith("https://", ignoreCase = true) }.distinct()
         val records = mutableListOf<CookieRecord>()
 
         if (WebViewFeature.isFeatureSupported(WebViewFeature.GET_COOKIE_INFO)) {
@@ -71,12 +70,7 @@ object CookieCapture {
         }
 
         return records
-            .filter { record ->
-                val domain = record.domain.removePrefix(".").lowercase()
-                Urls.siteKey("https://$domain") == Urls.siteKey("https://$siteKey") ||
-                    domain == siteKey ||
-                    domain.endsWith(".$siteKey")
-            }
+            .filter { record -> Urls.sameSite(record.domain, siteKey) }
             .distinctBy { listOf(it.domain.lowercase(), it.path, it.name) }
             .sortedWith(compareBy<CookieRecord> { it.domain }.thenBy { it.name })
     }
@@ -158,18 +152,27 @@ object CookieCapture {
         return site in THIRD_PARTY_COOKIE_SITES
     }
 
-    /** Origins that belong to one login site, for per-site clearing. */
+    /**
+     * Origins that belong to one login site, for capture and per-site
+     * clearing: the canonical site, its alias hosts, and any given
+     * address on the same site. Other sites are never included.
+     */
     fun siteOrigins(siteKey: String, vararg urls: String): List<String> {
         val hosts = linkedSetOf<String>()
-        val site = siteKey.removePrefix(".").lowercase()
+        val site = siteKey.trim().removePrefix(".").lowercase()
         if (site.isNotBlank()) {
-            hosts += site
-            hosts += "www.$site"
+            val canonical = Urls.siteKey("https://$site")
+            (listOf(canonical) + Urls.legacySiteKeys(canonical))
+                .filter { it.isNotBlank() }
+                .forEach { host ->
+                    hosts += host
+                    hosts += "www.$host"
+                }
         }
         urls.forEach { url ->
             val host = Urls.host(url).lowercase()
             if (host.isNotBlank() &&
-                (site.isBlank() || host == site || host.endsWith(".$site"))
+                (site.isBlank() || Urls.sameSite(host, site))
             ) {
                 hosts += host
             }
@@ -235,7 +238,6 @@ object CookieCapture {
         "facebook.com",
         "instagram.com",
         "x.com",
-        "twitter.com",
         "tiktok.com",
     )
 }

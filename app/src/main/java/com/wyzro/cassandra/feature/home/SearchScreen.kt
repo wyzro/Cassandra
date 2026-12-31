@@ -1,5 +1,6 @@
 package com.wyzro.cassandra.feature.home
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -54,6 +55,10 @@ fun SearchScreen(
     val cookieProfiles by viewModel.cookieProfiles.collectAsStateWithLifecycle()
     val templates by viewModel.templates.collectAsStateWithLifecycle()
     val actions = rememberHomeActions(viewModel)
+    // No visible cancel while searching; system back stops it.
+    BackHandler(enabled = searchState is SearchState.Searching) {
+        actions.cancelSearch()
+    }
     var query by rememberSaveable { mutableStateOf(initialQuery) }
     var providerName by rememberSaveable { mutableStateOf(settings.lastSearchSource) }
     val provider = SearchSource.entries.firstOrNull { it.name == providerName }
@@ -229,8 +234,8 @@ fun SearchScreen(
                             )
                             is SearchState.Searching -> searchSearchingSection(
                                 state = state,
+                                showThumbnails = settings.showThumbnails,
                                 reduceMotion = effectiveReduceMotion,
-                                onCancelSearch = actions.cancelSearch,
                             )
                             is SearchState.Failed -> searchFailedSection(
                                 state = state,
