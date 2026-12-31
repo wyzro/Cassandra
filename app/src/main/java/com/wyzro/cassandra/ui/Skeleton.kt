@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -39,10 +38,11 @@ import androidx.compose.ui.unit.dp
  * stage text.
  *
  * The skeletons below mirror the real layouts one to one: same
- * sizes, spacing, shapes, and tonal containers as the preview and
- * the search result rows they stand in for, so content does not
- * jump when it arrives. Text-line blocks scale with the font scale
- * exactly like the text they replace.
+ * sizes, spacing, and shapes as the preview and the search result
+ * rows they stand in for, flat on the background with no card or
+ * container of their own, so content does not jump when it
+ * arrives. Text-line blocks scale with the font scale exactly
+ * like the text they replace.
  */
 @Composable
 fun SkeletonBlock(
@@ -114,9 +114,9 @@ private fun SkeletonTextLine(
 }
 
 /**
- * Search result rows: the same tonal container, corner shape,
- * padding, thumbnail size, and headline/supporting line heights as
- * the real result ListItem.
+ * Search result rows: the same padding, thumbnail size, and
+ * headline/supporting line heights as the real result ListItem,
+ * flat on the background.
  */
 @Composable
 fun SearchResultsSkeleton(
@@ -132,8 +132,6 @@ fun SearchResultsSkeleton(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(vertical = 4.dp)
-                    .clip(MaterialTheme.shapes.large)
-                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -176,6 +174,21 @@ fun PreviewSkeleton(
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         if (!controlsOnly) {
+            // Preview header: titleLarge label and 48dp close button.
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(modifier = Modifier.weight(1f)) {
+                    SkeletonTextLine(0.42f, 28, 16, reduceMotion, pulse)
+                }
+                SkeletonBlock(
+                    Modifier.size(48.dp),
+                    reduceMotion,
+                    pulse,
+                    shape = RoundedCornerShape(percent = 50),
+                )
+            }
             SkeletonBlock(
                 Modifier
                     .fillMaxWidth()
@@ -188,6 +201,7 @@ fun PreviewSkeleton(
                 // Title is titleLarge, creator line is bodyMedium.
                 SkeletonTextLine(0.92f, 28, 16, reduceMotion, pulse)
                 SkeletonTextLine(0.64f, 28, 16, reduceMotion, pulse)
+                Spacer(Modifier.height(4.dp))
                 SkeletonTextLine(0.45f, 20, 12, reduceMotion, pulse)
             }
         }
@@ -204,6 +218,8 @@ fun PreviewSkeleton(
             reduceMotion = reduceMotion,
             pulse = pulse,
         )
+        // Real preview adds an 8dp spacer above the pinned button.
+        Spacer(Modifier.height(8.dp))
         DownloadButtonSkeleton(reduceMotion, pulse)
     }
 }
@@ -249,9 +265,10 @@ private fun ModeSegmentsSkeleton(reduceMotion: Boolean, pulse: Float) {
 }
 
 /**
- * Quality and customize rows: tonal card container, 24dp leading
- * icon, titleMedium title over bodyMedium detail, and the tonal
- * Change button on the quality row.
+ * Quality and customize rows, flat on the background: 24dp
+ * leading icon, titleMedium title over bodyMedium detail, and the
+ * tonal Change button on the quality row, at the real rows'
+ * padding and geometry.
  */
 @Composable
 private fun PreviewRowSkeleton(
@@ -263,8 +280,6 @@ private fun PreviewRowSkeleton(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(CardDefaults.shape)
-            .background(MaterialTheme.colorScheme.surfaceContainer)
             .padding(horizontal = 16.dp, vertical = verticalPadding.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
