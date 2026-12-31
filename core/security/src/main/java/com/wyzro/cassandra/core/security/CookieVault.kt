@@ -403,8 +403,14 @@ class CookieVault(
         try {
             if (!file.exists()) return
             val materializedVersion = versionFromFileName(file.name) ?: return
+            // The engine rewrites this file during the job, so its
+            // size is not trusted: read with the same cap as import
+            // instead of loading an unbounded file into memory. An
+            // oversized jar simply keeps the stored cookies.
             val records = runCatching {
-                NetscapeCookies.parse(file.readText())
+                file.bufferedReader().use { reader ->
+                    NetscapeCookies.parse(NetscapeCookies.readCapped(reader))
+                }
             }.getOrDefault(emptyList())
             if (records.isEmpty()) return
             val encrypted = encrypt(profileId, records)
