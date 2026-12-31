@@ -481,9 +481,9 @@ internal fun SettingsDownloadsBehaviorSection(
             icon = Icons.Filled.Checklist,
             title = stringResource(R.string.settings_concurrent_downloads_title),
             subtitle = stringResource(R.string.ui_higher_values_can_slow_each_download_and_increas),
-            valueLabel = queue.maxConcurrentDownloads.toString(),
+            valueLabel = { it.toInt().toString() },
             value = queue.maxConcurrentDownloads.toFloat(),
-            onValueChange = { value ->
+            onValueCommit = { value ->
                 actions.updateSettings {
                     it.copy(
                         maxConcurrentDownloads = value.toInt().coerceIn(1, 5),

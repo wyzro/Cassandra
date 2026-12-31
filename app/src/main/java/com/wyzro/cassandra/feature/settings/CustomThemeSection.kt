@@ -49,13 +49,20 @@ import com.wyzro.cassandra.core.settings.AppearanceSettings
 import com.wyzro.cassandra.core.settings.withAppearance
 import com.wyzro.cassandra.ui.OptionTextField
 import com.wyzro.cassandra.ui.SettingSwitch
+import com.wyzro.cassandra.ui.SliderDraft
 import com.wyzro.cassandra.ui.StockSearchField
 import com.wyzro.cassandra.ui.icons.filled.Palette
+import com.wyzro.cassandra.ui.rememberSliderDraft
+import com.wyzro.cassandra.ui.rememberSliderInteraction
 import com.wyzro.cassandra.ui.theme.CustomThemeLimits
+import com.wyzro.cassandra.ui.theme.clampedCustomTheme
+import com.wyzro.cassandra.ui.theme.customShapes
+import com.wyzro.cassandra.ui.theme.customTypography
 import com.wyzro.cassandra.ui.theme.exportCustomTheme
 import com.wyzro.cassandra.ui.theme.formatHexColor
 import com.wyzro.cassandra.ui.theme.importCustomTheme
 import com.wyzro.cassandra.ui.theme.parseHexColor
+import com.wyzro.cassandra.ui.theme.withCustomColors
 import kotlin.math.roundToInt
 
 private val CustomThemeSwatches = listOf(
@@ -66,8 +73,10 @@ private val CustomThemeSwatches = listOf(
 
 /**
  * Custom theme controls with a live preview on the same page.
- * Every control writes settings immediately, so the preview and
- * the rest of the app update in place; the preview uses the real
+ * Color controls write settings immediately. Sliders keep a local
+ * draft while dragging so each step does not rewrite the whole
+ * settings file; the preview renders the draft tokens live and the
+ * value commits when the drag ends. The preview uses the real
  * stock components each control affects.
  */
 @Composable
@@ -87,6 +96,27 @@ internal fun CustomThemeSection(
         }
     }
 
+    val radiusDraft = rememberSliderDraft(appearance.customRadiusDp) { value ->
+        update { it.copy(customRadiusDp = value) }
+    }
+    val titleDraft = rememberSliderDraft(
+        appearance.customTitleScalePercent,
+    ) { value ->
+        update { it.copy(customTitleScalePercent = value) }
+    }
+    val bodyDraft = rememberSliderDraft(
+        appearance.customBodyScalePercent,
+    ) { value ->
+        update { it.copy(customBodyScalePercent = value) }
+    }
+    val previewAppearance = appearance.copy(
+        customRadiusDp = radiusDraft.value ?: appearance.customRadiusDp,
+        customTitleScalePercent = titleDraft.value
+            ?: appearance.customTitleScalePercent,
+        customBodyScalePercent = bodyDraft.value
+            ?: appearance.customBodyScalePercent,
+    ).clampedCustomTheme()
+
     Column(modifier = Modifier.fillMaxWidth()) {
         SettingSwitch(
             icon = Icons.Filled.Palette,
@@ -99,7 +129,17 @@ internal fun CustomThemeSection(
         )
         if (!appearance.customThemeEnabled) return@Column
 
-        CustomThemePreview()
+        MaterialTheme(
+            colorScheme = MaterialTheme.colorScheme
+                .withCustomColors(previewAppearance),
+            shapes = customShapes(previewAppearance.customRadiusDp),
+            typography = customTypography(
+                previewAppearance.customTitleScalePercent,
+                previewAppearance.customBodyScalePercent,
+            ),
+        ) {
+            CustomThemePreview()
+        }
         Spacer(Modifier.height(8.dp))
         CustomThemeColorRow(
             label = stringResource(R.string.custom_theme_primary),
@@ -124,29 +164,42 @@ internal fun CustomThemeSection(
         )
         CustomThemeSlider(
             label = stringResource(R.string.custom_theme_radius),
-            value = appearance.customRadiusDp,
+            value = previewAppearance.customRadiusDp,
             range = CustomThemeLimits.MIN_RADIUS_DP..CustomThemeLimits.MAX_RADIUS_DP,
-            valueLabel = "${appearance.customRadiusDp} dp",
-            onValueChange = { value ->
-                update { it.copy(customRadiusDp = value) }
+            valueLabel = "${previewAppearance.customRadiusDp} dp",
+            draft = radiusDraft,
+            onValueChangeFinished = {
+                radiusDraft.finish(appearance.customRadiusDp) { value ->
+                    update { it.copy(customRadiusDp = value) }
+                }
             },
         )
         CustomThemeSlider(
             label = stringResource(R.string.custom_theme_title_size),
-            value = appearance.customTitleScalePercent,
+            value = previewAppearance.customTitleScalePercent,
             range = CustomThemeLimits.MIN_SCALE_PERCENT..CustomThemeLimits.MAX_SCALE_PERCENT,
-            valueLabel = "${appearance.customTitleScalePercent}%",
-            onValueChange = { value ->
-                update { it.copy(customTitleScalePercent = value) }
+            valueLabel = "${previewAppearance.customTitleScalePercent}%",
+            draft = titleDraft,
+            onValueChangeFinished = {
+                titleDraft.finish(
+                    appearance.customTitleScalePercent,
+                ) { value ->
+                    update { it.copy(customTitleScalePercent = value) }
+                }
             },
         )
         CustomThemeSlider(
             label = stringResource(R.string.custom_theme_body_size),
-            value = appearance.customBodyScalePercent,
+            value = previewAppearance.customBodyScalePercent,
             range = CustomThemeLimits.MIN_SCALE_PERCENT..CustomThemeLimits.MAX_SCALE_PERCENT,
-            valueLabel = "${appearance.customBodyScalePercent}%",
-            onValueChange = { value ->
-                update { it.copy(customBodyScalePercent = value) }
+            valueLabel = "${previewAppearance.customBodyScalePercent}%",
+            draft = bodyDraft,
+            onValueChangeFinished = {
+                bodyDraft.finish(
+                    appearance.customBodyScalePercent,
+                ) { value ->
+                    update { it.copy(customBodyScalePercent = value) }
+                }
             },
         )
         Row(
@@ -416,7 +469,8 @@ private fun CustomThemeSlider(
     value: Int,
     range: IntRange,
     valueLabel: String,
-    onValueChange: (Int) -> Unit,
+    draft: SliderDraft<Int>,
+    onValueChangeFinished: () -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -437,7 +491,12 @@ private fun CustomThemeSlider(
         }
         Slider(
             value = value.toFloat(),
-            onValueChange = { onValueChange(it.roundToInt()) },
+            onValueChange = { raw ->
+                val rounded = raw.roundToInt()
+                if (rounded != value) draft.moveTo(rounded)
+            },
+            onValueChangeFinished = onValueChangeFinished,
+            interactionSource = rememberSliderInteraction(draft),
             valueRange = range.first.toFloat()..range.last.toFloat(),
             steps = (range.last - range.first - 1).coerceAtLeast(0),
         )
