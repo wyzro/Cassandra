@@ -1,6 +1,7 @@
 package com.wyzro.cassandra.feature.home
 
 import com.wyzro.cassandra.core.model.MediaMetadata
+import com.wyzro.cassandra.feature.ProbeActivity
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.sync.Semaphore
 
@@ -20,6 +21,11 @@ internal class ProbeCoordinator(
         val retainResult: Boolean,
     ) {
         var job: Job? = null
+
+        // Ticker stages for this run, appended from the engine's
+        // output thread; guarded by synchronizing on the run so a
+        // re-shown analyzing state never loses or reorders lines.
+        var activity: List<ProbeActivity> = emptyList()
     }
 
     private data class Cached(

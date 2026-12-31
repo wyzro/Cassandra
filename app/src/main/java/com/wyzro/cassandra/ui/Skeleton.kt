@@ -15,27 +15,21 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
 /**
  * Placeholder that breathes instead of sitting frozen: a slow alpha
  * pulse between tonal steps. Reduced motion keeps it static, and it
- * is never the only feedback; [LoadingState] pairs it with a stock
- * progress indicator and stage text.
+ * is never the only feedback; loading states pair it with a stock
+ * progress indicator and real stage text.
  */
 @Composable
 fun SkeletonBlock(
@@ -83,57 +77,6 @@ fun SkeletonList(modifier: Modifier = Modifier, rows: Int = 4, reduceMotion: Boo
                     SkeletonBlock(Modifier.fillMaxWidth(0.5f).height(13.dp), reduceMotion, pulse)
                 }
             }
-        }
-    }
-}
-
-/**
- * One loading language for the whole app: stock indeterminate
- * progress, a stage title, an honest detail line, and only then
- * skeleton rows that mirror the coming layout.
- */
-@Composable
-fun LoadingState(
-    title: String,
-    modifier: Modifier = Modifier,
-    detail: String = "",
-    rows: Int = 2,
-    reduceMotion: Boolean = false,
-    cancelLabel: String? = null,
-    onCancel: (() -> Unit)? = null,
-) {
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .semantics { liveRegion = LiveRegionMode.Polite },
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                title,
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.weight(1f),
-            )
-            if (cancelLabel != null && onCancel != null) {
-                TextButton(onClick = onCancel) {
-                    Text(cancelLabel)
-                }
-            }
-        }
-        if (detail.isNotBlank()) {
-            Spacer(Modifier.height(4.dp))
-            Text(
-                detail,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        if (rows == 0) {
-            Spacer(Modifier.height(12.dp))
-            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-        }
-        if (rows > 0) {
-            Spacer(Modifier.height(16.dp))
-            SkeletonList(rows = rows, reduceMotion = reduceMotion)
         }
     }
 }
