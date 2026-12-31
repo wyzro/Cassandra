@@ -470,6 +470,11 @@ internal class QueueOwnership(
         } else {
             database.downloadTasks().queueConstraintNeeds()
         }
+        // Queued Wi-Fi-only work with no Wi-Fi present gets the
+        // delayed recheck here too, so a refresh cannot restart
+        // the immediate wakeup churn the blocked path avoids.
+        val wifiBlocked = needs?.needsWifi == true && queued > 0 &&
+            !networkSnapshot().wifiAvailable
         val meteredAllowed = if (needs == null) {
             true
         } else {
@@ -498,7 +503,8 @@ internal class QueueOwnership(
                 // it, and removing one blocked task must not cancel
                 // the wakeup the remaining queued tasks still need.
                 val wakeAtMillis = if (queued > 0) {
-                    System.currentTimeMillis()
+                    System.currentTimeMillis() +
+                        if (wifiBlocked) WIFI_RECHECK_DELAY_MILLIS else 0L
                 } else {
                     next ?: System.currentTimeMillis()
                 }
@@ -594,14 +600,20 @@ internal class QueueOwnership(
                 // platform constraint to wake on, so recheck on a
                 // delay instead of spinning the persistent worker;
                 // live battery and thermal listeners wake sooner.
-                val recheckDelayMillis = when (lastStartBlock) {
-                    QueueBlockReason.LOW_BATTERY,
-                    QueueBlockReason.THERMAL,
-                    QueueBlockReason.INSUFFICIENT_STORAGE,
-                    QueueBlockReason.DESTINATION_UNAVAILABLE,
-                    -> DEVICE_RECHECK_DELAY_MILLIS
-                    QueueBlockReason.WAITING_FOR_WIFI ->
-                        WIFI_RECHECK_DELAY_MILLIS
+                // The runnable query already excludes Wi-Fi-only
+                // tasks when Wi-Fi is absent, so the start pass
+                // never reports that block; derive it from the
+                // queued needs and the current network instead.
+                val wifiBlocked = needs.needsWifi &&
+                    !networkSnapshot().wifiAvailable
+                val recheckDelayMillis = when {
+                    lastStartBlock in setOf(
+                        QueueBlockReason.LOW_BATTERY,
+                        QueueBlockReason.THERMAL,
+                        QueueBlockReason.INSUFFICIENT_STORAGE,
+                        QueueBlockReason.DESTINATION_UNAVAILABLE,
+                    ) -> DEVICE_RECHECK_DELAY_MILLIS
+                    wifiBlocked -> WIFI_RECHECK_DELAY_MILLIS
                     else -> 0L
                 }
                 wakeupScheduler?.invoke(

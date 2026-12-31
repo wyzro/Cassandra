@@ -422,7 +422,14 @@ class DownloadManagerLifecycleTest {
         canRun = false
         insertTask("wifi-first", TaskStatus.QUEUED, wifiOnly = true)
         insertTask("wifi-second", TaskStatus.QUEUED, wifiOnly = true)
+        val blockedAt = System.currentTimeMillis()
         assertEquals(QueueOutcome.BLOCKED, manager.processQueue())
+        // No Wi-Fi in this environment: the wakeup is a delayed
+        // recheck, not an immediate worker that would reschedule
+        // itself in a loop on a non-Wi-Fi network.
+        assertTrue(
+            wakeupSchedules.last().first >= blockedAt + 4 * 60_000L,
+        )
         // Wi-Fi-only tasks keep a connected-network wakeup, not an
         // unmetered-only one: metered Wi-Fi must still wake them,
         // and metered data is allowed in these settings.
