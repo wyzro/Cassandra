@@ -229,6 +229,7 @@ fun SearchScreen(
                             )
                             is SearchState.Searching -> searchSearchingSection(
                                 state = state,
+                                showThumbnails = settings.showThumbnails,
                                 reduceMotion = effectiveReduceMotion,
                                 onCancelSearch = actions.cancelSearch,
                             )

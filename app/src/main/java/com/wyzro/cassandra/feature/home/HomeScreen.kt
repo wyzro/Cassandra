@@ -42,8 +42,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -1213,10 +1211,11 @@ internal fun LazyListScope.homeProbeSection(
     when (val state = probeState) {
         is ProbeState.Analyzing -> if (state.previewEntry == null) item {
             ProbeLoadingState(
-                title = stringResource(R.string.analyzing_link),
-                detail = Urls.displayHost(state.url),
+                fallbackStage = stringResource(
+                    R.string.probe_stage_resolving_link,
+                ),
                 activity = state.activity,
-                rows = 0,
+                skeleton = ProbeSkeleton.PREVIEW,
                 reduceMotion = reduceMotion,
                 cancelLabel = stringResource(R.string.cancel),
                 onCancel = actions.cancelProbe,
@@ -1536,15 +1535,8 @@ internal fun HomePreviewSheet(
                         )
                     }
                 }
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                        contentColor = MaterialTheme.colorScheme.onSurface,
-                    ),
-                ) {
                 Row(
-                    modifier = Modifier.padding(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.Top,
                 ) {
                     if (entry.thumbnailUrl.isNotBlank()) {
@@ -1577,7 +1569,6 @@ internal fun HomePreviewSheet(
                             )
                         }
                     }
-                }
                 }
                 if (failedEntryState != null) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1626,15 +1617,14 @@ internal fun HomePreviewSheet(
                     }
                 } else {
                     ProbeLoadingState(
-                        title = stringResource(R.string.analyzing_link),
+                        fallbackStage = stringResource(
+                            R.string.probe_stage_resolving_link,
+                        ),
                         activity = analyzingState?.activity.orEmpty(),
-                        rows = 0,
+                        skeleton = ProbeSkeleton.PREVIEW_CONTROLS,
                         reduceMotion = reduceMotion,
                         cancelLabel = stringResource(R.string.cancel),
                         onCancel = actions.cancelProbe,
-                        // The sheet also carries the entry card, so
-                        // it shows fewer lines than the home list.
-                        maxActivityLines = 4,
                     )
                 }
                 Spacer(Modifier.height(12.dp))

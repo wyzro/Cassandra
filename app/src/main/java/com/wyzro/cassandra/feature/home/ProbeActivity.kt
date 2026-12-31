@@ -81,6 +81,9 @@ internal object ProbeActivityParser {
 
         if (secretPattern.containsMatchIn(line)) return null
 
+        if (isChallengeResolved(line)) {
+            return ProbeActivity(ProbeActivityKind.CHALLENGE_RESOLVED)
+        }
         challengeActivity(line)?.let { return it }
 
         retryPattern.find(line)?.let { match ->
@@ -160,6 +163,19 @@ internal object ProbeActivityParser {
         return null
     }
 
+    /**
+     * Only an explicit solved/resolved line counts as evidence;
+     * the resolved stage is never inferred or timed.
+     */
+    private fun isChallengeResolved(line: String): Boolean {
+        val lower = line.lowercase()
+        val solved = "solved" in lower || "resolved" in lower ||
+            "passed" in lower
+        val challenge = "challenge" in lower || "captcha" in lower ||
+            "jsc" in lower || "n-sig" in lower || "nsig" in lower
+        return solved && challenge
+    }
+
     private fun challengeActivity(line: String): ProbeActivity? {
         val lower = line.lowercase()
         val runtime = when {
@@ -169,7 +185,8 @@ internal object ProbeActivityParser {
             "node" in lower -> "Node"
             else -> ""
         }
-        val isChallenge = "jsc" in lower || "js challenge" in lower ||
+        val isChallenge = "captcha" in lower || "jsc" in lower ||
+            "js challenge" in lower ||
             "javascript challenge" in lower || "ejs" in lower ||
             "n-sig" in lower || "nsig" in lower ||
             ("challenge" in lower && runtime.isNotEmpty()) ||
@@ -190,81 +207,60 @@ internal object ProbeActivityParser {
 }
 
 /**
- * Bounded ticker history. Every field is sanitized before it can be
- * displayed, consecutive duplicates collapse, fast-moving counters
- * (playlist position, retry attempt) update their line in place, and
- * only the latest [MAX_LINES] stages are kept.
+ * The single current stage. Only the latest displayable stage is
+ * kept; stages that read as the same human phrase collapse so the
+ * line never restarts its transition for an equivalent update, and
+ * engine or cookie stages are never shown. Every field is
+ * sanitized before it can be displayed.
  */
 internal object ProbeActivityLog {
-    const val MAX_LINES = 6
+    const val MAX_LINES = 1
     const val MAX_FIELD_CHARS = 64
     private const val MAX_SANITIZE_CHARS = 512
 
     private val ansiPattern = Regex("\u001B\\[[0-9;]*[A-Za-z]")
     private val urlPattern = Regex("""(?i)\b(?:https?|socks4a?|socks5h?|ftp)://[^\s]+""")
     private val longTokenPattern = Regex("""[A-Za-z0-9_+/=-]{40,}""")
-    private val versionPattern = Regex("""[0-9][0-9A-Za-z.-]{0,31}""")
+
+    /** Stages that read as one phrase share a group. */
+    private fun displayGroup(kind: ProbeActivityKind): ProbeActivityKind =
+        when (kind) {
+            ProbeActivityKind.EXTRACTOR,
+            ProbeActivityKind.WEBPAGE,
+            -> ProbeActivityKind.RESOLVING
+            ProbeActivityKind.PLAYER,
+            ProbeActivityKind.THUMBNAIL,
+            -> ProbeActivityKind.METADATA
+            else -> kind
+        }
 
     fun append(
         existing: List<ProbeActivity>,
         activity: ProbeActivity,
     ): List<ProbeActivity> {
-        val clean = activity.copy(
-            primary = sanitizeField(activity.primary),
-            secondary = sanitizeField(activity.secondary),
-        )
-        if (existing.lastOrNull() == clean) return existing
-        val last = existing.lastOrNull()
-        if (last != null && last.kind == clean.kind &&
-            clean.kind in setOf(
-                ProbeActivityKind.PLAYLIST,
-                ProbeActivityKind.RETRY,
-            )
-        ) {
-            return existing.dropLast(1) + clean
-        }
-        // The controller opens with the host it is resolving; the
-        // process then names the extractor for the same host, possibly
-        // after a cookie line. Merge them into one enriched line in
-        // place instead of showing both.
-        if (clean.kind == ProbeActivityKind.RESOLVING) {
-            val index = existing.indexOfFirst { line ->
-                line.kind == ProbeActivityKind.RESOLVING &&
-                    (line.secondary == clean.secondary ||
-                        line.secondary.isBlank() || clean.secondary.isBlank())
-            }
-            if (index >= 0) {
-                val previous = existing[index]
-                val merged = ProbeActivity(
-                    ProbeActivityKind.RESOLVING,
-                    primary = clean.primary.ifBlank { previous.primary },
-                    secondary = clean.secondary.ifBlank { previous.secondary },
-                )
-                if (merged == previous) return existing
-                return existing.toMutableList().also { it[index] = merged }
-            }
-        }
-        // A bare process search line adds nothing over the source and
-        // query line the controller already opened with.
-        if (clean.kind == ProbeActivityKind.SEARCH &&
-            clean.secondary.isBlank() &&
-            existing.any {
-                it.kind == ProbeActivityKind.SEARCH && it.secondary.isNotBlank()
-            }
+        if (activity.kind == ProbeActivityKind.ENGINE ||
+            activity.kind == ProbeActivityKind.COOKIE_PROFILE
         ) {
             return existing
         }
-        if (clean.kind == ProbeActivityKind.ENGINE ||
-            clean.kind == ProbeActivityKind.COOKIE_PROFILE
+        // Only the search source name is ever displayed; counts,
+        // hosts, extractors, languages, and runtimes are dropped.
+        val clean = ProbeActivity(
+            kind = activity.kind,
+            primary = if (activity.kind == ProbeActivityKind.SEARCH) {
+                sanitizeField(activity.primary)
+            } else {
+                ""
+            },
+        )
+        val current = existing.lastOrNull()
+        if (current != null &&
+            displayGroup(current.kind) == displayGroup(clean.kind) &&
+            current.primary == clean.primary
         ) {
-            val index = existing.indexOfFirst { it.kind == clean.kind }
-            if (index >= 0) {
-                if (existing[index] == clean) return existing
-                return existing.toMutableList()
-                    .also { it[index] = clean }
-            }
+            return existing
         }
-        return (existing + clean).takeLast(MAX_LINES)
+        return listOf(clean)
     }
 
     fun appendAll(
@@ -297,37 +293,10 @@ internal object ProbeActivityLog {
         return result
     }
 
-    /** Engine stage from the version and JS runtime actually in use. */
-    fun engine(version: String, jsRuntime: String): ProbeActivity =
-        ProbeActivity(
-            ProbeActivityKind.ENGINE,
-            primary = version.trim().removePrefix("v")
-                .takeIf { versionPattern.matches(it) }
-                .orEmpty(),
-            secondary = runtimeLabel(jsRuntime),
-        )
-
-    /** Bundled QuickJS is the default; other runtimes by name only. */
-    fun runtimeLabel(jsRuntime: String): String =
-        when (jsRuntime.trim().lowercase()) {
-            "", "quickjs" -> "QuickJS"
-            "deno" -> "Deno"
-            "node" -> "Node"
-            "bun" -> "Bun"
-            else -> ""
-        }
-
+    /** Opening stage for a link being resolved. */
     fun resolving(url: String): ProbeActivity? {
         val host = sanitizeField(Urls.displayHost(url))
         if (host.isBlank()) return null
-        return ProbeActivity(ProbeActivityKind.RESOLVING, secondary = host)
+        return ProbeActivity(ProbeActivityKind.RESOLVING)
     }
-
-    /** Profile name and site only; cookie values never enter here. */
-    fun cookieProfile(label: String, siteKey: String): ProbeActivity =
-        ProbeActivity(
-            ProbeActivityKind.COOKIE_PROFILE,
-            primary = label,
-            secondary = siteKey,
-        )
 }
