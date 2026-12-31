@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -541,9 +542,62 @@ fun SettingsScreen(
             )
         },
     ) { padding ->
-        AdaptivePage(modifier = Modifier.padding(padding)) { layout ->
+        AdaptivePage(
+            modifier = Modifier.padding(padding),
+            expandedMaxWidth = 1200.dp,
+        ) { layout ->
         val reduceMotion = com.wyzro.cassandra.ui
             .rememberEffectiveReduceMotion(settings.reduceMotion)
+        // Expanded widths show categories and detail side by side;
+        // compact and medium keep the single-page flow.
+        val twoPane = layout.isExpanded
+        Row(modifier = Modifier.fillMaxSize()) {
+        if (twoPane) {
+            LazyColumn(
+                modifier = Modifier.width(320.dp).fillMaxSize(),
+                contentPadding = PaddingValues(
+                    horizontal = 16.dp,
+                    vertical = 16.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                item {
+                    SettingsSearchField(
+                        searchQuery = searchQuery,
+                        onSearchQueryChange = { searchQuery = it },
+                    )
+                }
+                if (normalizedQuery.isBlank()) item {
+                    SettingsCategoryList(
+                        onCategorySelected = {
+                            selectedFeaturePageName = null
+                            selectedCategoryName = it
+                        },
+                        cookieCount = cookieProfiles.size,
+                        onOpenCookieProfiles = onOpenCookieProfiles,
+                        selectedCategoryName = selectedCategoryName
+                            ?: SettingsCategory.DOWNLOADS.name,
+                    )
+                } else item {
+                    SettingsSearchResults(
+                        searchQuery = searchQuery,
+                        onSearchQueryChange = { searchQuery = it },
+                        onCategorySelected = {
+                            selectedFeaturePageName = null
+                            selectedCategoryName = it
+                        },
+                        onOpenCookieProfiles = onOpenCookieProfiles,
+                        onOpenAdvancedDefaults = {
+                            showAdvancedDefaults = true
+                        },
+                        onOpenFeaturePage = {
+                            selectedFeaturePageName = it.name
+                        },
+                    )
+                }
+            }
+        }
+        Box(modifier = Modifier.weight(1f).fillMaxSize()) {
         AnimatedContent(
             targetState = selectedCategoryName + "/" + selectedFeaturePageName,
             transitionSpec = {
@@ -563,6 +617,13 @@ fun SettingsScreen(
         ) { categoryName ->
         val animatedCategory = SettingsCategory.entries
             .firstOrNull { it.name == categoryName.substringBefore("/") }
+            ?: if (twoPane &&
+                categoryName.substringAfter("/") == "null"
+            ) {
+                SettingsCategory.DOWNLOADS
+            } else {
+                null
+            }
         val animatedFeaturePage = SettingsFeaturePage.entries
             .firstOrNull { it.name == categoryName.substringAfter("/") }
         val animatedShowAdvanced =
@@ -631,14 +692,16 @@ fun SettingsScreen(
                 }
             }
 
-            if (animatedCategory == null) item {
+            if (!twoPane && animatedCategory == null) item {
                 SettingsSearchField(
                     searchQuery = searchQuery,
                     onSearchQueryChange = { searchQuery = it },
                 )
             }
 
-            if (animatedCategory == null && normalizedQuery.isBlank()) item {
+            if (!twoPane && animatedCategory == null &&
+                normalizedQuery.isBlank()
+            ) item {
                 SettingsCategoryList(
                     onCategorySelected = {
                         selectedFeaturePageName = null
@@ -649,7 +712,9 @@ fun SettingsScreen(
                 )
             }
 
-            if (animatedCategory == null && normalizedQuery.isNotBlank()) item {
+            if (!twoPane && animatedCategory == null &&
+                normalizedQuery.isNotBlank()
+            ) item {
                 SettingsSearchResults(
                     searchQuery = searchQuery,
                     onSearchQueryChange = { searchQuery = it },
@@ -852,6 +917,7 @@ fun SettingsScreen(
                     actions = actions,
                 )
             }
+        }
         }
         }
         }
