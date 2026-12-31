@@ -331,6 +331,9 @@ internal class TaskExecution(
                     onLog = { line ->
                         probeLogLines += line
                     },
+                    // Best-effort metadata only; never delay the
+                    // download itself for a full probe deadline.
+                    timeoutMillis = 45_000,
                 )
             }
         } catch (error: CancellationException) {

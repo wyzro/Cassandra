@@ -219,7 +219,28 @@ class SafeguardsTest {
         assertEquals(450_000L, probeDeadlineMillis(ProbeKind.PLAYLIST, 300))
         // Out-of-range socket values are clamped, deadline stays finite.
         assertEquals(345_000L, probeDeadlineMillis(ProbeKind.SEARCH, 10_000))
-        assertTrue(probeDeadlineMillis(ProbeKind.PLAYLIST, 300) <= 900_000L)
+        // User request pacing extends the budget per kind.
+        assertEquals(
+            140_000L,
+            probeDeadlineMillis(ProbeKind.SEARCH, 30, sleepRequestsSeconds = 10),
+        )
+        assertEquals(
+            270_000L,
+            probeDeadlineMillis(ProbeKind.SINGLE, 30, sleepRequestsSeconds = 10),
+        )
+        assertEquals(
+            600_000L,
+            probeDeadlineMillis(ProbeKind.PLAYLIST, 30, sleepRequestsSeconds = 10),
+        )
+        // Extreme pacing is capped so the bound always holds.
+        assertEquals(
+            1_800_000L,
+            probeDeadlineMillis(ProbeKind.PLAYLIST, 300, sleepRequestsSeconds = 3_600),
+        )
+        assertEquals(
+            90_000L,
+            probeDeadlineMillis(ProbeKind.SEARCH, 30, sleepRequestsSeconds = -5),
+        )
     }
 
     @Test

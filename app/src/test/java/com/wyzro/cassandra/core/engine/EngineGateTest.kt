@@ -320,21 +320,26 @@ class YtDlpEngineConcurrencyTest {
     fun probeDeadlineDestroysProcessAndReportsTimeout(): Unit = runBlocking {
         val gateway = FakeBlockingEngineGateway().apply { blockProbe = true }
         val engine = engine(gateway)
+        val probe = async(Dispatchers.Default) {
+            engine.probe(
+                url = "https://example.test/watch?v=1",
+                flatPlaylist = false,
+                options = DownloadOptions(),
+                processId = "probe-timeout",
+                timeoutMillis = 500,
+            )
+        }
+        // The process really started, so the deadline (not a startup
+        // race) is what destroys it.
+        assertTrue(gateway.executeStarted.await(2, TimeUnit.SECONDS))
         try {
-            withTimeout(5_000) {
-                engine.probe(
-                    url = "https://example.test/watch?v=1",
-                    flatPlaylist = false,
-                    options = DownloadOptions(),
-                    processId = "probe-timeout",
-                    timeoutMillis = 300,
-                )
-            }
+            withTimeout(5_000) { probe.await() }
             fail("probe past its deadline must time out")
         } catch (expected: EngineTimeoutException) {
             // The deadline destroyed the process instead of leaving the
             // analyzing slot held by a trickling host.
             assertTrue("probe-timeout" in gateway.destroyedSnapshot())
+            assertEquals(500L, expected.deadlineMillis)
         }
     }
 
@@ -357,6 +362,11 @@ class YtDlpEngineConcurrencyTest {
             withTimeout(5_000) { probe.await() }
             fail("canceled probe must not complete")
         } catch (expected: CancellationException) {
+            // The outer withTimeout must not be what ended the probe;
+            // that would false-pass if cancel never unblocked it.
+            assertFalse(
+                expected is kotlinx.coroutines.TimeoutCancellationException,
+            )
             assertTrue("probe-cancel" in gateway.destroyedSnapshot())
         }
     }

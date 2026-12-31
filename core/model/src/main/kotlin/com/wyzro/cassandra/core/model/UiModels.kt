@@ -354,7 +354,15 @@ class EngineCanceledException : Exception("Download canceled.")
  * Distinct from user cancellation so callers can report a timeout
  * instead of silently returning to idle.
  */
-class EngineTimeoutException : Exception("The request timed out.")
+class EngineTimeoutException(
+    val deadlineMillis: Long = 0,
+) : Exception(
+    if (deadlineMillis > 0) {
+        "The request timed out after ${deadlineMillis / 1_000} seconds."
+    } else {
+        "The request timed out."
+    },
+)
 
 class EngineExecutionException(
     val output: String,

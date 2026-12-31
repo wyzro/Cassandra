@@ -179,6 +179,8 @@ class HomeController(
                         kind = ProbeKind.SEARCH,
                         socketTimeoutSeconds =
                             effectiveOptions.socketTimeoutSeconds,
+                        sleepRequestsSeconds =
+                            effectiveOptions.sleepRequestsSeconds,
                     ),
                 )
                 val rawResults = metadata.playlistEntries.filter { entry ->
@@ -469,6 +471,22 @@ class HomeController(
                 potProvider = potProvider,
             )
         }
+        // Both stages share one budget so a single analyze cannot hold
+        // an analyzing slot for two full deadlines back to back.
+        val startedAtMillis = clock()
+        val flatDeadlineMillis = probeDeadlineMillis(
+            kind = ProbeKind.PLAYLIST,
+            socketTimeoutSeconds = options.socketTimeoutSeconds,
+            sleepRequestsSeconds = options.sleepRequestsSeconds,
+        )
+        val singleDeadlineMillis = probeDeadlineMillis(
+            kind = ProbeKind.SINGLE,
+            socketTimeoutSeconds = options.socketTimeoutSeconds,
+            sleepRequestsSeconds = options.sleepRequestsSeconds,
+        )
+        fun remainingStageMillis(): Long =
+            (flatDeadlineMillis + singleDeadlineMillis -
+                (clock() - startedAtMillis)).coerceAtLeast(1)
         val flat = engine.probe(
             url = url,
             flatPlaylist = true,
@@ -476,6 +494,7 @@ class HomeController(
             cookieFile = cookieFile,
             processId = processIds[0],
             potProvider = potProvider,
+            timeoutMillis = flatDeadlineMillis,
         )
         return when {
             flat.playlistEntries.size == 1 && flat.formats.isEmpty() -> {
@@ -488,9 +507,15 @@ class HomeController(
                         cookieFile = cookieFile,
                         processId = processIds[1],
                         potProvider = potProvider,
+                        timeoutMillis = minOf(
+                            singleDeadlineMillis,
+                            remainingStageMillis(),
+                        ),
                     )
                 }.getOrElse { error ->
                     if (error is kotlinx.coroutines.CancellationException) throw error
+                    // The flat result is still usable on its own, so a
+                    // failed or timed-out second stage degrades to it.
                     flat
                 }
             }
@@ -503,9 +528,16 @@ class HomeController(
                         cookieFile = cookieFile,
                         processId = processIds[2],
                         potProvider = potProvider,
+                        timeoutMillis = minOf(
+                            singleDeadlineMillis,
+                            remainingStageMillis(),
+                        ),
                     )
                 }.getOrElse { error ->
                     if (error is kotlinx.coroutines.CancellationException) throw error
+                    // Nothing usable came back, so a timeout must
+                    // surface instead of an empty ready state.
+                    if (error is EngineTimeoutException) throw error
                     flat
                 }
             }
