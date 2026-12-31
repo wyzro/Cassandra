@@ -472,6 +472,9 @@
     <string name="whats_new_view">View</string>
     <string name="changelog_generic_1">Fixes and improvements for a smoother download.</string>
     <string name="changelog_generic_2">Open the full changelog for every change in this release.</string>
+    <string name="changelog_182_1">YouTube cookie profiles now work with youtu.be short links and search.</string>
+    <string name="changelog_182_2">Link analysis and search now time out cleanly instead of hanging on slow sites.</string>
+    <string name="changelog_182_3">Logs stay responsive, and more controls announce their state to screen readers.</string>
     <string name="changelog_181_1">Switches now announce whether they are on or off to screen readers.</string>
     <string name="changelog_181_2">Format, subtitle, and playlist choices now announce their selected state.</string>
     <string name="changelog_181_3">Selected downloads are clearer when using a screen reader.</string>

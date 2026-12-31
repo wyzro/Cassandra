@@ -463,6 +463,9 @@
     <string name="whats_new_view">Lihat</string>
     <string name="changelog_generic_1">Perbaikan dan peningkatan agar unduhan lebih lancar.</string>
     <string name="changelog_generic_2">Buka changelog lengkap untuk semua perubahan di rilis ini.</string>
+    <string name="changelog_182_1">Profil cookie YouTube kini bekerja untuk tautan pendek youtu.be dan pencarian.</string>
+    <string name="changelog_182_2">Analisis tautan dan pencarian kini berhenti dengan jelas, tidak menggantung di situs lambat.</string>
+    <string name="changelog_182_3">Log tetap responsif, dan lebih banyak kontrol mengumumkan statusnya ke pembaca layar.</string>
     <string name="changelog_181_1">Sakelar kini mengumumkan status aktif atau nonaktif ke pembaca layar.</string>
     <string name="changelog_181_2">Pilihan format, subtitle, dan playlist kini mengumumkan status terpilihnya.</string>
     <string name="changelog_181_3">Unduhan terpilih kini lebih jelas saat memakai pembaca layar.</string>

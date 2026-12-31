@@ -256,10 +256,7 @@ class AdaptiveAccessibilityTest {
             }
         }
         composeTestRule.onNodeWithText("Queue").assert(
-            SemanticsMatcher.expectValue(
-                SemanticsProperties.Heading,
-                true,
-            ),
+            SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading),
         )
         composeTestRule.onNodeWithContentDescription(
             "Concurrent downloads",
