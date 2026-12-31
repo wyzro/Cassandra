@@ -26,11 +26,17 @@ internal object CustomThemeLimits {
     const val MAX_SCALE_PERCENT = 130
 }
 
+/** Stored colors are opaque; zero keeps the scheme color for the role. */
+private fun opaqueArgb(argb: Long): Long {
+    val masked = argb and 0xFFFFFFFFL
+    return if (masked == 0L) 0L else 0xFF000000L or masked
+}
+
 internal fun AppearanceSettings.clampedCustomTheme(): AppearanceSettings =
     copy(
-        customPrimaryArgb = customPrimaryArgb and 0xFFFFFFFFL,
-        customSurfaceArgb = customSurfaceArgb and 0xFFFFFFFFL,
-        customTextArgb = customTextArgb and 0xFFFFFFFFL,
+        customPrimaryArgb = opaqueArgb(customPrimaryArgb),
+        customSurfaceArgb = opaqueArgb(customSurfaceArgb),
+        customTextArgb = opaqueArgb(customTextArgb),
         customRadiusDp = customRadiusDp.coerceIn(
             CustomThemeLimits.MIN_RADIUS_DP,
             CustomThemeLimits.MAX_RADIUS_DP,
