@@ -176,6 +176,7 @@ interface EngineGateway {
     fun version(): String
     fun isStale(version: String): Boolean
     suspend fun initialize()
+
     /**
      * Probes one link or listing. [onLog] receives raw process output
      * lines as they stream in (and any remainder at exit); callers
