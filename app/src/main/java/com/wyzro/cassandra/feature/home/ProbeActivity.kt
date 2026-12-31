@@ -52,19 +52,6 @@ internal object ProbeActivityParser {
         // Debug output can carry request headers and extractor
         // arguments; the probe never asks for it and it is never shown.
         if (line.startsWith("[debug]", ignoreCase = true)) return null
-        if (secretPattern.containsMatchIn(line)) return null
-
-        challengeActivity(line)?.let { return it }
-
-        retryPattern.find(line)?.let { match ->
-            if ("retry" in line.lowercase()) {
-                return ProbeActivity(
-                    ProbeActivityKind.RETRY,
-                    primary = match.groupValues[1],
-                    secondary = match.groupValues[2],
-                )
-            }
-        }
 
         val bracket = bracketPattern.matchEntire(line)
         val prefix = bracket?.groupValues?.get(1).orEmpty()
@@ -74,6 +61,9 @@ internal object ProbeActivityParser {
         val rest = bracket?.groupValues?.get(2) ?: line
         val lower = rest.lowercase()
 
+        // Resolving lines are handled before the secret guard: only
+        // the validated extractor and host are kept, so a signed
+        // query string on the target cannot leak through them.
         if (lower.startsWith("extracting url:")) {
             val target = rest.substringAfter(':').trim()
             return if (searchPrefixPattern.containsMatchIn(target) ||
@@ -85,6 +75,20 @@ internal object ProbeActivityParser {
                     ProbeActivityKind.RESOLVING,
                     primary = extractor,
                     secondary = hostOf(target),
+                )
+            }
+        }
+
+        if (secretPattern.containsMatchIn(line)) return null
+
+        challengeActivity(line)?.let { return it }
+
+        retryPattern.find(line)?.let { match ->
+            if ("retry" in line.lowercase()) {
+                return ProbeActivity(
+                    ProbeActivityKind.RETRY,
+                    primary = match.groupValues[1],
+                    secondary = match.groupValues[2],
                 )
             }
         }

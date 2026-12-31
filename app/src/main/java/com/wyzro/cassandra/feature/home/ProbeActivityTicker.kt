@@ -69,6 +69,18 @@ internal fun ProbeLoadingState(
     maxActivityLines: Int = ProbeActivityLog.MAX_LINES,
 ) {
     val visibleActivity = activity.takeLast(maxActivityLines.coerceAtLeast(1))
+    // Elapsed time is the one stage that always moves, even while
+    // the engine library has not streamed a new process line yet.
+    // It stays out of the TalkBack summary so it cannot spam.
+    var elapsedSeconds by remember(title) { mutableStateOf(0L) }
+    LaunchedEffect(title) {
+        val startedAt = System.currentTimeMillis()
+        while (true) {
+            elapsedSeconds =
+                (System.currentTimeMillis() - startedAt) / 1_000
+            kotlinx.coroutines.delay(1_000)
+        }
+    }
     val latest = visibleActivity.lastOrNull()
     val latestText = latest?.let { probeActivityText(it) }.orEmpty()
     var announcedStage by remember(title) { mutableStateOf("") }
@@ -96,10 +108,14 @@ internal fun ProbeLoadingState(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (detail.isNotBlank()) {
+                val detailWithElapsed = listOf(
+                    detail,
+                    probeElapsedLabel(elapsedSeconds),
+                ).filter { it.isNotBlank() }.joinToString(" · ")
+                if (detailWithElapsed.isNotBlank()) {
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        detail,
+                        detailWithElapsed,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -331,3 +347,11 @@ internal fun probeActivityText(activity: ProbeActivity): String {
 
 private fun withExtractor(extractor: String, stage: String): String =
     if (extractor.isBlank()) stage else "$extractor · $stage"
+
+/** Blank for the first moments, then seconds, then minutes. */
+internal fun probeElapsedLabel(elapsedSeconds: Long): String = when {
+    elapsedSeconds < 2 -> ""
+    elapsedSeconds < 60 -> "${elapsedSeconds}s"
+    else -> "${elapsedSeconds / 60}:${(elapsedSeconds % 60)
+        .toString().padStart(2, '0')}"
+}

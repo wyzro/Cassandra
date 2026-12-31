@@ -108,7 +108,7 @@ class ProbeActivityTest {
         }
         // A mapped stage never carries the signed URL or path with it.
         val thumbnail = ProbeActivityParser.parse(
-            "[info] Downloading thumbnail from https://i.ytimg.com/x.jpg?sig=secret",
+            "[info] Downloading thumbnail from https://i.ytimg.com/x.jpg?sig=abcdef123456",
         )
         assertEquals(ProbeActivity(ProbeActivityKind.THUMBNAIL), thumbnail)
     }
@@ -224,6 +224,16 @@ class ProbeActivityTest {
             ),
             cookie,
         )
+    }
+
+    @Test
+    fun elapsedLabelStaysQuietThenCounts() {
+        assertEquals("", probeElapsedLabel(0))
+        assertEquals("", probeElapsedLabel(1))
+        assertEquals("2s", probeElapsedLabel(2))
+        assertEquals("59s", probeElapsedLabel(59))
+        assertEquals("1:00", probeElapsedLabel(60))
+        assertEquals("2:05", probeElapsedLabel(125))
     }
 
     @Test
