@@ -846,7 +846,6 @@
     <plurals name="cookies_saved_count">
         <item quantity="other">%1$d tersimpan</item>
     </plurals>
-    <string name="search_results_for">Hasil untuk “%1$s”</string>
     <string name="ui_state_on">Nyala</string>
     <string name="appearance_accent">Palet</string>
     <string name="theme_system">Sistem</string>

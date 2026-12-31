@@ -34,7 +34,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.pluralStringResource
@@ -57,7 +56,6 @@ import com.wyzro.cassandra.ui.DropdownField
 import com.wyzro.cassandra.ui.EmptyState
 import com.wyzro.cassandra.ui.MediaThumbnail
 import com.wyzro.cassandra.ui.OptionTextField
-import com.wyzro.cassandra.ui.SectionTitle
 import com.wyzro.cassandra.ui.StockSearchField
 import com.wyzro.cassandra.ui.icons.filled.ContentPaste
 import com.wyzro.cassandra.ui.icons.filled.Download
@@ -492,83 +490,63 @@ internal fun LazyListScope.searchResultsSection(
             )
         }
     } else {
-        item {
-            SectionTitle(
-                stringResource(
-                    R.string.search_results_for,
-                    state.query,
-                ),
-                subtitle = state.source.label,
-            )
-        }
         items(
             state.entries,
             key = { it.id.ifBlank { it.url } + it.index },
         ) { entry ->
-            Column {
-            ListItem(
-                headlineContent = {
+            // Flat row matching the Home recent list: no card or
+            // container, tight vertical padding, smaller thumbnail.
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable {
+                        val target = searchResultTarget(state.source, entry)
+                        if (target.isNotBlank()) {
+                            onAnalyze(target, entry)
+                        }
+                    }
+                    .padding(vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (showThumbnails) {
+                    MediaThumbnail(
+                        url = entry.thumbnailUrl,
+                        contentDescription = null,
+                        modifier = Modifier.size(width = 76.dp, height = 48.dp),
+                    )
+                    Spacer(Modifier.width(12.dp))
+                }
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         entry.title,
                         style = MaterialTheme.typography.titleSmall,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
-                },
-                supportingContent = {
-                    Text(
-                        buildList {
-                            if (entry.uploader.isNotBlank()) {
-                                add(entry.uploader)
-                            }
-                            if (entry.durationSeconds > 0) {
-                                add(
-                                    Formatting.duration(
-                                        entry.durationSeconds,
-                                    ),
-                                )
-                            }
-                            add(state.source.label)
-                        }.joinToString(" · "),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-                leadingContent = if (showThumbnails) {
-                    {
-                        MediaThumbnail(
-                            url = entry.thumbnailUrl,
-                            contentDescription = null,
-                            modifier = Modifier.size(
-                                width = 96.dp,
-                                height = 56.dp,
-                            ),
+                    val supporting = searchResultSupporting(entry)
+                    if (supporting.isNotBlank()) {
+                        Text(
+                            supporting,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
-                } else {
-                    null
-                },
-                colors = ListItemDefaults.colors(
-                    containerColor = MaterialTheme.colorScheme
-                        .surfaceContainerLow,
-                ),
-                modifier = Modifier
-                    .padding(vertical = 4.dp)
-                    .clip(MaterialTheme.shapes.large)
-                    .clickable {
-                    val target = searchResultTarget(
-                                            state.source,
-                                            entry,
-                                        )
-                                        if (target.isNotBlank()) {
-                                            onAnalyze(target, entry)
-                                        }
-                },
-            )
+                }
             }
         }
     }
 }
+
+/** Channel and duration only; the provider is already selected above. */
+internal fun searchResultSupporting(entry: PlaylistEntry): String =
+    buildList {
+        if (entry.uploader.isNotBlank()) add(entry.uploader)
+        if (entry.durationSeconds > 0) {
+            add(Formatting.duration(entry.durationSeconds))
+        }
+    }.joinToString(" · ")
 
 internal fun searchResultTarget(source: SearchSource, entry: PlaylistEntry): String =
     when {

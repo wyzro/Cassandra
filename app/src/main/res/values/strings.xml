@@ -872,7 +872,6 @@
         <item quantity="one">1 saved</item>
         <item quantity="other">%1$d saved</item>
     </plurals>
-    <string name="search_results_for">Results for “%1$s”</string>
     <string name="ui_state_on">On</string>
     <string name="appearance_accent">Palette</string>
     <string name="theme_system">System</string>
