@@ -152,32 +152,89 @@ internal fun ProbeLoadingState(
 }
 
 /**
- * One human verb phrase per real stage. Extractor, host, counts,
- * languages, runtimes, and profile names never reach the line;
- * engine and cookie stages are not shown at all.
+ * One short technical phrase per real stage, built only from
+ * validated tokens. Cookie values and engine versions never
+ * reach the line.
  */
 @Composable
 internal fun probeActivityText(activity: ProbeActivity): String =
     when (activity.kind) {
-        ProbeActivityKind.ENGINE,
-        ProbeActivityKind.COOKIE_PROFILE,
-        -> ""
-        ProbeActivityKind.RESOLVING,
-        ProbeActivityKind.EXTRACTOR,
-        ProbeActivityKind.WEBPAGE,
-        -> stringResource(R.string.probe_stage_resolving_link)
-        ProbeActivityKind.METADATA,
-        ProbeActivityKind.PLAYER,
-        ProbeActivityKind.THUMBNAIL,
-        -> stringResource(R.string.probe_stage_details)
+        ProbeActivityKind.ENGINE -> ""
+        ProbeActivityKind.RESOLVING ->
+            if (activity.primary.isBlank()) {
+                stringResource(R.string.probe_stage_resolving_link)
+            } else {
+                stringResource(
+                    R.string.probe_stage_resolving_host,
+                    activity.primary,
+                )
+            }
+        ProbeActivityKind.EXTRACTOR ->
+            if (activity.primary.isBlank()) {
+                stringResource(R.string.probe_stage_resolving_link)
+            } else {
+                stringResource(
+                    R.string.probe_stage_extractor,
+                    activity.primary,
+                )
+            }
+        ProbeActivityKind.WEBPAGE ->
+            if (activity.primary.isBlank()) {
+                stringResource(R.string.probe_stage_details)
+            } else {
+                stringResource(
+                    R.string.probe_stage_webpage,
+                    activity.primary,
+                )
+            }
+        ProbeActivityKind.METADATA ->
+            if (activity.primary.isBlank()) {
+                stringResource(R.string.probe_stage_details)
+            } else {
+                stringResource(
+                    R.string.probe_stage_metadata,
+                    activity.primary,
+                )
+            }
+        ProbeActivityKind.PLAYER ->
+            stringResource(R.string.probe_stage_player)
+        ProbeActivityKind.THUMBNAIL ->
+            stringResource(R.string.probe_stage_thumbnail)
         ProbeActivityKind.FORMATS ->
-            stringResource(R.string.probe_stage_formats)
+            if (activity.primary.isBlank()) {
+                stringResource(R.string.probe_stage_formats)
+            } else {
+                stringResource(
+                    R.string.probe_stage_formats_count,
+                    activity.primary,
+                )
+            }
         ProbeActivityKind.SUBTITLES ->
-            stringResource(R.string.probe_stage_subtitles)
+            if (activity.primary.isBlank()) {
+                stringResource(R.string.probe_stage_subtitles)
+            } else {
+                stringResource(
+                    R.string.probe_stage_subtitles_lang,
+                    activity.primary,
+                )
+            }
         ProbeActivityKind.CHAPTERS ->
             stringResource(R.string.probe_stage_chapters)
-        ProbeActivityKind.PLAYLIST ->
-            stringResource(R.string.probe_stage_playlist)
+        ProbeActivityKind.PLAYLIST -> when {
+            activity.primary.isNotBlank() &&
+                activity.secondary.isNotBlank() ->
+                stringResource(
+                    R.string.probe_stage_playlist_item,
+                    activity.primary,
+                    activity.secondary,
+                )
+            activity.secondary.isNotBlank() ->
+                stringResource(
+                    R.string.probe_stage_playlist_entries,
+                    activity.secondary,
+                )
+            else -> stringResource(R.string.probe_stage_playlist)
+        }
         ProbeActivityKind.SEARCH -> {
             val source = searchSourceLabel(activity.primary)
             if (source.isBlank()) {
@@ -194,8 +251,41 @@ internal fun probeActivityText(activity: ProbeActivity): String =
             stringResource(R.string.probe_stage_captcha)
         ProbeActivityKind.CAPTCHA_RESOLVED ->
             stringResource(R.string.probe_stage_captcha_resolved)
+        ProbeActivityKind.COOKIE_PROFILE ->
+            if (activity.primary.isBlank()) {
+                stringResource(R.string.probe_stage_cookie)
+            } else {
+                stringResource(
+                    R.string.probe_stage_cookie_profile,
+                    activity.primary,
+                )
+            }
+        ProbeActivityKind.COOKIE_NONE ->
+            stringResource(R.string.probe_stage_cookie_none)
+        ProbeActivityKind.COOKIE_VALID ->
+            stringResource(R.string.probe_stage_cookie_valid)
+        ProbeActivityKind.COOKIE_REJECTED ->
+            stringResource(R.string.probe_stage_cookie_rejected)
+        ProbeActivityKind.PO_TOKEN ->
+            stringResource(R.string.probe_stage_po_token)
+        ProbeActivityKind.RATE_LIMIT ->
+            stringResource(R.string.probe_stage_rate_limit)
+        ProbeActivityKind.LOGIN_GATE ->
+            stringResource(R.string.probe_stage_login_gate)
+        ProbeActivityKind.AGE_GATE ->
+            stringResource(R.string.probe_stage_age_gate)
         ProbeActivityKind.RETRY ->
-            stringResource(R.string.probe_stage_retry)
+            if (activity.primary.isNotBlank() &&
+                activity.secondary.isNotBlank()
+            ) {
+                stringResource(
+                    R.string.probe_stage_retry_count,
+                    activity.primary,
+                    activity.secondary,
+                )
+            } else {
+                stringResource(R.string.probe_stage_retry)
+            }
     }
 
 /** Display name for a search source or extractor token. */
