@@ -174,7 +174,7 @@ internal object ProbeActivityParser {
     private fun evidenceActivity(line: String): ProbeActivity? {
         val lower = line.lowercase()
         val cookie = "cookie" in lower
-        val rejected = "cookies are no longer valid" in lower ||
+        val rejected = ("cookies are no longer valid" in lower) ||
             (cookie && listOf("invalid", "expired", "rejected")
                 .any { it in lower })
         val poToken = listOf("po token", "po_token", "potoken")
