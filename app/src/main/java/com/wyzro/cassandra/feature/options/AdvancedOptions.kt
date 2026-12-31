@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -38,6 +39,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -847,18 +849,24 @@ internal fun SwitchOption(
             trailingContent = {
                 Row {
                     if (info != null) FeatureInfoButton(info)
+                    // The row exposes the switch semantics; clearing the
+                    // thumb's own semantics avoids a second TalkBack stop.
                     Switch(
                         checked = checked,
                         onCheckedChange = onCheckedChange,
                         enabled = enabled,
+                        modifier = Modifier.clearAndSetSemantics {},
                     )
                 }
             },
             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
             modifier = Modifier.heightIn(min = 72.dp)
-                .clickable(enabled = enabled, role = Role.Switch) {
-                    onCheckedChange(!checked)
-                },
+                .toggleable(
+                    value = checked,
+                    enabled = enabled,
+                    role = Role.Switch,
+                    onValueChange = onCheckedChange,
+                ),
         )
         ConfigFieldMeta(label = title)
     }

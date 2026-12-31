@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -259,9 +260,11 @@ internal fun CookieProfileRow(
                     )
                 },
                 colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                modifier = Modifier.clickable(role = Role.Switch) {
-                    onDefaultChange(!profile.isDefaultForSite)
-                },
+                modifier = Modifier.toggleable(
+                    value = profile.isDefaultForSite,
+                    role = Role.Switch,
+                    onValueChange = onDefaultChange,
+                ),
             )
             Spacer(Modifier.height(12.dp))
             Row(
@@ -473,12 +476,18 @@ internal fun LoginSetupPage(
                         )
                     },
                     trailingContent = {
-                        Switch(checked = isDefault, onCheckedChange = { isDefault = it })
+                        Switch(
+                            checked = isDefault,
+                            onCheckedChange = { isDefault = it },
+                            modifier = Modifier.clearAndSetSemantics {},
+                        )
                     },
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    modifier = Modifier.clickable(role = Role.Switch) {
-                        isDefault = !isDefault
-                    },
+                    modifier = Modifier.toggleable(
+                        value = isDefault,
+                        role = Role.Switch,
+                        onValueChange = { isDefault = it },
+                    ),
                 )
             }
     }
@@ -599,12 +608,18 @@ internal fun ImportCookiesPage(
                         Text(stringResource(R.string.ui_default_for_site))
                     },
                     trailingContent = {
-                        Switch(checked = isDefault, onCheckedChange = { isDefault = it })
+                        Switch(
+                            checked = isDefault,
+                            onCheckedChange = { isDefault = it },
+                            modifier = Modifier.clearAndSetSemantics {},
+                        )
                     },
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    modifier = Modifier.clickable(role = Role.Switch) {
-                        isDefault = !isDefault
-                    },
+                    modifier = Modifier.toggleable(
+                        value = isDefault,
+                        role = Role.Switch,
+                        onValueChange = { isDefault = it },
+                    ),
                 )
             }
     }
