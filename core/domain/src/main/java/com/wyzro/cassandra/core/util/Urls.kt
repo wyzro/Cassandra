@@ -53,7 +53,30 @@ object Urls {
         }
     }
 
-    fun siteKey(value: String): String = registrableDomain(value)
+    /**
+     * Canonical site identity for defaults such as cookie profiles.
+     * Short and embed hosts belong to the same signed-in site as the
+     * main host, so a profile saved for youtube.com also applies to
+     * youtu.be links and youtube-nocookie.com embeds. Lookalike hosts
+     * that merely contain those names never match.
+     */
+    fun siteKey(value: String): String {
+        val lower = value.trim().lowercase()
+        when {
+            lower.startsWith("ytsearch") -> return "youtube.com"
+            lower.startsWith("scsearch") -> return "soundcloud.com"
+            lower.startsWith("bilisearch") -> return "bilibili.com"
+            lower.startsWith("nicosearch") -> return "nicovideo.jp"
+        }
+        val host = host(value).removeSuffix(".")
+        return when {
+            host == "youtu.be" || host.endsWith(".youtu.be") ||
+                host == "youtube.com" || host.endsWith(".youtube.com") ||
+                host == "youtube-nocookie.com" ||
+                host.endsWith(".youtube-nocookie.com") -> "youtube.com"
+            else -> registrableDomain(value)
+        }
+    }
 
     fun displayHost(value: String): String = host(value).removePrefix("www.")
 

@@ -23,6 +23,7 @@ import com.wyzro.cassandra.core.model.sanitizedForSafeMode
 import com.wyzro.cassandra.core.util.SearchSource
 import com.wyzro.cassandra.core.util.Urls
 import com.wyzro.cassandra.core.util.isProgrammingError
+import com.wyzro.cassandra.feature.CookieFailureAction
 import com.wyzro.cassandra.feature.EnqueueDownloads
 import com.wyzro.cassandra.feature.MessageSink
 import com.wyzro.cassandra.feature.OneShotEvents
@@ -137,13 +138,26 @@ class HomeController(
         searchRegistry.cancelAll(engine::cancel)
         val run = searchRegistry.begin(stageCount = 1)
         searchJob = scope.launch {
+            var cookieProfileId: String? = null
+            var cookieFile: File? = null
+            var safeMode = false
             try {
                 val settings = settingsRepository.current()
+                safeMode = settings.safeMode
                 val effectiveForKey = (options ?: settings.defaultOptions).let {
                     if (settings.safeMode) it.sanitizedForSafeMode() else it
                 }
+                val searchUrl = source.query(query)
+                cookieProfileId = if (settings.safeMode) {
+                    null
+                } else {
+                    cookies.resolveProfileId(
+                        effectiveForKey.cookieProfileId,
+                        source.siteUrl,
+                    )
+                }
                 val cacheKey = source.name + "\u0000" + query.lowercase() +
-                    "\u0000" + effectiveForKey.cookieProfileId.orEmpty() +
+                    "\u0000" + cookieProfileId.orEmpty() +
                     "\u0000" + effectiveForKey.proxy.hashCode() +
                     "\u0000" + effectiveForKey.customArguments.hashCode()
                 if (!settings.incognito) {
@@ -161,14 +175,21 @@ class HomeController(
                 _searchState.value = SearchState.Searching(source, query)
                 settingsController.ensureEngineFresh()
                 val effectiveOptions = effectiveForKey
+                if (cookieProfileId != null) {
+                    cookieFile = cookies.materialize(
+                        cookieProfileId,
+                        run.stage(0),
+                    )
+                }
                 val metadata = engine.probe(
-                    url = source.query(query),
+                    url = searchUrl,
                     flatPlaylist = true,
                     options = effectiveOptions,
+                    cookieFile = cookieFile,
                     processId = run.stage(0),
                     potProvider = engine.potProviderInjection(
                         settings = settings,
-                        url = source.query(query),
+                        url = searchUrl,
                         extractor = "",
                         options = effectiveOptions,
                         incognito = settings.incognito,
@@ -183,6 +204,9 @@ class HomeController(
                             effectiveOptions.sleepRequestsSeconds,
                     ),
                 )
+                if (cookieProfileId != null) {
+                    cookies.markStatus(cookieProfileId, "valid")
+                }
                 val rawResults = metadata.playlistEntries.filter { entry ->
                     entry.title.isNotBlank() && entry.title != "NA" &&
                         !entry.url.contains("/browse/")
@@ -230,14 +254,55 @@ class HomeController(
                             engine.classifyError(error.output, error.exitCode)
                         else -> engine.classifyLocalError(error)
                     }
-                    _searchState.value = SearchState.Failed(
-                        source,
-                        query,
-                        contextMessage(classified.message, R.string.search_failed_body),
-                    )
+                    if (classified.kind ==
+                        com.wyzro.cassandra.core.model.ErrorKind.AUTH_REQUIRED ||
+                        classified.kind ==
+                        com.wyzro.cassandra.core.model.ErrorKind.COOKIE_INVALID
+                    ) {
+                        if (classified.kind ==
+                            com.wyzro.cassandra.core.model.ErrorKind.COOKIE_INVALID &&
+                            cookieProfileId != null
+                        ) {
+                            cookies.markStatus(cookieProfileId, "needs-login")
+                        }
+                        _searchState.value = SearchState.Failed(
+                            source,
+                            query,
+                            platform.string(
+                                when {
+                                    safeMode -> R.string.cookie_safe_mode
+                                    cookieFile != null ->
+                                        R.string.cookie_session_rejected
+                                    cookieProfileId != null ->
+                                        R.string.cookie_session_rejected
+                                    else -> R.string.cookie_session_missing
+                                },
+                            ),
+                            cookieFailureAction = when {
+                                safeMode -> null
+                                cookieProfileId != null ->
+                                    CookieFailureAction.TEST_OR_REFRESH_PROFILE
+                                else -> CookieFailureAction.ADD_PROFILE
+                            },
+                        )
+                    } else {
+                        _searchState.value = SearchState.Failed(
+                            source,
+                            query,
+                            contextMessage(
+                                classified.message,
+                                R.string.search_failed_body,
+                            ),
+                        )
+                    }
                 }
             } finally {
                 searchRegistry.finish(run)
+                if (cookieProfileId != null && cookieFile != null) {
+                    cookies.readBackAndDelete(cookieProfileId, cookieFile)
+                } else {
+                    cookieFile?.delete()
+                }
             }
         }
     }
@@ -332,15 +397,10 @@ class HomeController(
         val effectiveOptions = options ?: settings.defaultOptions
         val key = ProbeCoordinator.Key(
             url = url,
-            fingerprint = probeFingerprint(effectiveOptions, settings.engine),
+            fingerprint = probeFingerprint(effectiveOptions, settings.engine) +
+                "\u0000safe=" + settings.safeMode,
         )
         probes.visibleKey = key
-        if (!settings.incognito) {
-            probes.cached(key)?.let { metadata ->
-                _probeState.value = ProbeState.Ready(url, metadata)
-                return
-            }
-        }
         if (probes.runs.containsKey(key)) {
             _probeState.value = ProbeState.Analyzing(url, previewEntry)
             return
@@ -359,9 +419,12 @@ class HomeController(
         run.job = scope.launch {
             var cookieFile: File? = null
             var cookieProfileId: String? = null
+            var safeMode = false
+            var effectiveKey = key
             try {
                 settingsController.ensureEngineFresh()
                 val currentSettings = settingsRepository.current()
+                safeMode = currentSettings.safeMode
                 val metadata = probes.slots.withPermit {
                     val runOptions = (options ?: currentSettings.defaultOptions).let {
                         if (currentSettings.safeMode) it.sanitizedForSafeMode() else it
@@ -378,23 +441,40 @@ class HomeController(
                     } else {
                         cookies.resolveProfileId(runOptions.cookieProfileId, url)
                     }
-                    if (cookieProfileId != null) {
-                        cookieFile = cookies.materialize(
-                            cookieProfileId,
-                            run.processIds[0],
+                    effectiveKey = ProbeCoordinator.Key(
+                        url = url,
+                        fingerprint = key.fingerprint +
+                            "\u0000cookie=" + cookieProfileId.orEmpty(),
+                    )
+                    val cached = if (currentSettings.incognito) {
+                        null
+                    } else {
+                        probes.cached(effectiveKey)
+                    }
+                    if (cached != null) {
+                        cached
+                    } else {
+                        if (cookieProfileId != null) {
+                            cookieFile = cookies.materialize(
+                                cookieProfileId,
+                                run.processIds[0],
+                            )
+                        }
+                        probeMedia(
+                            url = url,
+                            previewEntry = previewEntry,
+                            options = runOptions,
+                            cookieFile = cookieFile,
+                            processIds = run.processIds,
+                            potProvider = potProvider,
                         )
                     }
-                    probeMedia(
-                        url = url,
-                        previewEntry = previewEntry,
-                        options = runOptions,
-                        cookieFile = cookieFile,
-                        processIds = run.processIds,
-                        potProvider = potProvider,
-                    )
+                }
+                if (cookieProfileId != null && cookieFile != null) {
+                    cookies.markStatus(cookieProfileId, "valid")
                 }
                 if (run.retainResult && !currentSettings.incognito) {
-                    probes.store(key, metadata)
+                    probes.store(effectiveKey, metadata)
                 }
                 if (probes.visibleKey == key) {
                     _probeState.value = ProbeState.Ready(url, metadata)
@@ -424,7 +504,12 @@ class HomeController(
                         engine.classifyError(error.output, error.exitCode)
                     else -> engine.classifyLocalError(error)
                 }
-                if (classified.kind == com.wyzro.cassandra.core.model.ErrorKind.COOKIE_INVALID &&
+                val cookieFailure = classified.kind ==
+                    com.wyzro.cassandra.core.model.ErrorKind.AUTH_REQUIRED ||
+                    classified.kind ==
+                    com.wyzro.cassandra.core.model.ErrorKind.COOKIE_INVALID
+                if (classified.kind ==
+                    com.wyzro.cassandra.core.model.ErrorKind.COOKIE_INVALID &&
                     cookieProfileId != null
                 ) {
                     cookies.markStatus(cookieProfileId, "needs-login")
@@ -432,12 +517,29 @@ class HomeController(
                 if (probes.visibleKey == key) {
                     _probeState.value = ProbeState.Failed(
                         url = url,
-                        message = contextMessage(
-                            classified.message,
-                            R.string.analyze_failed_body,
-                        ),
+                        message = if (cookieFailure) {
+                            platform.string(
+                                when {
+                                    safeMode -> R.string.cookie_safe_mode
+                                    cookieProfileId != null ->
+                                        R.string.cookie_session_rejected
+                                    else -> R.string.cookie_session_missing
+                                },
+                            )
+                        } else {
+                            contextMessage(
+                                classified.message,
+                                R.string.analyze_failed_body,
+                            )
+                        },
                         technicalDetail = classified.technicalDetail,
                         previewEntry = previewEntry,
+                        cookieFailureAction = when {
+                            !cookieFailure || safeMode -> null
+                            cookieProfileId != null ->
+                                CookieFailureAction.TEST_OR_REFRESH_PROFILE
+                            else -> CookieFailureAction.ADD_PROFILE
+                        },
                     )
                 }
             } finally {

@@ -1137,13 +1137,27 @@ interface CookieProfileDao {
      */
     @Transaction
     suspend fun saveAsDefault(profile: CookieProfileEntity) {
-        if (profile.isDefaultForSite) clearDefaultForSite(profile.siteKey)
+        if (profile.isDefaultForSite) {
+            clearDefaultForSite(profile.siteKey)
+            // Profiles saved before alias canonicalization may still
+            // carry a short/embed host as their site key.
+            if (profile.siteKey == "youtube.com") {
+                clearDefaultForSite("youtu.be")
+                clearDefaultForSite("youtube-nocookie.com")
+            }
+        }
         insert(profile)
     }
 
     @Transaction
     suspend fun setDefault(id: String, siteKey: String, isDefault: Boolean, now: Long) {
-        if (isDefault) clearDefaultForSite(siteKey)
+        if (isDefault) {
+            clearDefaultForSite(siteKey)
+            if (siteKey == "youtube.com") {
+                clearDefaultForSite("youtu.be")
+                clearDefaultForSite("youtube-nocookie.com")
+            }
+        }
         setDefaultFlag(id, isDefault, now)
     }
 
@@ -1159,7 +1173,6 @@ interface CookieProfileDao {
             initializationVectorBase64 = :iv,
             cookieCount = :cookieCount,
             earliestExpiryMillis = :earliestExpiryMillis,
-            status = 'valid',
             version = version + 1,
             updatedAtMillis = :now,
             lastValidatedAtMillis = :now

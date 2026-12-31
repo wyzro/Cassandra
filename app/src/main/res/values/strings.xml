@@ -37,6 +37,11 @@
     <string name="retry">Retry</string>
     <string name="dismiss">Dismiss</string>
     <string name="analyze_failed_title">Could not analyze this link</string>
+    <string name="cookie_session_missing">This media requires an account session. Add a cookie profile for this site and retry.</string>
+    <string name="cookie_session_rejected">Your saved cookie profile could not access this media. Test or refresh that profile, or check that the account can open it, then retry.</string>
+    <string name="cookie_add_profile_action">Add cookie profile</string>
+    <string name="cookie_safe_mode">This media requires an account session, but Safe mode ignores cookie profiles. Turn off Safe mode to use one.</string>
+    <string name="cookie_test_refresh_action">Test or refresh profile</string>
     <string name="active_downloads">Active downloads</string>
     <string name="in_queue">%1$d in queue</string>
     <string name="view_queue">View download queue</string>

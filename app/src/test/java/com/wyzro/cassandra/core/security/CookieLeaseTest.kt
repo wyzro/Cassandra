@@ -277,6 +277,15 @@ class CookieLeaseTest {
         val stored = database.cookieProfiles().getById(first.id)!!
         assertFalse(stored.encryptedPayloadBase64.contains("secret-value"))
         assertEquals(first.id, vault.resolveProfileId(null, "https://www.youtube.com/watch?v=x"))
+        assertEquals(first.id, vault.resolveProfileId(null, "https://youtu.be/cmGMlzXlbUQ"))
+        assertEquals(first.id, vault.resolveProfileId(null, "https://music.youtube.com/watch?v=x"))
+        assertEquals(
+            first.id,
+            vault.resolveProfileId(null, "https://www.youtube-nocookie.com/embed/x"),
+        )
+        assertNull(
+            vault.resolveProfileId(null, "https://youtu.be.example.test/x"),
+        )
         assertEquals(first.id, vault.resolveProfileId(first.id, "https://example.com/"))
         assertNull(vault.resolveProfileId("missing", "https://www.youtube.com/"))
         assertNull(vault.resolveProfileId(null, "https://example.com/"))
@@ -333,6 +342,54 @@ class CookieLeaseTest {
         assertTrue(orphan.exists())
         vault.readBackAndDelete(second.id, orphan)
         assertFalse(orphan.exists())
+        database.close()
+    }
+
+    @Test
+    fun legacyAliasDefaultResolvesAndReadBackKeepsStatus() = runTest {
+        val database = cassandraInMemoryDatabase(context)
+        val vault = vault(database)
+        val profile = vault.saveProfile(
+            existingId = null,
+            label = "YouTube",
+            siteKey = "youtu.be",
+            records = listOf(
+                CookieRecord(
+                    domain = ".youtube.com",
+                    name = "SID",
+                    value = "secret-value",
+                    expiresAtSeconds = 1_900_000_000,
+                ),
+            ),
+            captureMode = "snapshot",
+            isDefaultForSite = true,
+        )
+        // Saved through the alias, stored canonically.
+        assertEquals(
+            "youtube.com",
+            database.cookieProfiles().getById(profile.id)!!.siteKey,
+        )
+        assertEquals(
+            profile.id,
+            vault.resolveProfileId(null, "https://youtu.be/cmGMlzXlbUQ"),
+        )
+        // A profile row written before canonicalization still resolves.
+        val legacy = database.cookieProfiles().getById(profile.id)!!
+            .copy(id = "legacy-profile", siteKey = "youtu.be")
+        database.cookieProfiles().insert(legacy)
+        database.cookieProfiles().setDefaultFlag(profile.id, false, 1)
+        assertEquals(
+            "legacy-profile",
+            vault.resolveProfileId(null, "https://www.youtube.com/watch?v=x"),
+        )
+        // Read-back must not resurrect a needs-login status to valid.
+        vault.markStatus(profile.id, "needs-login")
+        val file = vault.materialize(profile.id, "job-status")
+        vault.readBackAndDelete(profile.id, file)
+        assertEquals(
+            "needs-login",
+            database.cookieProfiles().getById(profile.id)!!.status,
+        )
         database.close()
     }
 

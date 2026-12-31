@@ -54,6 +54,31 @@ class CoreLogicTest {
         )
         assertEquals("youtube.com", Urls.siteKey(urls.first()))
         assertEquals("example.co.uk", Urls.siteKey(urls.last()))
+        // Short and embed hosts share the youtube.com cookie profile.
+        listOf(
+            "https://youtu.be/cmGMlzXlbUQ",
+            "https://www.youtu.be/cmGMlzXlbUQ",
+            "https://music.youtube.com/watch?v=abc",
+            "https://m.youtube.com/watch?v=abc",
+            "https://www.youtube-nocookie.com/embed/abc",
+            "https://youtube-nocookie.com/embed/abc",
+        ).forEach { assertEquals(it, "youtube.com", Urls.siteKey(it)) }
+        // Lookalikes never inherit the YouTube profile.
+        assertEquals(
+            "youtu.be.example.test",
+            Urls.siteKey("https://youtu.be.example.test/abc"),
+        )
+        assertEquals(
+            "notyoutube.com",
+            Urls.siteKey("https://notyoutube.com/watch"),
+        )
+        assertEquals(
+            "youtube.com.example.test",
+            Urls.siteKey("https://youtube.com.example.test/watch"),
+        )
+        assertEquals("youtube.com", Urls.siteKey("ytsearch20:MrBeast"))
+        assertEquals("soundcloud.com", Urls.siteKey("scsearch20:lofi"))
+        assertEquals("youtube.com", Urls.siteKey("https://youtu.be./abc"))
         assertTrue(Urls.isSupportedInput("ytsearch5:cassandra"))
         assertTrue(Urls.isSupportedInput("scsearch20:lofi"))
         assertTrue(Urls.isSupportedInput("bilisearch:music"))

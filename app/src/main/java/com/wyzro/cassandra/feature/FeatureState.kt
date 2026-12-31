@@ -13,7 +13,12 @@ sealed interface SearchState {
         val query: String,
         val entries: List<PlaylistEntry>,
     ) : SearchState
-    data class Failed(val source: SearchSource, val query: String, val message: String) : SearchState
+    data class Failed(
+        val source: SearchSource,
+        val query: String,
+        val message: String,
+        val cookieFailureAction: CookieFailureAction? = null,
+    ) : SearchState
 }
 
 data class QueuedEvent(
@@ -22,6 +27,11 @@ data class QueuedEvent(
     val changeUrl: String?,
     val restoreInput: String,
 )
+
+enum class CookieFailureAction {
+    ADD_PROFILE,
+    TEST_OR_REFRESH_PROFILE,
+}
 
 sealed interface ProbeState {
     data object Idle : ProbeState
@@ -32,6 +42,7 @@ sealed interface ProbeState {
         val message: String,
         val technicalDetail: String = "",
         val previewEntry: PlaylistEntry? = null,
+        val cookieFailureAction: CookieFailureAction? = null,
     ) : ProbeState
 }
 

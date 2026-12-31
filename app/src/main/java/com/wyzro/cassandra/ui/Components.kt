@@ -684,6 +684,8 @@ fun EmptyState(
     onPrimaryAction: (() -> Unit)? = null,
     secondaryActionLabel: String? = null,
     onSecondaryAction: (() -> Unit)? = null,
+    tertiaryActionLabel: String? = null,
+    onTertiaryAction: (() -> Unit)? = null,
 ) {
     Column(
         modifier = modifier
@@ -726,6 +728,12 @@ fun EmptyState(
                 onClick = onSecondaryAction,
                 ) {
                 Text(secondaryActionLabel, textAlign = TextAlign.Center)
+            }
+        }
+        if (tertiaryActionLabel != null && onTertiaryAction != null) {
+            Spacer(Modifier.height(8.dp))
+            FilledTonalButton(onClick = onTertiaryAction) {
+                Text(tertiaryActionLabel, textAlign = TextAlign.Center)
             }
         }
     }

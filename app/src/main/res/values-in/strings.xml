@@ -36,6 +36,11 @@
     <string name="retry">Coba lagi</string>
     <string name="dismiss">Tutup</string>
     <string name="analyze_failed_title">Gagal menganalisis tautan ini</string>
+    <string name="cookie_session_missing">Media ini butuh sesi akun. Tambah profil cookie untuk situs ini lalu coba lagi.</string>
+    <string name="cookie_session_rejected">Profil cookie tersimpan tidak bisa mengakses media ini. Uji atau perbarui profil itu, atau periksa apakah akunnya bisa membukanya, lalu coba lagi.</string>
+    <string name="cookie_add_profile_action">Tambah profil cookie</string>
+    <string name="cookie_safe_mode">Media ini butuh sesi akun, tapi Mode aman mengabaikan profil cookie. Matikan Mode aman untuk memakainya.</string>
+    <string name="cookie_test_refresh_action">Uji atau perbarui profil</string>
     <string name="active_downloads">Unduhan aktif</string>
     <string name="in_queue">%1$d dalam antrean</string>
     <string name="view_queue">Lihat antrean unduhan</string>
