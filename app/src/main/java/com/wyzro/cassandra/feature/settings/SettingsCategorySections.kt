@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
@@ -157,6 +158,7 @@ internal fun SettingsCategoryList(
     onCategorySelected: (String) -> Unit,
     cookieCount: Int = 0,
     onOpenCookieProfiles: () -> Unit = {},
+    selectedCategoryName: String? = null,
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
         SettingsCategory.entries.forEach { category ->
@@ -167,6 +169,17 @@ internal fun SettingsCategoryList(
                     pluralStringResource(R.plurals.cookies_saved_count, cookieCount, cookieCount)
                 } else {
                     categorySubtitle(category)
+                },
+                trailing = if (category.name == selectedCategoryName) {
+                    {
+                        Icon(
+                            Icons.Filled.Check,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                } else {
+                    null
                 },
                 onClick = {
                     if (category == SettingsCategory.COOKIES) {
