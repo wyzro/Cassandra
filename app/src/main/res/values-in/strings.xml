@@ -753,6 +753,8 @@
     <string name="search_failed_title">Pencarian gagal</string>
     <string name="search_failed_body">Pencarian tidak selesai. Periksa koneksi lalu coba lagi.</string>
     <string name="analyze_failed_body">Tautan ini tidak bisa dibaca. Periksa tautan dan koneksi, lalu coba lagi.</string>
+    <string name="search_timed_out_body">Pencarian kehabisan waktu. Periksa koneksi lalu coba lagi.</string>
+    <string name="analyze_timed_out_body">Analisis tautan ini kehabisan waktu. Periksa koneksi lalu coba lagi.</string>
     <string name="settings_cookies_sub">Akun, impor, dan ekspor</string>
     <string name="downloads_filter">Filter dan urutan</string>
     <string name="downloads_filter_status">Status</string>

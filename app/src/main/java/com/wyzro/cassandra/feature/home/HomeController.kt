@@ -11,11 +11,14 @@ import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.model.DownloadSpec
 import com.wyzro.cassandra.core.model.EngineCanceledException
 import com.wyzro.cassandra.core.model.EngineExecutionException
+import com.wyzro.cassandra.core.model.EngineTimeoutException
 import com.wyzro.cassandra.core.model.LoadCaps
 import com.wyzro.cassandra.core.model.MediaMetadata
 import com.wyzro.cassandra.core.model.PlaylistEntry
 import com.wyzro.cassandra.core.model.PreflightException
+import com.wyzro.cassandra.core.model.ProbeKind
 import com.wyzro.cassandra.core.model.QualityPreset
+import com.wyzro.cassandra.core.model.probeDeadlineMillis
 import com.wyzro.cassandra.core.model.sanitizedForSafeMode
 import com.wyzro.cassandra.core.util.SearchSource
 import com.wyzro.cassandra.core.util.Urls
@@ -170,6 +173,13 @@ class HomeController(
                         options = effectiveOptions,
                         incognito = settings.incognito,
                     ),
+                    // A search lists a short result set, so it gets a
+                    // shorter total deadline than a playlist listing.
+                    timeoutMillis = probeDeadlineMillis(
+                        kind = ProbeKind.SEARCH,
+                        socketTimeoutSeconds =
+                            effectiveOptions.socketTimeoutSeconds,
+                    ),
                 )
                 val rawResults = metadata.playlistEntries.filter { entry ->
                     entry.title.isNotBlank() && entry.title != "NA" &&
@@ -199,6 +209,14 @@ class HomeController(
             } catch (_: EngineCanceledException) {
                 if (searchRegistry.isCurrent(run)) {
                     _searchState.value = SearchState.Idle
+                }
+            } catch (_: EngineTimeoutException) {
+                if (searchRegistry.isCurrent(run)) {
+                    _searchState.value = SearchState.Failed(
+                        source,
+                        query,
+                        platform.string(R.string.search_timed_out_body),
+                    )
                 }
             } catch (error: kotlinx.coroutines.CancellationException) {
                 throw error
@@ -383,6 +401,17 @@ class HomeController(
                 if (probes.visibleKey == key) {
                     probes.visibleKey = null
                     _probeState.value = ProbeState.Idle
+                }
+            } catch (error: EngineTimeoutException) {
+                if (probes.visibleKey == key) {
+                    _probeState.value = ProbeState.Failed(
+                        url = url,
+                        message = platform.string(
+                            R.string.analyze_timed_out_body,
+                        ),
+                        technicalDetail = error.message.orEmpty(),
+                        previewEntry = previewEntry,
+                    )
                 }
             } catch (error: kotlinx.coroutines.CancellationException) {
                 throw error

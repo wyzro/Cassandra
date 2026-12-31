@@ -774,6 +774,8 @@
     <string name="search_failed_title">Search failed</string>
     <string name="search_failed_body">The search could not finish. Check your connection and try again.</string>
     <string name="analyze_failed_body">This link could not be read. Check the link and your connection, then try again.</string>
+    <string name="search_timed_out_body">The search timed out. Check your connection and try again.</string>
+    <string name="analyze_timed_out_body">Analyzing this link timed out. Check your connection and try again.</string>
     <string name="settings_cookies_sub">Accounts, import, and export</string>
     <string name="downloads_filter">Filter and sort</string>
     <string name="downloads_filter_status">Status</string>

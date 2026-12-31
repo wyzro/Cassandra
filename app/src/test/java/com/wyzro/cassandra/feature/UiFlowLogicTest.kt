@@ -2,12 +2,14 @@ package com.wyzro.cassandra.feature
 
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
+import com.wyzro.cassandra.R
 import com.wyzro.cassandra.core.domain.BackupManager
 import com.wyzro.cassandra.core.domain.CassandraBackup
 import com.wyzro.cassandra.core.domain.EngineGateway
 import com.wyzro.cassandra.core.domain.redactedForExport
 import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.model.DownloadPhase
+import com.wyzro.cassandra.core.model.EngineTimeoutException
 import com.wyzro.cassandra.core.model.PlaylistEntry
 import com.wyzro.cassandra.core.model.TaskStatus
 import com.wyzro.cassandra.core.model.TaskSummary
@@ -230,6 +232,34 @@ class UiFlowLogicTest {
         home.analyze(entry.url, DownloadOptions(), entry)
         assertEquals(1, engine.probeCalls)
         assertTrue(home.probeState.value is ProbeState.Ready)
+    }
+
+    @Test
+    fun probeTimeoutSurfacesTimedOutFailureNotIdle() = runTest {
+        val engine = FakeEngineGateway(probeFailure = EngineTimeoutException())
+        val home = homeController(engine)
+
+        home.search(SearchSource.YOUTUBE, "lofi", DownloadOptions())
+        val searchState = home.searchState.value
+        assertTrue(searchState is SearchState.Failed)
+        assertEquals(
+            "string-${R.string.search_timed_out_body}",
+            (searchState as SearchState.Failed).message,
+        )
+        // Search passes its own shorter total deadline to the engine.
+        assertEquals(listOf(90_000L), engine.probeTimeouts)
+
+        home.analyze(
+            "https://www.youtube.com/watch?v=abc",
+            DownloadOptions(),
+            null,
+        )
+        val probeState = home.probeState.value
+        assertTrue(probeState is ProbeState.Failed)
+        assertEquals(
+            "string-${R.string.analyze_timed_out_body}",
+            (probeState as ProbeState.Failed).message,
+        )
     }
 
     @Test
