@@ -13,6 +13,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -320,7 +321,9 @@ class YtDlpEngineConcurrencyTest {
     fun probeDeadlineDestroysProcessAndReportsTimeout(): Unit = runBlocking {
         val gateway = FakeBlockingEngineGateway().apply { blockProbe = true }
         val engine = engine(gateway)
-        val probe = async(Dispatchers.Default) {
+        // Supervisor so the expected timeout surfaces at await instead
+        // of canceling the test scope.
+        val probe = async(Dispatchers.Default + SupervisorJob()) {
             engine.probe(
                 url = "https://example.test/watch?v=1",
                 flatPlaylist = false,
