@@ -585,6 +585,8 @@ class FakeAppUpdateGateway(
 ) : AppUpdateGateway {
     var checkCalls = 0
         private set
+    var lastForceRefresh = false
+        private set
 
     /** When set, download suspends on it before returning. */
     var downloadGate: CompletableDeferred<Unit>? = null
@@ -594,8 +596,10 @@ class FakeAppUpdateGateway(
     override suspend fun check(
         currentVersion: String,
         channel: AppUpdateChannel,
+        forceRefresh: Boolean,
     ): UpdateInfo? {
         checkCalls++
+        lastForceRefresh = forceRefresh
         checkFailure?.let { throw it }
         return updateInfo
     }

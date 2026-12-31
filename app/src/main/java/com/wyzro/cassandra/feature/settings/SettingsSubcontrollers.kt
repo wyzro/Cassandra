@@ -372,7 +372,7 @@ class AppUpdateController(
         scope.launch {
             val channel = settingsRepository.current().appUpdateChannel
             runCatching {
-                appUpdates.check(currentVersion, channel)
+                appUpdates.check(currentVersion, channel, forceRefresh = true)
             }
                 .onSuccess { info ->
                     recordCheck(channel, info, currentVersion, manual = true)
