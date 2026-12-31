@@ -419,10 +419,12 @@ class FakeEngineGateway(
     private val versionName: String = "2026.01.01",
     private val updateResult: String? = null,
     private val probeGate: CompletableDeferred<Unit>? = null,
+    private val probeFailure: Throwable? = null,
 ) : EngineGateway {
     var probeCalls = 0
         private set
     val probeFlatFlags = mutableListOf<Boolean>()
+    val probeTimeouts = mutableListOf<Long?>()
 
     override val state: StateFlow<EngineState> = MutableStateFlow(EngineState.READY)
 
@@ -439,9 +441,12 @@ class FakeEngineGateway(
         cookieFile: File?,
         processId: String,
         potProvider: PotProviderInjection?,
+        timeoutMillis: Long?,
     ): MediaMetadata {
         probeCalls += 1
         probeFlatFlags += flatPlaylist
+        probeTimeouts += timeoutMillis
+        probeFailure?.let { throw it }
         probeGate?.await()
         return MediaMetadata(id = "id", title = "Title", webpageUrl = url)
     }
@@ -642,6 +647,10 @@ class FakeBlockingEngineGateway : BlockingEngineGateway {
 
     @Volatile var probeFailure: Throwable? = null
 
+    /** When true, probe executions block until destroyed or released. */
+
+    @Volatile var blockProbe = false
+
     /** Finished media file to create in the output directory. */
 
     @Volatile var outputFileName: String? = null
@@ -675,6 +684,10 @@ class FakeBlockingEngineGateway : BlockingEngineGateway {
         }
         if ("--dump-single-json" in arguments) {
             probeFailure?.let { throw it }
+            if (blockProbe) {
+                executeStarted.countDown()
+                awaitReleaseOrDestroy(processId)
+            }
             return GatewayResponse(
                 exitCode = 0,
                 output = probeJson
@@ -695,17 +708,7 @@ class FakeBlockingEngineGateway : BlockingEngineGateway {
         }
         executeStarted.countDown()
         if (blockExecute) {
-            // Poll so destroyProcess can end the fake process like the real
-            // library does.
-            while (!executeRelease.await(10, TimeUnit.MILLISECONDS)) {
-                if (destroyUnblocks) {
-                    synchronized(destroyedLock) {
-                        if (processId in destroyedProcessIds) {
-                            throw EngineCanceledException()
-                        }
-                    }
-                }
-            }
+            awaitReleaseOrDestroy(processId)
         }
         executeFailure?.let { throw it }
         outputFileName?.let { name ->
@@ -718,6 +721,20 @@ class FakeBlockingEngineGateway : BlockingEngineGateway {
         }
         executeFinished.set(true)
         return GatewayResponse(exitCode = 0, output = "", elapsedMillis = 1)
+    }
+
+    // Poll so destroyProcess can end the fake process like the real
+    // library does.
+    private fun awaitReleaseOrDestroy(processId: String) {
+        while (!executeRelease.await(10, TimeUnit.MILLISECONDS)) {
+            if (destroyUnblocks) {
+                synchronized(destroyedLock) {
+                    if (processId in destroyedProcessIds) {
+                        throw EngineCanceledException()
+                    }
+                }
+            }
+        }
     }
 
     override fun destroyProcess(processId: String): Boolean {

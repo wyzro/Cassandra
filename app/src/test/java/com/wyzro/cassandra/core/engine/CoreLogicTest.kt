@@ -638,6 +638,13 @@ class CoreLogicTest {
         )
         assertEquals(ErrorKind.NETWORK, timeoutWithFfmpeg.kind)
         assertTrue(timeoutWithFfmpeg.retryable)
+
+        val probeTimeout = ErrorClassifier.classifyLocal(
+            com.wyzro.cassandra.core.model.EngineTimeoutException(),
+        )
+        assertEquals(ErrorKind.NETWORK, probeTimeout.kind)
+        assertTrue(probeTimeout.retryable)
+        assertTrue(probeTimeout.message.contains("timed out"))
     }
 
     @Test

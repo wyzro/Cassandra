@@ -57,6 +57,34 @@ object LoadCaps {
         query.trim().take(MAX_SEARCH_QUERY_CHARS)
 }
 
+/** What one metadata probe is listing, for its total deadline. */
+enum class ProbeKind {
+    SEARCH,
+    SINGLE,
+    PLAYLIST,
+}
+
+/**
+ * Total deadline for one metadata probe. The per-socket timeout alone
+ * cannot bound a probe: a host that trickles bytes resets it on every
+ * read, so the process (and one of the two analyzing slots) could be
+ * held indefinitely. Search asks for a short result list and gets the
+ * shortest budget; a flat playlist or channel listing pages through
+ * many entries and legitimately takes longer, so it gets the longest.
+ * A user-raised socket timeout is respected by extending the budget
+ * past one full socket window, capped so the bound always holds.
+ */
+fun probeDeadlineMillis(kind: ProbeKind, socketTimeoutSeconds: Int): Long {
+    val baseMillis = when (kind) {
+        ProbeKind.SEARCH -> 90_000L
+        ProbeKind.SINGLE -> 120_000L
+        ProbeKind.PLAYLIST -> 300_000L
+    }
+    val socketMillis = socketTimeoutSeconds.coerceIn(5, 300) * 1_000L
+    return maxOf(baseMillis, socketMillis + baseMillis / 2)
+        .coerceAtMost(900_000L)
+}
+
 /**
  * Whether a background worker that asked to retry should run again.
  * [attemptCount] is WorkManager's zero-based run attempt count, so a
