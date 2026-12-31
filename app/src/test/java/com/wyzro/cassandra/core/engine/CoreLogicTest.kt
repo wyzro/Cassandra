@@ -14,6 +14,7 @@ import com.wyzro.cassandra.core.model.MediaFormat
 import com.wyzro.cassandra.core.model.QualityPreset
 import com.wyzro.cassandra.core.model.StorageCompletedRow
 import com.wyzro.cassandra.core.model.StorageProjection
+import com.wyzro.cassandra.core.model.StorageTotals
 import com.wyzro.cassandra.core.model.TaskStatus
 import com.wyzro.cassandra.core.security.NetscapeCookies
 import com.wyzro.cassandra.core.settings.AppSettings
@@ -25,6 +26,7 @@ import com.wyzro.cassandra.core.util.SearchSource
 import com.wyzro.cassandra.core.util.SelectionActions
 import com.wyzro.cassandra.core.util.Urls
 import com.wyzro.cassandra.feature.downloads.StorageInsights
+import com.wyzro.cassandra.feature.downloads.StorageProjectionCache
 import java.io.File
 import java.io.Reader
 import java.io.StringReader
@@ -35,6 +37,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -397,6 +400,53 @@ class CoreLogicTest {
             80_000_000L,
             LibraryInsights.estimatePresetBytes(formats, QualityPreset.P720),
         )
+    }
+
+    @Test
+    fun storageProjectionCacheReusesUnchangedRowsOnly() {
+        val day = 24L * 60L * 60L * 1000L
+        val now = 100L * day
+        fun row(id: String, size: Long, completed: Long) = StorageCompletedRow(
+            id = id,
+            title = "Video",
+            url = "https://www.youtube.com/watch?v=abc",
+            extractor = "youtube",
+            mediaId = "abc",
+            outputSizeBytes = size,
+            completedAtMillis = completed,
+        )
+        val candidates = listOf(row("a", 100, now - 40L * day), row("b", 300, now))
+        val completed = candidates.toList()
+        val cache = StorageProjectionCache()
+        fun insights(partialBytes: Long, rows: List<StorageCompletedRow>) =
+            StorageInsights.from(
+                StorageProjection(
+                    totals = StorageTotals(partialBytes = partialBytes),
+                    duplicateCandidates = rows,
+                    completedRows = rows,
+                ),
+                retentionDays = 30,
+                nowMillis = now,
+                cache = cache,
+            )
+        val first = insights(partialBytes = 10, rows = candidates)
+        // Same row instances with fresh totals: cached groups and
+        // retention are reused, totals are not.
+        val second = insights(partialBytes = 20, rows = candidates)
+        assertSame(first.duplicateGroups, second.duplicateGroups)
+        assertSame(first.retentionCandidates, second.retentionCandidates)
+        assertEquals(20L, second.partialBytes)
+        assertEquals(listOf("a"), second.retentionCandidates.map { it.id })
+        // A new row list recomputes even with equal contents, and a
+        // changed list is reflected immediately.
+        val equalCopy = insights(partialBytes = 20, rows = completed)
+        assertEquals(first.duplicateGroups, equalCopy.duplicateGroups)
+        val changed = insights(
+            partialBytes = 20,
+            rows = listOf(row("b", 300, now)),
+        )
+        assertTrue(changed.duplicateGroups.isEmpty())
+        assertTrue(changed.retentionCandidates.isEmpty())
     }
 
     @Test

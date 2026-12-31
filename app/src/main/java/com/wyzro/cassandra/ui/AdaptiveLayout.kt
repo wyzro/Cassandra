@@ -51,6 +51,7 @@ data class AdaptiveLayout(
 @Composable
 fun AdaptivePage(
     modifier: Modifier = Modifier,
+    expandedMaxWidth: Dp = 720.dp,
     content: @Composable (AdaptiveLayout) -> Unit,
 ) {
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
@@ -76,7 +77,7 @@ fun AdaptivePage(
                 height = maxHeight,
                 window = WindowLayout.EXPANDED,
                 pagePadding = 32.dp,
-                contentMaxWidth = 720.dp,
+                contentMaxWidth = expandedMaxWidth,
                 isLandscape = maxWidth > maxHeight,
             )
         }

@@ -80,9 +80,16 @@ class DownloadsController(
             .distinctUntilChanged()
             .stateIn(scope, SharingStarted.WhileSubscribed(5_000), null)
 
+    private val projectionCache = StorageProjectionCache()
+
     val storageInsights: StateFlow<StorageInsights> =
         combine(storageProjection.filterNotNull(), retentionDays) { projection, days ->
-            StorageInsights.from(projection, days, System.currentTimeMillis())
+            StorageInsights.from(
+                projection,
+                days,
+                System.currentTimeMillis(),
+                projectionCache,
+            )
         }
         .flowOn(Dispatchers.Default)
         .distinctUntilChanged()
@@ -106,10 +113,8 @@ class DownloadsController(
         // not the capped history list, so Downloads and Settings
         // always agree. Saved bytes cover visible history only;
         // Settings storage also counts incognito files on disk.
-        val duplicates = LibraryInsights.duplicateGroups(
-            projection.duplicateCandidates
-                .filter { !it.incognito }
-                .map { it.toSummary() },
+        val duplicates = projectionCache.visibleDuplicateGroups(
+            projection.duplicateCandidates,
         )
         DownloadsDerived(
             completed = history.filter { it.status == TaskStatus.COMPLETED },
@@ -236,14 +241,16 @@ data class StorageInsights(
     val retentionCandidates: List<TaskSummary> = emptyList(),
 ) {
     companion object {
-        fun from(
+        internal fun from(
             projection: StorageProjection,
             retentionDays: Int,
             nowMillis: Long,
+            cache: StorageProjectionCache? = null,
         ): StorageInsights {
-            val groups = LibraryInsights.duplicateGroups(
-                projection.duplicateCandidates.map { it.toSummary() },
-            )
+            val groups = cache?.duplicateGroups(projection.duplicateCandidates)
+                ?: LibraryInsights.duplicateGroups(
+                    projection.duplicateCandidates.map { it.toSummary() },
+                )
             return StorageInsights(
                 duplicateGroups = groups,
                 downloadedBytes = projection.totals.downloadedBytes,
@@ -254,7 +261,11 @@ data class StorageInsights(
                 reclaimableBytes = groups.sumOf { it.reclaimableBytes } +
                     projection.totals.missingSidecarBytes,
                 failedIds = projection.failedIds,
-                retentionCandidates = LibraryInsights.retentionCandidates(
+                retentionCandidates = cache?.retentionCandidates(
+                    projection.completedRows,
+                    retentionDays,
+                    nowMillis,
+                ) ?: LibraryInsights.retentionCandidates(
                     projection.completedRows
                         .filter { !it.outputMissing }
                         .map { it.toSummary() },
@@ -263,6 +274,86 @@ data class StorageInsights(
                 ),
             )
         }
+    }
+}
+
+/**
+ * Reuses duplicate and retention results while the underlying
+ * completed-task rows are unchanged.
+ *
+ * The fingerprint is the identity of the immutable row lists in a
+ * storage projection: the repository keeps the previous list
+ * instance while the completed/failed subsets are unchanged, so an
+ * identical instance proves identical task and file rows without
+ * hashing or rescanning them. A new instance always recomputes,
+ * even when its contents happen to be equal. Totals are never
+ * cached; they change with download progress and are applied fresh
+ * by the caller. Retention also keys on the retention window and
+ * the current hour, so a candidate crossing the cutoff appears
+ * within an hour even if nothing else changes.
+ */
+internal class StorageProjectionCache {
+    private var duplicateSource: List<StorageCompletedRow>? = null
+    private var duplicateResult: List<DuplicateGroup> = emptyList()
+    private var visibleDuplicateSource: List<StorageCompletedRow>? = null
+    private var visibleDuplicateResult: List<DuplicateGroup> = emptyList()
+    private var retentionSource: List<StorageCompletedRow>? = null
+    private var retentionDays: Int = Int.MIN_VALUE
+    private var retentionHour: Long = Long.MIN_VALUE
+    private var retentionResult: List<TaskSummary> = emptyList()
+
+    @Synchronized
+    fun duplicateGroups(
+        candidates: List<StorageCompletedRow>,
+    ): List<DuplicateGroup> {
+        if (duplicateSource !== candidates) {
+            duplicateSource = candidates
+            duplicateResult = LibraryInsights.duplicateGroups(
+                candidates.map { it.toSummary() },
+            )
+        }
+        return duplicateResult
+    }
+
+    @Synchronized
+    fun visibleDuplicateGroups(
+        candidates: List<StorageCompletedRow>,
+    ): List<DuplicateGroup> {
+        if (visibleDuplicateSource !== candidates) {
+            visibleDuplicateSource = candidates
+            visibleDuplicateResult = LibraryInsights.duplicateGroups(
+                candidates.filter { !it.incognito }.map { it.toSummary() },
+            )
+        }
+        return visibleDuplicateResult
+    }
+
+    @Synchronized
+    fun retentionCandidates(
+        completedRows: List<StorageCompletedRow>,
+        days: Int,
+        nowMillis: Long,
+    ): List<TaskSummary> {
+        val hour = nowMillis / MILLIS_PER_HOUR
+        if (retentionSource !== completedRows ||
+            retentionDays != days ||
+            retentionHour != hour
+        ) {
+            retentionSource = completedRows
+            retentionDays = days
+            retentionHour = hour
+            retentionResult = LibraryInsights.retentionCandidates(
+                completedRows.filter { !it.outputMissing }
+                    .map { it.toSummary() },
+                days,
+                nowMillis,
+            )
+        }
+        return retentionResult
+    }
+
+    private companion object {
+        const val MILLIS_PER_HOUR = 60L * 60L * 1000L
     }
 }
 

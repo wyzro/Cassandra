@@ -51,6 +51,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
@@ -89,12 +90,22 @@ class TaskRepositoryAdapter(
     override fun recentSummaries() = database.downloadTasks().observeRecentSummaries()
     override fun taskListCounts() = database.downloadTasks().observeTaskListCounts()
 
+    // Progress writes invalidate the whole task table, so every
+    // query below reruns on each tick. Totals legitimately change
+    // with progress, but the completed/failed subsets usually do
+    // not: distinctUntilChanged keeps their previous list instances
+    // alive, and downstream caches key on that identity instead of
+    // rescanning unchanged rows.
     override fun storageProjection(): Flow<StorageProjection> = combine(
         database.downloadTasks().observeStorageTotals(),
-        database.downloadTasks().observeDuplicateCandidates(),
-        database.downloadTasks().observeFailedTaskIds(),
-        database.downloadTasks().observeCompletedStorageRows(),
-        database.downloadTasks().observeMissingTaskIds(),
+        database.downloadTasks().observeDuplicateCandidates()
+            .distinctUntilChanged(),
+        database.downloadTasks().observeFailedTaskIds()
+            .distinctUntilChanged(),
+        database.downloadTasks().observeCompletedStorageRows()
+            .distinctUntilChanged(),
+        database.downloadTasks().observeMissingTaskIds()
+            .distinctUntilChanged(),
     ) { totals, duplicateCandidates, failedIds, completedRows, missingIds ->
         StorageProjection(
             totals,
@@ -104,7 +115,8 @@ class TaskRepositoryAdapter(
             missingIds,
         )
     }.combine(
-        database.downloadTasks().observeVisibleFailedTaskIds(),
+        database.downloadTasks().observeVisibleFailedTaskIds()
+            .distinctUntilChanged(),
     ) { projection, visibleFailedIds ->
         projection.copy(visibleFailedIds = visibleFailedIds)
     }
