@@ -113,7 +113,9 @@ class DownloadService : Service() {
      * cancel a worker that just started owning the queue.
      */
     private fun wakeQueueWorker() {
-        WorkScheduler.enqueueQueueWakeupNow(this)
+        // Registration failure keeps the next trigger instead of
+        // crashing the service scope.
+        runCatching { WorkScheduler.enqueueQueueWakeupNow(this) }
     }
 
     private fun onQueueOwnerFinished(outcome: QueueOutcome?) {
