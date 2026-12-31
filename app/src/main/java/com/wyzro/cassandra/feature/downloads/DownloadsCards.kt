@@ -259,6 +259,13 @@ internal fun TaskRow(
 ) {
     val context = LocalContext.current
     val statusLabel = downloadStatusLabel(task.status)
+    // Incognito titles are masked on screen; action descriptions
+    // must not announce the real title to a screen reader either.
+    val actionTitleSuffix = if (task.incognito) {
+        ""
+    } else {
+        task.title.takeIf { it.isNotBlank() }?.let { ": $it" }.orEmpty()
+    }
     val blockedLabel = if (blockedReason != null) {
         com.wyzro.cassandra.ui.queueBlockReasonLabel(blockedReason)
     } else {
@@ -393,8 +400,7 @@ internal fun TaskRow(
                                     MaterialTheme.colorScheme.onSurfaceVariant
                                 },
                                 contentDescription = stringResource(R.string.ui_pause_download) +
-                                    task.title.takeIf { it.isNotBlank() }
-                                        ?.let { ": $it" }.orEmpty(),
+                                    actionTitleSuffix,
                             )
                         }
                         TaskStatus.PAUSED, TaskStatus.INTERRUPTED, TaskStatus.SCHEDULED -> IconButton(
@@ -403,8 +409,7 @@ internal fun TaskRow(
                             Icon(
                                 Icons.Filled.PlayArrow,
                                 contentDescription = stringResource(R.string.ui_resume_download) +
-                                    task.title.takeIf { it.isNotBlank() }
-                                        ?.let { ": $it" }.orEmpty(),
+                                    actionTitleSuffix,
                             )
                         }
                         TaskStatus.FAILED, TaskStatus.CANCELED -> IconButton(
@@ -413,8 +418,7 @@ internal fun TaskRow(
                             Icon(
                                 Icons.Filled.Refresh,
                                 contentDescription = stringResource(R.string.ui_retry_download) +
-                                    task.title.takeIf { it.isNotBlank() }
-                                        ?.let { ": $it" }.orEmpty(),
+                                    actionTitleSuffix,
                             )
                         }
                         TaskStatus.COMPLETED -> if (task.outputUri.isNotBlank()) {
@@ -434,8 +438,7 @@ internal fun TaskRow(
                                     Icons.Filled.OpenInNew,
                                     contentDescription = stringResource(
                                         R.string.ui_open_downloaded_file,
-                                    ) + task.title.takeIf { it.isNotBlank() }
-                                        ?.let { ": $it" }.orEmpty(),
+                                    ) + actionTitleSuffix,
                                 )
                             }
                         }

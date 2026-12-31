@@ -26,6 +26,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -35,6 +37,10 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.wyzro.cassandra.NavigationRailLabel
+import com.wyzro.cassandra.core.model.DownloadPhase
+import com.wyzro.cassandra.core.model.TaskStatus
+import com.wyzro.cassandra.core.model.TaskSummary
+import com.wyzro.cassandra.feature.downloads.TaskRow
 import com.wyzro.cassandra.ui.theme.CassandraTheme
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -213,5 +219,51 @@ class AdaptiveAccessibilityTest {
                 .fetchSemanticsNodes().isNotEmpty()
         }
         composeTestRule.onNodeWithText("Beta").assertIsDisplayed()
+    }
+
+    @Test
+    fun incognitoCardDoesNotAnnounceRealTitle() {
+        composeTestRule.setContent {
+            CassandraTheme {
+                TaskRow(
+                    task = TaskSummary(
+                        id = "incognito-1",
+                        url = "https://example.test/watch?v=1",
+                        title = "Private title",
+                        status = TaskStatus.PAUSED,
+                        phase = DownloadPhase.QUEUED,
+                        incognito = true,
+                        createdAtMillis = 1,
+                        updatedAtMillis = 1,
+                    ),
+                    selectionMode = false,
+                    selected = false,
+                    onSelectionChange = { _, _ -> },
+                    onOpen = {},
+                    onLongPress = {},
+                    layout = AdaptiveLayout(
+                        width = 400.dp,
+                        height = 800.dp,
+                        window = WindowLayout.COMPACT,
+                        pagePadding = 16.dp,
+                        contentMaxWidth = 640.dp,
+                        isLandscape = false,
+                    ),
+                    compact = false,
+                    showThumbnail = false,
+                    onPause = {},
+                    onResume = {},
+                    onRetry = {},
+                )
+            }
+        }
+        composeTestRule.onNodeWithText("Untitled media").assertIsDisplayed()
+        composeTestRule.onAllNodesWithText("Private title", substring = true)
+            .assertCountEquals(0)
+        composeTestRule
+            .onAllNodesWithContentDescription("Private title", substring = true)
+            .assertCountEquals(0)
+        composeTestRule.onNodeWithContentDescription("Resume download")
+            .assertIsDisplayed()
     }
 }
