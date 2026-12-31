@@ -207,10 +207,6 @@ class ProbeActivityTest {
     }
 
     @Test
-    fun elapsedLabelStaysQuietThenCounts() {
-    }
-
-    @Test
     fun analyzeStreamsRealStagesAndKeepsCancel() = runTest {
         val gate = CompletableDeferred<Unit>()
         val engine = FakeEngineGateway(
