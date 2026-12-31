@@ -208,6 +208,8 @@ internal fun probeActivityText(activity: ProbeActivity): String =
         }
         ProbeActivityKind.CHALLENGE ->
             stringResource(R.string.probe_stage_challenge)
+        ProbeActivityKind.CHALLENGE_RESOLVED ->
+            stringResource(R.string.probe_stage_challenge_resolved)
         ProbeActivityKind.RETRY ->
             stringResource(R.string.probe_stage_retry)
     }

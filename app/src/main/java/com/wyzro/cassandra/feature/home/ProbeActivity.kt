@@ -81,6 +81,9 @@ internal object ProbeActivityParser {
 
         if (secretPattern.containsMatchIn(line)) return null
 
+        if (isChallengeResolved(line)) {
+            return ProbeActivity(ProbeActivityKind.CHALLENGE_RESOLVED)
+        }
         challengeActivity(line)?.let { return it }
 
         retryPattern.find(line)?.let { match ->
@@ -160,6 +163,19 @@ internal object ProbeActivityParser {
         return null
     }
 
+    /**
+     * Only an explicit solved/resolved line counts as evidence;
+     * the resolved stage is never inferred or timed.
+     */
+    private fun isChallengeResolved(line: String): Boolean {
+        val lower = line.lowercase()
+        val solved = "solved" in lower || "resolved" in lower ||
+            "passed" in lower
+        val challenge = "challenge" in lower || "captcha" in lower ||
+            "jsc" in lower || "n-sig" in lower || "nsig" in lower
+        return solved && challenge
+    }
+
     private fun challengeActivity(line: String): ProbeActivity? {
         val lower = line.lowercase()
         val runtime = when {
@@ -169,7 +185,8 @@ internal object ProbeActivityParser {
             "node" in lower -> "Node"
             else -> ""
         }
-        val isChallenge = "jsc" in lower || "js challenge" in lower ||
+        val isChallenge = "captcha" in lower || "jsc" in lower ||
+            "js challenge" in lower ||
             "javascript challenge" in lower || "ejs" in lower ||
             "n-sig" in lower || "nsig" in lower ||
             ("challenge" in lower && runtime.isNotEmpty()) ||

@@ -68,6 +68,8 @@ class ProbeActivityTest {
                 ProbeActivity(ProbeActivityKind.SEARCH, "youtube"),
             "[youtube] Solving JS challenges using quickjs" to
                 ProbeActivity(ProbeActivityKind.CHALLENGE, "QuickJS"),
+            "[youtube] JS challenge solved" to
+                ProbeActivity(ProbeActivityKind.CHALLENGE_RESOLVED),
             "WARNING: [youtube] [jsc] Error solving 2 challenge requests " +
                 "using \"quickjs\" provider" to
                 ProbeActivity(ProbeActivityKind.CHALLENGE, "QuickJS"),

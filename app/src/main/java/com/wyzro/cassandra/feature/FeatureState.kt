@@ -32,6 +32,7 @@ enum class ProbeActivityKind {
     PLAYLIST,
     SEARCH,
     CHALLENGE,
+    CHALLENGE_RESOLVED,
     COOKIE_PROFILE,
     RETRY,
 }
