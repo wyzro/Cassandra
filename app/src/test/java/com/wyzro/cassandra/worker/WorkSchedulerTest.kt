@@ -88,7 +88,7 @@ class WorkSchedulerTest {
         WorkScheduler.scheduleDownload(
             context = context,
             scheduledAtMillis = now + 60_000,
-            wifiOnly = true,
+            unmeteredOnly = true,
             chargingOnly = true,
             nowMillis = now,
         )
@@ -110,14 +110,14 @@ class WorkSchedulerTest {
         WorkScheduler.scheduleDownload(
             context = context,
             scheduledAtMillis = now + 60_000,
-            wifiOnly = false,
+            unmeteredOnly = false,
             chargingOnly = false,
             nowMillis = now,
         )
         WorkScheduler.scheduleDownload(
             context = context,
             scheduledAtMillis = now - 60_000,
-            wifiOnly = false,
+            unmeteredOnly = false,
             chargingOnly = true,
             nowMillis = now,
         )
@@ -139,7 +139,7 @@ class WorkSchedulerTest {
         WorkScheduler.scheduleDownload(
             context = context,
             scheduledAtMillis = now + 60_000,
-            wifiOnly = false,
+            unmeteredOnly = false,
             chargingOnly = false,
             nowMillis = now,
         )
@@ -161,7 +161,7 @@ class WorkSchedulerTest {
         WorkScheduler.scheduleDownload(
             context = context,
             scheduledAtMillis = now + 60_000,
-            wifiOnly = true,
+            unmeteredOnly = true,
             chargingOnly = false,
             nowMillis = now,
         )

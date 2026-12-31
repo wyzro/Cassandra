@@ -169,6 +169,7 @@ internal fun TemplateEditorPage(
             label = stringResource(R.string.ui_template_name),
             value = name,
             onValueChange = { name = it },
+            autoCorrectEnabled = true,
             fieldDefault = ConfigFieldDefault(
                 text = initialName.ifBlank {
                     stringResource(R.string.config_value_empty)
@@ -318,6 +319,7 @@ internal fun ObservedSourceEditorPage(
             label = stringResource(R.string.ui_name),
             value = label,
             onValueChange = { label = it },
+            autoCorrectEnabled = true,
             placeholder = "Channel or playlist name",
             fieldDefault = ConfigFieldDefault(
                 text = initialLabel.ifBlank {

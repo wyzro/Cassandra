@@ -259,6 +259,13 @@ internal fun TaskRow(
 ) {
     val context = LocalContext.current
     val statusLabel = downloadStatusLabel(task.status)
+    // Incognito titles are masked on screen; action descriptions
+    // must not announce the real title to a screen reader either.
+    val actionTitleSuffix = if (task.incognito) {
+        ""
+    } else {
+        task.title.takeIf { it.isNotBlank() }?.let { ": $it" }.orEmpty()
+    }
     val blockedLabel = if (blockedReason != null) {
         com.wyzro.cassandra.ui.queueBlockReasonLabel(blockedReason)
     } else {
@@ -306,14 +313,17 @@ internal fun TaskRow(
                         url = task.thumbnailUrl,
                         localPath = task.localThumbnailPath,
                         contentDescription = null,
+                        // Medium widths show two narrower cards, so
+                        // the thumbnail shrinks to leave the title
+                        // and status text room.
                         modifier = Modifier.size(
                             width = when {
-                                layout.width < 360.dp -> 72.dp
+                                layout.width < 360.dp || layout.isMedium -> 72.dp
                                 compact -> 76.dp
                                 else -> 88.dp
                             },
                             height = when {
-                                layout.width < 360.dp -> 44.dp
+                                layout.width < 360.dp || layout.isMedium -> 44.dp
                                 compact -> 46.dp
                                 else -> 52.dp
                             },
@@ -390,8 +400,7 @@ internal fun TaskRow(
                                     MaterialTheme.colorScheme.onSurfaceVariant
                                 },
                                 contentDescription = stringResource(R.string.ui_pause_download) +
-                                    task.title.takeIf { it.isNotBlank() }
-                                        ?.let { ": $it" }.orEmpty(),
+                                    actionTitleSuffix,
                             )
                         }
                         TaskStatus.PAUSED, TaskStatus.INTERRUPTED, TaskStatus.SCHEDULED -> IconButton(
@@ -400,8 +409,7 @@ internal fun TaskRow(
                             Icon(
                                 Icons.Filled.PlayArrow,
                                 contentDescription = stringResource(R.string.ui_resume_download) +
-                                    task.title.takeIf { it.isNotBlank() }
-                                        ?.let { ": $it" }.orEmpty(),
+                                    actionTitleSuffix,
                             )
                         }
                         TaskStatus.FAILED, TaskStatus.CANCELED -> IconButton(
@@ -410,8 +418,7 @@ internal fun TaskRow(
                             Icon(
                                 Icons.Filled.Refresh,
                                 contentDescription = stringResource(R.string.ui_retry_download) +
-                                    task.title.takeIf { it.isNotBlank() }
-                                        ?.let { ": $it" }.orEmpty(),
+                                    actionTitleSuffix,
                             )
                         }
                         TaskStatus.COMPLETED -> if (task.outputUri.isNotBlank()) {
@@ -431,8 +438,7 @@ internal fun TaskRow(
                                     Icons.Filled.OpenInNew,
                                     contentDescription = stringResource(
                                         R.string.ui_open_downloaded_file,
-                                    ) + task.title.takeIf { it.isNotBlank() }
-                                        ?.let { ": $it" }.orEmpty(),
+                                    ) + actionTitleSuffix,
                                 )
                             }
                         }
@@ -528,7 +534,7 @@ internal fun TaskRow(
                     modifier = Modifier.padding(
                         start = if (showThumbnail) {
                             when {
-                                layout.width < 360.dp -> 84.dp
+                                layout.width < 360.dp || layout.isMedium -> 84.dp
                                 compact -> 88.dp
                                 else -> 100.dp
                             }

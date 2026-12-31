@@ -1,6 +1,8 @@
 package com.wyzro.cassandra.feature.home
 
+import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -77,6 +79,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -105,6 +108,13 @@ import com.wyzro.cassandra.feature.HomeRoute
 import com.wyzro.cassandra.feature.ProbeState
 import com.wyzro.cassandra.feature.SearchState
 import com.wyzro.cassandra.feature.SettingsState
+import com.wyzro.cassandra.feature.changelog.Changelog
+import com.wyzro.cassandra.feature.changelog.WhatsNewDecision
+import com.wyzro.cassandra.feature.changelog.WhatsNewDialog
+import com.wyzro.cassandra.feature.changelog.WhatsNewNotice
+import com.wyzro.cassandra.feature.changelog.WhatsNewPolicy
+import com.wyzro.cassandra.feature.changelog.WhatsNewRecord
+import com.wyzro.cassandra.feature.changelog.WhatsNewStore
 import com.wyzro.cassandra.feature.options.CommonOptions
 import com.wyzro.cassandra.feature.options.DownloadFlowPage
 import com.wyzro.cassandra.feature.options.DownloadOptionsSaver
@@ -197,6 +207,8 @@ fun HomeScreen(
     onOpenSearch: (String) -> Unit = {},
     /** Debug-only banner preview: "normal" or "very_old". */
     updateBannerPreview: String? = null,
+    /** Debug-only What's New preview: "popup" or "notice". */
+    whatsNewPreview: String? = null,
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val activeTasks by viewModel.activeQueueTasks.collectAsStateWithLifecycle()
@@ -255,6 +267,72 @@ fun HomeScreen(
     LaunchedEffect(visibleBanner) {
         if (visibleBanner != null) lastBanner = visibleBanner
     }
+
+    // What's New: popup once after an update, then a quiet notice
+    // if it was closed without confirming. The notice waits while
+    // the update banner is up, so the two never stack.
+    val appVersionCode = remember(context) {
+        runCatching {
+            val info = context.packageManager
+                .getPackageInfo(context.packageName, 0)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                info.longVersionCode.toInt()
+            } else {
+                @Suppress("DEPRECATION")
+                info.versionCode
+            }
+        }.getOrDefault(0)
+    }
+    val upgradedInstall = remember(context) {
+        runCatching {
+            val info = context.packageManager
+                .getPackageInfo(context.packageName, 0)
+            info.lastUpdateTime > info.firstInstallTime + 60_000
+        }.getOrDefault(false)
+    }
+    val whatsNewStore = remember(context) { WhatsNewStore(context) }
+    var whatsNewRecord by remember {
+        mutableStateOf(WhatsNewRecord())
+    }
+    var showWhatsNew by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(appVersionCode, whatsNewPreview) {
+        if (appVersionCode <= 0) return@LaunchedEffect
+        when (whatsNewPreview) {
+            "popup" -> showWhatsNew = true
+            "notice" -> whatsNewRecord = WhatsNewPolicy
+                .onPopupDismissed(appVersionCode)
+            null -> {
+                val (decision, record) = WhatsNewPolicy.evaluate(
+                    whatsNewStore.load(),
+                    appVersionCode,
+                    upgradedInstall = upgradedInstall,
+                )
+                whatsNewRecord = record
+                if (decision != WhatsNewDecision.POPUP) {
+                    whatsNewStore.save(record)
+                }
+                if (decision == WhatsNewDecision.POPUP) {
+                    showWhatsNew = true
+                }
+            }
+        }
+    }
+    val whatsNewVersionName = if (whatsNewPreview != null) {
+        Changelog.entries.first().versionName
+    } else {
+        appVersion
+    }
+    var noticeSettled by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(800)
+        noticeSettled = true
+    }
+    val whatsNewNoticeVisible = noticeSettled && !showWhatsNew &&
+        WhatsNewPolicy.noticeVisible(
+            whatsNewRecord,
+            appVersionCode,
+            updateBannerVisible = visibleBanner != null,
+        )
 
     val inputState = rememberSaveable { mutableStateOf("") }
     var input by inputState
@@ -476,6 +554,39 @@ fun HomeScreen(
                 }
                 }
             }
+            AnimatedVisibility(
+                visible = whatsNewNoticeVisible,
+                enter = if (effectiveReduceMotion) {
+                    fadeIn(tween(0))
+                } else {
+                    expandVertically(tween(220)) + fadeIn(tween(220))
+                },
+                exit = if (effectiveReduceMotion) {
+                    fadeOut(tween(0))
+                } else {
+                    shrinkVertically(tween(220)) + fadeOut(tween(220))
+                },
+            ) {
+                Column {
+                    WhatsNewNotice(
+                        versionName = whatsNewVersionName,
+                        onView = { showWhatsNew = true },
+                        onDismiss = {
+                            val record = WhatsNewPolicy
+                                .onAcknowledged(appVersionCode)
+                            whatsNewRecord = record
+                            if (whatsNewPreview == null) {
+                                whatsNewStore.save(record)
+                            }
+                        },
+                    )
+                    Spacer(
+                        Modifier.height(
+                            if (layout.isCompact) 12.dp else 16.dp,
+                        ),
+                    )
+                }
+            }
             HomeInputSection(
                 probeState = probeState,
                 searchState = searchState,
@@ -547,6 +658,50 @@ fun HomeScreen(
         onOpenDownloads = onOpenDownloads,
         onOpenAdvancedOptions = onOpenAdvancedOptions,
     )
+
+    if (
+        showWhatsNew && initialInput.isBlank() &&
+        importPreview == null &&
+        probeState is ProbeState.Idle
+    ) {
+        WhatsNewDialog(
+            versionName = whatsNewVersionName,
+            onGotIt = {
+                showWhatsNew = false
+                val record = WhatsNewPolicy
+                    .onAcknowledged(appVersionCode)
+                whatsNewRecord = record
+                if (whatsNewPreview == null) whatsNewStore.save(record)
+            },
+            onDismiss = {
+                showWhatsNew = false
+                val record = WhatsNewPolicy
+                    .onPopupDismissed(appVersionCode)
+                whatsNewRecord = record
+                if (whatsNewPreview == null) whatsNewStore.save(record)
+            },
+            onViewFullChangelog = {
+                val opened = runCatching {
+                    context.startActivity(
+                        Intent(
+                            Intent.ACTION_VIEW,
+                            Changelog.releaseUrl(whatsNewVersionName)
+                                .toUri(),
+                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                    )
+                }.isSuccess
+                if (opened) {
+                    showWhatsNew = false
+                    val record = WhatsNewPolicy
+                        .onAcknowledged(appVersionCode)
+                    whatsNewRecord = record
+                    if (whatsNewPreview == null) {
+                        whatsNewStore.save(record)
+                    }
+                }
+            },
+        )
+    }
 
     importPreview?.let { preview ->
         LinkImportPreviewDialog(

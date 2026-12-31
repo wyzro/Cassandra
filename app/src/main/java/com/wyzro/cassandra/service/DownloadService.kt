@@ -9,6 +9,7 @@ import com.wyzro.cassandra.CassandraApplication
 import com.wyzro.cassandra.core.engine.QueueOutcome
 import com.wyzro.cassandra.core.model.ActiveNotificationState
 import com.wyzro.cassandra.core.util.isProgrammingError
+import com.wyzro.cassandra.worker.WorkScheduler
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -69,27 +70,52 @@ class DownloadService : Service() {
         scope.launch {
             var outcome: QueueOutcome? = null
             try {
-                val generationAtStart = container.downloadManager.queueGeneration.value
-                outcome = container.downloadManager.processQueue()
-                // A wakeup that landed after the owner's final empty check
-                // gets one more pass instead of stranding queued work.
-                if (outcome == QueueOutcome.DRAINED &&
-                    container.downloadManager.queueGeneration.value != generationAtStart
-                ) {
+                try {
+                    val generationAtStart =
+                        container.downloadManager.queueGeneration.value
                     outcome = container.downloadManager.processQueue()
+                    // A wakeup that landed after the owner's final
+                    // empty check gets one more pass instead of
+                    // stranding queued work.
+                    if (outcome == QueueOutcome.DRAINED &&
+                        container.downloadManager.queueGeneration.value !=
+                        generationAtStart
+                    ) {
+                        outcome = container.downloadManager.processQueue()
+                    }
+                    if (outcome == QueueOutcome.HALTED) {
+                        // A halted owner stops with queued work
+                        // behind it; a persistent wakeup restarts
+                        // the queue without a manual trigger.
+                        wakeQueueWorker()
+                    }
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    if (error.isProgrammingError()) throw error
+                    // Queue ownership is released by processQueue.
+                    // Wake a persistent worker so queued rows are
+                    // retried instead of stranding until the next
+                    // enqueue or resume.
+                    outcome = null
+                    wakeQueueWorker()
                 }
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Exception) {
-                if (error.isProgrammingError()) throw error
-                // Queue ownership is released by processQueue; stopping the
-                // service below leaves queued rows for the next trigger
-                // (enqueue, resume, scheduled worker, or recovery).
-                outcome = null
             } finally {
                 onQueueOwnerFinished(outcome)
             }
         }
+    }
+
+    /**
+     * Best-effort persistent wakeup for queued work. This uses the
+     * immediate wakeup, which keeps an already pending or running
+     * scheduled worker instead of replacing it, so it can never
+     * cancel a worker that just started owning the queue.
+     */
+    private fun wakeQueueWorker() {
+        // Registration failure keeps the next trigger instead of
+        // crashing the service scope.
+        runCatching { WorkScheduler.enqueueQueueWakeupNow(this) }
     }
 
     private fun onQueueOwnerFinished(outcome: QueueOutcome?) {

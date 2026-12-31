@@ -16,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -78,6 +79,7 @@ internal fun AboutSection(
     resumeTick: Int,
     onShowLicense: () -> Unit,
     onShowNotices: () -> Unit,
+    onShowWhatsNew: () -> Unit = {},
     onCheckUpdate: () -> Unit,
     onDownloadUpdate: (
         canInstall: () -> Boolean,
@@ -202,6 +204,13 @@ Column(
             icon = Icons.Filled.Settings,
             title = stringResource(R.string.ui_third_party_notices),
             onClick = onShowNotices,
+        )
+        SettingRow(
+            icon = Icons.Filled.Star,
+            title = stringResource(R.string.whats_new_about_title),
+            subtitle = stringResource(R.string.whats_new_about_sub),
+            value = appVersion,
+            onClick = onShowWhatsNew,
         )
     }
 

@@ -3,6 +3,7 @@ package com.wyzro.cassandra.core.engine
 import android.database.sqlite.SQLiteConstraintException
 import com.wyzro.cassandra.core.data.CassandraDatabase
 import com.wyzro.cassandra.core.data.DownloadArchiveEntity
+import com.wyzro.cassandra.core.data.DownloadTaskEntity
 import com.wyzro.cassandra.core.data.QueueIntegrityCandidateRow
 import com.wyzro.cassandra.core.model.QueueIntegrity
 import com.wyzro.cassandra.core.model.QueueRowSnapshot
@@ -32,12 +33,16 @@ internal class TaskRecovery(
     private val stateStore: TaskStateStore,
     private val storagePublisher: StoragePublisher,
     private val localThumbnails: LocalThumbnailStore,
+    private val backfillAttempts: MetadataBackfillAttemptStore,
 ) : RecoveryGate {
     private companion object {
         const val INTEGRITY_PAGE_SIZE = 500
+        const val BACKFILL_PAGE_SIZE = 100
+        const val BACKFILL_MAX_SCAN = 500
     }
 
     private val recoveryMutex = Mutex()
+    private val backfillMutex = Mutex()
     private val recoveryDone = AtomicBoolean(false)
 
     /**
@@ -159,11 +164,49 @@ internal class TaskRecovery(
      * before local thumbnails and filename titles existed, or whose
      * probe failed: title from the published file name, thumbnail
      * frame/cover from the published file itself. Incognito rows are
-     * never touched. Fail-soft per task; returns rows updated.
+     * never touched, and rows that stay unfixable are retried at
+     * most weekly. Fail-soft per task; returns rows updated.
      */
-    suspend fun backfillCompletedMetadata(limit: Int = 25): Int {
-        val candidates = database.downloadTasks()
-            .getMetadataBackfillCandidates(limit.coerceIn(1, 100))
+    suspend fun backfillCompletedMetadata(limit: Int = 25): Int =
+        // One pass at a time: concurrent passes would race the
+        // attempt records and the same thumbnail files.
+        backfillMutex.withLock { backfillCompletedMetadataLocked(limit) }
+
+    private suspend fun backfillCompletedMetadataLocked(limit: Int): Int {
+        val boundedLimit = limit.coerceIn(1, 100)
+        val now = System.currentTimeMillis()
+        // A broken attempt store must not disable the backfill; it
+        // only loses the retry spacing.
+        val loaded = runCatching { backfillAttempts.load() }
+        val loadedAttempts = loaded.getOrDefault(emptyMap())
+        val attempts = loadedAttempts.toMutableMap()
+        // Rows attempted recently are skipped, so scan past them in
+        // pages until enough due rows are found or the scan bound
+        // is reached; otherwise unfixable rows would block the
+        // older candidates behind them on each cold start. Rows
+        // beyond the bound wait until newer ones settle.
+        val candidates = mutableListOf<DownloadTaskEntity>()
+        var scanned = 0
+        while (candidates.size < boundedLimit && scanned < BACKFILL_MAX_SCAN) {
+            // The first page only needs the rows this pass can use;
+            // later pages step over recently attempted rows.
+            val wanted = if (scanned == 0) boundedLimit else BACKFILL_PAGE_SIZE
+            val pageSize = minOf(wanted, BACKFILL_MAX_SCAN - scanned)
+            val page = database.downloadTasks()
+                .getMetadataBackfillCandidates(pageSize, scanned)
+            if (page.isEmpty()) break
+            scanned += page.size
+            for (task in page) {
+                if (candidates.size >= boundedLimit) break
+                if (!task.incognito &&
+                    metadataBackfillDue(attempts[task.id], now) &&
+                    candidates.none { it.id == task.id }
+                ) {
+                    candidates += task
+                }
+            }
+            if (page.size < pageSize) break
+        }
         var updated = 0
         for (task in candidates) {
             if (task.incognito) continue
@@ -187,6 +230,9 @@ internal class TaskRecovery(
             if (title == task.title &&
                 thumbnailPath == task.localThumbnailPath
             ) {
+                // Nothing could be fixed this time; space the next
+                // attempt instead of retrying every cold start.
+                attempts[task.id] = now
                 continue
             }
             val changed = stateStore.updateIfStatus(
@@ -208,7 +254,26 @@ internal class TaskRecovery(
                     )
                 }
             }
-            if (changed != null) updated += 1
+            if (changed != null) {
+                updated += 1
+                if (!changed.incognito &&
+                    (changed.localThumbnailPath.isBlank() ||
+                        MediaTitles.isPlaceholder(changed.title, changed.url))
+                ) {
+                    // Still missing something after this attempt.
+                    attempts[task.id] = now
+                } else {
+                    attempts.remove(task.id)
+                }
+            }
+            // A row that vanished or changed status earns no
+            // suppression; it is simply not a candidate any more.
+        }
+        // Records for removed downloads expire with the retry
+        // interval and the cap in the prune below.
+        val prunedAttempts = pruneMetadataBackfillAttempts(attempts, now)
+        if (loaded.isSuccess && prunedAttempts != loadedAttempts) {
+            runCatching { backfillAttempts.save(prunedAttempts) }
         }
         withContext(Dispatchers.IO) {
             localThumbnails.deleteOrphans(

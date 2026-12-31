@@ -291,6 +291,12 @@ interface PlatformActions {
     suspend fun readLinkImport(uri: String): LinkImportOutcome =
         LinkImportOutcome.Failure(com.wyzro.cassandra.core.util.LinkImportError.UNREADABLE)
     suspend fun writeTextDocument(uri: String, text: String): Boolean = false
+
+    /**
+     * Reads a picked text document for cookie import. Oversized
+     * documents fail with DocumentTooLargeException instead of being
+     * loaded into memory in full; unreadable documents fail too.
+     */
     suspend fun readTextDocument(uri: String): String = ""
     fun canInstallPackages(): Boolean = false
     fun openPackageInstaller(apkPath: String): Boolean = false

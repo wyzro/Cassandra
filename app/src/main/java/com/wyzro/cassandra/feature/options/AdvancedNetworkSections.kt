@@ -96,6 +96,7 @@ internal fun AdvancedNetworkSection(
                 label = stringResource(R.string.ui_proxy),
                 value = options.proxy,
                 onValueChange = { onOptionsChange(options.copy(proxy = it)) },
+                keyboardType = KeyboardType.Uri,
                 placeholder = "socks5://host:1080",
                 supportingText = stringResource(R.string.ui_proxy_credentials_are_redacted_from_logs),
             )
@@ -195,6 +196,7 @@ internal fun AdvancedNetworkSection(
                 label = stringResource(R.string.adv_source_address),
                 value = options.sourceAddress,
                 onValueChange = { onOptionsChange(options.copy(sourceAddress = it)) },
+                keyboardType = KeyboardType.Uri,
                 placeholder = "192.168.1.2",
             )
             SwitchOption(
@@ -317,6 +319,7 @@ internal fun AdvancedExtractorSection(
                 label = stringResource(R.string.ui_referer),
                 value = options.referer,
                 onValueChange = { onOptionsChange(options.copy(referer = it)) },
+                keyboardType = KeyboardType.Uri,
             )
             OptionTextField(
                 label = stringResource(R.string.ui_http_headers),

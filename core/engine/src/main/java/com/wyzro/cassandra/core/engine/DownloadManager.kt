@@ -48,7 +48,7 @@ class DownloadManager(
      */
     wakeupScheduler: ((
         scheduledAtMillis: Long,
-        wifiOnly: Boolean,
+        unmeteredOnly: Boolean,
         chargingOnly: Boolean,
     ) -> Unit)? = null,
     wakeupCanceler: (() -> Unit)? = null,
@@ -80,6 +80,7 @@ class DownloadManager(
         stateStore = stateStore,
         storagePublisher = storagePublisher,
         localThumbnails = localThumbnails,
+        backfillAttempts = SharedPreferencesMetadataBackfillAttemptStore(appContext),
     )
 
     // Queue ownership launches task bodies and execution signals the queue,
@@ -185,7 +186,7 @@ class DownloadManager(
 
     suspend fun stopActiveTasksForTimeout() = queue.stopActiveTasksForTimeout()
 
-    internal suspend fun collectSettingsWakeups(
+    suspend fun collectSettingsWakeups(
         settings: Flow<AppSettings>,
         retryDelayMillis: Long = 1_000,
     ) = queue.collectSettingsWakeups(settings, retryDelayMillis)

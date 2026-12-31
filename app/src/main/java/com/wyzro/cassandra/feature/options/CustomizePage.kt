@@ -50,6 +50,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.documentfile.provider.DocumentFile
 import com.wyzro.cassandra.R
@@ -234,6 +235,7 @@ internal fun CustomizePage(
                     OptionTextField(
                         label = stringResource(R.string.music_title),
                         value = titleText,
+                        autoCorrectEnabled = true,
                         onValueChange = { value ->
                             titleText = value
                             onOptionsChange(
@@ -268,6 +270,7 @@ internal fun CustomizePage(
                         OptionTextField(
                             label = stringResource(R.string.ui_creator),
                             value = creatorText,
+                            autoCorrectEnabled = true,
                             onValueChange = { value ->
                                 creatorText = value
                                 val source = metadata.uploader
@@ -789,6 +792,7 @@ internal fun CustomizePage(
                     onOptionsChange(options.copy(sponsorBlockApi = it))
                 },
                 placeholder = "https://sponsor.ajay.app",
+                keyboardType = KeyboardType.Uri,
             )
             OptionTextField(
                 label = stringResource(R.string.adv_sponsorblock_chapter_title),
@@ -1039,6 +1043,7 @@ private fun AudioMetadataFields(
             onValueChange = {
                 onOptionsChange(options.copy(metadataAlbum = it))
             },
+            autoCorrectEnabled = true,
         )
         val coverInvalid = options.coverArtUrl.isNotBlank() &&
             !Urls.isValidCoverArtUrl(options.coverArtUrl)
@@ -1055,6 +1060,7 @@ private fun AudioMetadataFields(
                 ""
             },
             isError = coverInvalid,
+            keyboardType = KeyboardType.Uri,
         )
     }
     }

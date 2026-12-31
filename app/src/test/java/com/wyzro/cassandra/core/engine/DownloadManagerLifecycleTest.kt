@@ -3,9 +3,11 @@ package com.wyzro.cassandra.core.engine
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.wyzro.cassandra.CassandraApplication
 import com.wyzro.cassandra.core.data.CassandraDatabase
 import com.wyzro.cassandra.core.data.DownloadArchiveEntity
 import com.wyzro.cassandra.core.data.DownloadTaskEntity
+import com.wyzro.cassandra.core.model.DeviceState
 import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.model.DownloadSpec
 import com.wyzro.cassandra.core.model.TaskStatus
@@ -28,6 +30,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
@@ -73,6 +76,10 @@ class DownloadManagerLifecycleTest {
     fun setUp() {
         clearFileProviderCache()
         context = ApplicationProvider.getApplicationContext()
+        // Startup maintenance runs against the real database and
+        // shared preferences; let it finish so it cannot race the
+        // in-memory database and records under test.
+        runBlocking { (context as CassandraApplication).startupJob.join() }
         database = Room.inMemoryDatabaseBuilder(context, CassandraDatabase::class.java)
             .allowMainThreadQueries()
             .build()
@@ -99,14 +106,17 @@ class DownloadManagerLifecycleTest {
                 )
             },
             settingsUpdater = {},
-            wakeupScheduler = { scheduledAtMillis, wifiOnly, chargingOnly ->
+            wakeupScheduler = { scheduledAtMillis, unmeteredOnly, chargingOnly ->
                 wakeupSchedules += Triple(
                     scheduledAtMillis,
-                    wifiOnly,
+                    unmeteredOnly,
                     chargingOnly,
                 )
             },
             wakeupCanceler = { wakeupCancels += 1 },
+            deviceStateProvider = {
+                DeviceState(batteryPercent = 100, charging = true)
+            },
             localThumbnails = thumbnailStore,
         )
     }
@@ -391,12 +401,45 @@ class DownloadManagerLifecycleTest {
     }
 
     @Test
+    fun settingsChangeWakesQueuedWorkWithoutOwner() = runBlocking {
+        val settings = MutableStateFlow(AppSettings(meteredAllowed = false))
+        val collector = async(Dispatchers.Default) {
+            manager.collectSettingsWakeups(settings)
+        }
+        try {
+            // Let the initial emission pass with nothing queued, so
+            // only the later change can wake the queue.
+            delay(300)
+            insertTask("waiting", TaskStatus.QUEUED)
+            val startsBefore = serviceStarts
+            settings.value = AppSettings(meteredAllowed = true)
+            withTimeout(5_000) {
+                while (serviceStarts == startsBefore) delay(10)
+            }
+            assertTrue(serviceStarts > startsBefore)
+        } finally {
+            collector.cancel()
+            collector.join()
+        }
+    }
+
+    @Test
     fun pausingOneBlockedTaskKeepsWakeupForRemainingQueued() = runTest {
         canRun = false
         insertTask("wifi-first", TaskStatus.QUEUED, wifiOnly = true)
         insertTask("wifi-second", TaskStatus.QUEUED, wifiOnly = true)
+        val blockedAt = System.currentTimeMillis()
         assertEquals(QueueOutcome.BLOCKED, manager.processQueue())
-        assertTrue(wakeupSchedules.last().second)
+        // No Wi-Fi in this environment: the wakeup is a delayed
+        // recheck, not an immediate worker that would reschedule
+        // itself in a loop on a non-Wi-Fi network.
+        assertTrue(
+            wakeupSchedules.last().first >= blockedAt + 4 * 60_000L,
+        )
+        // Wi-Fi-only tasks keep a connected-network wakeup, not an
+        // unmetered-only one: metered Wi-Fi must still wake them,
+        // and metered data is allowed in these settings.
+        assertFalse(wakeupSchedules.last().second)
         assertEquals(0, wakeupCancels)
 
         // No scheduled task remains, but the second queued task is
@@ -407,7 +450,7 @@ class DownloadManagerLifecycleTest {
         assertEquals(TaskStatus.PAUSED.name, task("wifi-first")!!.status)
         assertEquals(TaskStatus.QUEUED.name, task("wifi-second")!!.status)
         assertTrue(wakeupSchedules.size > schedulesBeforePause)
-        assertTrue(wakeupSchedules.last().second)
+        assertFalse(wakeupSchedules.last().second)
         assertEquals(0, wakeupCancels)
 
         // Cancelling the last queued task leaves nothing to wake for.
@@ -509,6 +552,63 @@ class DownloadManagerLifecycleTest {
         assertTrue(File(backfilled.localThumbnailPath).isFile)
         // Bounded and idempotent: nothing left to fix on the next pass.
         assertEquals(0, manager.backfillCompletedMetadata())
+    }
+
+    @Test
+    fun backfillSpacesRetriesAndReachesOlderCandidates() = runTest {
+        // Unique ids: attempt records persist in preferences.
+        val suffix = System.nanoTime().toString()
+        val poisonId = "backfill-poison-$suffix"
+        val olderId = "backfill-older-$suffix"
+        thumbnailExtractor.failingUriParts += "poison-$suffix"
+        database.downloadTasks().insert(
+            DownloadTaskEntity(
+                id = poisonId,
+                url = "https://example.test/watch?v=poison",
+                title = "Poison clip",
+                extractor = "Example",
+                mediaId = "poison-$suffix",
+                specJson = "{}",
+                specHash = "hash-poison-$suffix",
+                status = TaskStatus.COMPLETED.name,
+                phase = "COMPLETED",
+                outputUri = "file:///media/poison-$suffix.mp4",
+                outputName = "Poison clip.mp4",
+                createdAtMillis = 10,
+                updatedAtMillis = 30,
+                completedAtMillis = 30,
+            ),
+        )
+        database.downloadTasks().insert(
+            DownloadTaskEntity(
+                id = olderId,
+                url = "https://example.test/watch?v=older",
+                title = "Untitled",
+                extractor = "Example",
+                mediaId = "older-$suffix",
+                specJson = "{}",
+                specHash = "hash-older-$suffix",
+                status = TaskStatus.COMPLETED.name,
+                phase = "COMPLETED",
+                outputUri = "file:///media/older-$suffix.mp4",
+                outputName = "Older clip.mp4",
+                createdAtMillis = 5,
+                updatedAtMillis = 20,
+                completedAtMillis = 20,
+            ),
+        )
+
+        // The newest row cannot yield a thumbnail and uses the one
+        // slot; the next pass skips it instead of retrying, so the
+        // older row behind it is reached.
+        assertEquals(0, manager.backfillCompletedMetadata(limit = 1))
+        assertEquals(1, thumbnailExtractor.uriSources.size)
+        assertEquals(1, manager.backfillCompletedMetadata(limit = 1))
+        assertEquals("Older clip", task(olderId)!!.title)
+        assertEquals(2, thumbnailExtractor.uriSources.size)
+        // The unfixable row stays spaced: no further extraction.
+        assertEquals(0, manager.backfillCompletedMetadata(limit = 1))
+        assertEquals(2, thumbnailExtractor.uriSources.size)
     }
 
     @Test

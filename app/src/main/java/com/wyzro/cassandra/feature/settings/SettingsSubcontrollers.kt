@@ -22,6 +22,7 @@ import com.wyzro.cassandra.core.model.UpdateErrorKind
 import com.wyzro.cassandra.core.model.UpdateException
 import com.wyzro.cassandra.core.model.UpdateInfo
 import com.wyzro.cassandra.core.util.Arguments
+import com.wyzro.cassandra.core.util.DocumentTooLargeException
 import com.wyzro.cassandra.core.util.Redaction
 import com.wyzro.cassandra.core.util.Urls
 import com.wyzro.cassandra.core.util.isProgrammingError
@@ -263,7 +264,17 @@ class BackupController(
 
     fun importBackupFrom(uri: String) {
         scope.launch {
-            val text = runCatching { backupFiles.read(uri) }.getOrDefault("")
+            val text = runCatchingCancellable { backupFiles.read(uri) }
+                .getOrElse { error ->
+                    messages.showRes(
+                        if (error is DocumentTooLargeException) {
+                            R.string.ui_backup_file_is_too_large
+                        } else {
+                            R.string.ui_could_not_read_that_backup_file
+                        },
+                    )
+                    return@launch
+                }
             if (text.isBlank()) {
                 messages.showRes(R.string.ui_the_selected_backup_file_is_empty)
             } else {

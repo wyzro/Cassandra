@@ -243,6 +243,8 @@ object PotProviderPing {
     fun ping(baseUrl: String): PotPingResult {
         val normalized = PotProviderUrl.normalize(baseUrl)
             ?: return PotPingResult.INVALID_URL
+        val deadlineNanos = System.nanoTime() +
+            REQUEST_DEADLINE_MILLIS * 1_000_000L
         var connection: HttpURLConnection? = null
         return try {
             connection = (URL("$normalized/ping").openConnection()
@@ -256,8 +258,15 @@ object PotProviderPing {
             if (connection.responseCode != HttpURLConnection.HTTP_OK) {
                 return PotPingResult.BAD_RESPONSE
             }
+            val remainingMillis =
+                (deadlineNanos - System.nanoTime()) / 1_000_000L
+            if (remainingMillis <= 0) return PotPingResult.BAD_RESPONSE
             val bytes = connection.inputStream.use { stream ->
-                BoundedHttp.readBounded(stream, MAX_BODY_BYTES.toLong())
+                BoundedHttp.readBounded(
+                    stream,
+                    MAX_BODY_BYTES.toLong(),
+                    maxMillis = remainingMillis,
+                )
             } ?: return PotPingResult.BAD_RESPONSE
             val body = bytes.toString(Charsets.UTF_8)
             if (STATUS_OK.containsMatchIn(body)) {
@@ -273,6 +282,7 @@ object PotProviderPing {
     }
 
     private const val MAX_BODY_BYTES = 16 * 1024
+    private const val REQUEST_DEADLINE_MILLIS = 10_000L
     private val STATUS_OK = Regex("\"status\"\\s*:\\s*\"ok\"")
 }
 

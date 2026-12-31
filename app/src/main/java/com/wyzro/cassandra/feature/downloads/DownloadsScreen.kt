@@ -58,6 +58,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wyzro.cassandra.R
@@ -717,6 +718,16 @@ private fun DownloadsSummaryStrip(
     }
 }
 
+/**
+ * Minimum card width for the downloads grid. Medium widths cap the
+ * content column at 640 dp, so after page padding the grid is at
+ * most 592 dp wide: a 300 dp minimum can never fit two columns
+ * there, while 280 dp fits two from a 572 dp grid up. Expanded
+ * widths keep the wider card.
+ */
+internal fun downloadsGridMinSize(layout: AdaptiveLayout): Dp =
+    if (layout.isExpanded) 320.dp else 280.dp
+
 @Composable
 private fun ColumnScope.DownloadsTaskGrid(
     compactCards: Boolean,
@@ -785,7 +796,7 @@ private fun ColumnScope.DownloadsTaskGrid(
         }
         LazyVerticalGrid(
             columns = GridCells.Adaptive(
-                minSize = if (layout.isExpanded) 320.dp else 300.dp,
+                minSize = downloadsGridMinSize(layout),
             ),
             modifier = Modifier.fillMaxWidth().weight(1f),
             contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp),

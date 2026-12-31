@@ -57,6 +57,10 @@ fun Throwable.errorCategory(): ErrorCategory = when (this) {
 fun Throwable.isProgrammingError(): Boolean =
     errorCategory() == ErrorCategory.PROGRAMMING
 
+/** A picked document exceeded its import size limit. */
+class DocumentTooLargeException(message: String) :
+    IllegalArgumentException(message)
+
 /** Message safe to persist or log: secrets redacted, length bounded. */
 fun Throwable.redactedMessage(maxLength: Int = 500): String =
     Redaction.redact(message?.takeIf { it.isNotBlank() } ?: javaClass.simpleName)

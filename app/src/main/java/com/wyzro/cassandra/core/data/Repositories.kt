@@ -39,6 +39,7 @@ import com.wyzro.cassandra.core.settings.AppSettings
 import com.wyzro.cassandra.core.settings.SettingsStore
 import com.wyzro.cassandra.core.storage.StoragePublisher
 import com.wyzro.cassandra.core.update.AppUpdater
+import com.wyzro.cassandra.core.util.DocumentTooLargeException
 import com.wyzro.cassandra.core.util.LinkImportError
 import com.wyzro.cassandra.core.util.LinkImportOutcome
 import com.wyzro.cassandra.core.util.LinkImportParser
@@ -609,10 +610,9 @@ class AndroidPlatformActions(context: Context) : PlatformActions {
 
     override suspend fun readTextDocument(uri: String): String =
         withContext(Dispatchers.IO) {
-            runCatching {
-                appContext.contentResolver.openInputStream(uri.toUri())
-                    ?.bufferedReader()?.use { it.readText() }.orEmpty()
-            }.getOrDefault("")
+            val stream = appContext.contentResolver.openInputStream(uri.toUri())
+                ?: throw java.io.IOException("Could not open the document.")
+            stream.bufferedReader().use { NetscapeCookies.readCapped(it) }
         }
 
     override fun canInstallPackages(): Boolean = AppUpdater.canInstall(appContext)
@@ -747,7 +747,7 @@ class AndroidBackupFileStore(context: Context) : BackupFileStore {
 
     override suspend fun read(uri: String): String = withContext(Dispatchers.IO) {
         val stream = appContext.contentResolver.openInputStream(uri.toUri())
-            ?: return@withContext ""
+            ?: throw java.io.IOException("Could not open the backup file.")
         stream.bufferedReader().use { reader ->
             val text = StringBuilder()
             val buffer = CharArray(8192)
@@ -755,8 +755,10 @@ class AndroidBackupFileStore(context: Context) : BackupFileStore {
                 val read = reader.read(buffer)
                 if (read < 0) break
                 text.append(buffer, 0, read)
-                require(text.length <= MAX_BACKUP_CHARS) {
-                    "The backup file is too large."
+                if (text.length > MAX_BACKUP_CHARS) {
+                    throw DocumentTooLargeException(
+                        "The backup file is too large.",
+                    )
                 }
             }
             text.toString()

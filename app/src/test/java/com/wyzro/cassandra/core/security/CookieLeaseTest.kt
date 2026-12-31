@@ -140,6 +140,29 @@ class CookieLeaseTest {
     }
 
     @Test
+    fun oversizedReadBackKeepsStoredCookiesAndDeletesFile() = runTest {
+        val database = cassandraInMemoryDatabase(context)
+        val vault = CookieVault(context, database.cookieProfiles(), json) { testKey }
+        val profile = vault.save(value = "stored-value")
+        val file = vault.materialize(profile.id, "job-1")
+        // A valid rotated cookie followed by padding past the cap:
+        // the read must stop at the cap, keep the stored payload,
+        // and still delete the plaintext file.
+        file.writeText(
+            "# Netscape HTTP Cookie File\n" +
+                ".example.com\tTRUE\t/\tTRUE\t1900000000\tSID\trotated-value\n" +
+                "x".repeat(NetscapeCookies.MAX_TEXT_CHARS),
+        )
+
+        vault.readBackAndDelete(profile.id, file)
+
+        assertFalse(file.exists())
+        assertTrue(vault.exportText(profile.id).contains("stored-value"))
+        assertFalse(vault.exportText(profile.id).contains("rotated-value"))
+        database.close()
+    }
+
+    @Test
     fun staleLeaseDoesNotOverwriteRecreatedProfile() = runTest {
         val database = cassandraInMemoryDatabase(context)
         val vault = CookieVault(context, database.cookieProfiles(), json) { testKey }

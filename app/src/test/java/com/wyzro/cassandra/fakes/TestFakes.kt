@@ -583,13 +583,17 @@ class FakeThumbnailExtractor : ThumbnailFrameExtractor {
     val fileSources = mutableListOf<File>()
     val uriSources = mutableListOf<Uri>()
 
+    /** URI substrings whose extraction fails, as an unreadable file would. */
+    val failingUriParts = mutableSetOf<String>()
+
     override fun extract(source: File): Bitmap {
         fileSources += source
         return Bitmap.createBitmap(64, 36, Bitmap.Config.ARGB_8888)
     }
 
-    override fun extract(context: Context, source: Uri): Bitmap {
+    override fun extract(context: Context, source: Uri): Bitmap? {
         uriSources += source
+        if (failingUriParts.any { source.toString().contains(it) }) return null
         return Bitmap.createBitmap(64, 36, Bitmap.Config.ARGB_8888)
     }
 }

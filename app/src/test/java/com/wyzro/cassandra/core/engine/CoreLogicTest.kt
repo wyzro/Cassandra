@@ -26,6 +26,8 @@ import com.wyzro.cassandra.core.util.SelectionActions
 import com.wyzro.cassandra.core.util.Urls
 import com.wyzro.cassandra.feature.downloads.StorageInsights
 import java.io.File
+import java.io.Reader
+import java.io.StringReader
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -805,6 +807,41 @@ class CoreLogicTest {
         val preview = NetscapeCookies.preview(generated)
         assertEquals(listOf("www.youtube.com", "youtube.com"), preview.domains)
         assertEquals(1_900_000_000_000L, preview.earliestExpiryMillis)
+    }
+
+    @Test
+    fun cookieDocumentReadStopsAtTheSizeLimit() {
+        assertEquals(
+            "abc",
+            NetscapeCookies.readCapped(StringReader("abc")),
+        )
+        // An endless document must be rejected shortly after the cap,
+        // not read into memory in full first.
+        var produced = 0L
+        val endless = object : Reader() {
+            override fun read(buffer: CharArray, offset: Int, length: Int): Int {
+                produced += length
+                buffer.fill('x', offset, offset + length)
+                return length
+            }
+
+            override fun close() = Unit
+        }
+        try {
+            NetscapeCookies.readCapped(endless)
+            fail("Expected the oversized cookie document to be rejected")
+        } catch (error: IllegalArgumentException) {
+            assertEquals("Cookie file is too large.", error.message)
+        }
+        assertTrue(produced <= NetscapeCookies.MAX_TEXT_CHARS + 8192L)
+        val atLimit = "x".repeat(NetscapeCookies.MAX_TEXT_CHARS)
+        assertEquals(atLimit, NetscapeCookies.readCapped(StringReader(atLimit)))
+        try {
+            NetscapeCookies.readCapped(StringReader(atLimit + "x"))
+            fail("Expected one character over the limit to be rejected")
+        } catch (error: IllegalArgumentException) {
+            assertEquals("Cookie file is too large.", error.message)
+        }
     }
 
     @Test

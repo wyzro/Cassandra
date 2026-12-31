@@ -50,6 +50,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -1176,6 +1177,7 @@ internal fun PotProviderSettings(
                 ),
                 isError = urlInvalid,
                 keyboardType = KeyboardType.Uri,
+                imeAction = ImeAction.Done,
                 fieldDefault = ConfigFieldDefault(
                     // The stored provider address stays hidden.
                     text = if (engine.potProviderBaseUrl.isBlank()) {

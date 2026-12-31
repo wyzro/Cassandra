@@ -123,7 +123,25 @@ class ScheduledDownloadWorker(
     appContext: Context,
     params: WorkerParameters,
 ) : CoroutineWorker(appContext, params) {
-    override suspend fun doWork(): Result {
+    @Suppress("TooGenericExceptionCaught")
+    override suspend fun doWork(): Result = try {
+        runQueue()
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: Exception) {
+        // This worker is the persistent queue wakeup: failing it on
+        // a transient database or storage error would strand queued
+        // work until the next manual trigger, so unknown errors
+        // retry within the same budget as a halted queue. Bugs and
+        // deterministic local errors still fail fast.
+        when (error.errorCategory()) {
+            ErrorCategory.TRANSIENT, ErrorCategory.UNKNOWN ->
+                retryWithinBudget(runAttemptCount, MAX_SCHEDULED_RETRIES)
+            else -> Result.failure()
+        }
+    }
+
+    private suspend fun runQueue(): Result {
         val container = (applicationContext as CassandraApplication).container
         container.database.downloadTasks().releaseDueScheduled(System.currentTimeMillis())
         // Wake an owner that is already waiting with a free slot;
@@ -850,13 +868,15 @@ object WorkScheduler {
     fun scheduleDownload(
         context: Context,
         scheduledAtMillis: Long,
-        wifiOnly: Boolean,
+        unmeteredOnly: Boolean,
         chargingOnly: Boolean,
         nowMillis: Long = System.currentTimeMillis(),
     ) {
         val delayMillis = (scheduledAtMillis - nowMillis).coerceAtLeast(0)
         val constraints = Constraints.Builder()
-            .setRequiredNetworkType(if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED)
+            .setRequiredNetworkType(
+                if (unmeteredOnly) NetworkType.UNMETERED else NetworkType.CONNECTED,
+            )
             .setRequiresCharging(chargingOnly)
             .build()
         val request = OneTimeWorkRequestBuilder<ScheduledDownloadWorker>()

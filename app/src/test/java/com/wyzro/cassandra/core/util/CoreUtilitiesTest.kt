@@ -4,7 +4,9 @@ import com.wyzro.cassandra.core.data.ProvenanceExport
 import com.wyzro.cassandra.core.data.encodeProvenanceExport
 import com.wyzro.cassandra.core.data.provenanceChecksum
 import com.wyzro.cassandra.core.domain.SettingsRepository
+import com.wyzro.cassandra.core.engine.fullFrameWithinBudget
 import com.wyzro.cassandra.core.engine.primaryMediaFile
+import com.wyzro.cassandra.core.engine.thumbnailDecodeSampleSize
 import com.wyzro.cassandra.core.settings.AppSettings
 import com.wyzro.cassandra.core.settings.SettingsRecoveryState
 import java.io.ByteArrayInputStream
@@ -83,6 +85,24 @@ class CoreUtilitiesTest {
                 ByteArrayInputStream(ByteArray(0)),
                 maxBytes = 1_024L,
                 rejectEmpty = true,
+            ),
+        )
+        // A trickling body hits the total deadline instead of reading
+        // until the size cap.
+        val trickle = object : InputStream() {
+            override fun read(): Int = 1
+
+            override fun read(bytes: ByteArray, offset: Int, length: Int): Int {
+                Thread.sleep(20)
+                bytes[offset] = 1
+                return 1
+            }
+        }
+        assertNull(
+            BoundedHttp.readBounded(
+                trickle,
+                maxBytes = 1_024L,
+                maxMillis = 50L,
             ),
         )
     }
@@ -202,6 +222,26 @@ class CoreUtilitiesTest {
             "Real title",
             MediaTitles.resolve("Real title", url, "Other name"),
         )
+    }
+
+    @Test
+    fun thumbnailDecodeStaysBoundedForLargeMedia() {
+        // Full frames are only decoded at modest sizes.
+        assertTrue(fullFrameWithinBudget(1920, 1080))
+        assertTrue(fullFrameWithinBudget(1080, 1920))
+        assertFalse(fullFrameWithinBudget(3840, 2160))
+        assertFalse(fullFrameWithinBudget(7680, 4320))
+        assertFalse(fullFrameWithinBudget(null, 1080))
+        assertFalse(fullFrameWithinBudget(1920, null))
+        assertFalse(fullFrameWithinBudget(0, 1080))
+        // Embedded art samples down to at most 1024 on the long side.
+        assertEquals(1, thumbnailDecodeSampleSize(512, 512, 1024))
+        assertEquals(1, thumbnailDecodeSampleSize(1024, 768, 1024))
+        assertEquals(2, thumbnailDecodeSampleSize(2048, 1024, 1024))
+        assertEquals(4, thumbnailDecodeSampleSize(2049, 1024, 1024))
+        assertEquals(4, thumbnailDecodeSampleSize(3000, 3000, 1024))
+        assertEquals(8, thumbnailDecodeSampleSize(8000, 8000, 1024))
+        assertEquals(8, thumbnailDecodeSampleSize(600, 8000, 1024))
     }
 
     @Test

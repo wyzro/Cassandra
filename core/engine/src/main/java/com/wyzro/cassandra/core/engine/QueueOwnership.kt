@@ -97,7 +97,7 @@ internal class QueueOwnership(
     private val settingsFlow: Flow<AppSettings>,
     private val wakeupScheduler: ((
         scheduledAtMillis: Long,
-        wifiOnly: Boolean,
+        unmeteredOnly: Boolean,
         chargingOnly: Boolean,
     ) -> Unit)?,
     private val wakeupCanceler: (() -> Unit)?,
@@ -121,6 +121,16 @@ internal class QueueOwnership(
 
         /** Recheck delay when battery, heat, storage, or folder blocks. */
         const val DEVICE_RECHECK_DELAY_MILLIS = 15 * 60_000L
+
+        /**
+         * Recheck delay when only Wi-Fi is missing. The persistent
+         * wakeup cannot express Wi-Fi (its network constraint is
+         * connected/unmetered), so an immediate wakeup on unmetered
+         * cellular would run, find the queue still blocked, and
+         * reschedule itself in a churn loop. The live network
+         * callback wakes sooner when Wi-Fi actually arrives.
+         */
+        const val WIFI_RECHECK_DELAY_MILLIS = 5 * 60_000L
 
         /** Candidates scanned per page so one blocked head cannot starve. */
         const val START_CANDIDATE_LIMIT = 50
@@ -460,6 +470,11 @@ internal class QueueOwnership(
         } else {
             database.downloadTasks().queueConstraintNeeds()
         }
+        // Queued Wi-Fi-only work with no Wi-Fi present gets the
+        // delayed recheck here too, so a refresh cannot restart
+        // the immediate wakeup churn the blocked path avoids.
+        val wifiBlocked = needs?.needsWifi == true && queued > 0 &&
+            !networkSnapshot().wifiAvailable
         val meteredAllowed = if (needs == null) {
             true
         } else {
@@ -488,13 +503,18 @@ internal class QueueOwnership(
                 // it, and removing one blocked task must not cancel
                 // the wakeup the remaining queued tasks still need.
                 val wakeAtMillis = if (queued > 0) {
-                    System.currentTimeMillis()
+                    System.currentTimeMillis() +
+                        if (wifiBlocked) WIFI_RECHECK_DELAY_MILLIS else 0L
                 } else {
                     next ?: System.currentTimeMillis()
                 }
+                // Wi-Fi-only work does not make the wakeup
+                // unmetered-only: metered Wi-Fi must still wake it,
+                // and the queue itself decides whether the current
+                // network satisfies a task when the wakeup runs.
                 scheduler(
                     wakeAtMillis,
-                    needs.needsWifi || !meteredAllowed,
+                    !meteredAllowed,
                     needs.needsCharging,
                 )
             }
@@ -580,16 +600,25 @@ internal class QueueOwnership(
                 // platform constraint to wake on, so recheck on a
                 // delay instead of spinning the persistent worker;
                 // live battery and thermal listeners wake sooner.
-                val deviceBlocked = lastStartBlock in setOf(
-                    QueueBlockReason.LOW_BATTERY,
-                    QueueBlockReason.THERMAL,
-                    QueueBlockReason.INSUFFICIENT_STORAGE,
-                    QueueBlockReason.DESTINATION_UNAVAILABLE,
-                )
+                // The runnable query already excludes Wi-Fi-only
+                // tasks when Wi-Fi is absent, so the start pass
+                // never reports that block; derive it from the
+                // queued needs and the current network instead.
+                val wifiBlocked = needs.needsWifi &&
+                    !networkSnapshot().wifiAvailable
+                val recheckDelayMillis = when {
+                    lastStartBlock in setOf(
+                        QueueBlockReason.LOW_BATTERY,
+                        QueueBlockReason.THERMAL,
+                        QueueBlockReason.INSUFFICIENT_STORAGE,
+                        QueueBlockReason.DESTINATION_UNAVAILABLE,
+                    ) -> DEVICE_RECHECK_DELAY_MILLIS
+                    wifiBlocked -> WIFI_RECHECK_DELAY_MILLIS
+                    else -> 0L
+                }
                 wakeupScheduler?.invoke(
-                    System.currentTimeMillis() +
-                        if (deviceBlocked) DEVICE_RECHECK_DELAY_MILLIS else 0,
-                    needs.needsWifi || !settings.meteredAllowed,
+                    System.currentTimeMillis() + recheckDelayMillis,
+                    !settings.meteredAllowed,
                     needs.needsCharging,
                 )
                 return QueueOutcome.BLOCKED
@@ -783,12 +812,27 @@ internal class QueueOwnership(
         retryDelayMillis: Long = 1_000,
     ) {
         var retryDelay = retryDelayMillis
+        var meteredAllowed: Boolean? = null
         while (true) {
             try {
-                settings.distinctUntilChanged().collect {
+                settings.distinctUntilChanged().collect { current ->
                     retryDelay = retryDelayMillis
-                    notifyQueueChanged()
+                    // Allowing metered data can unblock queued work
+                    // after the owner already exited; waking only a
+                    // live owner would strand it until the next
+                    // trigger. Other settings changes only wake a
+                    // live owner, so unrelated writes do not start
+                    // the service for still-blocked work.
+                    if (meteredAllowed != current.meteredAllowed) {
+                        meteredAllowed = current.meteredAllowed
+                        wakeIfQueued()
+                    } else {
+                        notifyQueueChanged()
+                    }
                 }
+                // A completed settings flow must not spin the
+                // collector; wait before collecting again.
+                delay(retryDelayMillis)
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
