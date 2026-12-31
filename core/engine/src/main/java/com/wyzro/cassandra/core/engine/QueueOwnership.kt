@@ -53,6 +53,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
@@ -502,9 +503,12 @@ internal class QueueOwnership(
                 // constraints; a future scheduled time must not delay
                 // it, and removing one blocked task must not cancel
                 // the wakeup the remaining queued tasks still need.
+                val queuedWakeAtMillis = System.currentTimeMillis() +
+                    if (wifiBlocked) WIFI_RECHECK_DELAY_MILLIS else 0L
+                // A scheduled task due before the delayed recheck
+                // must not wait for it: wake at whichever is sooner.
                 val wakeAtMillis = if (queued > 0) {
-                    System.currentTimeMillis() +
-                        if (wifiBlocked) WIFI_RECHECK_DELAY_MILLIS else 0L
+                    minOf(queuedWakeAtMillis, next ?: queuedWakeAtMillis)
                 } else {
                     next ?: System.currentTimeMillis()
                 }
@@ -616,8 +620,17 @@ internal class QueueOwnership(
                     wifiBlocked -> WIFI_RECHECK_DELAY_MILLIS
                     else -> 0L
                 }
+                // A scheduled task due before the delayed recheck
+                // must not wait for it: wake at whichever is sooner.
+                val recheckAtMillis =
+                    System.currentTimeMillis() + recheckDelayMillis
+                val nextScheduledAtMillis =
+                    database.downloadTasks().nextScheduledAtMillis()
                 wakeupScheduler?.invoke(
-                    System.currentTimeMillis() + recheckDelayMillis,
+                    minOf(
+                        recheckAtMillis,
+                        nextScheduledAtMillis ?: recheckAtMillis,
+                    ),
                     !settings.meteredAllowed,
                     needs.needsCharging,
                 )
@@ -655,10 +668,24 @@ internal class QueueOwnership(
      * or charging constraint change, or a settings change) instead of
      * polling the database on a fixed interval. Every state-changing path
      * bumps [queueGeneration]; constraint callbacks are registered by
-     * [registerConstraintWakeups] when ownership starts.
+     * [registerConstraintWakeups] when ownership starts. The wait is also
+     * bounded by the next scheduled task: while this owner runs, no
+     * persistent wakeup is scheduled for it, so without the bound a task
+     * coming due would wait for an unrelated event or for the running
+     * downloads to finish. On expiry the loop top releases due rows.
      */
     private suspend fun waitForWakeup(generation: Long) {
-        _queueGeneration.first { it > generation }
+        val nextScheduledAtMillis =
+            database.downloadTasks().nextScheduledAtMillis()
+        if (nextScheduledAtMillis == null) {
+            _queueGeneration.first { it > generation }
+            return
+        }
+        val waitMillis = nextScheduledAtMillis - System.currentTimeMillis()
+        if (waitMillis <= 0) return
+        withTimeoutOrNull(waitMillis) {
+            _queueGeneration.first { it > generation }
+        }
     }
 
     private fun launchTask(taskId: String): Boolean = synchronized(queueStateLock) {

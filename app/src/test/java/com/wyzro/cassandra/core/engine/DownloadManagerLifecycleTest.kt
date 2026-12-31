@@ -152,6 +152,7 @@ class DownloadManagerLifecycleTest {
         status: TaskStatus,
         processId: String = "",
         wifiOnly: Boolean = false,
+        scheduledAtMillis: Long = 0,
     ) {
         database.downloadTasks().insert(
             DownloadTaskEntity(
@@ -167,6 +168,7 @@ class DownloadManagerLifecycleTest {
                 phase = "QUEUED",
                 processId = processId,
                 wifiOnly = wifiOnly,
+                scheduledAtMillis = scheduledAtMillis,
                 createdAtMillis = 1,
                 updatedAtMillis = 1,
             ),
@@ -460,6 +462,42 @@ class DownloadManagerLifecycleTest {
     }
 
     @Test
+    fun blockedWakeupDoesNotSkipEarlierScheduledTask() = runTest {
+        canRun = false
+        insertTask("wifi-blocked", TaskStatus.QUEUED, wifiOnly = true)
+        val scheduledAtMillis = System.currentTimeMillis() + 60_000
+        insertTask(
+            "scheduled-soon",
+            TaskStatus.SCHEDULED,
+            scheduledAtMillis = scheduledAtMillis,
+        )
+
+        assertEquals(QueueOutcome.BLOCKED, manager.processQueue())
+
+        // The Wi-Fi recheck is minutes away, but the scheduled task
+        // is due sooner: the wakeup must fire at its scheduled time,
+        // not after the recheck delay.
+        assertEquals(scheduledAtMillis, wakeupSchedules.last().first)
+    }
+
+    @Test
+    fun refreshedWakeupDoesNotSkipEarlierScheduledTask() = runTest {
+        insertTask("wifi-blocked", TaskStatus.QUEUED, wifiOnly = true)
+        val scheduledAtMillis = System.currentTimeMillis() + 60_000
+        insertTask(
+            "scheduled-soon",
+            TaskStatus.SCHEDULED,
+            scheduledAtMillis = scheduledAtMillis,
+        )
+
+        manager.refreshQueueWakeup()
+
+        // Same bound as the blocked-owner path: the delayed Wi-Fi
+        // recheck must not push the wakeup past the scheduled time.
+        assertEquals(scheduledAtMillis, wakeupSchedules.last().first)
+    }
+
+    @Test
     fun enqueueDuringRunningQueueIsNotStranded() = runBlocking {
         gateway.blockExecute = true
         val firstId = enqueue("https://example.test/watch?v=first")
@@ -480,6 +518,37 @@ class DownloadManagerLifecycleTest {
         assertEquals(2, gateway.executeCount.get())
         assertEquals(TaskStatus.FAILED.name, task(firstId)!!.status)
         assertEquals(TaskStatus.FAILED.name, task(secondId)!!.status)
+    }
+
+    @Test
+    fun scheduledTaskReleasesOnTimeWhileQueueOwnerIsBusy() = runBlocking {
+        gateway.blockExecute = true
+        val firstId = enqueue("https://example.test/watch?v=first")
+        val queue = async(Dispatchers.Default) { manager.processQueue() }
+        assertTrue(gateway.executeStarted.await(5, TimeUnit.SECONDS))
+        awaitStatus(firstId, TaskStatus.RUNNING)
+
+        // Scheduled while the owner is busy: no persistent wakeup is
+        // registered for it, so the owner itself must wake when the
+        // scheduled time arrives instead of waiting for the running
+        // download or an unrelated queue event. The single download
+        // slot stays occupied, so release to QUEUED is the proof.
+        val scheduledId = manager.enqueueNow(
+            listOf(
+                DownloadSpec(
+                    url = "https://example.test/watch?v=scheduled",
+                    title = "Scheduled",
+                ),
+            ),
+            scheduledAtMillis = System.currentTimeMillis() + 2_000,
+        ).single()
+        assertEquals(TaskStatus.SCHEDULED.name, task(scheduledId)!!.status)
+
+        awaitStatus(scheduledId, TaskStatus.QUEUED)
+        assertEquals(TaskStatus.RUNNING.name, task(firstId)!!.status)
+
+        gateway.executeRelease.countDown()
+        assertEquals(QueueOutcome.DRAINED, withTimeout(5_000) { queue.await() })
     }
 
     @Test
