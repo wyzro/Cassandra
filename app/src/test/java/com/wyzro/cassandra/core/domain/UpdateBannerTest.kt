@@ -191,6 +191,20 @@ class UpdateBannerTest {
     }
 
     @Test
+    fun manualCheckAlwaysForceRefreshes() {
+        val gateway = FakeAppUpdateGateway(updateInfo = info("1.9.0"))
+        val controller = controller(
+            gateway,
+            InMemoryUpdateBannerStore(),
+            { now },
+        )
+        controller.refreshUpdateBanner("1.8.2")
+        assertEquals(false, gateway.lastForceRefresh)
+        controller.checkForAppUpdate("1.8.2")
+        assertEquals(true, gateway.lastForceRefresh)
+    }
+
+    @Test
     fun laterSnoozesNormalUpdateForSevenDays() {
         var clockNow = now
         val gateway = FakeAppUpdateGateway(updateInfo = info("1.7.0"))
@@ -489,6 +503,7 @@ class UpdateBannerTest {
             override suspend fun check(
                 currentVersion: String,
                 channel: AppUpdateChannel,
+                forceRefresh: Boolean,
             ): UpdateInfo? {
                 checkedChannels += channel
                 if (channel == AppUpdateChannel.STABLE) gate.await()

@@ -790,8 +790,9 @@ class AppUpdateGatewayAdapter(
     override suspend fun check(
         currentVersion: String,
         channel: com.wyzro.cassandra.core.model.AppUpdateChannel,
+        forceRefresh: Boolean,
     ): UpdateInfo? = withContext(Dispatchers.IO) {
-        AppUpdater.checkForUpdate(currentVersion, channel)
+        AppUpdater.checkForUpdate(currentVersion, channel, forceRefresh)
     }
 
     override suspend fun download(

@@ -64,8 +64,21 @@ object AppUpdater {
     fun checkForUpdate(
         currentVersion: String,
         channel: AppUpdateChannel = AppUpdateChannel.STABLE,
+        forceRefresh: Boolean = false,
     ): UpdateInfo? {
-        val connection = openValidated(RELEASES_URL, apiRequest = true)
+        // A manual check always goes to the network: no HTTP cache
+        // and a cache-busting query, so a just-published release is
+        // never hidden behind a stale cached response.
+        val url = if (forceRefresh) {
+            "$RELEASES_URL&_=${System.currentTimeMillis()}"
+        } else {
+            RELEASES_URL
+        }
+        val connection = openValidated(
+            url,
+            apiRequest = true,
+            noCache = forceRefresh,
+        )
         val body = try {
             readLimited(connection, MAX_RELEASE_JSON_BYTES)
         } finally {
@@ -511,12 +524,14 @@ object AppUpdater {
         url: String,
         apiRequest: Boolean = false,
         session: DownloadSession? = null,
+        noCache: Boolean = false,
     ): HttpURLConnection {
         var current = url
         repeat(MAX_REDIRECTS + 1) { hop ->
             session?.ensureActive()
             val allowed = if (apiRequest && hop == 0) {
-                current == RELEASES_URL
+                current == RELEASES_URL ||
+                    current.startsWith("$RELEASES_URL&_=")
             } else if (hop == 0) {
                 UpdateLogic.isAllowedAssetUrl(current)
             } else {
@@ -535,6 +550,11 @@ object AppUpdater {
             connection.readTimeout = 30_000
             session?.register(connection)
             connection.setRequestProperty("User-Agent", "Cassandra")
+            if (noCache) {
+                connection.useCaches = false
+                connection.setRequestProperty("Cache-Control", "no-cache")
+                connection.setRequestProperty("Pragma", "no-cache")
+            }
             if (apiRequest) {
                 connection.setRequestProperty("Accept", "application/vnd.github+json")
             }

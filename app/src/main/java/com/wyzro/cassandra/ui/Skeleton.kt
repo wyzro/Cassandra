@@ -115,7 +115,7 @@ private fun SkeletonTextLine(
 
 /**
  * Search result rows: the same padding, thumbnail size, and
- * headline/supporting line heights as the real result ListItem,
+ * headline/supporting line heights as the real result row,
  * flat on the background.
  */
 @Composable
@@ -126,29 +126,31 @@ fun SearchResultsSkeleton(
     reduceMotion: Boolean = false,
 ) {
     val pulse = skeletonPulse(reduceMotion)
-    Column(modifier = modifier.fillMaxWidth()) {
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         repeat(rows) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 4.dp)
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                    .padding(vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (showThumbnails) {
                     SkeletonBlock(
-                        Modifier.size(width = 96.dp, height = 56.dp),
+                        Modifier.size(width = 76.dp, height = 48.dp),
                         reduceMotion,
                         pulse,
                     )
-                    Spacer(Modifier.width(16.dp))
+                    Spacer(Modifier.width(12.dp))
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     // Headline is titleSmall over at most two lines,
-                    // supporting text is one bodyMedium line.
+                    // supporting text is one bodySmall line.
                     SkeletonTextLine(0.88f, 20, 12, reduceMotion, pulse)
                     SkeletonTextLine(0.62f, 20, 12, reduceMotion, pulse)
-                    SkeletonTextLine(0.48f, 20, 12, reduceMotion, pulse)
+                    SkeletonTextLine(0.48f, 16, 10, reduceMotion, pulse)
                 }
             }
         }

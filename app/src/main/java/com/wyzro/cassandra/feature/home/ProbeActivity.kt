@@ -80,6 +80,9 @@ internal object ProbeActivityParser {
             }
         }
 
+        // Cookie, PO token, and gate lines are evidence stages;
+        // only the kind is kept, never a value from the line.
+        evidenceActivity(line)?.let { return it }
         if (secretPattern.containsMatchIn(line)) return null
 
         resolvedActivity(line)?.let { return it }
@@ -168,6 +171,44 @@ internal object ProbeActivityParser {
      * only named when the line itself says captcha; a JavaScript
      * challenge is not a captcha.
      */
+    private fun evidenceActivity(line: String): ProbeActivity? {
+        val lower = line.lowercase()
+        val cookie = "cookie" in lower
+        val rejected = ("cookies are no longer valid" in lower) ||
+            (cookie && listOf("invalid", "expired", "rejected")
+                .any { it in lower })
+        val poToken = listOf("po token", "po_token", "potoken")
+            .any { it in lower } &&
+            listOf("fetch", "generat", "request", "provider")
+                .any { it in lower }
+        val rateLimit = listOf(
+            "rate limit",
+            "too many requests",
+            "http error 429",
+        ).any { it in lower }
+        val ageGate = listOf(
+            "age-restricted",
+            "age restricted",
+            "confirm your age",
+        ).any { it in lower }
+        val loginGate = listOf(
+            "sign in to confirm",
+            "login required",
+            "log in required",
+            "authentication required",
+        ).any { it in lower }
+        return when {
+            rejected -> ProbeActivity(ProbeActivityKind.COOKIE_REJECTED)
+            cookie && ("valid" in lower || "accepted" in lower) ->
+                ProbeActivity(ProbeActivityKind.COOKIE_VALID)
+            poToken -> ProbeActivity(ProbeActivityKind.PO_TOKEN)
+            rateLimit -> ProbeActivity(ProbeActivityKind.RATE_LIMIT)
+            ageGate -> ProbeActivity(ProbeActivityKind.AGE_GATE)
+            loginGate -> ProbeActivity(ProbeActivityKind.LOGIN_GATE)
+            else -> null
+        }
+    }
+
     private fun resolvedActivity(line: String): ProbeActivity? {
         val lower = line.lowercase()
         val solved = "solved" in lower || "resolved" in lower ||
@@ -234,39 +275,27 @@ internal object ProbeActivityLog {
 
     /** Stages that read as one phrase share a group. */
     private fun displayGroup(kind: ProbeActivityKind): ProbeActivityKind =
-        when (kind) {
-            ProbeActivityKind.EXTRACTOR,
-            ProbeActivityKind.WEBPAGE,
-            -> ProbeActivityKind.RESOLVING
-            ProbeActivityKind.PLAYER,
-            ProbeActivityKind.THUMBNAIL,
-            -> ProbeActivityKind.METADATA
-            else -> kind
-        }
+        kind
 
     fun append(
         existing: List<ProbeActivity>,
         activity: ProbeActivity,
     ): List<ProbeActivity> {
-        if (activity.kind == ProbeActivityKind.ENGINE ||
-            activity.kind == ProbeActivityKind.COOKIE_PROFILE
-        ) {
+        if (activity.kind == ProbeActivityKind.ENGINE) {
             return existing
         }
-        // Only the search source name is ever displayed; counts,
-        // hosts, extractors, languages, and runtimes are dropped.
+        // Validated technical tokens only: extractor, host, count,
+        // language, profile label. Sanitized before display.
         val clean = ProbeActivity(
             kind = activity.kind,
-            primary = if (activity.kind == ProbeActivityKind.SEARCH) {
-                sanitizeField(activity.primary)
-            } else {
-                ""
-            },
+            primary = sanitizeField(activity.primary),
+            secondary = sanitizeField(activity.secondary),
         )
         val current = existing.lastOrNull()
         if (current != null &&
             displayGroup(current.kind) == displayGroup(clean.kind) &&
-            current.primary == clean.primary
+            current.primary == clean.primary &&
+            current.secondary == clean.secondary
         ) {
             return existing
         }
@@ -307,6 +336,6 @@ internal object ProbeActivityLog {
     fun resolving(url: String): ProbeActivity? {
         val host = sanitizeField(Urls.displayHost(url))
         if (host.isBlank()) return null
-        return ProbeActivity(ProbeActivityKind.RESOLVING)
+        return ProbeActivity(ProbeActivityKind.RESOLVING, primary = host)
     }
 }

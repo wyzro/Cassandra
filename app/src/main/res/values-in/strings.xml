@@ -37,6 +37,26 @@
     <string name="probe_stage_challenge_resolved">Tantangan selesai</string>
     <string name="probe_stage_captcha">Menyelesaikan captcha</string>
     <string name="probe_stage_captcha_resolved">Captcha selesai</string>
+    <string name="probe_stage_resolving_host">Menyelesaikan %1$s</string>
+    <string name="probe_stage_extractor">Mengekstrak %1$s</string>
+    <string name="probe_stage_webpage">Mengambil halaman %1$s</string>
+    <string name="probe_stage_metadata">Membaca metadata %1$s</string>
+    <string name="probe_stage_player">Mengambil player</string>
+    <string name="probe_stage_thumbnail">Mengambil thumbnail</string>
+    <string name="probe_stage_formats_count">Memeriksa %1$s format</string>
+    <string name="probe_stage_subtitles_lang">Memuat subtitle %1$s</string>
+    <string name="probe_stage_playlist_item">Mengambil playlist %1$s dari %2$s</string>
+    <string name="probe_stage_playlist_entries">Mengambil %1$s entri playlist</string>
+    <string name="probe_stage_retry_count">Mencoba lagi %1$s dari %2$s</string>
+    <string name="probe_stage_cookie_none">Mencoba tanpa cookie</string>
+    <string name="probe_stage_cookie_profile">Mencoba profil cookie %1$s</string>
+    <string name="probe_stage_cookie">Mencoba dengan cookie</string>
+    <string name="probe_stage_cookie_valid">Cookie valid</string>
+    <string name="probe_stage_cookie_rejected">Cookie ditolak</string>
+    <string name="probe_stage_po_token">Mengambil PO token</string>
+    <string name="probe_stage_rate_limit">Terkena rate limit, menunggu</string>
+    <string name="probe_stage_login_gate">Login diperlukan</string>
+    <string name="probe_stage_age_gate">Verifikasi usia diperlukan</string>
     <string name="probe_stage_retry">Mencoba lagi</string>
     <string name="log_filter_search">Cari log</string>
     <string name="log_follow">Ikuti</string>
@@ -473,6 +493,10 @@
     <string name="whats_new_view">Lihat</string>
     <string name="changelog_generic_1">Perbaikan dan peningkatan agar unduhan lebih lancar.</string>
     <string name="changelog_generic_2">Buka changelog lengkap untuk semua perubahan di rilis ini.</string>
+    <string name="changelog_191_1">Loading kini menyebut tahap sebenarnya: extractor, format, subtitle, bab, dan entri playlist.</string>
+    <string name="changelog_191_2">Tahap cookie menunjukkan profil sedang dicoba, valid, atau ditolak.</string>
+    <string name="changelog_191_3">PO token, tantangan, retry, rate limit, dan gerbang login atau usia hanya muncul saat terjadi.</string>
+    <string name="changelog_191_4">Hasil pencarian kini berupa daftar datar ringkas dengan judul, kanal, dan durasi.</string>
     <string name="changelog_190_1">Analisis dan pencarian kini menampilkan satu baris tahap yang bersih dengan skeleton pratinjau.</string>
     <string name="changelog_190_2">Profil cookie cocok dengan tautan pendek dan alias di lebih banyak situs.</string>
     <string name="changelog_190_3">Thumbnail mengutamakan frame tersimpan, jadi daftar tetap cepat saat offline.</string>
@@ -823,7 +847,6 @@
     <plurals name="cookies_saved_count">
         <item quantity="other">%1$d tersimpan</item>
     </plurals>
-    <string name="search_results_for">Hasil untuk “%1$s”</string>
     <string name="ui_state_on">Nyala</string>
     <string name="appearance_accent">Palet</string>
     <string name="theme_system">Sistem</string>
