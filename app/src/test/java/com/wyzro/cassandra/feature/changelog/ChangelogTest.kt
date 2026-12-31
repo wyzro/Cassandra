@@ -105,14 +105,14 @@ class ChangelogTest {
     @Test
     fun bundledEntriesCoverRecentReleases() {
         assertEquals(
-            "1.8.0",
+            "1.8.1",
             Changelog.entries.first().versionName,
         )
-        assertTrue(Changelog.entryFor("1.7.2") != null)
+        assertTrue(Changelog.entryFor("1.8.0") != null)
         assertNull(Changelog.entryFor("9.9.9"))
         assertEquals(
-            "https://github.com/wyzro/Cassandra/releases/tag/v1.8.0",
-            Changelog.releaseUrl("1.8.0"),
+            "https://github.com/wyzro/Cassandra/releases/tag/v1.8.1",
+            Changelog.releaseUrl("1.8.1"),
         )
     }
 }
