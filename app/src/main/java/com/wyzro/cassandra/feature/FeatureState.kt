@@ -36,6 +36,13 @@ enum class ProbeActivityKind {
     CAPTCHA,
     CAPTCHA_RESOLVED,
     COOKIE_PROFILE,
+    COOKIE_NONE,
+    COOKIE_VALID,
+    COOKIE_REJECTED,
+    PO_TOKEN,
+    RATE_LIMIT,
+    LOGIN_GATE,
+    AGE_GATE,
     RETRY,
 }
 

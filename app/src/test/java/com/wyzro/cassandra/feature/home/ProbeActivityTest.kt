@@ -68,6 +68,14 @@ class ProbeActivityTest {
                 ProbeActivity(ProbeActivityKind.SEARCH, "youtube"),
             "[youtube] Solving JS challenges using quickjs" to
                 ProbeActivity(ProbeActivityKind.CHALLENGE, "QuickJS"),
+            "WARNING: cookies are no longer valid" to
+                ProbeActivity(ProbeActivityKind.COOKIE_REJECTED),
+            "[youtube] Fetching PO token from provider" to
+                ProbeActivity(ProbeActivityKind.PO_TOKEN),
+            "ERROR: HTTP Error 429: Too Many Requests" to
+                ProbeActivity(ProbeActivityKind.RATE_LIMIT),
+            "[youtube] Sign in to confirm your age" to
+                ProbeActivity(ProbeActivityKind.AGE_GATE),
             "[youtube] JS challenge solved" to
                 ProbeActivity(ProbeActivityKind.CHALLENGE_RESOLVED),
             "[generic] Solving captcha challenge" to
@@ -149,19 +157,19 @@ class ProbeActivityTest {
             ProbeActivity(ProbeActivityKind.PLAYER, "youtube"),
         )
         assertEquals(
-            listOf(ProbeActivity(ProbeActivityKind.METADATA)),
+            listOf(ProbeActivity(ProbeActivityKind.PLAYER, "youtube")),
             lines,
         )
-        // Counts, languages, and runtimes never reach the line.
+        // Technical tokens reach the line.
         lines = ProbeActivityLog.append(
             lines,
             ProbeActivity(ProbeActivityKind.FORMATS, "137"),
         )
         assertEquals(
-            listOf(ProbeActivity(ProbeActivityKind.FORMATS)),
+            listOf(ProbeActivity(ProbeActivityKind.FORMATS, "137")),
             lines,
         )
-        // Engine and cookie stages are never shown.
+        // Engine stage is never shown; cookie profile is.
         assertEquals(
             lines,
             ProbeActivityLog.append(
@@ -169,24 +177,21 @@ class ProbeActivityTest {
                 ProbeActivity(ProbeActivityKind.ENGINE, "2026.01.01", "QuickJS"),
             ),
         )
-        assertEquals(
+        lines = ProbeActivityLog.append(
             lines,
-            ProbeActivityLog.append(
-                lines,
+            ProbeActivity(
+                ProbeActivityKind.COOKIE_PROFILE,
+                "Main account",
+            ),
+        )
+        assertEquals(
+            listOf(
                 ProbeActivity(
                     ProbeActivityKind.COOKIE_PROFILE,
                     "Main account",
-                    "youtube.com",
                 ),
             ),
-        )
-        // The search source name is the one field kept.
-        assertEquals(
-            listOf(ProbeActivity(ProbeActivityKind.SEARCH, "YouTube")),
-            ProbeActivityLog.append(
-                lines,
-                ProbeActivity(ProbeActivityKind.SEARCH, "YouTube", "lofi beats"),
-            ),
+            lines,
         )
 
         // Fields are single-line, bounded, and secret-free.

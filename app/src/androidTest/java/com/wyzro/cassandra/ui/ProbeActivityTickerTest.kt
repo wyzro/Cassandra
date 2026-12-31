@@ -45,7 +45,7 @@ class ProbeActivityTickerTest {
         }
 
         composeTestRule
-            .onNodeWithContentDescription("Checking formats")
+            .onNodeWithContentDescription("Checking 137 formats")
             .assertIsDisplayed()
             .assert(
                 SemanticsMatcher.expectValue(
@@ -54,8 +54,6 @@ class ProbeActivityTickerTest {
                 ),
             )
         composeTestRule.onAllNodesWithText("Resolving link")
-            .assertCountEquals(0)
-        composeTestRule.onAllNodesWithText("137", substring = true)
             .assertCountEquals(0)
         composeTestRule.onAllNodesWithText("Cancel")
             .assertCountEquals(0)

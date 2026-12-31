@@ -163,6 +163,14 @@ class HomeController(
                     ProbeActivityKind.CAPTCHA,
                     ProbeActivityKind.CAPTCHA_RESOLVED,
                     ProbeActivityKind.RETRY,
+                    ProbeActivityKind.COOKIE_PROFILE,
+                    ProbeActivityKind.COOKIE_NONE,
+                    ProbeActivityKind.COOKIE_VALID,
+                    ProbeActivityKind.COOKIE_REJECTED,
+                    ProbeActivityKind.PO_TOKEN,
+                    ProbeActivityKind.RATE_LIMIT,
+                    ProbeActivityKind.LOGIN_GATE,
+                    ProbeActivityKind.AGE_GATE,
                     -> rawActivity
                     else -> return
                 }
@@ -220,6 +228,17 @@ class HomeController(
                 )
                 _searchState.value =
                     SearchState.Searching(source, query, searchActivity)
+                appendSearchActivity(
+                    if (cookieProfileId != null) {
+                        ProbeActivity(
+                            ProbeActivityKind.COOKIE_PROFILE,
+                            primary = cookies.profile(cookieProfileId)
+                                ?.label ?: cookieProfileId,
+                        )
+                    } else {
+                        ProbeActivity(ProbeActivityKind.COOKIE_NONE)
+                    },
+                )
                 settingsController.ensureEngineFresh()
                 val effectiveOptions = effectiveForKey
                 if (cookieProfileId != null) {
@@ -228,19 +247,25 @@ class HomeController(
                         run.stage(0),
                     )
                 }
+                val potProvider = engine.potProviderInjection(
+                    settings = settings,
+                    url = searchUrl,
+                    extractor = "",
+                    options = effectiveOptions,
+                    incognito = settings.incognito,
+                )
+                if (potProvider != null) {
+                    appendSearchActivity(
+                        ProbeActivity(ProbeActivityKind.PO_TOKEN),
+                    )
+                }
                 val metadata = engine.probe(
                     url = searchUrl,
                     flatPlaylist = true,
                     options = effectiveOptions,
                     cookieFile = cookieFile,
                     processId = run.stage(0),
-                    potProvider = engine.potProviderInjection(
-                        settings = settings,
-                        url = searchUrl,
-                        extractor = "",
-                        options = effectiveOptions,
-                        incognito = settings.incognito,
-                    ),
+                    potProvider = potProvider,
                     onLog = { line ->
                         ProbeActivityParser.parse(line)
                             ?.let(::appendSearchActivity)
@@ -534,6 +559,27 @@ class HomeController(
                     if (cached != null) {
                         cached
                     } else {
+                        appendProbeActivity(
+                            if (cookieProfileId != null) {
+                                ProbeActivity(
+                                    ProbeActivityKind.COOKIE_PROFILE,
+                                    primary = cookies
+                                        .profile(cookieProfileId)
+                                        ?.label ?: cookieProfileId,
+                                )
+                            } else {
+                                ProbeActivity(
+                                    ProbeActivityKind.COOKIE_NONE,
+                                )
+                            },
+                        )
+                        if (potProvider != null) {
+                            appendProbeActivity(
+                                ProbeActivity(
+                                    ProbeActivityKind.PO_TOKEN,
+                                ),
+                            )
+                        }
                         if (cookieProfileId != null) {
                             cookieFile = cookies.materialize(
                                 cookieProfileId,
@@ -553,6 +599,9 @@ class HomeController(
                 }
                 if (cookieProfileId != null && cookieFile != null) {
                     cookies.markStatus(cookieProfileId, "valid")
+                    appendProbeActivity(
+                        ProbeActivity(ProbeActivityKind.COOKIE_VALID),
+                    )
                 }
                 if (run.retainResult && !currentSettings.incognito) {
                     probes.store(effectiveKey, metadata)
@@ -594,6 +643,11 @@ class HomeController(
                     cookieProfileId != null
                 ) {
                     cookies.markStatus(cookieProfileId, "needs-login")
+                    appendProbeActivity(
+                        ProbeActivity(
+                            ProbeActivityKind.COOKIE_REJECTED,
+                        ),
+                    )
                 }
                 if (probes.visibleKey == key) {
                     _probeState.value = ProbeState.Failed(
