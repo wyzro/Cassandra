@@ -173,30 +173,38 @@ internal object ProbeActivityParser {
      */
     private fun evidenceActivity(line: String): ProbeActivity? {
         val lower = line.lowercase()
+        val cookie = "cookie" in lower
+        val rejected = "cookies are no longer valid" in lower ||
+            cookie && listOf("invalid", "expired", "rejected")
+                .any { it in lower }
+        val poToken = listOf("po token", "po_token", "potoken")
+            .any { it in lower } &&
+            listOf("fetch", "generat", "request", "provider")
+                .any { it in lower }
+        val rateLimit = listOf(
+            "rate limit",
+            "too many requests",
+            "http error 429",
+        ).any { it in lower }
+        val ageGate = listOf(
+            "age-restricted",
+            "age restricted",
+            "confirm your age",
+        ).any { it in lower }
+        val loginGate = listOf(
+            "sign in to confirm",
+            "login required",
+            "log in required",
+            "authentication required",
+        ).any { it in lower }
         return when {
-            "cookies are no longer valid" in lower ||
-                "cookie" in lower && ("invalid" in lower ||
-                    "expired" in lower || "rejected" in lower) ->
-                ProbeActivity(ProbeActivityKind.COOKIE_REJECTED)
-            "cookie" in lower && ("valid" in lower ||
-                "accepted" in lower) ->
+            rejected -> ProbeActivity(ProbeActivityKind.COOKIE_REJECTED)
+            cookie && ("valid" in lower || "accepted" in lower) ->
                 ProbeActivity(ProbeActivityKind.COOKIE_VALID)
-            ("po token" in lower || "po_token" in lower ||
-                "potoken" in lower) &&
-                ("fetch" in lower || "generat" in lower ||
-                    "request" in lower || "provider" in lower) ->
-                ProbeActivity(ProbeActivityKind.PO_TOKEN)
-            "rate limit" in lower || "too many requests" in lower ||
-                "http error 429" in lower ->
-                ProbeActivity(ProbeActivityKind.RATE_LIMIT)
-            "age-restricted" in lower || "age restricted" in lower ||
-                "confirm your age" in lower ->
-                ProbeActivity(ProbeActivityKind.AGE_GATE)
-            "sign in to confirm" in lower ||
-                "login required" in lower ||
-                "log in required" in lower ||
-                "authentication required" in lower ->
-                ProbeActivity(ProbeActivityKind.LOGIN_GATE)
+            poToken -> ProbeActivity(ProbeActivityKind.PO_TOKEN)
+            rateLimit -> ProbeActivity(ProbeActivityKind.RATE_LIMIT)
+            ageGate -> ProbeActivity(ProbeActivityKind.AGE_GATE)
+            loginGate -> ProbeActivity(ProbeActivityKind.LOGIN_GATE)
             else -> null
         }
     }
