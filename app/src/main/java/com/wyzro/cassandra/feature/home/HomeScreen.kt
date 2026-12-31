@@ -227,10 +227,10 @@ fun HomeScreen(
     val actions = rememberHomeActions(viewModel)
     // No visible cancel while analyzing; system back stops it.
     // The entry sheet keeps its own dismiss handling.
-    BackHandler(
-        enabled = (probeState as? ProbeState.Analyzing)
-            ?.previewEntry == null && probeState is ProbeState.Analyzing,
-    ) {
+    val analyzingWithoutEntry =
+        (probeState as? ProbeState.Analyzing)?.previewEntry == null &&
+            probeState is ProbeState.Analyzing
+    BackHandler(enabled = analyzingWithoutEntry) {
         actions.cancelProbe()
     }
     val context = LocalContext.current
