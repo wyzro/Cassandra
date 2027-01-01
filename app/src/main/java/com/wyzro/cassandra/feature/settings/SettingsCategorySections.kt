@@ -665,6 +665,9 @@ internal fun SettingsAppearanceSection(
                 onSelectWallpaper = {
                     actions.updateSettings { it.copy(dynamicColor = true) }
                 },
+                onSelectCustom = {
+                    actions.updateSettings { it.copy(dynamicColor = false) }
+                },
             )
             SettingDropdown(
                 icon = Icons.Filled.DarkMode,
@@ -754,6 +757,7 @@ private fun PaletteSelector(
     dynamicAvailable: Boolean,
     onSelectPreset: (ThemePreset) -> Unit,
     onSelectWallpaper: () -> Unit,
+    onSelectCustom: () -> Unit,
 ) {
     val selectedPreset = resolveThemePreset(appearance.seedColorArgb)
     val usingDynamicColor = appearance.dynamicColor && dynamicAvailable
@@ -789,7 +793,7 @@ private fun PaletteSelector(
             onValueChange = { option ->
                 val preset = option.preset
                 when {
-                    option.custom -> Unit
+                    option.custom -> onSelectCustom()
                     preset == null -> onSelectWallpaper()
                     else -> onSelectPreset(preset)
                 }

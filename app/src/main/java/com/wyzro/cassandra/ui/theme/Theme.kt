@@ -110,8 +110,15 @@ private fun hslColor(hue: Float, saturation: Float, tone: Float): Color {
     return Color(r + m, g + m, b + m)
 }
 
-internal fun cassandraColorScheme(seed: Color, darkTheme: Boolean, highContrast: Boolean = false): ColorScheme =
-    cassandraColorScheme(resolveThemePreset(seed.toArgb().toLong() and 0xFFFFFFFFL), darkTheme, highContrast)
+internal fun cassandraColorScheme(seed: Color, darkTheme: Boolean, highContrast: Boolean = false): ColorScheme {
+    val argb = seed.toArgb().toLong() and 0xFFFFFFFFL
+    val preset = ThemePresets.firstOrNull { it.primaryArgb == argb }
+    return if (preset != null) {
+        cassandraColorScheme(preset, darkTheme, highContrast)
+    } else {
+        cassandraSeedColorScheme(seed, darkTheme, highContrast)
+    }
+}
 
 /** Scheme from an arbitrary seed (wallpaper high contrast), never snapped to a preset. */
 internal fun cassandraSeedColorScheme(seed: Color, darkTheme: Boolean, highContrast: Boolean): ColorScheme {

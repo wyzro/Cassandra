@@ -558,6 +558,8 @@ object AppSettingsSerializer : KSerializer<AppSettings> {
             "showThumbnails",
             "highContrast",
             "reduceMotion",
+            "customThemeEnabled",
+            "customPrimaryArgb",
         ),
         "engine" to setOf(
             "updateChannel",

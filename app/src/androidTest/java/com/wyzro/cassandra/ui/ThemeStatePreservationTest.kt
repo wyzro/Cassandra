@@ -8,6 +8,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import com.wyzro.cassandra.core.settings.AppearanceSettings
 import com.wyzro.cassandra.ui.theme.CassandraTheme
 import org.junit.Rule
@@ -22,16 +23,20 @@ class ThemeStatePreservationTest {
         var enabled by mutableStateOf(false)
         composeRule.setContent {
             CassandraTheme(
-                appearance = AppearanceSettings(dynamicColor = !enabled),
+                appearance = AppearanceSettings(dynamicColor = false, seedColorArgb = if (enabled) 0xFF0B57D0 else 0xFF6750A4),
             ) {
-                val page = remember { "Settings" }
+                var page by remember { mutableStateOf("Settings") }
                 Text(page)
+                androidx.compose.material3.Button(onClick = { page = "Appearance" }) {
+                    Text("Open")
+                }
             }
         }
-        composeRule.onNodeWithText("Settings").assertIsDisplayed()
+        composeRule.onNodeWithText("Open").performClick()
+        composeRule.onNodeWithText("Appearance").assertIsDisplayed()
         composeRule.runOnIdle { enabled = true }
-        composeRule.onNodeWithText("Settings").assertIsDisplayed()
+        composeRule.onNodeWithText("Appearance").assertIsDisplayed()
         composeRule.runOnIdle { enabled = false }
-        composeRule.onNodeWithText("Settings").assertIsDisplayed()
+        composeRule.onNodeWithText("Appearance").assertIsDisplayed()
     }
 }

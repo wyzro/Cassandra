@@ -50,7 +50,7 @@ internal fun AccentColorRow(
 ) {
     val label = stringResource(R.string.appearance_custom_color)
     var hexText by remember(argb) { mutableStateOf(formatHexColor(argb)) }
-    var hexInvalid by remember { mutableStateOf(false) }
+    var hexInvalid by remember(argb) { mutableStateOf(false) }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -109,7 +109,7 @@ internal fun AccentColorRow(
             }
         }
         OptionTextField(
-            label = label,
+            label = stringResource(R.string.appearance_hex_hint),
             value = hexText,
             onValueChange = { value ->
                 hexText = value
