@@ -861,7 +861,12 @@
     <string name="appearance_theme_mode">Mode tema</string>
     <string name="custom_theme">Tema kustom</string>
     <string name="custom_theme_sub">Warna, radius sudut, dan ukuran teks</string>
-    <string name="custom_theme_preview">Pratinjau</string>
+    <string name="custom_theme_preview">Pratinjau langsung</string>
+    <string name="custom_theme_preview_sub">Lihat perubahanmu secara real time</string>
+    <string name="custom_theme_radius_sub">Seberapa membulat komponennya</string>
+    <string name="custom_theme_primary_sub">Tombol, switch, dan highlight</string>
+    <string name="custom_theme_surface_sub">Latar untuk card dan dialog</string>
+    <string name="custom_theme_text_sub">Judul dan teks isi</string>
     <string name="custom_theme_preview_title">Lo-fi beats buat fokus</string>
     <string name="custom_theme_preview_body">Cassandra Radio · 12:34</string>
     <string name="custom_theme_preview_search">Cari atau tempel URL</string>
