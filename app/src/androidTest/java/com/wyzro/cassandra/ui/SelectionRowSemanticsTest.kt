@@ -2,11 +2,13 @@ package com.wyzro.cassandra.ui
 
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -37,6 +39,7 @@ import com.wyzro.cassandra.feature.downloads.TaskRow
 import com.wyzro.cassandra.feature.home.PreviewPlaylistSection
 import com.wyzro.cassandra.feature.options.FormatChoiceRow
 import com.wyzro.cassandra.feature.options.SubtitleLanguageList
+import com.wyzro.cassandra.feature.settings.CustomThemeColorRow
 import com.wyzro.cassandra.ui.theme.CassandraTheme
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -231,5 +234,44 @@ class SelectionRowSemanticsTest {
 
         card.performClick()
         card.assertIsOff()
+    }
+
+    @Test
+    fun themeSwatchCarriesLabelRoleSelectedStateAndTargetSize() {
+        composeTestRule.setContent {
+            CassandraTheme {
+                var argb by remember { mutableStateOf(0xFF6750A4L) }
+                // Wide enough that the lazy row composes all 12 swatches
+                // on a phone-width target too.
+                Column(modifier = Modifier.requiredWidth(700.dp)) {
+                    CustomThemeColorRow(
+                        label = "Primary",
+                        argb = argb,
+                        onSelect = { argb = it },
+                    )
+                }
+            }
+        }
+
+        composeTestRule.onAllNodes(isSelectable(), useUnmergedTree = true)
+            .assertCountEquals(12)
+        composeTestRule.onAllNodes(
+            SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton),
+            useUnmergedTree = true,
+        ).assertCountEquals(12)
+
+        val first = composeTestRule
+            .onNodeWithContentDescription("Primary #6750A4")
+        first.assertIsSelected()
+        val bounds = first.fetchSemanticsNode().boundsInRoot
+        assertTrue(bounds.width >= 48f * composeTestRule.density.density)
+        assertTrue(bounds.height >= 48f * composeTestRule.density.density)
+
+        val second = composeTestRule
+            .onNodeWithContentDescription("Primary #0B57D0")
+        second.assertIsNotSelected()
+        second.performClick()
+        second.assertIsSelected()
+        first.assertIsNotSelected()
     }
 }

@@ -13,6 +13,7 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
@@ -354,19 +355,32 @@ fun CassandraTheme(
     val context = LocalContext.current
     val useDynamicColor = appearance.dynamicColor &&
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    val dynamicScheme = if (useDynamicColor) {
-        if (darkTheme) dynamicDarkColorScheme(context)
-        else dynamicLightColorScheme(context)
-    } else {
-        null
+    // Scheme construction walks every color role; keep the result
+    // until an input actually changes instead of rebuilding it on
+    // each recomposition of the root.
+    val dynamicScheme = remember(context, useDynamicColor, darkTheme) {
+        if (useDynamicColor) {
+            if (darkTheme) dynamicDarkColorScheme(context)
+            else dynamicLightColorScheme(context)
+        } else {
+            null
+        }
     }
-    val colorScheme = selectColorScheme(
-        dynamicScheme = dynamicScheme,
-        seedColor = Color(appearance.seedColorArgb),
-        darkTheme = darkTheme,
-        highContrast = appearance.highContrast,
-        amoled = appearance.themeMode == ThemeMode.AMOLED,
-    )
+    val colorScheme = remember(
+        dynamicScheme,
+        appearance.seedColorArgb,
+        darkTheme,
+        appearance.highContrast,
+        appearance.themeMode,
+    ) {
+        selectColorScheme(
+            dynamicScheme = dynamicScheme,
+            seedColor = Color(appearance.seedColorArgb),
+            darkTheme = darkTheme,
+            highContrast = appearance.highContrast,
+            amoled = appearance.themeMode == ThemeMode.AMOLED,
+        )
+    }
     // System bar icons follow the app theme actually in use, not only
     // the system theme: the default enableEdgeToEdge style detects the
     // system dark mode, which leaves dark icons on a dark surface when
@@ -394,13 +408,25 @@ fun CassandraTheme(
     // overrides color, shape, and typography tokens.
     val custom = appearance.clampedCustomTheme()
     if (custom.customThemeEnabled) {
-        MaterialTheme(
-            colorScheme = colorScheme.withCustomColors(custom),
-            shapes = customShapes(custom.customRadiusDp),
-            typography = customTypography(
+        val customScheme = remember(colorScheme, custom) {
+            colorScheme.withCustomColors(custom)
+        }
+        val shapes = remember(custom.customRadiusDp) {
+            customShapes(custom.customRadiusDp)
+        }
+        val typography = remember(
+            custom.customTitleScalePercent,
+            custom.customBodyScalePercent,
+        ) {
+            customTypography(
                 custom.customTitleScalePercent,
                 custom.customBodyScalePercent,
-            ),
+            )
+        }
+        MaterialTheme(
+            colorScheme = customScheme,
+            shapes = shapes,
+            typography = typography,
             content = content,
         )
     } else {

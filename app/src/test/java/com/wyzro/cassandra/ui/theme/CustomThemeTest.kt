@@ -31,6 +31,18 @@ class CustomThemeTest {
     }
 
     @Test
+    fun storedColorsAreForcedOpaque() {
+        val clamped = AppearanceSettings(
+            customPrimaryArgb = 0x00112233,
+            customSurfaceArgb = 0x80112233,
+            customTextArgb = 0,
+        ).clampedCustomTheme()
+        assertEquals(0xFF112233, clamped.customPrimaryArgb)
+        assertEquals(0xFF112233, clamped.customSurfaceArgb)
+        assertEquals(0L, clamped.customTextArgb)
+    }
+
+    @Test
     fun customColorsOverrideOnlyChosenRoles() {
         val base = lightColorScheme()
         val themed = base.withCustomColors(

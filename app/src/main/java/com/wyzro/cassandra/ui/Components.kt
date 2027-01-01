@@ -1,6 +1,7 @@
 package com.wyzro.cassandra.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,10 +36,12 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,6 +60,7 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wyzro.cassandra.ui.theme.CassandraSpacing
+import kotlinx.coroutines.delay
 
 /**
  * Standalone icon button for top-bar and secondary actions: no idle
@@ -483,21 +487,130 @@ fun <T> SettingDropdown(
 }
 
 /**
+ * Local value of a settings slider while it moves. Writing settings on
+ * every step serializes the whole settings file per step, so the draft
+ * only commits when the drag ends. A short settle delay also commits
+ * adjustments that never report an end, such as accessibility steps,
+ * and leaving the page flushes a pending value. The draft clears once
+ * the stored value catches up, or when the stored value changes
+ * elsewhere (reset, restored backup) before the draft commits.
+ */
+internal class SliderDraft<T> {
+    var value by mutableStateOf<T?>(null)
+
+    /** True only during a physical drag, from the interaction source. */
+    var dragging by mutableStateOf(false)
+    var committed by mutableStateOf<T?>(null)
+
+    fun moveTo(newValue: T) {
+        if (newValue != committed) committed = null
+        value = newValue
+    }
+
+    fun finish(stored: T, onCommit: (T) -> Unit) {
+        val current = value ?: return
+        if (current != stored && current != committed) {
+            committed = current
+            onCommit(current)
+        }
+    }
+}
+
+@Composable
+internal fun <T> rememberSliderDraft(
+    stored: T,
+    onCommit: (T) -> Unit,
+): SliderDraft<T> {
+    val draft = remember { SliderDraft<T>() }
+    val currentStored by rememberUpdatedState(stored)
+    val currentCommit by rememberUpdatedState(onCommit)
+    LaunchedEffect(stored) {
+        // External change before commit (reset, restore) wins over a
+        // pending draft; a committed draft waits for its own write to
+        // land instead of snapping back to the previous value.
+        if (!draft.dragging &&
+            (draft.value == stored || draft.committed == null)
+        ) {
+            draft.value = null
+            draft.committed = null
+        }
+    }
+    LaunchedEffect(draft.value, draft.dragging) {
+        val current = draft.value ?: return@LaunchedEffect
+        if (draft.dragging ||
+            current == currentStored ||
+            current == draft.committed
+        ) {
+            return@LaunchedEffect
+        }
+        delay(SLIDER_COMMIT_DELAY_MILLIS)
+        if (draft.value == current && !draft.dragging) {
+            draft.finish(currentStored, currentCommit)
+        }
+    }
+    // A commit that never lands (failed write) must not leave the
+    // slider showing a value that was never stored.
+    LaunchedEffect(draft.committed) {
+        val pending = draft.committed ?: return@LaunchedEffect
+        delay(SLIDER_COMMIT_EXPIRY_MILLIS)
+        if (draft.committed == pending &&
+            draft.value == pending &&
+            currentStored != pending &&
+            !draft.dragging
+        ) {
+            draft.value = null
+            draft.committed = null
+        }
+    }
+    DisposableEffect(draft) {
+        onDispose { draft.finish(currentStored, currentCommit) }
+    }
+    return draft
+}
+
+/** Interaction source that tracks physical dragging on [draft]. */
+@Composable
+internal fun <T> rememberSliderInteraction(
+    draft: SliderDraft<T>,
+): MutableInteractionSource {
+    val source = remember { MutableInteractionSource() }
+    LaunchedEffect(source, draft) {
+        source.interactions.collect { interaction ->
+            when (interaction) {
+                is DragInteraction.Start -> draft.dragging = true
+                is DragInteraction.Stop,
+                is DragInteraction.Cancel,
+                -> draft.dragging = false
+            }
+        }
+    }
+    return source
+}
+
+private const val SLIDER_COMMIT_DELAY_MILLIS = 600L
+private const val SLIDER_COMMIT_EXPIRY_MILLIS = 2_000L
+
+/**
  * Step-valued setting as a title row with its current value, followed by a
  * slider that spans the group so the track stays aligned with the text.
+ * The label follows the draft while dragging; [onValueCommit] runs once
+ * when the value settles, not on every step.
  */
 @Composable
 fun SettingSlider(
     icon: ImageVector,
     title: String,
-    valueLabel: String,
+    valueLabel: (Float) -> String,
     value: Float,
-    onValueChange: (Float) -> Unit,
+    onValueCommit: (Float) -> Unit,
     valueRange: ClosedFloatingPointRange<Float> = 0f..1f,
     steps: Int = 0,
     subtitle: String = "",
     enabled: Boolean = true,
 ) {
+    val draft = rememberSliderDraft(value, onValueCommit)
+    val shownValue = draft.value ?: value
+    val shownLabel = valueLabel(shownValue)
     val stackValue = LocalDensity.current.fontScale >= 1.15f
     Column {
         // The header is laid out by hand instead of as a list row: a list
@@ -525,13 +638,13 @@ fun SettingSlider(
             )
             if (!stackValue) {
                 Spacer(Modifier.width(16.dp))
-                StackedValue(valueLabel, enabled)
+                StackedValue(shownLabel, enabled)
             }
         }
         // An enlarged system font moves the value under the title, as in [SettingRow].
         if (stackValue) {
             StackedValue(
-                valueLabel,
+                shownLabel,
                 enabled,
                 modifier = Modifier.padding(start = RowTextStart, top = 2.dp),
             )
@@ -548,19 +661,25 @@ fun SettingSlider(
         }
         // Stock track and thumb without the stop dot, tick dots, and the gap
         // around the thumb: a continuous bar reads cleaner inside a list row.
-        val interactionSource = remember { MutableInteractionSource() }
+        val interactionSource = rememberSliderInteraction(draft)
         val sliderState = rememberSliderState(
-            value = value,
+            value = shownValue,
             steps = steps,
             trackRange = valueRange,
         )
-        // Follow the setting when it changes from elsewhere, such as a restored backup.
-        LaunchedEffect(value) {
-            if (sliderState.value != value) sliderState.value = value
+        // Follow the draft while dragging and the setting when it
+        // changes from elsewhere, such as a restored backup.
+        LaunchedEffect(shownValue) {
+            if (sliderState.value != shownValue) {
+                sliderState.value = shownValue
+            }
         }
         Slider(
             state = sliderState,
-            onValueChange = onValueChange,
+            onValueChange = { draft.moveTo(it) },
+            onValueChangeFinished = {
+                draft.finish(value, onValueCommit)
+            },
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
@@ -568,7 +687,7 @@ fun SettingSlider(
                 // to the control so its announcement is complete.
                 .semantics {
                     contentDescription = title
-                    stateDescription = valueLabel
+                    stateDescription = shownLabel
                 },
             enabled = enabled,
             interactionSource = interactionSource,

@@ -235,4 +235,29 @@ class TaskStateStoreTest {
                 .markActiveInterruptedExcluding(now = 200, liveTaskIds = listOf("live")),
         )
     }
+
+    @Test
+    fun logTrimWaitsForSlackThenKeepsNewestCapRows() = runTest {
+        insert("chatty", TaskStatus.RUNNING)
+        fun rows(from: Int, count: Int) = (from until from + count).map {
+            TaskLogEntity(
+                taskId = "chatty",
+                level = "info",
+                message = "line-$it",
+                createdAtMillis = it.toLong(),
+            )
+        }
+        val cap = 10
+        val slack = TaskStateStore.LOG_TRIM_SLACK
+        // At cap + slack the log is left alone instead of rescanning
+        // the kept rows on every batch.
+        assertTrue(store.insertLogsIfTaskExists(rows(0, cap + slack), cap))
+        assertEquals(cap + slack, database.taskLogs().countForTask("chatty"))
+        // One row past the slack trims back to the newest cap rows.
+        assertTrue(store.insertLogsIfTaskExists(rows(cap + slack, 1), cap))
+        val kept = database.taskLogs().getForTask("chatty")
+        assertEquals(cap, kept.size)
+        assertEquals("line-${cap + slack - cap + 1}", kept.first().message)
+        assertEquals("line-${cap + slack}", kept.last().message)
+    }
 }

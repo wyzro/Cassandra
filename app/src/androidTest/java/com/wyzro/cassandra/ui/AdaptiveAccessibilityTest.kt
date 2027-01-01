@@ -246,9 +246,9 @@ class AdaptiveAccessibilityTest {
                     SettingSlider(
                         icon = Icons.Filled.Search,
                         title = "Concurrent downloads",
-                        valueLabel = "3",
+                        valueLabel = { it.toInt().toString() },
                         value = 3f,
-                        onValueChange = {},
+                        onValueCommit = {},
                         valueRange = 1f..5f,
                         steps = 3,
                     )
