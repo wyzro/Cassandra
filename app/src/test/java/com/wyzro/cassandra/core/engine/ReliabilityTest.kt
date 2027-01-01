@@ -252,6 +252,32 @@ class ReliabilityTest {
     }
 
     @Test
+    fun progressReporterDefaultCadenceCoalescesWrites() = runTest {
+        val writes = mutableListOf<Float>()
+        val reporter = TaskProgressReporter(
+            applyProgress = { writes += it.percent },
+            applyLogs = {},
+            clock = { testScheduler.currentTime },
+            logBatchWindowMillis = 0,
+        )
+        reporter.start(this)
+        reporter.onProgress(EngineProgress(percent = 10f))
+        runCurrent()
+        assertEquals(listOf(10f), writes)
+        testScheduler.advanceTimeBy(1_000)
+        reporter.onProgress(EngineProgress(percent = 20f))
+        runCurrent()
+        assertEquals(listOf(10f), writes)
+        testScheduler.advanceTimeBy(1_000)
+        runCurrent()
+        assertEquals(listOf(10f, 20f), writes)
+        reporter.onProgress(EngineProgress(percent = 30f))
+        runCurrent()
+        reporter.closeAndJoin()
+        assertEquals(listOf(10f, 20f, 30f), writes)
+    }
+
+    @Test
     fun progressReporterWritesPhaseChangesWithoutWaiting() = runTest {
         val writes = mutableListOf<DownloadPhase>()
         val reporter = TaskProgressReporter(

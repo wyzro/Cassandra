@@ -31,7 +31,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 class TaskProgressReporter(
     private val applyProgress: suspend (EngineProgress) -> Unit,
     private val applyLogs: suspend (List<String>) -> Unit,
-    private val progressIntervalMillis: Long = 1_000,
+    private val progressIntervalMillis: Long = PROGRESS_INTERVAL_MILLIS,
     private val duplicateHeartbeatMillis: Long = 60_000,
     private val clock: () -> Long = System::currentTimeMillis,
     private val logBatchSize: Int = LOG_BATCH_SIZE,
@@ -174,6 +174,7 @@ class TaskProgressReporter(
             etaSeconds == other.etaSeconds
 
     companion object {
+        const val PROGRESS_INTERVAL_MILLIS = 2_000L
         const val PHASE_CHANGE_INTERVAL_MILLIS = 500L
         const val LOG_BUFFER_CAPACITY = 512
         const val LOG_BATCH_SIZE = 50
