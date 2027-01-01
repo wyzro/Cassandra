@@ -493,6 +493,9 @@ class FakeDownloadGateway : DownloadGateway {
     var started = false
         private set
 
+    /** Overrides the returned task ids, e.g. archive skips. */
+    var enqueueResult: ((List<DownloadSpec>) -> List<String>)? = null
+
     override suspend fun enqueueNow(
         specs: List<DownloadSpec>,
         scheduledAtMillis: Long,
@@ -500,7 +503,8 @@ class FakeDownloadGateway : DownloadGateway {
         chargingOnly: Boolean?,
     ): List<String> {
         enqueued += specs
-        return specs.indices.map { "task-$it" }
+        return enqueueResult?.invoke(specs)
+            ?: specs.indices.map { "task-$it" }
     }
 
     override fun startService() {

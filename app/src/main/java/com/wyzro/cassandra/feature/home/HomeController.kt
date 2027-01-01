@@ -1095,12 +1095,26 @@ class HomeController(
                 plan.specs.size,
             )
         }
+        // Report tasks actually queued, not specs submitted: items
+        // already in the download archive are skipped, and duplicates
+        // resolve to the existing task.
+        val queuedCount = taskIds.distinct().size
         val event = QueuedEvent(
             taskIds = taskIds,
-            count = plan.specs.size,
+            count = queuedCount,
             changeUrl = changeUrl,
             restoreInput = restoreInput,
         )
+        if (queuedCount == 0) {
+            // Nothing was queued. Say so, start nothing, and keep the
+            // probe open so the options can be adjusted and retried.
+            if (notify) {
+                messages.showRes(R.string.msg_nothing_added_to_queue)
+            } else {
+                queuedEvents.emit(event)
+            }
+            return event
+        }
         if (scheduledAtMillis > clock()) {
             // enqueueNow already refreshed the persistent wakeup through
             // the queue owner guard; scheduling again here could replace
@@ -1110,13 +1124,13 @@ class HomeController(
             downloads.startService()
             downloadStartedEvents.emit(Unit)
             if (notify) {
-                if (plan.specs.size == 1) {
+                if (queuedCount == 1) {
                     messages.showRes(R.string.msg_added_to_queue)
                 } else {
                     messages.showPlural(
                         R.plurals.msg_added_items_to_queue,
-                        plan.specs.size,
-                        plan.specs.size,
+                        queuedCount,
+                        queuedCount,
                     )
                 }
             } else {

@@ -715,6 +715,7 @@
     <string name="adv_source_address">Alamat IP sumber</string>
     <string name="adv_off">Mati</string>
     <string name="msg_added_to_queue">Ditambahkan ke antrean unduhan.</string>
+    <string name="msg_nothing_added_to_queue">Tidak ada yang ditambahkan. Sudah ada di arsip unduhan.</string>
     <plurals name="msg_added_items_to_queue">
         <item quantity="other">%1$d item ditambahkan ke antrean.</item>
     </plurals>

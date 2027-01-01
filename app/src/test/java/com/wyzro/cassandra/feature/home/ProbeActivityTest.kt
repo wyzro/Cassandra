@@ -318,15 +318,45 @@ class ProbeActivityTest {
         assertEquals(2, engine.probeCalls)
     }
 
+    @Test
+    fun queuedCountReportsTasksActuallyQueued() = runTest {
+        val downloads = FakeDownloadGateway()
+        val messages = FakeMessageSink()
+        val home = homeController(
+            FakeEngineGateway(),
+            downloads = downloads,
+            messages = messages,
+        )
+
+        // Every item skipped as already archived: nothing queued,
+        // no service start, and the message says so.
+        downloads.enqueueResult = { emptyList() }
+        val skipped = home.enqueueUrlsNow(
+            "https://www.youtube.com/watch?v=abc",
+        )
+        assertEquals(0, skipped?.count)
+        assertFalse(downloads.started)
+        assertTrue(messages.shown.isNotEmpty())
+
+        // Duplicates resolving to one existing task count once.
+        downloads.enqueueResult = { listOf("task-1", "task-1") }
+        val duplicate = home.enqueueUrlsNow(
+            "https://www.youtube.com/watch?v=abc " +
+                "https://www.youtube.com/watch?v=def",
+        )
+        assertEquals(1, duplicate?.count)
+        assertTrue(downloads.started)
+    }
+
     private fun homeController(
         engine: FakeEngineGateway,
         cookies: FakeCookieRepository = FakeCookieRepository(),
+        downloads: FakeDownloadGateway = FakeDownloadGateway(),
+        messages: FakeMessageSink = FakeMessageSink(),
     ): HomeController {
         val settings = FakeSettingsRepository()
         val templates = FakeTemplateRepository()
         val observed = FakeObservedSourceRepository()
-        val messages = FakeMessageSink()
-        val downloads = FakeDownloadGateway()
         val settingsController = SettingsController(
             scope = CoroutineScope(Dispatchers.Unconfined),
             settingsRepository = settings,

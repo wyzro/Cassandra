@@ -730,6 +730,7 @@
     <string name="adv_source_address">Source IP address</string>
     <string name="adv_off">Off</string>
     <string name="msg_added_to_queue">Added to download queue.</string>
+    <string name="msg_nothing_added_to_queue">Nothing added. Already in the download archive.</string>
     <plurals name="msg_added_items_to_queue">
         <item quantity="one">1 item added to the queue.</item>
         <item quantity="other">%1$d items added to the queue.</item>

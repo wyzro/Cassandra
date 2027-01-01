@@ -424,10 +424,15 @@ fun HomeScreen(
     LaunchedEffect(viewModel) {
         viewModel.queuedEvent.collect { event ->
             val result = snackbarHostState.showSnackbar(
-                message = if (event.count == 1) {
-                    resources.getString(R.string.home_queued)
-                } else {
-                    resources.getString(R.string.home_queued_count, event.count)
+                message = when (event.count) {
+                    0 -> resources.getString(
+                        R.string.msg_nothing_added_to_queue,
+                    )
+                    1 -> resources.getString(R.string.home_queued)
+                    else -> resources.getString(
+                        R.string.home_queued_count,
+                        event.count,
+                    )
                 },
                 actionLabel = resources.getString(R.string.home_change),
                 duration = SnackbarDuration.Long,
