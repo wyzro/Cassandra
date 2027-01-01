@@ -404,35 +404,6 @@ fun CassandraTheme(
             )
         }
     }
-    // Stock Material 3 components and defaults. A custom theme only
-    // overrides color, shape, and typography tokens.
-    val custom = appearance.clampedCustomTheme()
-    if (custom.customThemeEnabled) {
-        val customScheme = remember(colorScheme, custom) {
-            colorScheme.withCustomColors(custom)
-        }
-        val shapes = remember(custom.customRadiusDp) {
-            customShapes(custom.customRadiusDp)
-        }
-        val typography = remember(
-            custom.customTitleScalePercent,
-            custom.customBodyScalePercent,
-        ) {
-            customTypography(
-                custom.customTitleScalePercent,
-                custom.customBodyScalePercent,
-            )
-        }
-        MaterialTheme(
-            colorScheme = customScheme,
-            shapes = shapes,
-            typography = typography,
-            content = content,
-        )
-    } else {
-        MaterialTheme(
-            colorScheme = colorScheme,
-            content = content,
-        )
-    }
+    // Stock Material 3 components and defaults.
+    MaterialTheme(colorScheme = colorScheme, content = content)
 }
