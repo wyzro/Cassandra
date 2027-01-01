@@ -208,7 +208,10 @@ class TaskStateStore(
     /**
      * Inserts a batch of log rows while the task exists, then trims the
      * task's log to the newest [cap] rows so a verbose extractor cannot
-     * grow the table without bound during one run.
+     * grow the table without bound during one run. The trim runs only
+     * once the log passes [cap] by [LOG_TRIM_SLACK] rows: trimming on
+     * every batch would rescan the kept rows to drop a handful, while
+     * the slack bounds the table at cap + slack + one batch.
      */
     suspend fun insertLogsIfTaskExists(
         logs: List<TaskLogEntity>,
@@ -221,7 +224,7 @@ class TaskStateStore(
                 false
             } else {
                 logDao.insertAll(logs)
-                if (logDao.countForTask(taskId) > cap) {
+                if (logDao.countForTask(taskId) > cap + LOG_TRIM_SLACK) {
                     logDao.trimForTask(taskId, cap)
                 }
                 true
@@ -235,5 +238,10 @@ class TaskStateStore(
             logDao.deleteForTask(taskId)
             taskDao.deleteById(taskId)
         }
+    }
+
+    companion object {
+        /** Rows past the cap tolerated before a trim runs. */
+        const val LOG_TRIM_SLACK = 512
     }
 }
