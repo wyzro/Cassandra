@@ -737,6 +737,7 @@
     </plurals>
     <string name="msg_options_not_supported">These options aren\'t supported.</string>
     <string name="msg_could_not_queue">Couldn\'t queue the download securely.</string>
+    <string name="msg_action_failed">That action could not be completed. Try again.</string>
     <string name="msg_preflight_invalid_url">This link cannot be downloaded. Check the address and try again.</string>
     <string name="msg_preflight_destination">The download folder is unavailable. Choose it again in Settings.</string>
     <string name="msg_preflight_storage">Not enough free storage for this download.</string>

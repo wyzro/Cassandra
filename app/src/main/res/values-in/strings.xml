@@ -721,6 +721,7 @@
     </plurals>
     <string name="msg_options_not_supported">Opsi ini tidak didukung.</string>
     <string name="msg_could_not_queue">Gagal mengantrekan unduhan dengan aman.</string>
+    <string name="msg_action_failed">Tindakan itu tidak dapat diselesaikan. Coba lagi.</string>
     <string name="msg_preflight_invalid_url">Tautan ini tidak bisa diunduh. Periksa alamatnya lalu coba lagi.</string>
     <string name="msg_preflight_destination">Folder unduhan tidak tersedia. Pilih lagi di Pengaturan.</string>
     <string name="msg_preflight_storage">Ruang penyimpanan bebas tidak cukup untuk unduhan ini.</string>
