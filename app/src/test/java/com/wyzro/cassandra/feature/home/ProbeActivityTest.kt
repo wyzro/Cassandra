@@ -298,6 +298,26 @@ class ProbeActivityTest {
         gate.complete(Unit)
     }
 
+    @Test
+    fun searchCacheKeyCoversProbeOptions() = runTest {
+        val engine = FakeEngineGateway()
+        val home = homeController(engine)
+
+        home.search(SearchSource.YOUTUBE, "lofi", DownloadOptions())
+        assertEquals(1, engine.probeCalls)
+        // Same query and options: served from cache, no new probe.
+        home.search(SearchSource.YOUTUBE, "lofi", DownloadOptions())
+        assertEquals(1, engine.probeCalls)
+        // A probe-affecting option change must not reuse results
+        // fetched under the old options.
+        home.search(
+            SearchSource.YOUTUBE,
+            "lofi",
+            DownloadOptions(geoBypassCountry = "DE"),
+        )
+        assertEquals(2, engine.probeCalls)
+    }
+
     private fun homeController(
         engine: FakeEngineGateway,
         cookies: FakeCookieRepository = FakeCookieRepository(),

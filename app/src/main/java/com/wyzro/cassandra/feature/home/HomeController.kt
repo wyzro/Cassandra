@@ -203,10 +203,19 @@ class HomeController(
                         source.siteUrl,
                     )
                 }
+                // Key on the full probe fingerprint, not a few option
+                // fields: geo country, headers, user agent, and the
+                // rest all change what the extractor returns, so a
+                // cached answer from other options is a wrong answer.
                 val cacheKey = source.name + "\u0000" + query.lowercase() +
-                    "\u0000" + cookieProfileId.orEmpty() +
-                    "\u0000" + effectiveForKey.proxy.hashCode() +
-                    "\u0000" + effectiveForKey.customArguments.hashCode()
+                    "\u0000" + engine.probeFingerprint(
+                        options = effectiveForKey,
+                        cookieProfileId = cookieProfileId,
+                        potProviderEnabled =
+                            settings.engine.potProviderEnabled,
+                        potProviderBaseUrl =
+                            settings.engine.potProviderBaseUrl,
+                    )
                 if (!settings.incognito) {
                     val cached = synchronized(searchCache) {
                         searchCache[cacheKey]?.takeIf {
