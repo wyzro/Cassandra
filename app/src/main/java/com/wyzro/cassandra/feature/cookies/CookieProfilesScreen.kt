@@ -301,6 +301,7 @@ fun CookieProfilesScreen(
                         ),
                     )
                 }.onFailure { error ->
+                    if (error is kotlinx.coroutines.CancellationException) throw error
                     viewModel.showMessage(error.message ?: "Cookie export failed.")
                 }
             }

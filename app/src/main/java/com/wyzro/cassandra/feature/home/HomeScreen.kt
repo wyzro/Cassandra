@@ -120,6 +120,7 @@ import com.wyzro.cassandra.feature.changelog.WhatsNewNotice
 import com.wyzro.cassandra.feature.changelog.WhatsNewPolicy
 import com.wyzro.cassandra.feature.changelog.WhatsNewRecord
 import com.wyzro.cassandra.feature.changelog.WhatsNewStore
+import com.wyzro.cassandra.feature.launchGuarded
 import com.wyzro.cassandra.feature.options.CommonOptions
 import com.wyzro.cassandra.feature.options.DownloadFlowPage
 import com.wyzro.cassandra.feature.options.DownloadOptionsSaver
@@ -140,7 +141,6 @@ import com.wyzro.cassandra.ui.icons.filled.Download
 import com.wyzro.cassandra.ui.icons.filled.ErrorOutline
 import com.wyzro.cassandra.ui.icons.filled.FileUpload
 import com.wyzro.cassandra.ui.icons.filled.Link
-import kotlinx.coroutines.launch
 
 internal class HomeActions(
     val analyze: (String, DownloadOptions?, PlaylistEntry?) -> Unit,
@@ -399,7 +399,13 @@ fun HomeScreen(
         ActivityResultContracts.OpenDocument(),
     ) { uri ->
         if (uri != null) {
-            scope.launch {
+            scope.launchGuarded(
+                onFailure = {
+                    viewModel.showMessage(
+                        resources.getString(R.string.import_error_unreadable),
+                    )
+                },
+            ) {
                 val outcome = actions.importLinks(uri.toString())
                 when (outcome) {
                     is LinkImportOutcome.Success -> importPreview = outcome.result

@@ -63,6 +63,7 @@ import com.wyzro.cassandra.core.model.TaskStatus
 import com.wyzro.cassandra.core.util.Formatting
 import com.wyzro.cassandra.core.util.MediaTitles
 import com.wyzro.cassandra.feature.TaskDetailRoute
+import com.wyzro.cassandra.feature.launchGuarded
 import com.wyzro.cassandra.ui.AdaptiveLayout
 import com.wyzro.cassandra.ui.AdaptivePage
 import com.wyzro.cassandra.ui.EmptyState
@@ -79,7 +80,6 @@ import com.wyzro.cassandra.ui.icons.filled.OpenInNew
 import com.wyzro.cassandra.ui.icons.filled.Pause
 import com.wyzro.cassandra.ui.icons.filled.Terminal
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.launch
 
 internal class TaskDetailActions(
     val pause: (String) -> Unit,
@@ -155,9 +155,23 @@ fun TaskDetailScreen(
     ) { uri ->
         if (uri != null) {
             val text = logText()
-            scope.launch {
-                viewModel.exportLog(uri.toString(), text)
-                viewModel.showMessage(resources.getString(R.string.ui_task_log_exported))
+            scope.launchGuarded(
+                onFailure = {
+                    viewModel.showMessage(
+                        resources.getString(R.string.msg_action_failed),
+                    )
+                },
+            ) {
+                val exported = viewModel.exportLog(uri.toString(), text)
+                viewModel.showMessage(
+                    resources.getString(
+                        if (exported) {
+                            R.string.ui_task_log_exported
+                        } else {
+                            R.string.msg_action_failed
+                        },
+                    ),
+                )
             }
         }
     }
@@ -207,7 +221,13 @@ fun TaskDetailScreen(
 
     fun exportProvenance() {
         val currentTask = task ?: return
-        scope.launch {
+        scope.launchGuarded(
+            onFailure = {
+                viewModel.showMessage(
+                    resources.getString(R.string.msg_action_failed),
+                )
+            },
+        ) {
             val json = actions.provenanceJson(currentTask.id)
             val intent = Intent(Intent.ACTION_SEND).apply {
                 type = "application/json"
