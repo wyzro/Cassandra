@@ -176,6 +176,30 @@ class DataReliabilityTest {
     }
 
     @Test
+    fun clearHistoryRemovesFilesOnlyForDeletedRows() = runTest {
+        val dao = database.downloadTasks()
+        val suffix = System.nanoTime().toString()
+        val doneId = "clear-done-$suffix"
+        val queuedId = "clear-queued-$suffix"
+        dao.insert(task(doneId, status = "COMPLETED"))
+        dao.insert(task(queuedId, status = "QUEUED"))
+        val publisher = StoragePublisher(context)
+        val doneFile = File(publisher.taskDirectory(doneId), "video.mp4")
+            .apply { writeText("done") }
+        val queuedFile = File(publisher.taskDirectory(queuedId), "video.mp4.part")
+            .apply { writeText("partial") }
+
+        TaskRepositoryAdapter(context, database, publisher, json)
+            .clearHistory()
+
+        assertNull(dao.getById(doneId))
+        assertFalse(doneFile.exists())
+        // A live task keeps its partial files.
+        assertNotNull(dao.getById(queuedId))
+        assertTrue(queuedFile.exists())
+    }
+
+    @Test
     fun trimHistoryCascadesLogs() = runTest {
         val dao = database.downloadTasks()
         dao.insert(task("old", status = "COMPLETED", createdAt = 1))

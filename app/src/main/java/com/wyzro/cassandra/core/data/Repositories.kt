@@ -197,8 +197,12 @@ class TaskRepositoryAdapter(
     override suspend fun clearHistory() {
         val ids = database.downloadTasks().getHistoryIds()
         database.downloadTasks().clearHistory()
+        // A history item retried between the snapshot and the delete
+        // survives as a queued row; only remove files for rows that
+        // are actually gone, never for a live task.
+        val remaining = database.downloadTasks().getAllTaskIds().toSet()
         val thumbnails = LocalThumbnailStore(appContext)
-        ids.forEach {
+        ids.filter { it !in remaining }.forEach {
             storagePublisher.deleteTaskFiles(it)
             thumbnails.delete(it)
         }
