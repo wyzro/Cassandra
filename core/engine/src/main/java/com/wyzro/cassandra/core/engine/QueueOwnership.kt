@@ -540,6 +540,10 @@ internal class QueueOwnership(
     suspend fun processQueue(): QueueOutcome {
         synchronized(queueStateLock) { queueOwners += 1 }
         var acquired = false
+        // Generation the exiting owner's wakeup snapshot was taken
+        // against; compared again after the owner count drops so a
+        // change that landed during the exit queries is not lost.
+        var exitGeneration: Long? = null
         try {
             recoveryGate.ensureRecovered()
             registerConstraintWakeups()
@@ -592,9 +596,11 @@ internal class QueueOwnership(
                 if (database.downloadTasks().countQueued() == 0) {
                     // Future SCHEDULED work may remain: leave exactly
                     // one persistent wakeup for it before exiting.
+                    exitGeneration = generationAtCheck
                     scheduleQueueWakeup(fromOwner = true)
                     return QueueOutcome.DRAINED
                 }
+                exitGeneration = generationAtCheck
                 // Queued work remains but constraints block it. Register a
                 // persistent constraint wakeup so the queue restarts when
                 // network/charging allows, even after process death; the
@@ -648,16 +654,41 @@ internal class QueueOwnership(
                     queueMutex.unlock()
                 }
             }
-            val orphaned = synchronized(queueStateLock) {
+            val (orphaned, refreshWakeup) = synchronized(queueStateLock) {
                 queueOwners -= 1
-                if (queueOwners == 0) {
+                val orphanedJobs = if (queueOwners == 0) {
                     registry.jobs.filterValues { it.isActive }
                 } else {
                     emptyMap()
                 }
+                // A change that landed after the exit snapshot was
+                // taken could not refresh the wakeup itself:
+                // refreshQueueWakeup is a no-op while an owner is
+                // registered, and this owner had already computed
+                // (or cancelled) the wakeup from the older state.
+                // Recompute it now that no owner remains, so the
+                // wakeup cannot stand at a stale time. A change
+                // after this point refreshes on its own, and a new
+                // owner registering meanwhile takes over instead.
+                val refresh = queueOwners == 0 &&
+                    exitGeneration != null &&
+                    _queueGeneration.value != exitGeneration
+                orphanedJobs to refresh
             }
             if (orphaned.isNotEmpty()) {
                 cancelOrphanedJobs(orphaned)
+            }
+            if (refreshWakeup) {
+                try {
+                    withContext(NonCancellable) { refreshQueueWakeup() }
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    // The outcome is already decided; a failed
+                    // recompute must not replace it. The stale
+                    // wakeup still fires and rechecks then.
+                    recordBackgroundError(error.redactedMessage())
+                }
             }
         }
     }
