@@ -1,5 +1,6 @@
 package com.wyzro.cassandra.feature.settings
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -25,12 +26,11 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
@@ -331,17 +331,19 @@ private fun CustomThemePreview(onReset: () -> Unit) {
     // tokens, everything outside is the real settings page.
     OutlinedCard(
         colors = CardDefaults.outlinedCardColors(
-            containerColor = MaterialTheme.colorScheme.surface,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         ),
-        shape = MaterialTheme.shapes.large,
+        shape = MaterialTheme.shapes.medium,
+        border = BorderStroke(
+            1.dp,
+            MaterialTheme.colorScheme.outline,
+        ),
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
         Column(
-            modifier = Modifier
-                .padding(16.dp)
-                .clearAndSetSemantics {},
+            modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -349,6 +351,7 @@ private fun CustomThemePreview(onReset: () -> Unit) {
                     Icons.Filled.Visibility,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(24.dp),
                 )
                 Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
@@ -358,194 +361,205 @@ private fun CustomThemePreview(onReset: () -> Unit) {
                     )
                     Text(
                         stringResource(R.string.custom_theme_preview_sub),
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                FilledTonalButton(onClick = onReset) {
+                FilledTonalButton(
+                    onClick = onReset,
+                    contentPadding = ButtonDefaults.ContentPadding,
+                    modifier = Modifier.height(36.dp),
+                ) {
                     Text(stringResource(R.string.ui_reset))
                 }
             }
-            StockSearchField(
-                value = "",
-                onValueChange = {},
-                placeholder = stringResource(
-                    R.string.custom_theme_preview_search,
-                ),
-                leadingIcon = {
-                    Icon(Icons.Filled.Search, contentDescription = null)
-                },
-                readOnly = true,
-            )
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+            Column(
+                modifier = Modifier.clearAndSetSemantics {},
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                FilterChip(
-                    selected = true,
-                    onClick = {},
-                    label = {
-                        Text(
-                            stringResource(
-                                R.string.custom_theme_preview_chip,
-                            ),
-                        )
-                    },
+                StockSearchField(
+                    value = "",
+                    onValueChange = {},
+                    placeholder = stringResource(
+                        R.string.custom_theme_preview_search,
+                    ),
                     leadingIcon = {
-                        Icon(Icons.Filled.Check, contentDescription = null)
+                        Icon(Icons.Filled.Search, contentDescription = null)
                     },
+                    readOnly = true,
                 )
-                FilterChip(
-                    selected = false,
-                    onClick = {},
-                    label = {
-                        Text(
-                            stringResource(
-                                R.string.custom_theme_preview_chip_music,
-                            ),
-                        )
-                    },
-                )
-                FilterChip(
-                    selected = false,
-                    onClick = {},
-                    label = {
-                        Text(
-                            stringResource(
-                                R.string.custom_theme_preview_chip_sound,
-                            ),
-                        )
-                    },
-                )
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(width = 96.dp, height = 56.dp)
-                        .clip(MaterialTheme.shapes.medium)
-                        .background(MaterialTheme.colorScheme.primaryContainer),
-                    contentAlignment = Alignment.Center,
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Icon(
-                        Icons.Filled.PlayArrow,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                    )
-                }
-                Spacer(Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        stringResource(R.string.custom_theme_preview_title),
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                    Text(
-                        stringResource(R.string.custom_theme_preview_body),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            SingleChoiceSegmentedButtonRow(
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                val segments = listOf(
-                    R.string.custom_theme_preview_video,
-                    R.string.custom_theme_preview_audio,
-                    R.string.subtitles,
-                )
-                segments.forEachIndexed { index, label ->
-                    SegmentedButton(
-                        selected = index == 0,
+                    FilterChip(
+                        selected = true,
                         onClick = {},
-                        shape = SegmentedButtonDefaults.itemShape(
-                            index = index,
-                            count = segments.size,
-                        ),
-                    ) {
-                        Text(stringResource(label))
-                    }
-                }
-            }
-            ListItem(
-                headlineContent = {
-                    Text(
-                        stringResource(R.string.custom_theme_preview_wifi),
-                    )
-                },
-                supportingContent = {
-                    Text(
-                        stringResource(
-                            R.string.custom_theme_preview_wifi_sub,
-                        ),
-                    )
-                },
-                trailingContent = {
-                    Switch(checked = true, onCheckedChange = null)
-                },
-                colors = ListItemDefaults.colors(
-                    containerColor = Color.Transparent,
-                ),
-            )
-            Slider(
-                value = 0.6f,
-                onValueChange = {},
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                shape = MaterialTheme.shapes.extraLarge,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Text(
-                        stringResource(R.string.custom_theme_preview_dialog),
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                    Text(
-                        stringResource(
-                            R.string.custom_theme_preview_dialog_body,
-                        ),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
-                    ) {
-                        TextButton(onClick = {}) {
-                            Text(stringResource(R.string.cancel))
-                        }
-                        TextButton(onClick = {}) {
+                        label = {
                             Text(
                                 stringResource(
-                                    R.string.custom_theme_preview_button,
+                                    R.string.custom_theme_preview_chip,
                                 ),
                             )
+                        },
+                        leadingIcon = {
+                            Icon(Icons.Filled.Check, contentDescription = null)
+                        },
+                    )
+                    FilterChip(
+                        selected = false,
+                        onClick = {},
+                        label = {
+                            Text(
+                                stringResource(
+                                    R.string.custom_theme_preview_chip_music,
+                                ),
+                            )
+                        },
+                    )
+                    FilterChip(
+                        selected = false,
+                        onClick = {},
+                        label = {
+                            Text(
+                                stringResource(
+                                    R.string.custom_theme_preview_chip_sound,
+                                ),
+                            )
+                        },
+                    )
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(width = 88.dp, height = 50.dp)
+                            .clip(MaterialTheme.shapes.small)
+                            .background(MaterialTheme.colorScheme.primaryContainer),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            Icons.Filled.PlayArrow,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            stringResource(R.string.custom_theme_preview_title),
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                        Text(
+                            stringResource(R.string.custom_theme_preview_body),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                SingleChoiceSegmentedButtonRow(
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    val segments = listOf(
+                        R.string.custom_theme_preview_video,
+                        R.string.custom_theme_preview_audio,
+                        R.string.subtitles,
+                    )
+                    segments.forEachIndexed { index, label ->
+                        SegmentedButton(
+                            selected = index == 0,
+                            onClick = {},
+                            shape = SegmentedButtonDefaults.itemShape(
+                                index = index,
+                                count = segments.size,
+                            ),
+                        ) {
+                            Text(stringResource(label))
                         }
                     }
                 }
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                OutlinedButton(
-                    onClick = {},
-                    modifier = Modifier.weight(1f),
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        stringResource(
-                            R.string.custom_theme_preview_customize,
-                        ),
-                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            stringResource(R.string.custom_theme_preview_wifi),
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                        Text(
+                            stringResource(
+                                R.string.custom_theme_preview_wifi_sub,
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Switch(checked = true, onCheckedChange = null)
                 }
-                Button(onClick = {}, modifier = Modifier.weight(1f)) {
-                    Text(
-                        stringResource(R.string.custom_theme_preview_button),
-                    )
+                Slider(
+                    value = 0.6f,
+                    onValueChange = {},
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(36.dp),
+                )
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            stringResource(R.string.custom_theme_preview_dialog),
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                        Text(
+                            stringResource(
+                                R.string.custom_theme_preview_dialog_body,
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End,
+                        ) {
+                            TextButton(onClick = {}) {
+                                Text(stringResource(R.string.cancel))
+                            }
+                            TextButton(onClick = {}) {
+                                Text(
+                                    stringResource(
+                                        R.string.custom_theme_preview_button,
+                                    ),
+                                )
+                            }
+                        }
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    OutlinedButton(
+                        onClick = {},
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text(
+                            stringResource(
+                                R.string.custom_theme_preview_customize,
+                            ),
+                        )
+                    }
+                    Button(onClick = {}, modifier = Modifier.weight(1f)) {
+                        Text(
+                            stringResource(R.string.custom_theme_preview_button),
+                        )
+                    }
                 }
             }
         }
