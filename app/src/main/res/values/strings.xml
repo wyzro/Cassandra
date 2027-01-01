@@ -829,6 +829,7 @@
     <string name="search_empty_body">Pick a provider, then search by title, artist, or channel.</string>
     <string name="search_no_results_body">Try different words or another provider.</string>
     <string name="search_try_provider">Try %1$s</string>
+    <string name="search_result_no_link">No usable link</string>
     <string name="search_failed_title">Search failed</string>
     <string name="search_failed_body">The search could not finish. Check your connection and try again.</string>
     <string name="analyze_failed_body">This link could not be read. Check the link and your connection, then try again.</string>

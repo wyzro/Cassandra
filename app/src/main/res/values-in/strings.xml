@@ -808,6 +808,7 @@
     <string name="search_empty_body">Pilih penyedia, lalu cari judul, artis, atau channel.</string>
     <string name="search_no_results_body">Coba kata lain atau penyedia lain.</string>
     <string name="search_try_provider">Coba %1$s</string>
+    <string name="search_result_no_link">Tidak ada tautan yang bisa dipakai</string>
     <string name="search_failed_title">Pencarian gagal</string>
     <string name="search_failed_body">Pencarian tidak selesai. Periksa koneksi lalu coba lagi.</string>
     <string name="analyze_failed_body">Tautan ini tidak bisa dibaca. Periksa tautan dan koneksi, lalu coba lagi.</string>
