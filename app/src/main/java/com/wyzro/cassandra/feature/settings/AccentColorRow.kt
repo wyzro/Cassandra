@@ -35,6 +35,7 @@ import com.wyzro.cassandra.R
 import com.wyzro.cassandra.ui.OptionTextField
 import com.wyzro.cassandra.ui.theme.contrastingOnColor
 import com.wyzro.cassandra.ui.theme.formatHexColor
+import com.wyzro.cassandra.ui.theme.isHexColorDraftInvalid
 import com.wyzro.cassandra.ui.theme.parseHexColor
 
 private val AccentSwatches = listOf(
@@ -49,8 +50,18 @@ internal fun AccentColorRow(
     onSelect: (Long) -> Unit,
 ) {
     val label = stringResource(R.string.appearance_custom_color)
-    var hexText by remember(argb) { mutableStateOf(formatHexColor(argb)) }
-    var hexInvalid by remember(argb) { mutableStateOf(false) }
+    var hexText by remember { mutableStateOf(formatHexColor(argb)) }
+    // Sync the draft only when the color changes from outside this row
+    // (a swatch or preset). A valid draft the user just typed already
+    // parses to argb, so typing is never reformatted mid-edit.
+    var knownArgb by remember { mutableStateOf(argb) }
+    if (argb != knownArgb) {
+        knownArgb = argb
+        if (parseHexColor(hexText) != argb) {
+            hexText = formatHexColor(argb)
+        }
+    }
+    val hexInvalid = isHexColorDraftInvalid(hexText)
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -113,9 +124,7 @@ internal fun AccentColorRow(
             value = hexText,
             onValueChange = { value ->
                 hexText = value
-                val parsed = parseHexColor(value)
-                hexInvalid = value.isNotBlank() && parsed == null
-                if (parsed != null) onSelect(parsed)
+                parseHexColor(value)?.let(onSelect)
             },
             placeholder = stringResource(R.string.appearance_hex_hint),
             isError = hexInvalid,
