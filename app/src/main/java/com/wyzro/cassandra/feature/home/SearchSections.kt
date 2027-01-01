@@ -38,6 +38,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -307,7 +308,7 @@ internal fun LazyListScope.searchIdleSection(
                         Icons.Filled.ContentPaste,
                     )
                 },
-                modifier = Modifier.clickable {
+                modifier = Modifier.clickable(role = Role.Button) {
                                         onClipboardClick(clipboardUrl)
                                     },
             )
@@ -387,7 +388,7 @@ internal fun LazyListScope.searchIdleSection(
                 colors = ListItemDefaults.colors(
                     containerColor = Color.Transparent,
                 ),
-                modifier = Modifier.clickable {
+                modifier = Modifier.clickable(role = Role.Button) {
                     onHistoryClick(entry)
                 },
             )
@@ -499,7 +500,7 @@ internal fun LazyListScope.searchResultsSection(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable {
+                    .clickable(role = Role.Button) {
                         val target = searchResultTarget(state.source, entry)
                         if (target.isNotBlank()) {
                             onAnalyze(target, entry)

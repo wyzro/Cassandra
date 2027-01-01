@@ -180,7 +180,7 @@ internal fun SiteListPage(
                                 ),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable { onSelect(preset) },
+                                    .clickable(role = Role.Button) { onSelect(preset) },
                             )
                         }
                     }

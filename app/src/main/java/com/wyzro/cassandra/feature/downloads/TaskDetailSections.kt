@@ -49,6 +49,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.wyzro.cassandra.R
@@ -95,6 +96,7 @@ internal fun TaskDetailFlatSections(
                 title = stringResource(R.string.ui_original_link),
                 subtitle = currentTask.url,
                 onClick = onCopyLink,
+                onClickLabel = stringResource(R.string.ui_copy_link),
             )
         }
         if (!spec?.uploader.isNullOrBlank() ||
@@ -221,11 +223,12 @@ internal fun TaskDetailFlatSections(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DetailRow(
+internal fun DetailRow(
     icon: @Composable () -> Unit,
     title: String,
     subtitle: String,
     onClick: (() -> Unit)? = null,
+    onClickLabel: String? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
     val colors = ListItemDefaults.colors(
@@ -245,7 +248,12 @@ private fun DetailRow(
             leadingContent = icon,
             trailingContent = trailing,
             colors = colors,
-            modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+            modifier = Modifier.fillMaxWidth()
+                .clickable(
+                    role = Role.Button,
+                    onClickLabel = onClickLabel,
+                    onClick = onClick,
+                ),
         )
     } else {
         ListItem(
