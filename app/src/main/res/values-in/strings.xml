@@ -1192,6 +1192,9 @@
     <string name="appearance_custom_color_sub">Pilih warna aksen apa pun</string>
     <string name="appearance_hex_hint">#RRGGBB</string>
     <string name="appearance_hex_invalid">Pakai warna hex seperti #6750A4</string>
+    <string name="changelog_1112_1">Unduhan terjadwal membangunkan antrean dengan andal, meski unduhan lain selesai.</string>
+    <string name="changelog_1112_2">Duplikat playlist dihitung sekali, dan progres unduhan lebih ringan.</string>
+    <string name="changelog_1112_3">Mengetik warna aksen hex tidak lagi memindahkan kursor.</string>
     <string name="changelog_1111_1">Tampilan lebih sederhana: pilih warna aksen kustom dengan swatch atau nilai hex.</string>
     <string name="changelog_1111_2">Mengubah pengaturan tampilan tidak lagi mengembalikanmu ke Home.</string>
 </resources>

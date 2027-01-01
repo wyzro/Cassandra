@@ -1230,6 +1230,9 @@
     <string name="appearance_custom_color_sub">Pick any accent color</string>
     <string name="appearance_hex_hint">#RRGGBB</string>
     <string name="appearance_hex_invalid">Use a hex color like #6750A4</string>
+    <string name="changelog_1112_1">Scheduled downloads wake the queue reliably, even as other downloads finish.</string>
+    <string name="changelog_1112_2">Playlist duplicates are counted once, and download progress uses less work.</string>
+    <string name="changelog_1112_3">Typing a hex accent color no longer moves the cursor.</string>
     <string name="changelog_1111_1">Appearance is simpler: pick a custom accent color with swatches or a hex value.</string>
     <string name="changelog_1111_2">Changing appearance settings no longer sends you back to Home.</string>
 </resources>
