@@ -698,8 +698,6 @@ internal class QueueOwnership(
             if (refreshWakeup) {
                 try {
                     withContext(NonCancellable) { refreshQueueWakeup() }
-                } catch (error: CancellationException) {
-                    throw error
                 } catch (error: Exception) {
                     // The outcome is already decided; a failed
                     // recompute must not replace it. The stale
