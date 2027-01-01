@@ -1193,6 +1193,8 @@
     <string name="appearance_custom_color_sub">Pilih warna aksen apa pun</string>
     <string name="appearance_hex_hint">#RRGGBB</string>
     <string name="appearance_hex_invalid">Pakai warna hex seperti #6750A4</string>
+    <string name="changelog_1113_1">Baris navigasi diumumkan sebagai tombol ke pembaca layar.</string>
+    <string name="changelog_1113_2">Hasil pencarian tanpa tautan yang bisa dipakai kini jelas nonaktif.</string>
     <string name="changelog_1112_1">Unduhan terjadwal membangunkan antrean dengan andal, meski unduhan lain selesai.</string>
     <string name="changelog_1112_2">Duplikat playlist dihitung sekali, dan progres unduhan lebih ringan.</string>
     <string name="changelog_1112_3">Mengetik warna aksen hex tidak lagi memindahkan kursor.</string>
