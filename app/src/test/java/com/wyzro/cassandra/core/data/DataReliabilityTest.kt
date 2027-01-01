@@ -180,23 +180,34 @@ class DataReliabilityTest {
         val dao = database.downloadTasks()
         val suffix = System.nanoTime().toString()
         val doneId = "clear-done-$suffix"
-        val queuedId = "clear-queued-$suffix"
+        val retriedId = "clear-retried-$suffix"
         dao.insert(task(doneId, status = "COMPLETED"))
-        dao.insert(task(queuedId, status = "QUEUED"))
+        dao.insert(task(retriedId, status = "FAILED"))
         val publisher = StoragePublisher(context)
         val doneFile = File(publisher.taskDirectory(doneId), "video.mp4")
             .apply { writeText("done") }
-        val queuedFile = File(publisher.taskDirectory(queuedId), "video.mp4.part")
-            .apply { writeText("partial") }
+        val retriedFile = File(
+            publisher.taskDirectory(retriedId),
+            "video.mp4.part",
+        ).apply { writeText("partial") }
 
-        TaskRepositoryAdapter(context, database, publisher, json)
-            .clearHistory()
+        TaskRepositoryAdapter(
+            context,
+            database,
+            publisher,
+            json,
+            onHistorySnapshot = {
+                // The failed task is retried after the snapshot but
+                // before the delete, so its row survives as queued.
+                dao.update(dao.getById(retriedId)!!.copy(status = "QUEUED"))
+            },
+        ).clearHistory()
 
         assertNull(dao.getById(doneId))
         assertFalse(doneFile.exists())
-        // A live task keeps its partial files.
-        assertNotNull(dao.getById(queuedId))
-        assertTrue(queuedFile.exists())
+        // The retried task is live again and keeps its partial files.
+        assertEquals("QUEUED", dao.getById(retriedId)?.status)
+        assertTrue(retriedFile.exists())
     }
 
     @Test

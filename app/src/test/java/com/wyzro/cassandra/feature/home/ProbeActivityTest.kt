@@ -1,5 +1,6 @@
 package com.wyzro.cassandra.feature.home
 
+import com.wyzro.cassandra.R
 import com.wyzro.cassandra.core.domain.BackupManager
 import com.wyzro.cassandra.core.model.CookieProfileUi
 import com.wyzro.cassandra.core.model.DownloadOptions
@@ -336,7 +337,9 @@ class ProbeActivityTest {
         )
         assertEquals(0, skipped?.count)
         assertFalse(downloads.started)
-        assertTrue(messages.shown.isNotEmpty())
+        assertTrue(
+            "res-${R.string.msg_nothing_added_to_queue}" in messages.shown,
+        )
 
         // Duplicates resolving to one existing task count once.
         downloads.enqueueResult = { listOf("task-1", "task-1") }

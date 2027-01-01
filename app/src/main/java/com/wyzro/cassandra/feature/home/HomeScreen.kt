@@ -110,6 +110,7 @@ import com.wyzro.cassandra.core.util.Urls
 import com.wyzro.cassandra.feature.CookieFailureAction
 import com.wyzro.cassandra.feature.HomeRoute
 import com.wyzro.cassandra.feature.ProbeState
+import com.wyzro.cassandra.feature.QueuedEvent
 import com.wyzro.cassandra.feature.SearchState
 import com.wyzro.cassandra.feature.SettingsState
 import com.wyzro.cassandra.feature.changelog.Changelog
@@ -155,6 +156,7 @@ internal class HomeActions(
     val enqueueMetadata: (
         String, MediaMetadata, List<PlaylistEntry>, DownloadOptions,
         Long, Boolean?, Boolean?, Map<String, DownloadOptions>, String,
+        (QueuedEvent?) -> Unit,
     ) -> Unit,
     val initializeEngine: () -> Unit,
     val updateSettings: ((AppSettings) -> AppSettings) -> Unit,
@@ -179,10 +181,13 @@ internal fun rememberHomeActions(viewModel: HomeRoute): HomeActions = remember(v
                 raw, opts, at, remember, notify, ordered, perItem, destination,
             )
         },
-        enqueueMetadata = { url, metadata, entries, opts, at, wifi, charging, perItem, destination ->
+        enqueueMetadata = {
+                url, metadata, entries, opts, at, wifi, charging, perItem,
+                destination, onQueued,
+            ->
             viewModel.enqueueMetadata(
                 url, metadata, entries, opts, at, wifi, charging, perItem,
-                destination,
+                destination, onQueued,
             )
         },
         initializeEngine = viewModel::initializeEngine,
@@ -1473,6 +1478,9 @@ internal fun HomePreviewSheet(
     }
     val page = DownloadFlowPage.entries.firstOrNull { it.name == pageName }
         ?: DownloadFlowPage.PREVIEW
+    var enqueueInFlight by remember(readyState?.url) {
+        mutableStateOf(false)
+    }
     if (readyState != null) {
         // PreviewContent owns the sheet for the preview step and
         // renders Format/Customize as full pages, so its state
@@ -1504,19 +1512,29 @@ internal fun HomePreviewSheet(
                     perItem,
                     destination,
                 ->
-                onOptionsChange(selectedOptions)
-                actions.enqueueMetadata(
-                    readyState.url,
-                    effectiveMetadata,
-                    selectedEntries,
-                    selectedOptions,
-                    scheduledAt,
-                    wifiOnly,
-                    chargingOnly,
-                    perItem,
-                    destination,
-                )
-                onOpenDownloads()
+                if (!enqueueInFlight) {
+                    enqueueInFlight = true
+                    onOptionsChange(selectedOptions)
+                    actions.enqueueMetadata(
+                        readyState.url,
+                        effectiveMetadata,
+                        selectedEntries,
+                        selectedOptions,
+                        scheduledAt,
+                        wifiOnly,
+                        chargingOnly,
+                        perItem,
+                        destination,
+                    ) { event ->
+                        enqueueInFlight = false
+                        // Navigate only when something was queued;
+                        // otherwise stay here so the options can be
+                        // adjusted and retried.
+                        if (event != null && event.count > 0) {
+                            onOpenDownloads()
+                        }
+                    }
+                }
             },
         )
         return

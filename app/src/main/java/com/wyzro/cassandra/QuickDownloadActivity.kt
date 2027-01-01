@@ -304,7 +304,14 @@ private fun QuickDownloadSheet(
                     },
                     Toast.LENGTH_SHORT,
                 ).show()
-                onDismiss()
+                if (count == 0) {
+                    // Nothing queued: stay open so the options can be
+                    // adjusted and submitted again.
+                    viewModel.quickSubmitGate.finish(submitKey)
+                    submitting = false
+                } else {
+                    onDismiss()
+                }
             } catch (error: IllegalArgumentException) {
                 viewModel.quickSubmitGate.finish(submitKey)
                 submitting = false

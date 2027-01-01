@@ -96,6 +96,7 @@ interface HomeRoute : SettingsRouteState {
         chargingOnly: Boolean? = null,
         perItemOptions: Map<String, DownloadOptions> = emptyMap(),
         destinationUriOverride: String = "",
+        onQueued: (QueuedEvent?) -> Unit = {},
     )
 }
 

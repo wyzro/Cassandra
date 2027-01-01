@@ -80,6 +80,8 @@ class TaskRepositoryAdapter(
     private val database: CassandraDatabase,
     private val storagePublisher: StoragePublisher,
     private val json: Json,
+    // Runs after the history snapshot, before rows are deleted.
+    private val onHistorySnapshot: suspend () -> Unit = {},
 ) : TaskRepository {
     private val appContext = context.applicationContext
 
@@ -196,6 +198,7 @@ class TaskRepositoryAdapter(
 
     override suspend fun clearHistory() {
         val ids = database.downloadTasks().getHistoryIds()
+        onHistorySnapshot()
         database.downloadTasks().clearHistory()
         // A history item retried between the snapshot and the delete
         // survives as a queued row; only remove files for rows that

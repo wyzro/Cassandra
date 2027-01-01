@@ -208,11 +208,13 @@ class HomeController(
                 // rest all change what the extractor returns, so a
                 // cached answer from other options is a wrong answer.
                 val cacheKey = source.name + "\u0000" + query.lowercase() +
+                    "\u0000safe=" + settings.safeMode +
                     "\u0000" + engine.probeFingerprint(
                         options = effectiveForKey,
                         cookieProfileId = cookieProfileId,
-                        potProviderEnabled =
-                            settings.engine.potProviderEnabled,
+                        // Safe mode never injects the PO token provider.
+                        potProviderEnabled = settings.engine
+                            .potProviderEnabled && !settings.safeMode,
                         potProviderBaseUrl =
                             settings.engine.potProviderBaseUrl,
                     )
@@ -866,6 +868,7 @@ class HomeController(
         chargingOnly: Boolean? = null,
         perItemOptions: Map<String, DownloadOptions> = emptyMap(),
         destinationUriOverride: String = "",
+        onQueued: (QueuedEvent?) -> Unit = {},
     ) {
         scope.launch {
             runCatching {
@@ -881,7 +884,11 @@ class HomeController(
                     perItemOptions = perItemOptions,
                     destinationUriOverride = destinationUriOverride,
                 )
-            }.onFailure { error -> reportEnqueueError(error) }
+            }.onSuccess { event -> onQueued(event) }
+                .onFailure { error ->
+                    reportEnqueueError(error)
+                    onQueued(null)
+                }
         }
     }
 
