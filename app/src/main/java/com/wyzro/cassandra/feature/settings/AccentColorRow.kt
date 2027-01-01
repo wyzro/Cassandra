@@ -128,7 +128,10 @@ internal fun AccentColorRow(
             value = hexText,
             onValueChange = { value ->
                 hexText = value
-                parseHexColor(value)?.let { selfEmitted += it; onSelect(it) }
+                parseHexColor(value)?.let {
+                    selfEmitted += it
+                    onSelect(it)
+                }
             },
             placeholder = stringResource(R.string.appearance_hex_hint),
             isError = hexInvalid,
