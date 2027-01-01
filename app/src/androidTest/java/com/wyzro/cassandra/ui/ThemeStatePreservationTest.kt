@@ -23,7 +23,10 @@ class ThemeStatePreservationTest {
         var enabled by mutableStateOf(false)
         composeRule.setContent {
             CassandraTheme(
-                appearance = AppearanceSettings(dynamicColor = false, seedColorArgb = if (enabled) 0xFF0B57D0 else 0xFF6750A4),
+                appearance = AppearanceSettings(
+                    dynamicColor = false,
+                    seedColorArgb = if (enabled) 0xFF0B57D0 else 0xFF6750A4,
+                ),
             ) {
                 var page by remember { mutableStateOf("Settings") }
                 Text(page)
