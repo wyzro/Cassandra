@@ -79,6 +79,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
@@ -1295,7 +1296,7 @@ internal fun LazyListScope.homeActiveTasksSection(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { onOpenTask(task.id) }
+                    .clickable(role = Role.Button) { onOpenTask(task.id) }
                     .padding(vertical = 12.dp),
             ) {
             Column(modifier = Modifier.fillMaxWidth()) {
@@ -1374,7 +1375,7 @@ internal fun LazyListScope.homeRecentTasksSection(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { onOpenTask(task.id) }
+                    .clickable(role = Role.Button) { onOpenTask(task.id) }
                     .padding(vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {

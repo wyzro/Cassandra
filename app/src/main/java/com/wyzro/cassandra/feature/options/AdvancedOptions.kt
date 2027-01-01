@@ -808,7 +808,8 @@ private fun AdvancedFieldRow(
             }
         },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        modifier = Modifier.heightIn(min = 72.dp).clickable { onOpenCategory() },
+        modifier = Modifier.heightIn(min = 72.dp)
+            .clickable(role = Role.Button) { onOpenCategory() },
     )
 }
 

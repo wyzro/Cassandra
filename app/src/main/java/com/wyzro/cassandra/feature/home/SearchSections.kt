@@ -34,10 +34,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -307,7 +309,7 @@ internal fun LazyListScope.searchIdleSection(
                         Icons.Filled.ContentPaste,
                     )
                 },
-                modifier = Modifier.clickable {
+                modifier = Modifier.clickable(role = Role.Button) {
                                         onClipboardClick(clipboardUrl)
                                     },
             )
@@ -387,7 +389,7 @@ internal fun LazyListScope.searchIdleSection(
                 colors = ListItemDefaults.colors(
                     containerColor = Color.Transparent,
                 ),
-                modifier = Modifier.clickable {
+                modifier = Modifier.clickable(role = Role.Button) {
                     onHistoryClick(entry)
                 },
             )
@@ -494,16 +496,18 @@ internal fun LazyListScope.searchResultsSection(
             state.entries,
             key = { it.id.ifBlank { it.url } + it.index },
         ) { entry ->
+            val target = searchResultTarget(state.source, entry)
+            val enabled = target.isNotBlank()
             // Flat row matching the Home recent list: no card or
             // container, tight vertical padding, smaller thumbnail.
+            // A result without a usable target stays visible but is
+            // announced and shown as disabled instead of a live row
+            // that silently does nothing.
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable {
-                        val target = searchResultTarget(state.source, entry)
-                        if (target.isNotBlank()) {
-                            onAnalyze(target, entry)
-                        }
+                    .clickable(enabled = enabled, role = Role.Button) {
+                        onAnalyze(target, entry)
                     }
                     .padding(vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -512,7 +516,9 @@ internal fun LazyListScope.searchResultsSection(
                     MediaThumbnail(
                         url = entry.thumbnailUrl,
                         contentDescription = null,
-                        modifier = Modifier.size(width = 76.dp, height = 48.dp),
+                        modifier = Modifier
+                            .size(width = 76.dp, height = 48.dp)
+                            .alpha(if (enabled) 1f else 0.38f),
                     )
                     Spacer(Modifier.width(12.dp))
                 }
@@ -520,6 +526,9 @@ internal fun LazyListScope.searchResultsSection(
                     Text(
                         entry.title,
                         style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface.copy(
+                            alpha = if (enabled) 1f else 0.38f,
+                        ),
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -528,7 +537,10 @@ internal fun LazyListScope.searchResultsSection(
                         Text(
                             supporting,
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = MaterialTheme.colorScheme
+                                .onSurfaceVariant.copy(
+                                    alpha = if (enabled) 1f else 0.38f,
+                                ),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )

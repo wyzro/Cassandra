@@ -351,6 +351,7 @@
     <string name="ui_open_downloaded_file">Open downloaded file</string>
     <string name="ui_open_login">Open login</string>
     <string name="ui_original_link">Original link</string>
+    <string name="ui_copy_link">Copy link</string>
     <string name="ui_po_token">PO token</string>
     <string name="ui_partial_files_for_paused_and_active_downloads_ar">Keeps partial files for paused and active downloads.</string>
     <string name="ui_pause_download">Pause download</string>
@@ -1230,6 +1231,8 @@
     <string name="appearance_custom_color_sub">Pick any accent color</string>
     <string name="appearance_hex_hint">#RRGGBB</string>
     <string name="appearance_hex_invalid">Use a hex color like #6750A4</string>
+    <string name="changelog_1113_1">Navigation rows are announced as buttons to screen readers.</string>
+    <string name="changelog_1113_2">Search results without a usable link are now clearly disabled.</string>
     <string name="changelog_1112_1">Scheduled downloads wake the queue reliably, even as other downloads finish.</string>
     <string name="changelog_1112_2">Playlist duplicates are counted once, and download progress uses less work.</string>
     <string name="changelog_1112_3">Typing a hex accent color no longer moves the cursor.</string>

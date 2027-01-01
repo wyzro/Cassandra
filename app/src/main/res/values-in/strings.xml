@@ -343,6 +343,7 @@
     <string name="ui_open_downloaded_file">Buka file unduhan</string>
     <string name="ui_open_login">Buka halaman login</string>
     <string name="ui_original_link">Tautan asli</string>
+    <string name="ui_copy_link">Salin tautan</string>
     <string name="ui_po_token">PO token</string>
     <string name="ui_partial_files_for_paused_and_active_downloads_ar">File parsial unduhan yang dijeda/aktif tetap disimpan.</string>
     <string name="ui_pause_download">Jeda unduhan</string>
@@ -1192,6 +1193,8 @@
     <string name="appearance_custom_color_sub">Pilih warna aksen apa pun</string>
     <string name="appearance_hex_hint">#RRGGBB</string>
     <string name="appearance_hex_invalid">Pakai warna hex seperti #6750A4</string>
+    <string name="changelog_1113_1">Baris navigasi diumumkan sebagai tombol ke pembaca layar.</string>
+    <string name="changelog_1113_2">Hasil pencarian tanpa tautan yang bisa dipakai kini jelas nonaktif.</string>
     <string name="changelog_1112_1">Unduhan terjadwal membangunkan antrean dengan andal, meski unduhan lain selesai.</string>
     <string name="changelog_1112_2">Duplikat playlist dihitung sekali, dan progres unduhan lebih ringan.</string>
     <string name="changelog_1112_3">Mengetik warna aksen hex tidak lagi memindahkan kursor.</string>
