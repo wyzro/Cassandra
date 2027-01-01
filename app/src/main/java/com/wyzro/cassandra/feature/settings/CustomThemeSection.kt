@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
@@ -25,6 +26,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
@@ -65,6 +67,7 @@ import com.wyzro.cassandra.ui.SettingSwitch
 import com.wyzro.cassandra.ui.SliderDraft
 import com.wyzro.cassandra.ui.StockSearchField
 import com.wyzro.cassandra.ui.icons.filled.Palette
+import com.wyzro.cassandra.ui.icons.filled.Visibility
 import com.wyzro.cassandra.ui.rememberSliderDraft
 import com.wyzro.cassandra.ui.rememberSliderInteraction
 import com.wyzro.cassandra.ui.theme.CustomThemeLimits
@@ -152,11 +155,25 @@ internal fun CustomThemeSection(
                 previewAppearance.customBodyScalePercent,
             ),
         ) {
-            CustomThemePreview()
+            CustomThemePreview(
+                onReset = {
+                    update {
+                        it.copy(
+                            customPrimaryArgb = 0,
+                            customSurfaceArgb = 0,
+                            customTextArgb = 0,
+                            customRadiusDp = 16,
+                            customTitleScalePercent = 100,
+                            customBodyScalePercent = 100,
+                        )
+                    }
+                },
+            )
         }
         Spacer(Modifier.height(8.dp))
         CustomThemeColorRow(
             label = stringResource(R.string.custom_theme_primary),
+            subtitle = stringResource(R.string.custom_theme_primary_sub),
             argb = appearance.customPrimaryArgb,
             onSelect = { value ->
                 update { it.copy(customPrimaryArgb = value) }
@@ -164,6 +181,7 @@ internal fun CustomThemeSection(
         )
         CustomThemeColorRow(
             label = stringResource(R.string.custom_theme_surface),
+            subtitle = stringResource(R.string.custom_theme_surface_sub),
             argb = appearance.customSurfaceArgb,
             onSelect = { value ->
                 update { it.copy(customSurfaceArgb = value) }
@@ -171,6 +189,7 @@ internal fun CustomThemeSection(
         )
         CustomThemeColorRow(
             label = stringResource(R.string.custom_theme_text),
+            subtitle = stringResource(R.string.custom_theme_text_sub),
             argb = appearance.customTextArgb,
             onSelect = { value ->
                 update { it.copy(customTextArgb = value) }
@@ -178,6 +197,7 @@ internal fun CustomThemeSection(
         )
         CustomThemeSlider(
             label = stringResource(R.string.custom_theme_radius),
+            subtitle = stringResource(R.string.custom_theme_radius_sub),
             value = previewAppearance.customRadiusDp,
             range = CustomThemeLimits.MIN_RADIUS_DP..CustomThemeLimits.MAX_RADIUS_DP,
             valueLabel = "${previewAppearance.customRadiusDp} dp",
@@ -186,6 +206,12 @@ internal fun CustomThemeSection(
                 radiusDraft.finish(appearance.customRadiusDp) { value ->
                     update { it.copy(customRadiusDp = value) }
                 }
+            },
+        )
+        RadiusPresets(
+            selected = previewAppearance.customRadiusDp,
+            onSelect = { value ->
+                update { it.copy(customRadiusDp = value) }
             },
         )
         CustomThemeSlider(
@@ -255,7 +281,7 @@ internal fun CustomThemeSection(
             },
             modifier = Modifier.padding(horizontal = 8.dp),
         ) {
-            Text(stringResource(R.string.custom_theme_reset))
+            Text(stringResource(R.string.ui_reset))
         }
     }
 
@@ -300,15 +326,9 @@ internal fun CustomThemeSection(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CustomThemePreview() {
+private fun CustomThemePreview(onReset: () -> Unit) {
     // A clear card boundary: everything inside reacts to the draft
     // tokens, everything outside is the real settings page.
-    Text(
-        stringResource(R.string.custom_theme_preview),
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-    )
     OutlinedCard(
         colors = CardDefaults.outlinedCardColors(
             containerColor = MaterialTheme.colorScheme.surface,
@@ -324,6 +344,28 @@ private fun CustomThemePreview() {
                 .clearAndSetSemantics {},
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    Icons.Filled.Visibility,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        stringResource(R.string.custom_theme_preview),
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    Text(
+                        stringResource(R.string.custom_theme_preview_sub),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                FilledTonalButton(onClick = onReset) {
+                    Text(stringResource(R.string.ui_reset))
+                }
+            }
             StockSearchField(
                 value = "",
                 onValueChange = {},
@@ -513,6 +555,7 @@ private fun CustomThemePreview() {
 @Composable
 internal fun CustomThemeColorRow(
     label: String,
+    subtitle: String? = null,
     argb: Long,
     onSelect: (Long) -> Unit,
 ) {
@@ -527,6 +570,13 @@ internal fun CustomThemeColorRow(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(label, style = MaterialTheme.typography.titleSmall)
+        if (subtitle != null) {
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         LazyRow(
             modifier = Modifier.selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -599,6 +649,7 @@ internal fun CustomThemeColorRow(
 @Composable
 private fun CustomThemeSlider(
     label: String,
+    subtitle: String? = null,
     value: Int,
     range: IntRange,
     valueLabel: String,
@@ -622,6 +673,13 @@ private fun CustomThemeSlider(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        if (subtitle != null) {
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         Slider(
             value = value.toFloat(),
             onValueChange = { raw ->
@@ -633,5 +691,62 @@ private fun CustomThemeSlider(
             valueRange = range.first.toFloat()..range.last.toFloat(),
             steps = (range.last - range.first - 1).coerceAtLeast(0),
         )
+    }
+}
+
+@Composable
+private fun RadiusPresets(selected: Int, onSelect: (Int) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        listOf(4, 8, 12, 16, 24).forEach { preset ->
+            val isSelected = preset == selected
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(MaterialTheme.shapes.medium)
+                    .background(
+                        if (isSelected) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            Color.Transparent
+                        },
+                    )
+                    .border(
+                        width = if (isSelected) 2.dp else 1.dp,
+                        color = if (isSelected) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.outlineVariant
+                        },
+                        shape = MaterialTheme.shapes.medium,
+                    )
+                    .selectable(
+                        selected = isSelected,
+                        role = Role.RadioButton,
+                    ) { onSelect(preset) }
+                    .padding(vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .border(
+                            width = 1.dp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            shape = RoundedCornerShape(preset.dp),
+                        ),
+                )
+                Text(
+                    "$preset dp",
+                    style = MaterialTheme.typography.labelMedium,
+                )
+            }
+        }
     }
 }

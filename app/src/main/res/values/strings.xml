@@ -887,7 +887,12 @@
     <string name="appearance_theme_mode">Theme mode</string>
     <string name="custom_theme">Custom theme</string>
     <string name="custom_theme_sub">Colors, corner radius, and text size</string>
-    <string name="custom_theme_preview">Preview</string>
+    <string name="custom_theme_preview">Live preview</string>
+    <string name="custom_theme_preview_sub">See how your changes look in real time</string>
+    <string name="custom_theme_radius_sub">How rounded components are</string>
+    <string name="custom_theme_primary_sub">Buttons, switches, and highlights</string>
+    <string name="custom_theme_surface_sub">Background for cards and dialogs</string>
+    <string name="custom_theme_text_sub">Titles and body text</string>
     <string name="custom_theme_preview_title">Lo-fi beats to focus to</string>
     <string name="custom_theme_preview_body">Cassandra Radio · 12:34</string>
     <string name="custom_theme_preview_search">Search or paste URL</string>
