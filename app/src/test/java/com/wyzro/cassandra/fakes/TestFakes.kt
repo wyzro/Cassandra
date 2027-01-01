@@ -382,6 +382,10 @@ class FakeCookieRepository(
     val resolveUrls = mutableListOf<String>()
     val materializedProfileIds = mutableListOf<String>()
     val markedStatuses = mutableListOf<Pair<String, String>>()
+    var markStatusFailure: Throwable? = null
+    var readBackFailure: Throwable? = null
+    var markStatusAttempts = 0
+    var readBackAttempts = 0
     override fun observeProfiles(): Flow<List<CookieProfileUi>> = flowOf(profiles)
 
     override suspend fun profile(profileId: String): CookieProfileUi? =
@@ -410,12 +414,16 @@ class FakeCookieRepository(
     }
 
     override suspend fun readBackAndDelete(profileId: String, file: File) {
+        readBackAttempts++
         file.delete()
+        readBackFailure?.let { throw it }
     }
 
     override suspend fun exportText(profileId: String): String = ""
 
     override suspend fun markStatus(profileId: String, status: String) {
+        markStatusAttempts++
+        markStatusFailure?.let { throw it }
         markedStatuses += profileId to status
     }
 
@@ -470,7 +478,14 @@ class FakeEngineGateway(
     override fun cancel(processId: String): Boolean = true
 
     override fun classifyError(output: String, exitCode: Int) =
-        if ("sign in" in output.lowercase()) {
+        if ("cookies are no longer valid" in output.lowercase()) {
+            com.wyzro.cassandra.core.model.ClassifiedError(
+                com.wyzro.cassandra.core.model.ErrorKind.COOKIE_INVALID,
+                "The saved cookie session is no longer valid.",
+                output,
+                needsCookies = true,
+            )
+        } else if ("sign in" in output.lowercase()) {
             com.wyzro.cassandra.core.model.ClassifiedError(
                 com.wyzro.cassandra.core.model.ErrorKind.AUTH_REQUIRED,
                 "This media requires an account session. Add a cookie profile and retry.",

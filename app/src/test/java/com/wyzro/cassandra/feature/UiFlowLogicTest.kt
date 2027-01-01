@@ -46,6 +46,7 @@ import com.wyzro.cassandra.ui.ThumbnailSource
 import com.wyzro.cassandra.ui.thumbnailBucket
 import com.wyzro.cassandra.ui.thumbnailSource
 import com.wyzro.cassandra.ui.thumbnailUrlForWidth
+import java.io.IOException
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
@@ -326,6 +327,69 @@ class UiFlowLogicTest {
             missing.message,
         )
         assertEquals(CookieFailureAction.ADD_PROFILE, missing.cookieFailureAction)
+    }
+
+    @Test
+    fun cookieBookkeepingFailureKeepsSearchAndProbeResults() = runTest {
+        // Recording the profile status and reading the rotated session
+        // back are best-effort storage writes; their failure must not
+        // turn a successful search or probe into a failure or crash.
+        val cookies = FakeCookieRepository(resolvedProfileId = "youtube-profile")
+        cookies.markStatusFailure = IOException("disk full")
+        cookies.readBackFailure = IOException("disk full")
+        val home = homeController(FakeEngineGateway(), cookies = cookies)
+
+        home.search(SearchSource.YOUTUBE, "MrBeast", DownloadOptions())
+        assertTrue(home.searchState.value is SearchState.Results)
+
+        home.analyze("https://youtu.be/cmGMlzXlbUQ", DownloadOptions(), null)
+        assertTrue(home.probeState.value is ProbeState.Ready)
+
+        // The bookkeeping really was attempted (and failed) on both
+        // paths; the results above are not vacuous.
+        assertEquals(2, cookies.materializedProfileIds.size)
+        assertEquals(2, cookies.markStatusAttempts)
+        assertEquals(2, cookies.readBackAttempts)
+    }
+
+    @Test
+    fun cookieBookkeepingFailureKeepsCookieFailureState() = runTest {
+        // Same guard on the failure path: marking the profile
+        // needs-login and releasing the cookie file happen around the
+        // failure state, so their failure must not swallow it.
+        val failure = EngineExecutionException(
+            "ERROR: cookies are no longer valid",
+            1,
+        )
+        val cookies = FakeCookieRepository(resolvedProfileId = "youtube-profile")
+        cookies.markStatusFailure = IOException("disk full")
+        cookies.readBackFailure = IOException("disk full")
+        val home = homeController(
+            FakeEngineGateway(probeFailure = failure),
+            cookies = cookies,
+        )
+
+        home.analyze("https://youtu.be/cmGMlzXlbUQ", DownloadOptions(), null)
+        val probe = home.probeState.value as ProbeState.Failed
+        assertEquals(
+            "string-${R.string.cookie_session_rejected}",
+            probe.message,
+        )
+        assertEquals(
+            CookieFailureAction.TEST_OR_REFRESH_PROFILE,
+            probe.cookieFailureAction,
+        )
+
+        home.search(SearchSource.YOUTUBE, "MrBeast", DownloadOptions())
+        val search = home.searchState.value as SearchState.Failed
+        assertEquals(
+            "string-${R.string.cookie_session_rejected}",
+            search.message,
+        )
+        assertEquals(
+            CookieFailureAction.TEST_OR_REFRESH_PROFILE,
+            search.cookieFailureAction,
+        )
     }
 
     @Test

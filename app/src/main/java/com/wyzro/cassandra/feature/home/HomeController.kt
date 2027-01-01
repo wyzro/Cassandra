@@ -23,6 +23,7 @@ import com.wyzro.cassandra.core.model.sanitizedForSafeMode
 import com.wyzro.cassandra.core.util.SearchSource
 import com.wyzro.cassandra.core.util.Urls
 import com.wyzro.cassandra.core.util.isProgrammingError
+import com.wyzro.cassandra.core.util.runCatchingCancellable
 import com.wyzro.cassandra.feature.CookieFailureAction
 import com.wyzro.cassandra.feature.EnqueueDownloads
 import com.wyzro.cassandra.feature.MessageSink
@@ -119,6 +120,32 @@ class HomeController(
     /** Generic engine failures get copy for the action the user took. */
     private fun contextMessage(message: String, fallbackRes: Int): String =
         if (message == GENERIC_ENGINE_MESSAGE) platform.string(fallbackRes) else message
+
+    /**
+     * Cookie status bookkeeping is best-effort: a storage failure while
+     * recording "valid"/"needs-login" must not replace the search or
+     * probe outcome the user is about to see, or crash the app.
+     * Cancellation and programming errors still propagate.
+     */
+    private suspend fun markCookieStatus(profileId: String, status: String) {
+        runCatchingCancellable { cookies.markStatus(profileId, status) }
+    }
+
+    /**
+     * Releases the materialized cookie file after a search or probe.
+     * Read-back persists any session the site rotated; if that storage
+     * write fails, the already-published result or failure stands
+     * instead of an uncaught exception in a finally block. The vault
+     * deletes the file on the last lease release even when read-back
+     * fails, and runs to completion under cancellation.
+     */
+    private suspend fun releaseCookieFile(profileId: String?, file: File?) {
+        if (profileId != null && file != null) {
+            runCatchingCancellable { cookies.readBackAndDelete(profileId, file) }
+        } else {
+            file?.delete()
+        }
+    }
 
     suspend fun importLinks(uri: String) = platform.readLinkImport(uri)
 
@@ -292,7 +319,7 @@ class HomeController(
                     ),
                 )
                 if (cookieProfileId != null) {
-                    cookies.markStatus(cookieProfileId, "valid")
+                    markCookieStatus(cookieProfileId, "valid")
                 }
                 val rawResults = metadata.playlistEntries.filter { entry ->
                     entry.title.isNotBlank() && entry.title != "NA" &&
@@ -350,7 +377,7 @@ class HomeController(
                             com.wyzro.cassandra.core.model.ErrorKind.COOKIE_INVALID &&
                             cookieProfileId != null
                         ) {
-                            cookies.markStatus(cookieProfileId, "needs-login")
+                            markCookieStatus(cookieProfileId, "needs-login")
                         }
                         _searchState.value = SearchState.Failed(
                             source,
@@ -385,11 +412,7 @@ class HomeController(
                 }
             } finally {
                 searchRegistry.finish(run)
-                if (cookieProfileId != null && cookieFile != null) {
-                    cookies.readBackAndDelete(cookieProfileId, cookieFile)
-                } else {
-                    cookieFile?.delete()
-                }
+                releaseCookieFile(cookieProfileId, cookieFile)
             }
         }
     }
@@ -609,7 +632,7 @@ class HomeController(
                     }
                 }
                 if (cookieProfileId != null && cookieFile != null) {
-                    cookies.markStatus(cookieProfileId, "valid")
+                    markCookieStatus(cookieProfileId, "valid")
                     appendProbeActivity(
                         ProbeActivity(ProbeActivityKind.COOKIE_VALID),
                     )
@@ -653,7 +676,7 @@ class HomeController(
                     com.wyzro.cassandra.core.model.ErrorKind.COOKIE_INVALID &&
                     cookieProfileId != null
                 ) {
-                    cookies.markStatus(cookieProfileId, "needs-login")
+                    markCookieStatus(cookieProfileId, "needs-login")
                     appendProbeActivity(
                         ProbeActivity(
                             ProbeActivityKind.COOKIE_REJECTED,
@@ -692,11 +715,7 @@ class HomeController(
                 if (probes.runs[key] === run) {
                     probes.runs.remove(key)
                 }
-                if (cookieProfileId != null && cookieFile != null) {
-                    cookies.readBackAndDelete(cookieProfileId, cookieFile)
-                } else {
-                    cookieFile?.delete()
-                }
+                releaseCookieFile(cookieProfileId, cookieFile)
             }
         }
     }
