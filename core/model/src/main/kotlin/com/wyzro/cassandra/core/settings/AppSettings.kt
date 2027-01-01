@@ -54,14 +54,6 @@ data class AppearanceSettings(
     val showThumbnails: Boolean = true,
     val highContrast: Boolean = false,
     val reduceMotion: Boolean = false,
-    // Custom theme overrides; zero color means "keep the scheme color".
-    val customThemeEnabled: Boolean = false,
-    val customPrimaryArgb: Long = 0,
-    val customSurfaceArgb: Long = 0,
-    val customTextArgb: Long = 0,
-    val customRadiusDp: Int = 16,
-    val customTitleScalePercent: Int = 100,
-    val customBodyScalePercent: Int = 100,
 )
 
 @Serializable
@@ -209,13 +201,6 @@ data class AppSettings(
         automationToken: String = "",
         highContrast: Boolean = false,
         reduceMotion: Boolean = false,
-        customThemeEnabled: Boolean = false,
-        customPrimaryArgb: Long = 0,
-        customSurfaceArgb: Long = 0,
-        customTextArgb: Long = 0,
-        customRadiusDp: Int = 16,
-        customTitleScalePercent: Int = 100,
-        customBodyScalePercent: Int = 100,
         storageBudgetGb: Int = 0,
         retentionDays: Int = 0,
         autoWifiForHeavy: Boolean = false,
@@ -248,13 +233,6 @@ data class AppSettings(
             showThumbnails = showThumbnails,
             highContrast = highContrast,
             reduceMotion = reduceMotion,
-            customThemeEnabled = customThemeEnabled,
-            customPrimaryArgb = customPrimaryArgb,
-            customSurfaceArgb = customSurfaceArgb,
-            customTextArgb = customTextArgb,
-            customRadiusDp = customRadiusDp,
-            customTitleScalePercent = customTitleScalePercent,
-            customBodyScalePercent = customBodyScalePercent,
         ),
         engine = EngineSettings(
             updateChannel = updateChannel,
@@ -393,13 +371,6 @@ data class AppSettings(
         automationToken: String = this.automationToken,
         highContrast: Boolean = this.highContrast,
         reduceMotion: Boolean = this.reduceMotion,
-        customThemeEnabled: Boolean = this.appearance.customThemeEnabled,
-        customPrimaryArgb: Long = this.appearance.customPrimaryArgb,
-        customSurfaceArgb: Long = this.appearance.customSurfaceArgb,
-        customTextArgb: Long = this.appearance.customTextArgb,
-        customRadiusDp: Int = this.appearance.customRadiusDp,
-        customTitleScalePercent: Int = this.appearance.customTitleScalePercent,
-        customBodyScalePercent: Int = this.appearance.customBodyScalePercent,
         storageBudgetGb: Int = this.storageBudgetGb,
         retentionDays: Int = this.retentionDays,
         autoWifiForHeavy: Boolean = this.autoWifiForHeavy,
@@ -432,13 +403,6 @@ data class AppSettings(
             showThumbnails = showThumbnails,
             highContrast = highContrast,
             reduceMotion = reduceMotion,
-            customThemeEnabled = customThemeEnabled,
-            customPrimaryArgb = customPrimaryArgb,
-            customSurfaceArgb = customSurfaceArgb,
-            customTextArgb = customTextArgb,
-            customRadiusDp = customRadiusDp,
-            customTitleScalePercent = customTitleScalePercent,
-            customBodyScalePercent = customBodyScalePercent,
         ),
         engine = EngineSettings(
             updateChannel = updateChannel,
@@ -526,9 +490,7 @@ object AppSettingsSerializer : KSerializer<AppSettings> {
             queue = json.decodeFromJsonElement(
                 JsonObject(flat.filterKeys { it in GROUP_KEYS.getValue("queue") }),
             ),
-            appearance = json.decodeFromJsonElement(
-                JsonObject(flat.filterKeys { it in GROUP_KEYS.getValue("appearance") }),
-            ),
+            appearance = decodeAppearance(json, flat),
             engine = json.decodeFromJsonElement(
                 JsonObject(flat.filterKeys { it in GROUP_KEYS.getValue("engine") }),
             ),
@@ -542,6 +504,30 @@ object AppSettingsSerializer : KSerializer<AppSettings> {
                 ?.let { json.decodeFromJsonElement<DownloadOptions>(it) }
                 ?: DownloadOptions(),
         )
+    }
+
+    // Custom theme settings from older builds are dropped; an
+    // enabled custom primary color becomes the accent seed so the
+    // user's color survives the removal.
+    private fun decodeAppearance(
+        json: kotlinx.serialization.json.Json,
+        flat: Map<String, JsonElement>,
+    ): AppearanceSettings {
+        val decoded: AppearanceSettings = json.decodeFromJsonElement(
+            JsonObject(flat.filterKeys { it in GROUP_KEYS.getValue("appearance") }),
+        )
+        val enabled = (flat["customThemeEnabled"] as?
+            kotlinx.serialization.json.JsonPrimitive)?.content == "true"
+        val primary = (flat["customPrimaryArgb"] as?
+            kotlinx.serialization.json.JsonPrimitive)?.content?.toLongOrNull()
+        return if (enabled && primary != null && primary != 0L) {
+            decoded.copy(
+                dynamicColor = false,
+                seedColorArgb = 0xFF000000L or (primary and 0xFFFFFFL),
+            )
+        } else {
+            decoded
+        }
     }
 
     private val GROUP_KEYS: Map<String, Set<String>> = mapOf(
@@ -574,11 +560,6 @@ object AppSettingsSerializer : KSerializer<AppSettings> {
             "reduceMotion",
             "customThemeEnabled",
             "customPrimaryArgb",
-            "customSurfaceArgb",
-            "customTextArgb",
-            "customRadiusDp",
-            "customTitleScalePercent",
-            "customBodyScalePercent",
         ),
         "engine" to setOf(
             "updateChannel",

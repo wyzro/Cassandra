@@ -665,6 +665,9 @@ internal fun SettingsAppearanceSection(
                 onSelectWallpaper = {
                     actions.updateSettings { it.copy(dynamicColor = true) }
                 },
+                onSelectCustom = {
+                    actions.updateSettings { it.copy(dynamicColor = false) }
+                },
             )
             SettingDropdown(
                 icon = Icons.Filled.DarkMode,
@@ -678,7 +681,14 @@ internal fun SettingsAppearanceSection(
             )
         }
 
-        CustomThemeSection(appearance = appearance, actions = actions)
+        AccentColorRow(
+            argb = appearance.seedColorArgb,
+            onSelect = { value ->
+                actions.updateSettings {
+                    it.copy(seedColorArgb = value, dynamicColor = false)
+                }
+            },
+        )
 
         SectionTitle(stringResource(R.string.appearance_display))
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -737,6 +747,7 @@ private fun themeModeLabel(mode: ThemeMode): String = stringResource(
 private data class PaletteOption(
     val nameRes: Int,
     val preset: ThemePreset?,
+    val custom: Boolean = false,
 )
 
 /** Palette as a standard settings dropdown. */
@@ -746,17 +757,30 @@ private fun PaletteSelector(
     dynamicAvailable: Boolean,
     onSelectPreset: (ThemePreset) -> Unit,
     onSelectWallpaper: () -> Unit,
+    onSelectCustom: () -> Unit,
 ) {
     val selectedPreset = resolveThemePreset(appearance.seedColorArgb)
     val usingDynamicColor = appearance.dynamicColor && dynamicAvailable
+    val isCustomSeed = ThemePresets.none {
+        it.primaryArgb == appearance.seedColorArgb
+    }
     val options = buildList {
         if (dynamicAvailable) add(PaletteOption(R.string.ui_dynamic_color, null))
         addAll(ThemePresets.map { PaletteOption(it.nameRes, it) })
+        if (isCustomSeed) {
+            add(
+                PaletteOption(
+                    R.string.appearance_custom_color,
+                    null,
+                    custom = true,
+                ),
+            )
+        }
     }
-    val selected = if (usingDynamicColor) {
-        options.first()
-    } else {
-        options.first { it.preset == selectedPreset }
+    val selected = when {
+        usingDynamicColor -> options.first()
+        isCustomSeed -> options.last()
+        else -> options.first { it.preset == selectedPreset }
     }
 
     Column {
@@ -768,10 +792,10 @@ private fun PaletteSelector(
             optionLabel = { option -> stringResource(option.nameRes) },
             onValueChange = { option ->
                 val preset = option.preset
-                if (preset == null) {
-                    onSelectWallpaper()
-                } else {
-                    onSelectPreset(preset)
+                when {
+                    option.custom -> onSelectCustom()
+                    preset == null -> onSelectWallpaper()
+                    else -> onSelectPreset(preset)
                 }
             },
         )

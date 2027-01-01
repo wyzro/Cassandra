@@ -20,6 +20,13 @@ data class ChangelogEntry(
 object Changelog {
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            versionName = "1.11.1",
+            highlights = listOf(
+                R.string.changelog_1111_1,
+                R.string.changelog_1111_2,
+            ),
+        ),
+        ChangelogEntry(
             versionName = "1.11.0",
             highlights = listOf(
                 R.string.changelog_1110_1,

@@ -39,7 +39,7 @@ import com.wyzro.cassandra.feature.downloads.TaskRow
 import com.wyzro.cassandra.feature.home.PreviewPlaylistSection
 import com.wyzro.cassandra.feature.options.FormatChoiceRow
 import com.wyzro.cassandra.feature.options.SubtitleLanguageList
-import com.wyzro.cassandra.feature.settings.CustomThemeColorRow
+import com.wyzro.cassandra.feature.settings.AccentColorRow
 import com.wyzro.cassandra.ui.theme.CassandraTheme
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -241,11 +241,10 @@ class SelectionRowSemanticsTest {
         composeTestRule.setContent {
             CassandraTheme {
                 var argb by remember { mutableStateOf(0xFF6750A4L) }
-                // Wide enough that the lazy row composes all 12 swatches
+                // Wide enough that the lazy row composes all 8 swatches
                 // on a phone-width target too.
                 Column(modifier = Modifier.requiredWidth(700.dp)) {
-                    CustomThemeColorRow(
-                        label = "Primary",
+                    AccentColorRow(
                         argb = argb,
                         onSelect = { argb = it },
                     )
@@ -254,21 +253,21 @@ class SelectionRowSemanticsTest {
         }
 
         composeTestRule.onAllNodes(isSelectable(), useUnmergedTree = true)
-            .assertCountEquals(12)
+            .assertCountEquals(8)
         composeTestRule.onAllNodes(
             SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton),
             useUnmergedTree = true,
-        ).assertCountEquals(12)
+        ).assertCountEquals(8)
 
         val first = composeTestRule
-            .onNodeWithContentDescription("Primary #6750A4")
+            .onNodeWithContentDescription("Custom color #6750A4")
         first.assertIsSelected()
         val bounds = first.fetchSemanticsNode().boundsInRoot
         assertTrue(bounds.width >= 48f * composeTestRule.density.density)
         assertTrue(bounds.height >= 48f * composeTestRule.density.density)
 
         val second = composeTestRule
-            .onNodeWithContentDescription("Primary #0B57D0")
+            .onNodeWithContentDescription("Custom color #0B57D0")
         second.assertIsNotSelected()
         second.performClick()
         second.assertIsSelected()

@@ -110,8 +110,15 @@ private fun hslColor(hue: Float, saturation: Float, tone: Float): Color {
     return Color(r + m, g + m, b + m)
 }
 
-internal fun cassandraColorScheme(seed: Color, darkTheme: Boolean, highContrast: Boolean = false): ColorScheme =
-    cassandraColorScheme(resolveThemePreset(seed.toArgb().toLong() and 0xFFFFFFFFL), darkTheme, highContrast)
+internal fun cassandraColorScheme(seed: Color, darkTheme: Boolean, highContrast: Boolean = false): ColorScheme {
+    val argb = seed.toArgb().toLong() and 0xFFFFFFFFL
+    val preset = ThemePresets.firstOrNull { it.primaryArgb == argb }
+    return if (preset != null) {
+        cassandraColorScheme(preset, darkTheme, highContrast)
+    } else {
+        cassandraSeedColorScheme(seed, darkTheme, highContrast)
+    }
+}
 
 /** Scheme from an arbitrary seed (wallpaper high contrast), never snapped to a preset. */
 internal fun cassandraSeedColorScheme(seed: Color, darkTheme: Boolean, highContrast: Boolean): ColorScheme {
@@ -404,35 +411,6 @@ fun CassandraTheme(
             )
         }
     }
-    // Stock Material 3 components and defaults. A custom theme only
-    // overrides color, shape, and typography tokens.
-    val custom = appearance.clampedCustomTheme()
-    if (custom.customThemeEnabled) {
-        val customScheme = remember(colorScheme, custom) {
-            colorScheme.withCustomColors(custom)
-        }
-        val shapes = remember(custom.customRadiusDp) {
-            customShapes(custom.customRadiusDp)
-        }
-        val typography = remember(
-            custom.customTitleScalePercent,
-            custom.customBodyScalePercent,
-        ) {
-            customTypography(
-                custom.customTitleScalePercent,
-                custom.customBodyScalePercent,
-            )
-        }
-        MaterialTheme(
-            colorScheme = customScheme,
-            shapes = shapes,
-            typography = typography,
-            content = content,
-        )
-    } else {
-        MaterialTheme(
-            colorScheme = colorScheme,
-            content = content,
-        )
-    }
+    // Stock Material 3 components and defaults.
+    MaterialTheme(colorScheme = colorScheme, content = content)
 }

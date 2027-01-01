@@ -213,6 +213,16 @@ class ArchitectureTest {
         assertEquals(ThemeMode.LIGHT, nested.themeMode)
         assertEquals(9, nested.withQueue { it.copy(maxConcurrentDownloads = 9) }.maxConcurrentDownloads)
         assertEquals(3, nested.copy(maxConcurrentDownloads = 3).queue.maxConcurrentDownloads)
+
+        val customTheme = json.decodeFromString<AppSettings>(
+            """{"dynamicColor":true,"customThemeEnabled":true,
+                "customPrimaryArgb":4281558681,"customRadiusDp":24}""",
+        )
+        assertFalse(customTheme.appearance.dynamicColor)
+        assertEquals(0xFF336699L, customTheme.appearance.seedColorArgb)
+        assertFalse(
+            json.encodeToString(customTheme).contains("customThemeEnabled"),
+        )
     }
 
     @Test

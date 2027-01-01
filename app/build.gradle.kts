@@ -86,8 +86,8 @@ android {
         applicationId = "com.wyzro.cassandra"
         minSdk = 26
         targetSdk = 37
-        versionCode = 35
-        versionName = "1.11.0"
+        versionCode = 36
+        versionName = "1.11.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
     }
