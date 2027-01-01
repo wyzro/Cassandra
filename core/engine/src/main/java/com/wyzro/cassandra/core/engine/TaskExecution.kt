@@ -966,7 +966,11 @@ internal class TaskExecution(
         if (classified.kind == ErrorKind.COOKIE_INVALID &&
             cookieProfileId != null
         ) {
-            cookieVault.markStatus(cookieProfileId, "needs-login")
+            // Best-effort bookkeeping: a storage failure here must not
+            // abort failure handling and leave the task stuck running.
+            runCatchingCancellablePostCommit {
+                cookieVault.markStatus(cookieProfileId, "needs-login")
+            }
         }
         val effectiveClassified = if (cookieFailure) {
             classified.copy(
