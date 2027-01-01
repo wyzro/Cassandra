@@ -2,7 +2,6 @@ package com.wyzro.cassandra.feature.settings
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +14,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Search
@@ -42,6 +43,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import com.wyzro.cassandra.R
@@ -56,6 +60,7 @@ import com.wyzro.cassandra.ui.rememberSliderDraft
 import com.wyzro.cassandra.ui.rememberSliderInteraction
 import com.wyzro.cassandra.ui.theme.CustomThemeLimits
 import com.wyzro.cassandra.ui.theme.clampedCustomTheme
+import com.wyzro.cassandra.ui.theme.contrastingOnColor
 import com.wyzro.cassandra.ui.theme.customShapes
 import com.wyzro.cassandra.ui.theme.customTypography
 import com.wyzro.cassandra.ui.theme.exportCustomTheme
@@ -396,7 +401,7 @@ private fun CustomThemePreview() {
 }
 
 @Composable
-private fun CustomThemeColorRow(
+internal fun CustomThemeColorRow(
     label: String,
     argb: Long,
     onSelect: (Long) -> Unit,
@@ -412,32 +417,50 @@ private fun CustomThemeColorRow(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(label, style = MaterialTheme.typography.titleSmall)
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyRow(
+            modifier = Modifier.selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             items(CustomThemeSwatches) { swatch ->
                 val selected = swatch == argb
+                val swatchLabel = "$label ${formatHexColor(swatch)}"
+                // The outer box is the radio button: a 48dp target that
+                // announces the color and selected state together. The
+                // visible swatch stays 40dp inside it.
                 Box(
                     modifier = Modifier
-                        .size(40.dp)
+                        .size(48.dp)
                         .clip(MaterialTheme.shapes.small)
-                        .background(Color(swatch))
-                        .border(
-                            width = if (selected) 3.dp else 1.dp,
-                            color = if (selected) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.outlineVariant
-                            },
-                            shape = MaterialTheme.shapes.small,
-                        )
-                        .clickable { onSelect(swatch) },
+                        .selectable(
+                            selected = selected,
+                            role = Role.RadioButton,
+                        ) { onSelect(swatch) }
+                        .semantics { contentDescription = swatchLabel },
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (selected) {
-                        Icon(
-                            Icons.Filled.Check,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimary,
-                        )
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(MaterialTheme.shapes.small)
+                            .background(Color(swatch))
+                            .border(
+                                width = if (selected) 3.dp else 1.dp,
+                                color = if (selected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.outlineVariant
+                                },
+                                shape = MaterialTheme.shapes.small,
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (selected) {
+                            Icon(
+                                Icons.Filled.Check,
+                                contentDescription = null,
+                                tint = contrastingOnColor(Color(swatch)),
+                            )
+                        }
                     }
                 }
             }
