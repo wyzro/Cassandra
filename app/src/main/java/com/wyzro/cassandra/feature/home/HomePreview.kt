@@ -142,11 +142,11 @@ internal fun PreviewContent(
         url,
         saver = androidx.compose.runtime.saveable.listSaver(
             save = { it.toList() },
-            restore = { mutableStateListOf<String>().apply { addAll(it) } },
+            restore = { mutableStateListOf<String>().apply { addAll(it.distinct()) } },
         ),
     ) {
         mutableStateListOf<String>().apply {
-            addAll(metadata.playlistEntries.map { it.id.ifBlank { it.url } })
+            addAll(playlistSelectionKeys(metadata.playlistEntries))
         }
     }
     val playlistSearchState = rememberSaveable(metadata.id, url) { mutableStateOf("") }
@@ -239,7 +239,11 @@ internal fun PreviewContent(
         derivedStateOf { selectedIds.toSet() }
     }
     val entriesByKey = remember(metadata.playlistEntries) {
-        metadata.playlistEntries.associateBy { it.id.ifBlank { it.url } }
+        buildMap {
+            metadata.playlistEntries.forEach { entry ->
+                putIfAbsent(entry.id.ifBlank { entry.url }, entry)
+            }
+        }
     }
     val selectedEntries by remember(selectedIds, entriesByKey) {
         derivedStateOf { selectedIds.mapNotNull { entriesByKey[it] } }
@@ -390,7 +394,7 @@ internal fun PreviewContent(
                         // the order downloads are enqueued in.
                         val sorted = sortPlaylistEntries(selectedEntries, sort)
                         selectedIds.clear()
-                        selectedIds.addAll(sorted.map { it.id.ifBlank { it.url } })
+                        selectedIds.addAll(playlistSelectionKeys(sorted))
                     },
                     onEditItem = { entry -> editingKey = entry.id.ifBlank { entry.url } },
                 )
@@ -732,6 +736,14 @@ internal fun playlistEntryKeys(entries: List<PlaylistEntry>): List<String> {
     }
 }
 
+/**
+ * Selection identity for playlist entries. Duplicate entries share one
+ * selection key, so the initial selection, select-all, sorting, and
+ * reversing never count or enqueue the same entry more than once.
+ */
+internal fun playlistSelectionKeys(entries: List<PlaylistEntry>): List<String> =
+    entries.map { it.id.ifBlank { it.url } }.distinct()
+
 @Composable
 internal fun PreviewPlaylistSection(
     metadata: MediaMetadata,
@@ -753,7 +765,7 @@ internal fun PreviewPlaylistSection(
                 R.plurals.preview_selected_of,
                 selectedEntries.size,
                 selectedEntries.size,
-                metadata.playlistEntries.size,
+                playlistSelectionKeys(metadata.playlistEntries).size,
             ),
         )
         StockSearchField(
@@ -766,7 +778,7 @@ internal fun PreviewPlaylistSection(
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilledTonalButton(onClick = {
                     selectedIds.clear()
-                    selectedIds.addAll(metadata.playlistEntries.map { it.id.ifBlank { it.url } })
+                    selectedIds.addAll(playlistSelectionKeys(metadata.playlistEntries))
                 },
                 modifier = Modifier.weight(1f),
             ) { Text(stringResource(R.string.select_all), maxLines = 1) }
@@ -776,7 +788,7 @@ internal fun PreviewPlaylistSection(
             FilledTonalButton(onClick = {
                     val reversed = selectedEntries.reversed()
                     selectedIds.clear()
-                    selectedIds.addAll(reversed.map { it.id.ifBlank { it.url } })
+                    selectedIds.addAll(playlistSelectionKeys(reversed))
                 },
                 modifier = Modifier.weight(1f),
             ) { Text(stringResource(R.string.reverse), maxLines = 1) }
@@ -844,7 +856,7 @@ internal fun PreviewPlaylistSection(
                                             selectedIds.add(key)
                                         }
                                     } else {
-                                        selectedIds.remove(key)
+                                        selectedIds.removeAll { it == key }
                                     }
                                 },
                             )
@@ -857,7 +869,7 @@ internal fun PreviewPlaylistSection(
                                 if (checked) {
                                     if (!selectedIds.contains(key)) selectedIds.add(key)
                                 } else {
-                                    selectedIds.remove(key)
+                                    selectedIds.removeAll { it == key }
                                 }
                             },
                             modifier = Modifier.clearAndSetSemantics {},

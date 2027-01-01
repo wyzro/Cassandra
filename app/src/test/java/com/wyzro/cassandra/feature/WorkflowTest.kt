@@ -30,6 +30,7 @@ import com.wyzro.cassandra.feature.home.PlaylistSort
 import com.wyzro.cassandra.feature.home.perItemOptions
 import com.wyzro.cassandra.feature.home.playlistEntryKeys
 import com.wyzro.cassandra.feature.home.playlistPreviewHeightDp
+import com.wyzro.cassandra.feature.home.playlistSelectionKeys
 import com.wyzro.cassandra.feature.home.sortBulkUrls
 import com.wyzro.cassandra.feature.home.sortPlaylistEntries
 import com.wyzro.cassandra.notification.ActiveNotificationStyle
@@ -207,6 +208,9 @@ class WorkflowTest {
             listOf("1:same", "2:same", "2:same#1"),
             playlistEntryKeys(duplicates),
         )
+        // Duplicate entries share one selection key, so they are
+        // selected, counted, and enqueued once.
+        assertEquals(listOf("same"), playlistSelectionKeys(duplicates))
         // Sorting keeps each entry's key with the entry.
         val sorted = sortPlaylistEntries(
             duplicates,

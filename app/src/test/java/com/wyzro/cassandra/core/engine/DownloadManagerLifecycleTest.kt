@@ -72,6 +72,12 @@ class DownloadManagerLifecycleTest {
         mutableListOf<Triple<Long, Boolean, Boolean>>()
     private var wakeupCancels = 0
 
+    // Test hooks fired from inside the wakeup callbacks, while the
+    // exiting owner is still registered, to land a queue change in
+    // the exit window deterministically.
+    private var onWakeupScheduled: (() -> Unit)? = null
+    private var onWakeupCanceled: (() -> Unit)? = null
+
     @Before
     fun setUp() {
         clearFileProviderCache()
@@ -112,8 +118,12 @@ class DownloadManagerLifecycleTest {
                     unmeteredOnly,
                     chargingOnly,
                 )
+                onWakeupScheduled?.invoke()
             },
-            wakeupCanceler = { wakeupCancels += 1 },
+            wakeupCanceler = {
+                wakeupCancels += 1
+                onWakeupCanceled?.invoke()
+            },
             deviceStateProvider = {
                 DeviceState(batteryPercent = 100, charging = true)
             },
@@ -494,6 +504,71 @@ class DownloadManagerLifecycleTest {
 
         // Same bound as the blocked-owner path: the delayed Wi-Fi
         // recheck must not push the wakeup past the scheduled time.
+        assertEquals(scheduledAtMillis, wakeupSchedules.last().first)
+    }
+
+    @Test
+    fun scheduledInsertDuringBlockedExitMovesWakeupEarlier() = runTest {
+        canRun = false
+        insertTask("wifi-blocked", TaskStatus.QUEUED, wifiOnly = true)
+        val scheduledAtMillis = System.currentTimeMillis() + 60_000
+        var inserted = false
+        onWakeupScheduled = {
+            if (!inserted) {
+                inserted = true
+                // Land the scheduled task after the owner computed
+                // its delayed recheck wakeup but before it exits.
+                // Refreshing here is a no-op while the owner is
+                // registered, exactly as on the enqueue path.
+                runBlocking {
+                    insertTask(
+                        "scheduled-soon",
+                        TaskStatus.SCHEDULED,
+                        scheduledAtMillis = scheduledAtMillis,
+                    )
+                    manager.notifyQueueChanged()
+                    manager.refreshQueueWakeup()
+                }
+            }
+        }
+
+        assertEquals(QueueOutcome.BLOCKED, manager.processQueue())
+
+        // The first wakeup was the minutes-away recheck; the owner
+        // must recompute after exiting so the wakeup fires at the
+        // scheduled time instead of standing at the stale recheck.
+        assertTrue(wakeupSchedules.size >= 2)
+        assertEquals(scheduledAtMillis, wakeupSchedules.last().first)
+    }
+
+    @Test
+    fun scheduledInsertDuringDrainedExitRestoresWakeup() = runTest {
+        val scheduledAtMillis = System.currentTimeMillis() + 60_000
+        var inserted = false
+        onWakeupCanceled = {
+            if (!inserted) {
+                inserted = true
+                // Land the scheduled task after the owner decided
+                // nothing remains and cancelled the wakeup, but
+                // before it exits.
+                runBlocking {
+                    insertTask(
+                        "scheduled-soon",
+                        TaskStatus.SCHEDULED,
+                        scheduledAtMillis = scheduledAtMillis,
+                    )
+                    manager.notifyQueueChanged()
+                    manager.refreshQueueWakeup()
+                }
+            }
+        }
+
+        assertEquals(QueueOutcome.DRAINED, manager.processQueue())
+
+        // The cancel was based on the empty snapshot; the owner
+        // must schedule a wakeup for the inserted task on exit
+        // instead of leaving it with no trigger.
+        assertEquals(1, wakeupCancels)
         assertEquals(scheduledAtMillis, wakeupSchedules.last().first)
     }
 
