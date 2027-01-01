@@ -55,9 +55,12 @@ internal fun AccentColorRow(
     // (a swatch or preset). A valid draft the user just typed already
     // parses to argb, so typing is never reformatted mid-edit.
     var knownArgb by remember { mutableStateOf(argb) }
+    // Values typed here reach argb asynchronously; remember them so
+    // a late emission never overwrites a newer draft.
+    val selfEmitted = remember { mutableSetOf<Long>() }
     if (argb != knownArgb) {
         knownArgb = argb
-        if (parseHexColor(hexText) != argb) {
+        if (argb !in selfEmitted && parseHexColor(hexText) != argb) {
             hexText = formatHexColor(argb)
         }
     }
@@ -85,6 +88,7 @@ internal fun AccentColorRow(
                         .size(48.dp)
                         .clip(MaterialTheme.shapes.small)
                         .selectable(selected = selected, role = Role.RadioButton) {
+                            selfEmitted.clear()
                             onSelect(swatch)
                         }
                         .semantics {
@@ -124,7 +128,7 @@ internal fun AccentColorRow(
             value = hexText,
             onValueChange = { value ->
                 hexText = value
-                parseHexColor(value)?.let(onSelect)
+                parseHexColor(value)?.let { selfEmitted += it; onSelect(it) }
             },
             placeholder = stringResource(R.string.appearance_hex_hint),
             isError = hexInvalid,

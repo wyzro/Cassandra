@@ -179,6 +179,7 @@ internal class QueueOwnership(
     // orphan snapshot are atomic against a new owner launching jobs.
     @Volatile
     private var queueOwners = 0
+    private var wakeupRefreshPending = false
     private val _queueGeneration = MutableStateFlow(0L)
 
     /** Bumped on every enqueue/resume/wakeup so owners recheck before stopping. */
@@ -670,9 +671,25 @@ internal class QueueOwnership(
                 // wakeup cannot stand at a stale time. A change
                 // after this point refreshes on its own, and a new
                 // owner registering meanwhile takes over instead.
+                if (exitGeneration != null &&
+                    _queueGeneration.value != exitGeneration &&
+                    queueOwners > 0
+                ) {
+                    // Another owner is registered; if it never takes
+                    // over (cancelled while waiting), the last owner
+                    // out still owes this recompute.
+                    wakeupRefreshPending = true
+                }
+                if (queueOwners == 0 && exitGeneration != null &&
+                    _queueGeneration.value == exitGeneration
+                ) {
+                    wakeupRefreshPending = false
+                }
                 val refresh = queueOwners == 0 &&
-                    exitGeneration != null &&
-                    _queueGeneration.value != exitGeneration
+                    (wakeupRefreshPending ||
+                        (exitGeneration != null &&
+                            _queueGeneration.value != exitGeneration))
+                if (refresh) wakeupRefreshPending = false
                 orphanedJobs to refresh
             }
             if (orphaned.isNotEmpty()) {
