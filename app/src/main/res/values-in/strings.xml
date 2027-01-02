@@ -1196,6 +1196,10 @@
     <string name="appearance_custom_color_sub">Pilih warna aksen apa pun</string>
     <string name="appearance_hex_hint">#RRGGBB</string>
     <string name="appearance_hex_invalid">Pakai warna hex seperti #6750A4</string>
+    <string name="changelog_1114_1">Hasil pencarian yang tidak bisa dibuka kini menjelaskan alasannya ke pembaca layar.</string>
+    <string name="changelog_1114_2">Jumlah antrean kini melaporkan yang benar-benar ditambahkan, dan lembar unduhan tetap terbuka bila tidak ada yang masuk antrean.</string>
+    <string name="changelog_1114_3">Kegagalan aksi kini menampilkan pesan coba lagi, bukan menutup aplikasi.</string>
+    <string name="changelog_1114_4">Penyaringan log dan daftar tautan massal yang panjang tetap mulus.</string>
     <string name="changelog_1113_1">Baris navigasi diumumkan sebagai tombol ke pembaca layar.</string>
     <string name="changelog_1113_2">Hasil pencarian tanpa tautan yang bisa dipakai kini jelas nonaktif.</string>
     <string name="changelog_1112_1">Unduhan terjadwal membangunkan antrean dengan andal, meski unduhan lain selesai.</string>

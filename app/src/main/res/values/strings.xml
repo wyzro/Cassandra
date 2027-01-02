@@ -1234,6 +1234,10 @@
     <string name="appearance_custom_color_sub">Pick any accent color</string>
     <string name="appearance_hex_hint">#RRGGBB</string>
     <string name="appearance_hex_invalid">Use a hex color like #6750A4</string>
+    <string name="changelog_1114_1">Search results that cannot be opened now explain why to screen readers.</string>
+    <string name="changelog_1114_2">The queued count now reports what was actually added, and the download sheet stays open when nothing is queued.</string>
+    <string name="changelog_1114_3">Action failures now show a retry message instead of crashing the app.</string>
+    <string name="changelog_1114_4">Log filtering and long bulk link lists stay smooth.</string>
     <string name="changelog_1113_1">Navigation rows are announced as buttons to screen readers.</string>
     <string name="changelog_1113_2">Search results without a usable link are now clearly disabled.</string>
     <string name="changelog_1112_1">Scheduled downloads wake the queue reliably, even as other downloads finish.</string>
