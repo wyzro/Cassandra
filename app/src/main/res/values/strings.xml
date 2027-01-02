@@ -1234,6 +1234,8 @@
     <string name="appearance_custom_color_sub">Pick any accent color</string>
     <string name="appearance_hex_hint">#RRGGBB</string>
     <string name="appearance_hex_invalid">Use a hex color like #6750A4</string>
+    <string name="changelog_1116_1">A finished download no longer closes a newer preview you opened.</string>
+    <string name="changelog_1116_2">Downloads loads only the tab you are viewing, and backup export runs once even if tapped twice.</string>
     <string name="changelog_1115_1">Download again now reports honestly when an item is skipped.</string>
     <string name="changelog_1115_2">Task logs refresh correctly when switching tasks, and history stats load only on the History tab.</string>
     <string name="changelog_1114_1">Search results that cannot be opened now explain why to screen readers.</string>
