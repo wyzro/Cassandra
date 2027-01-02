@@ -376,7 +376,7 @@ internal fun TaskLogPage(
     var filtered by remember(taskId) {
         mutableStateOf<Pair<List<TaskLogUi>, Int>?>(null)
     }
-    LaunchedEffect(logs, filter, query, source) {
+    LaunchedEffect(taskId, logs, filter, query, source) {
         filtered = withContext(Dispatchers.Default) {
             filterTaskLogs(logs, filter, query, source)
         }
