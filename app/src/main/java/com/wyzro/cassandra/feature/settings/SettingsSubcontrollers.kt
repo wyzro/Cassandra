@@ -256,6 +256,9 @@ class BackupController(
      */
     private val exportInFlight = java.util.concurrent.atomic.AtomicBoolean(false)
 
+    // Any export failure must release the single-flight guard before
+    // it propagates to the guarded launch for reporting.
+    @Suppress("TooGenericExceptionCaught")
     fun prepareBackupExport(onReady: () -> Unit) {
         if (!exportInFlight.compareAndSet(false, true)) return
         scope.launchGuarded(messages) {
