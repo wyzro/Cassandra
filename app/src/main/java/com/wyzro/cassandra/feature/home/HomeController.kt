@@ -51,6 +51,9 @@ internal data class EnqueueRequest(
     val notify: Boolean = true,
     val changeUrl: String? = null,
     val restoreInput: String = "",
+    // Null when the enqueue did not start from a preview; such an
+    // enqueue must never close whatever preview is on screen.
+    val previewGeneration: Long?,
 )
 
 enum class SearchSubmitOutcome {
@@ -493,6 +496,9 @@ class HomeController(
         options: DownloadOptions? = null,
         previewEntry: PlaylistEntry? = null,
     ) {
+        // Every analyze shows a new preview instance, even for the
+        // same key or an invalid link with no key at all.
+        probes.markVisibleChanged()
         val url = Urls.first(rawInput) ?: rawInput.trim()
         if (!Urls.isSupportedInput(url)) {
             probes.visibleKey = null
@@ -889,9 +895,11 @@ class HomeController(
         destinationUriOverride: String = "",
         onQueued: (QueuedEvent?) -> Unit = {},
     ) {
+        val previewGeneration = probes.visibleGeneration
         scope.launch {
             runCatching {
                 enqueueMetadataNow(
+                    previewGeneration = previewGeneration,
                     url = url,
                     metadata = metadata,
                     selectedEntries = selectedEntries,
@@ -922,7 +930,9 @@ class HomeController(
         notify: Boolean = true,
         perItemOptions: Map<String, DownloadOptions> = emptyMap(),
         destinationUriOverride: String = "",
+        previewGeneration: Long? = null,
     ): QueuedEvent? {
+        val generation = previewGeneration ?: probes.visibleGeneration
         val settings = settingsRepository.current()
         val plan = EnqueueDownloads.planMetadata(
             settings = settings,
@@ -941,6 +951,7 @@ class HomeController(
             scheduledAtMillis = scheduledAtMillis,
             chargingOnly = chargingOnly,
             notify = notify,
+            previewGeneration = generation,
             ),
         )
     }
@@ -1014,6 +1025,7 @@ class HomeController(
             notify = notify,
             changeUrl = resolvedUrls.singleOrNull(),
             restoreInput = rawInput,
+            previewGeneration = null,
             ),
         )
         if (rememberQuickPreset &&
@@ -1093,6 +1105,7 @@ class HomeController(
             notify = notify,
             changeUrl = changeUrl,
             restoreInput = restoreInput,
+            previewGeneration = null,
             ),
         )
     }
@@ -1125,11 +1138,17 @@ class HomeController(
         // already in the download archive are skipped, and duplicates
         // resolve to the existing task.
         val queuedCount = taskIds.distinct().size
+        // The user may have dismissed this preview and opened
+        // another while queueing; only the preview that started the
+        // enqueue may be closed by its success.
+        val previewStillOpen = request.previewGeneration != null &&
+            probes.visibleGeneration == request.previewGeneration
         val event = QueuedEvent(
             taskIds = taskIds,
             count = queuedCount,
             changeUrl = changeUrl,
             restoreInput = restoreInput,
+            previewStillOpen = previewStillOpen,
         )
         if (queuedCount == 0) {
             // Nothing was queued. Say so, start nothing, and keep the
@@ -1141,6 +1160,9 @@ class HomeController(
             }
             return event
         }
+        // Close it in the same synchronous stretch that judged it
+        // still open, so no newer preview can appear in between.
+        if (previewStillOpen) hideProbe()
         if (scheduledAtMillis > clock()) {
             // enqueueNow already refreshed the persistent wakeup through
             // the queue owner guard; scheduling again here could replace
@@ -1163,7 +1185,6 @@ class HomeController(
                 queuedEvents.emit(event)
             }
         }
-        hideProbe()
         return event
     }
 

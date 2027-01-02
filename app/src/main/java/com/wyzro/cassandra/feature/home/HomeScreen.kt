@@ -1533,10 +1533,14 @@ internal fun HomePreviewSheet(
                         destination,
                     ) { event ->
                         enqueueInFlight = false
-                        // Navigate only when something was queued;
-                        // otherwise stay here so the options can be
-                        // adjusted and retried.
-                        if (event != null && event.count > 0) {
+                        // Navigate only when something was queued
+                        // from the preview still on screen; otherwise
+                        // stay where the user is so the options can
+                        // be adjusted and retried, or the preview
+                        // they moved on to is not yanked away.
+                        if (event != null && event.count > 0 &&
+                            event.previewStillOpen
+                        ) {
                             onOpenDownloads()
                         }
                     }

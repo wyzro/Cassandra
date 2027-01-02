@@ -147,6 +147,33 @@ class DownloadsController(
     ): Flow<DownloadsDerived> =
         if (historySelected) historyDerived else emptyFlow()
 
+    /**
+     * Task lists for the selected tab only. Each list query returns
+     * up to 1,000 rows and reruns on every progress tick while it
+     * has a collector, so the hidden tab must not keep its list
+     * subscribed. Collecting the empty flow leaves the last list
+     * in place for the switch back.
+     */
+    fun queueTasksForTab(
+        queueSelected: Boolean,
+    ): Flow<List<TaskSummary>> =
+        if (queueSelected) queueTasks else emptyFlow()
+
+    fun historyTasksForTab(
+        historySelected: Boolean,
+    ): Flow<List<TaskSummary>> =
+        if (historySelected) historyTasks else emptyFlow()
+
+    /**
+     * Last known lists, for seeding the screen synchronously.
+     * Without a seed the first composition would show an empty
+     * list (and prune a restored selection) until the collector
+     * runs, even when the cached list is already warm.
+     */
+    fun queueTasksSnapshot(): List<TaskSummary> = queueTasks.value
+
+    fun historyTasksSnapshot(): List<TaskSummary> = historyTasks.value
+
     fun visibleTasks(
         queue: Boolean,
         search: String,

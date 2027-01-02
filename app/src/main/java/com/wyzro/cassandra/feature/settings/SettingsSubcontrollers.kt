@@ -249,17 +249,35 @@ class BackupController(
     /** Export text held across the document-picker round trip. */
     private var pendingBackupText: String? = null
 
+    /**
+     * One export at a time, from preparation until the picker result
+     * arrives: a second tap must not export again or launch a second
+     * picker over the first.
+     */
+    private val exportInFlight = java.util.concurrent.atomic.AtomicBoolean(false)
+
     fun prepareBackupExport(onReady: () -> Unit) {
+        if (!exportInFlight.compareAndSet(false, true)) return
         scope.launchGuarded(messages) {
-            pendingBackupText = backupManager.export()
-            onReady()
+            try {
+                pendingBackupText = backupManager.export()
+                onReady()
+            } catch (error: Exception) {
+                pendingBackupText = null
+                exportInFlight.set(false)
+                throw error
+            }
         }
     }
 
     fun writePendingBackup(uri: String?) {
-        val text = pendingBackupText
+        // No pending text means no picker result is expected (an export
+        // may still be preparing); releasing the guard here would let a
+        // second export overlap the first.
+        val text = pendingBackupText ?: return
         pendingBackupText = null
-        if (uri == null || text == null) return
+        exportInFlight.set(false)
+        if (uri == null) return
         scope.launch {
             runCatching { backupFiles.write(uri, text) }
                 .onSuccess {

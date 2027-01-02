@@ -51,7 +51,6 @@ interface HomeRoute : SettingsRouteState {
     val probeState: StateFlow<ProbeState>
     val searchState: StateFlow<SearchState>
     val queuedEvent: Flow<QueuedEvent>
-    val queueTasks: StateFlow<List<TaskSummary>>
     val activeQueueTasks: StateFlow<List<TaskSummary>>
     val recentTasks: StateFlow<List<TaskSummary>>
     val cookieProfiles: StateFlow<List<CookieProfileUi>>
@@ -108,9 +107,15 @@ interface SearchRoute : HomeRoute {
 }
 
 interface DownloadsRoute {
-    val queueTasks: StateFlow<List<TaskSummary>>
+    fun queueTasksForTab(
+        queueSelected: Boolean,
+    ): Flow<List<TaskSummary>>
     val taskListCounts: StateFlow<TaskListCounts>
-    val historyTasks: StateFlow<List<TaskSummary>>
+    fun historyTasksForTab(
+        historySelected: Boolean,
+    ): Flow<List<TaskSummary>>
+    fun queueTasksSnapshot(): List<TaskSummary>
+    fun historyTasksSnapshot(): List<TaskSummary>
     fun historyDerivedForTab(
         historySelected: Boolean,
     ): Flow<com.wyzro.cassandra.feature.downloads.DownloadsDerived>

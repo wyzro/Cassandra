@@ -1196,6 +1196,8 @@
     <string name="appearance_custom_color_sub">Pilih warna aksen apa pun</string>
     <string name="appearance_hex_hint">#RRGGBB</string>
     <string name="appearance_hex_invalid">Pakai warna hex seperti #6750A4</string>
+    <string name="changelog_1116_1">Unduhan yang selesai tidak lagi menutup pratinjau baru yang sedang dibuka.</string>
+    <string name="changelog_1116_2">Unduhan hanya memuat tab yang sedang dilihat, dan ekspor cadangan berjalan sekali walau diketuk dua kali.</string>
     <string name="changelog_1115_1">Unduh lagi kini melaporkan dengan jujur bila item dilewati.</string>
     <string name="changelog_1115_2">Log tugas kini dimuat ulang dengan benar saat berpindah tugas, dan statistik riwayat hanya dimuat di tab Riwayat.</string>
     <string name="changelog_1114_1">Hasil pencarian yang tidak bisa dibuka kini menjelaskan alasannya ke pembaca layar.</string>

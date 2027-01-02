@@ -58,6 +58,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.onStart
 import kotlinx.serialization.json.Json
 
@@ -270,15 +271,33 @@ class FakeTaskRepository(
     private val details: Map<String, TaskDetailUi> = emptyMap(),
     private val logs: Map<String, List<TaskLogUi>> = emptyMap(),
 ) : TaskRepository {
-    override fun queueSummaries(): Flow<List<TaskSummary>> = flowOf(
-        tasks.filter { it.status in TaskStatuses.queue }
-            .sortedWith(compareBy({ it.sortOrder }, { it.createdAtMillis })),
-    )
+    var queueSummariesSubscriptions = 0
+    var historySummariesSubscriptions = 0
+    var queueSummariesActiveSubscriptions = 0
+    var historySummariesActiveSubscriptions = 0
 
-    override fun historySummaries(): Flow<List<TaskSummary>> = flowOf(
-        tasks.filter { it.status in TaskStatuses.terminal && !it.incognito }
-            .sortedByDescending { it.updatedAtMillis },
-    )
+    // Never-completing, like the Room flows, so tests can prove
+    // an upstream subscription actually ends.
+    override fun queueSummaries(): Flow<List<TaskSummary>> =
+        MutableStateFlow(
+            tasks.filter { it.status in TaskStatuses.queue }
+                .sortedWith(
+                    compareBy({ it.sortOrder }, { it.createdAtMillis }),
+                ),
+        ).onStart {
+            queueSummariesSubscriptions++
+            queueSummariesActiveSubscriptions++
+        }.onCompletion { queueSummariesActiveSubscriptions-- }
+
+    override fun historySummaries(): Flow<List<TaskSummary>> =
+        MutableStateFlow(
+            tasks.filter {
+                it.status in TaskStatuses.terminal && !it.incognito
+            }.sortedByDescending { it.updatedAtMillis },
+        ).onStart {
+            historySummariesSubscriptions++
+            historySummariesActiveSubscriptions++
+        }.onCompletion { historySummariesActiveSubscriptions-- }
 
     override fun recentSummaries(): Flow<List<TaskSummary>> = flowOf(
         tasks.filter { it.status in TaskStatuses.recent }
@@ -514,12 +533,16 @@ class FakeDownloadGateway : DownloadGateway {
     /** Overrides the returned task ids, e.g. archive skips. */
     var enqueueResult: ((List<DownloadSpec>) -> List<String>)? = null
 
+    /** Holds enqueueNow open so tests can act while queueing. */
+    var enqueueGate: CompletableDeferred<Unit>? = null
+
     override suspend fun enqueueNow(
         specs: List<DownloadSpec>,
         scheduledAtMillis: Long,
         wifiOnly: Boolean?,
         chargingOnly: Boolean?,
     ): List<String> {
+        enqueueGate?.await()
         enqueued += specs
         return enqueueResult?.invoke(specs)
             ?: specs.indices.map { "task-$it" }
