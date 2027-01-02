@@ -8,7 +8,6 @@ import com.wyzro.cassandra.core.model.TaskStatus
 import com.wyzro.cassandra.fakes.FakeDownloadGateway
 import com.wyzro.cassandra.fakes.FakeMessageSink
 import com.wyzro.cassandra.fakes.FakeTaskRepository
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -34,7 +33,7 @@ class DownloadsControllerTest {
         val downloads = FakeDownloadGateway()
         val messages = FakeMessageSink()
         val controller = DownloadsController(
-            scope = CoroutineScope(coroutineContext),
+            scope = backgroundScope,
             tasks = FakeTaskRepository(details = mapOf("done-1" to detail())),
             downloads = downloads,
             messages = messages,
@@ -59,7 +58,7 @@ class DownloadsControllerTest {
         }
         val messages = FakeMessageSink()
         val controller = DownloadsController(
-            scope = CoroutineScope(coroutineContext),
+            scope = backgroundScope,
             tasks = FakeTaskRepository(details = mapOf("done-1" to detail())),
             downloads = downloads,
             messages = messages,
