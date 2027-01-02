@@ -71,6 +71,12 @@ data class QueuedEvent(
     val count: Int,
     val changeUrl: String?,
     val restoreInput: String,
+    /**
+     * False when the preview this enqueue started from was dismissed
+     * or replaced while queueing, so the caller must not navigate
+     * away from whatever the user moved on to.
+     */
+    val previewStillOpen: Boolean = true,
 )
 
 enum class CookieFailureAction {

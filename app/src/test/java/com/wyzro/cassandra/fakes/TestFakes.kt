@@ -514,12 +514,16 @@ class FakeDownloadGateway : DownloadGateway {
     /** Overrides the returned task ids, e.g. archive skips. */
     var enqueueResult: ((List<DownloadSpec>) -> List<String>)? = null
 
+    /** Holds enqueueNow open so tests can act while queueing. */
+    var enqueueGate: CompletableDeferred<Unit>? = null
+
     override suspend fun enqueueNow(
         specs: List<DownloadSpec>,
         scheduledAtMillis: Long,
         wifiOnly: Boolean?,
         chargingOnly: Boolean?,
     ): List<String> {
+        enqueueGate?.await()
         enqueued += specs
         return enqueueResult?.invoke(specs)
             ?: specs.indices.map { "task-$it" }

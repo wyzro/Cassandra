@@ -35,7 +35,27 @@ internal class ProbeCoordinator(
 
     val runs = linkedMapOf<Key, Run>()
     private val cache = linkedMapOf<Key, Cached>()
+
+    /**
+     * Bumped every time the visible probe changes (shown, dismissed,
+     * replaced), so work started against one preview can tell whether
+     * that preview is still the one on screen when it finishes.
+     */
+    var visibleGeneration = 0L
+        private set
+
     var visibleKey: Key? = null
+        set(value) {
+            if (field != value) {
+                field = value
+                visibleGeneration += 1
+            }
+        }
+
+    /** A new preview instance is shown without the key changing. */
+    fun markVisibleChanged() {
+        visibleGeneration += 1
+    }
     private var sequence = 0L
     val slots = Semaphore(2)
 

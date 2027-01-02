@@ -239,6 +239,68 @@ class UiFlowLogicTest {
     }
 
     @Test
+    fun queuedPreviewDoesNotCloseOrNavigateAfterUserMovesOn() = runTest {
+        val downloads = FakeDownloadGateway()
+        val home = homeController(FakeEngineGateway(), downloads = downloads)
+        home.analyze("https://youtu.be/aaaaaaaaaaa", DownloadOptions(), null)
+        val ready = home.probeState.value as ProbeState.Ready
+
+        // Queueing hangs in the gateway while the user dismisses
+        // this preview and opens another one.
+        val gate = CompletableDeferred<Unit>()
+        downloads.enqueueGate = gate
+        var queued: QueuedEvent? = null
+        home.enqueueMetadata(
+            ready.url,
+            ready.metadata,
+            emptyList(),
+            DownloadOptions(),
+        ) { queued = it }
+        home.clearProbe()
+        home.analyze("https://youtu.be/bbbbbbbbbbb", DownloadOptions(), null)
+        assertTrue(home.probeState.value is ProbeState.Ready)
+
+        gate.complete(Unit)
+        assertEquals(1, queued?.count)
+        assertEquals(false, queued?.previewStillOpen)
+        val current = home.probeState.value as ProbeState.Ready
+        assertEquals("https://youtu.be/bbbbbbbbbbb", current.url)
+    }
+
+    @Test
+    fun queuedPreviewStillClosesWhenItStayedOpen() = runTest {
+        val home = homeController(FakeEngineGateway())
+        home.analyze("https://youtu.be/aaaaaaaaaaa", DownloadOptions(), null)
+        val ready = home.probeState.value as ProbeState.Ready
+
+        var queued: QueuedEvent? = null
+        home.enqueueMetadata(
+            ready.url,
+            ready.metadata,
+            emptyList(),
+            DownloadOptions(),
+        ) { queued = it }
+
+        assertEquals(1, queued?.count)
+        assertEquals(true, queued?.previewStillOpen)
+        assertEquals(ProbeState.Idle, home.probeState.value)
+    }
+
+    @Test
+    fun directEnqueueDoesNotCloseAnOpenPreview() = runTest {
+        val home = homeController(FakeEngineGateway())
+        home.analyze("https://youtu.be/aaaaaaaaaaa", DownloadOptions(), null)
+        assertTrue(home.probeState.value is ProbeState.Ready)
+
+        val event = home.enqueueUrlsNow("https://youtu.be/ccccccccccc")
+
+        assertEquals(1, event?.count)
+        assertEquals(false, event?.previewStillOpen)
+        val current = home.probeState.value as ProbeState.Ready
+        assertEquals("https://youtu.be/aaaaaaaaaaa", current.url)
+    }
+
+    @Test
     fun probeTimeoutSurfacesTimedOutFailureNotIdle() = runTest {
         val engine = FakeEngineGateway(probeFailure = EngineTimeoutException())
         val home = homeController(engine)
@@ -513,11 +575,11 @@ class UiFlowLogicTest {
         engine: EngineGateway,
         settings: FakeSettingsRepository = FakeSettingsRepository(),
         cookies: FakeCookieRepository = FakeCookieRepository(),
+        downloads: FakeDownloadGateway = FakeDownloadGateway(),
     ): HomeController {
         val templates = FakeTemplateRepository()
         val observed = FakeObservedSourceRepository()
         val messages = FakeMessageSink()
-        val downloads = FakeDownloadGateway()
         val settingsController = SettingsController(
             scope = CoroutineScope(Dispatchers.Unconfined),
             settingsRepository = settings,
