@@ -270,6 +270,7 @@ fun TaskDetailScreen(
 
     if (showLogPage && task != null) {
         TaskLogPage(
+            taskId = taskId,
             logs = logs,
             incognito = task?.incognito == true,
             onBack = { showLogPage = false },

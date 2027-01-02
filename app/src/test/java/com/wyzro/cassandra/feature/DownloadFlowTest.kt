@@ -1,9 +1,11 @@
 package com.wyzro.cassandra.feature
 
+import com.wyzro.cassandra.core.model.LoadCaps
 import com.wyzro.cassandra.core.model.TaskLogUi
 import com.wyzro.cassandra.feature.downloads.LogFilter
 import com.wyzro.cassandra.feature.downloads.filterTaskLogs
 import com.wyzro.cassandra.feature.downloads.logMatchesFilter
+import com.wyzro.cassandra.feature.downloads.logViewIsTruncated
 import com.wyzro.cassandra.feature.options.literalFilename
 import com.wyzro.cassandra.feature.options.manualFilenameTemplate
 import org.junit.Assert.assertEquals
@@ -106,5 +108,17 @@ class DownloadFlowTest {
                 assertEquals(2, errorCount)
             }
         }
+    }
+
+    @Test
+    fun logTruncationNoticeKeysOnTheObservedWindow() {
+        // The page observes at most MAX_LOG_ROWS_OBSERVED rows, so
+        // the notice must trigger at that cap; keying it on the
+        // larger storage cap would never show it.
+        assertFalse(logViewIsTruncated(0))
+        assertFalse(
+            logViewIsTruncated(LoadCaps.MAX_LOG_ROWS_OBSERVED - 1),
+        )
+        assertTrue(logViewIsTruncated(LoadCaps.MAX_LOG_ROWS_OBSERVED))
     }
 }

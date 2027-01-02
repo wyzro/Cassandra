@@ -54,6 +54,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.wyzro.cassandra.R
 import com.wyzro.cassandra.core.model.DownloadSpec
+import com.wyzro.cassandra.core.model.LoadCaps
 import com.wyzro.cassandra.core.model.LogLabel
 import com.wyzro.cassandra.core.model.TaskDetailUi
 import com.wyzro.cassandra.core.model.TaskLogUi
@@ -76,6 +77,8 @@ import com.wyzro.cassandra.ui.icons.filled.Terminal
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** Flat source and file rows; no card wraps the information. */
 @Composable
@@ -335,10 +338,20 @@ internal fun filterTaskLogs(
     return visible to errorCount
 }
 
+/**
+ * Whether the observed log window is full, so older lines may exist
+ * beyond what this page can show. The window loads at most
+ * [LoadCaps.MAX_LOG_ROWS_OBSERVED] newest rows, so the notice keys
+ * on that cap, not on the larger storage cap.
+ */
+internal fun logViewIsTruncated(observedCount: Int): Boolean =
+    observedCount >= LoadCaps.MAX_LOG_ROWS_OBSERVED
+
 /** Full log page with its own back arrow and overflow actions. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun TaskLogPage(
+    taskId: String,
     logs: List<TaskLogUi>,
     incognito: Boolean,
     onBack: () -> Unit,
@@ -355,9 +368,21 @@ internal fun TaskLogPage(
     var source by rememberSaveable { mutableStateOf("") }
     var follow by rememberSaveable { mutableStateOf(true) }
     var wrap by rememberSaveable { mutableStateOf(true) }
-    val (visible, errorCount) = remember(logs, filter, query, source) {
-        filterTaskLogs(logs, filter, query, source)
+    // Filtering parses every observed line, so it runs off the main
+    // thread; the previous result stays on screen until the new one
+    // lands instead of flashing an empty list per keystroke or batch.
+    // Keyed by task so a task switch never shows the previous
+    // task's lines while the new filter runs.
+    var filtered by remember(taskId) {
+        mutableStateOf<Pair<List<TaskLogUi>, Int>?>(null)
     }
+    LaunchedEffect(logs, filter, query, source) {
+        filtered = withContext(Dispatchers.Default) {
+            filterTaskLogs(logs, filter, query, source)
+        }
+    }
+    val visible = filtered?.first ?: emptyList()
+    val errorCount = filtered?.second ?: 0
     val listState = rememberLazyListState()
     LaunchedEffect(visible.size, follow) {
         if (follow && visible.isNotEmpty()) {
@@ -541,7 +566,7 @@ internal fun TaskLogPage(
                             selected = wrap,
                         ) { wrap = !wrap }
                     }
-                    if (logs.size >= 5000) {
+                    if (logViewIsTruncated(logs.size)) {
                         Text(
                             stringResource(R.string.log_truncated),
                             style = MaterialTheme.typography.bodySmall,
@@ -557,7 +582,7 @@ internal fun TaskLogPage(
                     contentPadding = PaddingValues(vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                if (visible.isEmpty()) {
+                if (visible.isEmpty() && filtered != null) {
                     item {
                         if (logs.isNotEmpty()) {
                             EmptyState(

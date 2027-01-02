@@ -61,7 +61,7 @@
     <string name="log_filter_search">Cari log</string>
     <string name="log_follow">Ikuti</string>
     <string name="log_wrap">Bungkus baris</string>
-    <string name="log_truncated">Baris log lama dipangkas agar penyimpanan terbatas. Baris terbaru dipertahankan.</string>
+    <string name="log_truncated">Hanya 2.000 baris log terbaru yang dimuat.</string>
     <string name="cancel">Batal</string>
     <string name="retry">Coba lagi</string>
     <string name="dismiss">Tutup</string>

@@ -62,7 +62,7 @@
     <string name="log_filter_search">Search log</string>
     <string name="log_follow">Follow</string>
     <string name="log_wrap">Wrap lines</string>
-    <string name="log_truncated">Older log lines were trimmed to keep storage bounded. The newest lines are kept.</string>
+    <string name="log_truncated">Only the newest 2,000 log lines are loaded.</string>
     <string name="cancel">Cancel</string>
     <string name="retry">Retry</string>
     <string name="dismiss">Dismiss</string>
