@@ -26,6 +26,20 @@ class UpdateBannerTest {
     @get:Rule
     val composeTestRule = createAndroidComposeRule<ComponentActivity>()
 
+    // The banner can take a frame to settle into the window on slow
+    // emulators; wait for the copy to be displayed instead of
+    // asserting on the first layout pass.
+    private fun assertDisplayed(text: String) {
+        composeTestRule.waitUntil(timeoutMillis = 10_000) {
+            try {
+                composeTestRule.onNodeWithText(text).assertIsDisplayed()
+                true
+            } catch (_: AssertionError) {
+                false
+            }
+        }
+    }
+
     private fun showBanner(
         severity: UpdateSeverity,
         onLater: () -> Unit = {},
@@ -61,11 +75,8 @@ class UpdateBannerTest {
             onLater = { laterClicks++ },
             onDownload = { downloadClicks++ },
         )
-        composeTestRule.onNodeWithText("Update available")
-            .assertIsDisplayed()
-        composeTestRule
-            .onNodeWithText("Cassandra 1.7.0 is ready. You're on 1.6.0.")
-            .assertIsDisplayed()
+        assertDisplayed("Update available")
+        assertDisplayed("Cassandra 1.7.0 is ready. You're on 1.6.0.")
         composeTestRule.onNodeWithText("Later").performClick()
         composeTestRule.onNodeWithText("Update").performClick()
         assertEquals(1, laterClicks)
@@ -75,11 +86,10 @@ class UpdateBannerTest {
     @Test
     fun veryOldBannerUsesStrongerCopy() {
         showBanner(UpdateSeverity.VERY_OLD)
-        composeTestRule.onNodeWithText("Time to update")
-            .assertIsDisplayed()
-        composeTestRule.onNodeWithText(
+        assertDisplayed("Time to update")
+        assertDisplayed(
             "Cassandra 1.7.0 is out and 1.6.0 is well behind. " +
                 "Update to get the latest fixes and improvements.",
-        ).assertIsDisplayed()
+        )
     }
 }
