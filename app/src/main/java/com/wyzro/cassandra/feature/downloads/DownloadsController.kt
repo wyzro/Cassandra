@@ -170,8 +170,16 @@ class DownloadsController(
                 val clamped = spec.copy(
                     options = spec.options.withNumericRangesClamped(),
                 )
-                downloads.enqueueNow(listOf(clamped), 0, null, null)
-                messages.showRes(R.string.home_queued)
+                val queuedIds =
+                    downloads.enqueueNow(listOf(clamped), 0, null, null)
+                if (queuedIds.isEmpty()) {
+                    // The download archive already records this media,
+                    // so nothing entered the queue.
+                    messages.showRes(R.string.msg_nothing_added_to_queue)
+                } else {
+                    downloads.startService()
+                    messages.showRes(R.string.home_queued)
+                }
             } catch (error: PreflightException) {
                 messages.showRes(
                     com.wyzro.cassandra.ui.preflightMessageRes(error.reason),
