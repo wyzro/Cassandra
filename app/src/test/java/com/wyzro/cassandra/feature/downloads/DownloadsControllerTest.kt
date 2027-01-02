@@ -8,8 +8,11 @@ import com.wyzro.cassandra.core.model.TaskStatus
 import com.wyzro.cassandra.fakes.FakeDownloadGateway
 import com.wyzro.cassandra.fakes.FakeMessageSink
 import com.wyzro.cassandra.fakes.FakeTaskRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -32,8 +35,9 @@ class DownloadsControllerTest {
     fun downloadAgainStartsServiceWhenQueued() = runTest {
         val downloads = FakeDownloadGateway()
         val messages = FakeMessageSink()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val controller = DownloadsController(
-            scope = backgroundScope,
+            scope = scope,
             tasks = FakeTaskRepository(details = mapOf("done-1" to detail())),
             downloads = downloads,
             messages = messages,
@@ -41,7 +45,6 @@ class DownloadsControllerTest {
         )
 
         controller.downloadAgain("done-1")
-        advanceUntilIdle()
 
         assertEquals(1, downloads.enqueued.size)
         assertTrue(downloads.started)
@@ -49,6 +52,7 @@ class DownloadsControllerTest {
             listOf("res-${R.string.home_queued}"),
             messages.shown,
         )
+        scope.cancel()
     }
 
     @Test
@@ -57,8 +61,9 @@ class DownloadsControllerTest {
             enqueueResult = { emptyList() }
         }
         val messages = FakeMessageSink()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val controller = DownloadsController(
-            scope = backgroundScope,
+            scope = scope,
             tasks = FakeTaskRepository(details = mapOf("done-1" to detail())),
             downloads = downloads,
             messages = messages,
@@ -66,12 +71,12 @@ class DownloadsControllerTest {
         )
 
         controller.downloadAgain("done-1")
-        advanceUntilIdle()
 
         assertFalse(downloads.started)
         assertEquals(
             listOf("res-${R.string.msg_nothing_added_to_queue}"),
             messages.shown,
         )
+        scope.cancel()
     }
 }
