@@ -111,7 +111,9 @@ interface DownloadsRoute {
     val queueTasks: StateFlow<List<TaskSummary>>
     val taskListCounts: StateFlow<TaskListCounts>
     val historyTasks: StateFlow<List<TaskSummary>>
-    val historyDerived: StateFlow<com.wyzro.cassandra.feature.downloads.DownloadsDerived>
+    fun historyDerivedForTab(
+        historySelected: Boolean,
+    ): Flow<com.wyzro.cassandra.feature.downloads.DownloadsDerived>
     fun visibleTasks(
         queue: Boolean,
         search: String,

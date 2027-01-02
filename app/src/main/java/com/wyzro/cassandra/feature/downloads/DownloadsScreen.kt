@@ -125,8 +125,17 @@ fun DownloadsScreen(
     val taskListCounts by viewModel.taskListCounts.collectAsStateWithLifecycle()
     val historyTasks by viewModel.historyTasks.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
-    val historyDerived by viewModel.historyDerived.collectAsStateWithLifecycle()
     var selectedTab by rememberSaveable { mutableStateOf(DownloadTab.QUEUE) }
+    // History aggregates are only shown on the history tab; the
+    // queue tab collects an empty flow so the storage projection
+    // behind them can unsubscribe while downloads progress.
+    // The last history value is retained across tab switches.
+    val historyDerivedFlow = remember(viewModel, selectedTab) {
+        viewModel.historyDerivedForTab(selectedTab == DownloadTab.HISTORY)
+    }
+    val historyDerived by historyDerivedFlow.collectAsStateWithLifecycle(
+        initialValue = DownloadsDerived(),
+    )
     var search by rememberSaveable { mutableStateOf("") }
     var searchExpanded by rememberSaveable { mutableStateOf(false) }
     val selectionModeState = rememberSaveable { mutableStateOf(false) }

@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
@@ -133,6 +134,18 @@ class DownloadsController(
         .flowOn(Dispatchers.Default)
         .distinctUntilChanged()
         .stateIn(scope, SharingStarted.WhileSubscribed(5_000), DownloadsDerived())
+
+    /**
+     * History-only aggregates for the selected tab. The queue tab
+     * never shows them, so it must not keep the storage projection
+     * subscribed: progress ticks would rerun its queries for values
+     * nobody reads. Collecting the empty flow leaves the last
+     * history value in place for the switch back.
+     */
+    fun historyDerivedForTab(
+        historySelected: Boolean,
+    ): Flow<DownloadsDerived> =
+        if (historySelected) historyDerived else emptyFlow()
 
     fun visibleTasks(
         queue: Boolean,
