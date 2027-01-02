@@ -23,6 +23,7 @@ import com.wyzro.cassandra.core.model.sanitizedForSafeMode
 import com.wyzro.cassandra.core.util.SearchSource
 import com.wyzro.cassandra.core.util.Urls
 import com.wyzro.cassandra.core.util.isProgrammingError
+import com.wyzro.cassandra.core.util.runCatchingCancellable
 import com.wyzro.cassandra.feature.CookieFailureAction
 import com.wyzro.cassandra.feature.EnqueueDownloads
 import com.wyzro.cassandra.feature.MessageSink
@@ -120,6 +121,32 @@ class HomeController(
     private fun contextMessage(message: String, fallbackRes: Int): String =
         if (message == GENERIC_ENGINE_MESSAGE) platform.string(fallbackRes) else message
 
+    /**
+     * Cookie status bookkeeping is best-effort: a storage failure while
+     * recording "valid"/"needs-login" must not replace the search or
+     * probe outcome the user is about to see, or crash the app.
+     * Cancellation and programming errors still propagate.
+     */
+    private suspend fun markCookieStatus(profileId: String, status: String) {
+        runCatchingCancellable { cookies.markStatus(profileId, status) }
+    }
+
+    /**
+     * Releases the materialized cookie file after a search or probe.
+     * Read-back persists any session the site rotated; if that storage
+     * write fails, the already-published result or failure stands
+     * instead of an uncaught exception in a finally block. The vault
+     * deletes the file on the last lease release even when read-back
+     * fails, and runs to completion under cancellation.
+     */
+    private suspend fun releaseCookieFile(profileId: String?, file: File?) {
+        if (profileId != null && file != null) {
+            runCatchingCancellable { cookies.readBackAndDelete(profileId, file) }
+        } else {
+            file?.delete()
+        }
+    }
+
     suspend fun importLinks(uri: String) = platform.readLinkImport(uri)
 
     fun communityVideoId(url: String, extractor: String, mediaId: String) =
@@ -203,10 +230,21 @@ class HomeController(
                         source.siteUrl,
                     )
                 }
+                // Key on the full probe fingerprint, not a few option
+                // fields: geo country, headers, user agent, and the
+                // rest all change what the extractor returns, so a
+                // cached answer from other options is a wrong answer.
                 val cacheKey = source.name + "\u0000" + query.lowercase() +
-                    "\u0000" + cookieProfileId.orEmpty() +
-                    "\u0000" + effectiveForKey.proxy.hashCode() +
-                    "\u0000" + effectiveForKey.customArguments.hashCode()
+                    "\u0000safe=" + settings.safeMode +
+                    "\u0000" + engine.probeFingerprint(
+                        options = effectiveForKey,
+                        cookieProfileId = cookieProfileId,
+                        // Safe mode never injects the PO token provider.
+                        potProviderEnabled = settings.engine
+                            .potProviderEnabled && !settings.safeMode,
+                        potProviderBaseUrl =
+                            settings.engine.potProviderBaseUrl,
+                    )
                 if (!settings.incognito) {
                     val cached = synchronized(searchCache) {
                         searchCache[cacheKey]?.takeIf {
@@ -281,7 +319,7 @@ class HomeController(
                     ),
                 )
                 if (cookieProfileId != null) {
-                    cookies.markStatus(cookieProfileId, "valid")
+                    markCookieStatus(cookieProfileId, "valid")
                 }
                 val rawResults = metadata.playlistEntries.filter { entry ->
                     entry.title.isNotBlank() && entry.title != "NA" &&
@@ -339,7 +377,7 @@ class HomeController(
                             com.wyzro.cassandra.core.model.ErrorKind.COOKIE_INVALID &&
                             cookieProfileId != null
                         ) {
-                            cookies.markStatus(cookieProfileId, "needs-login")
+                            markCookieStatus(cookieProfileId, "needs-login")
                         }
                         _searchState.value = SearchState.Failed(
                             source,
@@ -374,11 +412,7 @@ class HomeController(
                 }
             } finally {
                 searchRegistry.finish(run)
-                if (cookieProfileId != null && cookieFile != null) {
-                    cookies.readBackAndDelete(cookieProfileId, cookieFile)
-                } else {
-                    cookieFile?.delete()
-                }
+                releaseCookieFile(cookieProfileId, cookieFile)
             }
         }
     }
@@ -598,7 +632,7 @@ class HomeController(
                     }
                 }
                 if (cookieProfileId != null && cookieFile != null) {
-                    cookies.markStatus(cookieProfileId, "valid")
+                    markCookieStatus(cookieProfileId, "valid")
                     appendProbeActivity(
                         ProbeActivity(ProbeActivityKind.COOKIE_VALID),
                     )
@@ -642,7 +676,7 @@ class HomeController(
                     com.wyzro.cassandra.core.model.ErrorKind.COOKIE_INVALID &&
                     cookieProfileId != null
                 ) {
-                    cookies.markStatus(cookieProfileId, "needs-login")
+                    markCookieStatus(cookieProfileId, "needs-login")
                     appendProbeActivity(
                         ProbeActivity(
                             ProbeActivityKind.COOKIE_REJECTED,
@@ -681,11 +715,7 @@ class HomeController(
                 if (probes.runs[key] === run) {
                     probes.runs.remove(key)
                 }
-                if (cookieProfileId != null && cookieFile != null) {
-                    cookies.readBackAndDelete(cookieProfileId, cookieFile)
-                } else {
-                    cookieFile?.delete()
-                }
+                releaseCookieFile(cookieProfileId, cookieFile)
             }
         }
     }
@@ -857,6 +887,7 @@ class HomeController(
         chargingOnly: Boolean? = null,
         perItemOptions: Map<String, DownloadOptions> = emptyMap(),
         destinationUriOverride: String = "",
+        onQueued: (QueuedEvent?) -> Unit = {},
     ) {
         scope.launch {
             runCatching {
@@ -872,7 +903,11 @@ class HomeController(
                     perItemOptions = perItemOptions,
                     destinationUriOverride = destinationUriOverride,
                 )
-            }.onFailure { error -> reportEnqueueError(error) }
+            }.onSuccess { event -> onQueued(event) }
+                .onFailure { error ->
+                    reportEnqueueError(error)
+                    onQueued(null)
+                }
         }
     }
 
@@ -1086,12 +1121,26 @@ class HomeController(
                 plan.specs.size,
             )
         }
+        // Report tasks actually queued, not specs submitted: items
+        // already in the download archive are skipped, and duplicates
+        // resolve to the existing task.
+        val queuedCount = taskIds.distinct().size
         val event = QueuedEvent(
             taskIds = taskIds,
-            count = plan.specs.size,
+            count = queuedCount,
             changeUrl = changeUrl,
             restoreInput = restoreInput,
         )
+        if (queuedCount == 0) {
+            // Nothing was queued. Say so, start nothing, and keep the
+            // probe open so the options can be adjusted and retried.
+            if (notify) {
+                messages.showRes(R.string.msg_nothing_added_to_queue)
+            } else {
+                queuedEvents.emit(event)
+            }
+            return event
+        }
         if (scheduledAtMillis > clock()) {
             // enqueueNow already refreshed the persistent wakeup through
             // the queue owner guard; scheduling again here could replace
@@ -1101,13 +1150,13 @@ class HomeController(
             downloads.startService()
             downloadStartedEvents.emit(Unit)
             if (notify) {
-                if (plan.specs.size == 1) {
+                if (queuedCount == 1) {
                     messages.showRes(R.string.msg_added_to_queue)
                 } else {
                     messages.showPlural(
                         R.plurals.msg_added_items_to_queue,
-                        plan.specs.size,
-                        plan.specs.size,
+                        queuedCount,
+                        queuedCount,
                     )
                 }
             } else {

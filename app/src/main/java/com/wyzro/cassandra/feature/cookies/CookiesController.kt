@@ -9,6 +9,7 @@ import com.wyzro.cassandra.core.model.CookieRecord
 import com.wyzro.cassandra.core.model.DownloadOptions
 import com.wyzro.cassandra.core.util.Urls
 import com.wyzro.cassandra.feature.MessageSink
+import com.wyzro.cassandra.feature.launchGuarded
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -50,6 +51,7 @@ class CookiesController(
                 messages.showRes(R.string.ui_cookie_profile_saved)
                 onComplete(true)
             }.onFailure { error ->
+                if (error is kotlinx.coroutines.CancellationException) throw error
                 messages.show(error.message ?: platform.string(R.string.msg_could_not_save_cookie_profile))
                 onComplete(false)
             }
@@ -89,6 +91,7 @@ class CookiesController(
             }.onSuccess {
                 messages.showRes(R.string.ui_cookie_profile_imported)
             }.onFailure { error ->
+                if (error is kotlinx.coroutines.CancellationException) throw error
                 messages.show(error.message ?: platform.string(R.string.msg_could_not_import_cookies))
             }
         }
@@ -99,19 +102,19 @@ class CookiesController(
     suspend fun exportCookies(profileId: String): String = cookies.exportText(profileId)
 
     fun deleteCookieProfile(profileId: String) {
-        scope.launch {
+        scope.launchGuarded(messages) {
             cookies.delete(profileId)
             messages.showRes(R.string.ui_cookie_profile_deleted)
         }
     }
 
     fun setDefaultCookieProfile(profileId: String, isDefault: Boolean) {
-        scope.launch { cookies.setDefault(profileId, isDefault) }
+        scope.launchGuarded(messages) { cookies.setDefault(profileId, isDefault) }
     }
 
     fun testCookieProfile(profileId: String) {
-        scope.launch {
-            val profile = cookies.profile(profileId) ?: return@launch
+        scope.launchGuarded(messages) {
+            val profile = cookies.profile(profileId) ?: return@launchGuarded
             val url = "https://${profile.siteKey}"
             val options = settingsRepository.current().defaultOptions
                 .copy(cookieProfileId = profileId)
@@ -121,7 +124,7 @@ class CookiesController(
     }
 
     fun clearCookieProfiles() {
-        scope.launch {
+        scope.launchGuarded(messages) {
             cookies.clearAll()
             messages.showRes(R.string.ui_all_cookie_profiles_deleted)
         }

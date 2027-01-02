@@ -62,7 +62,7 @@
     <string name="log_filter_search">Search log</string>
     <string name="log_follow">Follow</string>
     <string name="log_wrap">Wrap lines</string>
-    <string name="log_truncated">Older log lines were trimmed to keep storage bounded. The newest lines are kept.</string>
+    <string name="log_truncated">Only the newest 2,000 log lines are loaded.</string>
     <string name="cancel">Cancel</string>
     <string name="retry">Retry</string>
     <string name="dismiss">Dismiss</string>
@@ -730,12 +730,14 @@
     <string name="adv_source_address">Source IP address</string>
     <string name="adv_off">Off</string>
     <string name="msg_added_to_queue">Added to download queue.</string>
+    <string name="msg_nothing_added_to_queue">Nothing added. Already in the download archive.</string>
     <plurals name="msg_added_items_to_queue">
         <item quantity="one">1 item added to the queue.</item>
         <item quantity="other">%1$d items added to the queue.</item>
     </plurals>
     <string name="msg_options_not_supported">These options aren\'t supported.</string>
     <string name="msg_could_not_queue">Couldn\'t queue the download securely.</string>
+    <string name="msg_action_failed">That action could not be completed. Try again.</string>
     <string name="msg_preflight_invalid_url">This link cannot be downloaded. Check the address and try again.</string>
     <string name="msg_preflight_destination">The download folder is unavailable. Choose it again in Settings.</string>
     <string name="msg_preflight_storage">Not enough free storage for this download.</string>
@@ -829,6 +831,7 @@
     <string name="search_empty_body">Pick a provider, then search by title, artist, or channel.</string>
     <string name="search_no_results_body">Try different words or another provider.</string>
     <string name="search_try_provider">Try %1$s</string>
+    <string name="search_result_no_link">No usable link</string>
     <string name="search_failed_title">Search failed</string>
     <string name="search_failed_body">The search could not finish. Check your connection and try again.</string>
     <string name="analyze_failed_body">This link could not be read. Check the link and your connection, then try again.</string>
@@ -1231,6 +1234,10 @@
     <string name="appearance_custom_color_sub">Pick any accent color</string>
     <string name="appearance_hex_hint">#RRGGBB</string>
     <string name="appearance_hex_invalid">Use a hex color like #6750A4</string>
+    <string name="changelog_1114_1">Search results that cannot be opened now explain why to screen readers.</string>
+    <string name="changelog_1114_2">The queued count now reports what was actually added, and the download sheet stays open when nothing is queued.</string>
+    <string name="changelog_1114_3">Action failures now show a retry message instead of crashing the app.</string>
+    <string name="changelog_1114_4">Log filtering and long bulk link lists stay smooth.</string>
     <string name="changelog_1113_1">Navigation rows are announced as buttons to screen readers.</string>
     <string name="changelog_1113_2">Search results without a usable link are now clearly disabled.</string>
     <string name="changelog_1112_1">Scheduled downloads wake the queue reliably, even as other downloads finish.</string>

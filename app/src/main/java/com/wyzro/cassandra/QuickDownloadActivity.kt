@@ -292,14 +292,26 @@ private fun QuickDownloadSheet(
                 val count = event?.count ?: urls.size
                 Toast.makeText(
                     context,
-                    if (count == 1) {
-                        resources.getString(R.string.home_queued)
-                    } else {
-                        resources.getString(R.string.home_queued_count, count)
+                    when (count) {
+                        0 -> resources.getString(
+                            R.string.msg_nothing_added_to_queue,
+                        )
+                        1 -> resources.getString(R.string.home_queued)
+                        else -> resources.getString(
+                            R.string.home_queued_count,
+                            count,
+                        )
                     },
                     Toast.LENGTH_SHORT,
                 ).show()
-                onDismiss()
+                if (count == 0) {
+                    // Nothing queued: stay open so the options can be
+                    // adjusted and submitted again.
+                    viewModel.quickSubmitGate.finish(submitKey)
+                    submitting = false
+                } else {
+                    onDismiss()
+                }
             } catch (error: IllegalArgumentException) {
                 viewModel.quickSubmitGate.finish(submitKey)
                 submitting = false

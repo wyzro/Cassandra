@@ -28,6 +28,7 @@ import com.wyzro.cassandra.core.util.Urls
 import com.wyzro.cassandra.core.util.isProgrammingError
 import com.wyzro.cassandra.core.util.runCatchingCancellable
 import com.wyzro.cassandra.feature.MessageSink
+import com.wyzro.cassandra.feature.launchGuarded
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -69,7 +70,7 @@ class TemplatesController(
     }
 
     fun deleteTemplate(id: String) {
-        scope.launch { templatesRepository.delete(id) }
+        scope.launchGuarded(messages) { templatesRepository.delete(id) }
     }
 }
 
@@ -126,7 +127,7 @@ class ObservedSourcesController(
     }
 
     fun deleteObservedSource(id: String) {
-        scope.launch { observedSourcesRepository.delete(id) }
+        scope.launchGuarded(messages) { observedSourcesRepository.delete(id) }
     }
 
     fun checkObservedSourcesNow() {
@@ -144,7 +145,7 @@ class EngineMaintenanceController(
     private val messages: MessageSink,
 ) {
     fun refreshEngineVersion() {
-        scope.launch {
+        scope.launchGuarded {
             val actual = engine.version()
             if (settingsRepository.current().engineVersion != actual) {
                 settingsRepository.update { it.copy(engineVersion = actual) }
@@ -183,7 +184,7 @@ class EngineMaintenanceController(
     }
 
     fun updateEngine() {
-        scope.launch {
+        scope.launchGuarded(messages) {
             runCatching {
                 if (downloads.runningCount() > 0) {
                     throw IllegalStateException(
@@ -202,16 +203,20 @@ class EngineMaintenanceController(
                 }
                 result
             }.onSuccess(messages::show)
-                .onFailure {
+                .onFailure { failure ->
+                    if (failure is kotlinx.coroutines.CancellationException) {
+                        throw failure
+                    }
                     messages.show(
-                        it.message ?: platform.string(R.string.msg_engine_update_failed),
+                        failure.message
+                            ?: platform.string(R.string.msg_engine_update_failed),
                     )
                 }
         }
     }
 
     fun initializeEngine() {
-        scope.launch {
+        scope.launchGuarded(messages) {
             runCatching { engine.initialize() }
                 .onSuccess {
                     settingsRepository.update {
@@ -219,9 +224,13 @@ class EngineMaintenanceController(
                     }
                     messages.showRes(R.string.msg_engine_ready, engine.version())
                 }
-                .onFailure {
+                .onFailure { failure ->
+                    if (failure is kotlinx.coroutines.CancellationException) {
+                        throw failure
+                    }
                     messages.show(
-                        it.message ?: platform.string(R.string.msg_engine_init_failed),
+                        failure.message
+                            ?: platform.string(R.string.msg_engine_init_failed),
                     )
                 }
         }
@@ -241,7 +250,7 @@ class BackupController(
     private var pendingBackupText: String? = null
 
     fun prepareBackupExport(onReady: () -> Unit) {
-        scope.launch {
+        scope.launchGuarded(messages) {
             pendingBackupText = backupManager.export()
             onReady()
         }
@@ -257,6 +266,9 @@ class BackupController(
                     messages.showRes(R.string.ui_backup_exported_without_cookie_profiles)
                 }
                 .onFailure { error ->
+                    if (error is kotlinx.coroutines.CancellationException) {
+                        throw error
+                    }
                     messages.show(error.message ?: "Backup export failed.")
                 }
         }
@@ -369,7 +381,17 @@ class AppUpdateController(
         _appUpdateState.update {
             it.copy(phase = "checking", errorKind = "", progress = -1f)
         }
-        scope.launch {
+        scope.launchGuarded(
+            onFailure = {
+                _appUpdateState.update {
+                    it.copy(
+                        phase = "error",
+                        progress = -1f,
+                        errorKind = UpdateErrorKind.NETWORK.name,
+                    )
+                }
+            },
+        ) {
             val channel = settingsRepository.current().appUpdateChannel
             runCatching {
                 appUpdates.check(currentVersion, channel, forceRefresh = true)
@@ -378,6 +400,9 @@ class AppUpdateController(
                     recordCheck(channel, info, currentVersion, manual = true)
                 }
                 .onFailure { error ->
+                    if (error is kotlinx.coroutines.CancellationException) {
+                        throw error
+                    }
                     _appUpdateState.update {
                         it.copy(
                             phase = "error",
@@ -406,7 +431,7 @@ class AppUpdateController(
             pendingBannerRefresh.set(currentVersion)
             return
         }
-        scope.launch {
+        scope.launchGuarded {
             try {
                 var next: String? = currentVersion
                 while (next != null) {
@@ -442,7 +467,12 @@ class AppUpdateController(
         if (!due || _appUpdateState.value.phase == "checking") return
         runCatching { appUpdates.check(currentVersion, channel) }
             .onSuccess { info -> recordCheck(channel, info, currentVersion) }
-            .onFailure { recordCheckFailure(channel) }
+            .onFailure { error ->
+                if (error is kotlinx.coroutines.CancellationException) {
+                    throw error
+                }
+                recordCheckFailure(channel)
+            }
     }
 
     /**
@@ -690,7 +720,19 @@ class AppUpdateController(
                 downloadedApkPath = "",
             )
         }
-        scope.launch {
+        scope.launchGuarded(
+            onFailure = {
+                if (_appUpdateState.value.phase == "downloading") {
+                    _appUpdateState.update {
+                        it.copy(
+                            phase = "error",
+                            progress = -1f,
+                            errorKind = UpdateErrorKind.NETWORK.name,
+                        )
+                    }
+                }
+            },
+        ) {
             runCatchingCancellable {
                 appUpdates.download(downloadingInfo) { progress ->
                     _appUpdateState.update { it.copy(progress = progress) }

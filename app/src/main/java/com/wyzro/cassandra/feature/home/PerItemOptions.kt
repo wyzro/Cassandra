@@ -13,8 +13,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Edit
@@ -297,7 +297,7 @@ internal fun BulkPerItemSection(
     onOverrideChange: (String, PerItemOverride) -> Unit,
 ) {
     var editingUrl by remember { mutableStateOf<String?>(null) }
-    val ordered = sortBulkUrls(urls, sort)
+    val ordered = remember(urls, sort) { sortBulkUrls(urls, sort) }
     val sortLabels = BulkSort.entries.associateWith { bulkSortLabel(it) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         DropdownField(
@@ -307,12 +307,12 @@ internal fun BulkPerItemSection(
             optionLabel = { sortLabels.getValue(it) },
             onValueChange = onSortChange,
         )
-        Column(
-            modifier = Modifier
-                .heightIn(max = 280.dp)
-                .verticalScroll(rememberScrollState()),
+        // Lazy so a large paste only composes the rows on screen;
+        // duplicate links keep distinct positions, so no URL key.
+        LazyColumn(
+            modifier = Modifier.heightIn(max = 280.dp),
         ) {
-            ordered.forEach { url ->
+            itemsIndexed(ordered) { _, url ->
                 val override = overrides[url]
                 Row(
                     modifier = Modifier

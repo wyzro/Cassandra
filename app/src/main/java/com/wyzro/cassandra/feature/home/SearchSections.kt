@@ -40,6 +40,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -498,6 +500,9 @@ internal fun LazyListScope.searchResultsSection(
         ) { entry ->
             val target = searchResultTarget(state.source, entry)
             val enabled = target.isNotBlank()
+            val unavailable = stringResource(
+                R.string.search_result_no_link,
+            )
             // Flat row matching the Home recent list: no card or
             // container, tight vertical padding, smaller thumbnail.
             // A result without a usable target stays visible but is
@@ -506,6 +511,9 @@ internal fun LazyListScope.searchResultsSection(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .semantics {
+                        if (!enabled) stateDescription = unavailable
+                    }
                     .clickable(enabled = enabled, role = Role.Button) {
                         onAnalyze(target, entry)
                     }
@@ -537,10 +545,16 @@ internal fun LazyListScope.searchResultsSection(
                         Text(
                             supporting,
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme
-                                .onSurfaceVariant.copy(
-                                    alpha = if (enabled) 1f else 0.38f,
-                                ),
+                            // Disabled text uses the standard
+                            // onSurface alpha; dimming the already
+                            // muted variant again made it unreadable.
+                            color = if (enabled) {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            } else {
+                                MaterialTheme.colorScheme.onSurface.copy(
+                                    alpha = 0.38f,
+                                )
+                            },
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )

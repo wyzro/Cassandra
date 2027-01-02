@@ -110,6 +110,7 @@ import com.wyzro.cassandra.core.util.Urls
 import com.wyzro.cassandra.feature.CookieFailureAction
 import com.wyzro.cassandra.feature.HomeRoute
 import com.wyzro.cassandra.feature.ProbeState
+import com.wyzro.cassandra.feature.QueuedEvent
 import com.wyzro.cassandra.feature.SearchState
 import com.wyzro.cassandra.feature.SettingsState
 import com.wyzro.cassandra.feature.changelog.Changelog
@@ -119,6 +120,7 @@ import com.wyzro.cassandra.feature.changelog.WhatsNewNotice
 import com.wyzro.cassandra.feature.changelog.WhatsNewPolicy
 import com.wyzro.cassandra.feature.changelog.WhatsNewRecord
 import com.wyzro.cassandra.feature.changelog.WhatsNewStore
+import com.wyzro.cassandra.feature.launchGuarded
 import com.wyzro.cassandra.feature.options.CommonOptions
 import com.wyzro.cassandra.feature.options.DownloadFlowPage
 import com.wyzro.cassandra.feature.options.DownloadOptionsSaver
@@ -139,7 +141,6 @@ import com.wyzro.cassandra.ui.icons.filled.Download
 import com.wyzro.cassandra.ui.icons.filled.ErrorOutline
 import com.wyzro.cassandra.ui.icons.filled.FileUpload
 import com.wyzro.cassandra.ui.icons.filled.Link
-import kotlinx.coroutines.launch
 
 internal class HomeActions(
     val analyze: (String, DownloadOptions?, PlaylistEntry?) -> Unit,
@@ -155,6 +156,7 @@ internal class HomeActions(
     val enqueueMetadata: (
         String, MediaMetadata, List<PlaylistEntry>, DownloadOptions,
         Long, Boolean?, Boolean?, Map<String, DownloadOptions>, String,
+        (QueuedEvent?) -> Unit,
     ) -> Unit,
     val initializeEngine: () -> Unit,
     val updateSettings: ((AppSettings) -> AppSettings) -> Unit,
@@ -179,10 +181,13 @@ internal fun rememberHomeActions(viewModel: HomeRoute): HomeActions = remember(v
                 raw, opts, at, remember, notify, ordered, perItem, destination,
             )
         },
-        enqueueMetadata = { url, metadata, entries, opts, at, wifi, charging, perItem, destination ->
+        enqueueMetadata = {
+                url, metadata, entries, opts, at, wifi, charging, perItem,
+                destination, onQueued,
+            ->
             viewModel.enqueueMetadata(
                 url, metadata, entries, opts, at, wifi, charging, perItem,
-                destination,
+                destination, onQueued,
             )
         },
         initializeEngine = viewModel::initializeEngine,
@@ -394,7 +399,13 @@ fun HomeScreen(
         ActivityResultContracts.OpenDocument(),
     ) { uri ->
         if (uri != null) {
-            scope.launch {
+            scope.launchGuarded(
+                onFailure = {
+                    viewModel.showMessage(
+                        resources.getString(R.string.import_error_unreadable),
+                    )
+                },
+            ) {
                 val outcome = actions.importLinks(uri.toString())
                 when (outcome) {
                     is LinkImportOutcome.Success -> importPreview = outcome.result
@@ -424,10 +435,15 @@ fun HomeScreen(
     LaunchedEffect(viewModel) {
         viewModel.queuedEvent.collect { event ->
             val result = snackbarHostState.showSnackbar(
-                message = if (event.count == 1) {
-                    resources.getString(R.string.home_queued)
-                } else {
-                    resources.getString(R.string.home_queued_count, event.count)
+                message = when (event.count) {
+                    0 -> resources.getString(
+                        R.string.msg_nothing_added_to_queue,
+                    )
+                    1 -> resources.getString(R.string.home_queued)
+                    else -> resources.getString(
+                        R.string.home_queued_count,
+                        event.count,
+                    )
                 },
                 actionLabel = resources.getString(R.string.home_change),
                 duration = SnackbarDuration.Long,
@@ -1468,6 +1484,9 @@ internal fun HomePreviewSheet(
     }
     val page = DownloadFlowPage.entries.firstOrNull { it.name == pageName }
         ?: DownloadFlowPage.PREVIEW
+    var enqueueInFlight by remember(readyState?.url) {
+        mutableStateOf(false)
+    }
     if (readyState != null) {
         // PreviewContent owns the sheet for the preview step and
         // renders Format/Customize as full pages, so its state
@@ -1499,19 +1518,29 @@ internal fun HomePreviewSheet(
                     perItem,
                     destination,
                 ->
-                onOptionsChange(selectedOptions)
-                actions.enqueueMetadata(
-                    readyState.url,
-                    effectiveMetadata,
-                    selectedEntries,
-                    selectedOptions,
-                    scheduledAt,
-                    wifiOnly,
-                    chargingOnly,
-                    perItem,
-                    destination,
-                )
-                onOpenDownloads()
+                if (!enqueueInFlight) {
+                    enqueueInFlight = true
+                    onOptionsChange(selectedOptions)
+                    actions.enqueueMetadata(
+                        readyState.url,
+                        effectiveMetadata,
+                        selectedEntries,
+                        selectedOptions,
+                        scheduledAt,
+                        wifiOnly,
+                        chargingOnly,
+                        perItem,
+                        destination,
+                    ) { event ->
+                        enqueueInFlight = false
+                        // Navigate only when something was queued;
+                        // otherwise stay here so the options can be
+                        // adjusted and retried.
+                        if (event != null && event.count > 0) {
+                            onOpenDownloads()
+                        }
+                    }
+                }
             },
         )
         return

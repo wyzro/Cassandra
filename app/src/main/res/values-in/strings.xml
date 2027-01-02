@@ -61,7 +61,7 @@
     <string name="log_filter_search">Cari log</string>
     <string name="log_follow">Ikuti</string>
     <string name="log_wrap">Bungkus baris</string>
-    <string name="log_truncated">Baris log lama dipangkas agar penyimpanan terbatas. Baris terbaru dipertahankan.</string>
+    <string name="log_truncated">Hanya 2.000 baris log terbaru yang dimuat.</string>
     <string name="cancel">Batal</string>
     <string name="retry">Coba lagi</string>
     <string name="dismiss">Tutup</string>
@@ -715,11 +715,13 @@
     <string name="adv_source_address">Alamat IP sumber</string>
     <string name="adv_off">Mati</string>
     <string name="msg_added_to_queue">Ditambahkan ke antrean unduhan.</string>
+    <string name="msg_nothing_added_to_queue">Tidak ada yang ditambahkan. Sudah ada di arsip unduhan.</string>
     <plurals name="msg_added_items_to_queue">
         <item quantity="other">%1$d item ditambahkan ke antrean.</item>
     </plurals>
     <string name="msg_options_not_supported">Opsi ini tidak didukung.</string>
     <string name="msg_could_not_queue">Gagal mengantrekan unduhan dengan aman.</string>
+    <string name="msg_action_failed">Tindakan itu tidak dapat diselesaikan. Coba lagi.</string>
     <string name="msg_preflight_invalid_url">Tautan ini tidak bisa diunduh. Periksa alamatnya lalu coba lagi.</string>
     <string name="msg_preflight_destination">Folder unduhan tidak tersedia. Pilih lagi di Pengaturan.</string>
     <string name="msg_preflight_storage">Ruang penyimpanan bebas tidak cukup untuk unduhan ini.</string>
@@ -808,6 +810,7 @@
     <string name="search_empty_body">Pilih penyedia, lalu cari judul, artis, atau channel.</string>
     <string name="search_no_results_body">Coba kata lain atau penyedia lain.</string>
     <string name="search_try_provider">Coba %1$s</string>
+    <string name="search_result_no_link">Tidak ada tautan yang bisa dipakai</string>
     <string name="search_failed_title">Pencarian gagal</string>
     <string name="search_failed_body">Pencarian tidak selesai. Periksa koneksi lalu coba lagi.</string>
     <string name="analyze_failed_body">Tautan ini tidak bisa dibaca. Periksa tautan dan koneksi, lalu coba lagi.</string>
@@ -1193,6 +1196,10 @@
     <string name="appearance_custom_color_sub">Pilih warna aksen apa pun</string>
     <string name="appearance_hex_hint">#RRGGBB</string>
     <string name="appearance_hex_invalid">Pakai warna hex seperti #6750A4</string>
+    <string name="changelog_1114_1">Hasil pencarian yang tidak bisa dibuka kini menjelaskan alasannya ke pembaca layar.</string>
+    <string name="changelog_1114_2">Jumlah antrean kini melaporkan yang benar-benar ditambahkan, dan lembar unduhan tetap terbuka bila tidak ada yang masuk antrean.</string>
+    <string name="changelog_1114_3">Kegagalan aksi kini menampilkan pesan coba lagi, bukan menutup aplikasi.</string>
+    <string name="changelog_1114_4">Penyaringan log dan daftar tautan massal yang panjang tetap mulus.</string>
     <string name="changelog_1113_1">Baris navigasi diumumkan sebagai tombol ke pembaca layar.</string>
     <string name="changelog_1113_2">Hasil pencarian tanpa tautan yang bisa dipakai kini jelas nonaktif.</string>
     <string name="changelog_1112_1">Unduhan terjadwal membangunkan antrean dengan andal, meski unduhan lain selesai.</string>

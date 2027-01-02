@@ -17,6 +17,7 @@ import com.wyzro.cassandra.core.model.withNumericRangesClamped
 import com.wyzro.cassandra.core.util.DuplicateGroup
 import com.wyzro.cassandra.core.util.LibraryInsights
 import com.wyzro.cassandra.feature.MessageSink
+import com.wyzro.cassandra.feature.launchGuarded
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -156,11 +157,11 @@ class DownloadsController(
 
     /** Queues a fresh copy of a finished download with the same spec. */
     fun downloadAgain(taskId: String) {
-        scope.launch {
+        scope.launchGuarded(messages) {
             val spec = tasks.observeTask(taskId).first()?.spec
             if (spec == null || spec.url.isBlank()) {
                 messages.showRes(R.string.ui_no_supported_links_were_found)
-                return@launch
+                return@launchGuarded
             }
             try {
                 // A finished download stored by an older build may
@@ -198,21 +199,21 @@ class DownloadsController(
     }
 
     fun clearHistory() {
-        scope.launch {
+        scope.launchGuarded(messages) {
             tasks.clearHistory()
             messages.showRes(R.string.ui_download_history_cleared)
         }
     }
 
     fun clearLogs() {
-        scope.launch {
+        scope.launchGuarded(messages) {
             tasks.clearLogs()
             messages.showRes(R.string.ui_logs_cleared)
         }
     }
 
     fun clearTaskLogs(taskId: String) {
-        scope.launch {
+        scope.launchGuarded(messages) {
             tasks.clearTaskLogs(taskId)
             messages.showRes(R.string.ui_task_log_cleared)
         }

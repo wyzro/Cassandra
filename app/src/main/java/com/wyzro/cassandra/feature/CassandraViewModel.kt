@@ -248,9 +248,10 @@ class CassandraViewModel(
         chargingOnly: Boolean?,
         perItemOptions: Map<String, DownloadOptions>,
         destinationUriOverride: String,
+        onQueued: (QueuedEvent?) -> Unit,
     ) = homeController.enqueueMetadata(
         url, metadata, selectedEntries, options, scheduledAtMillis, wifiOnly,
-        chargingOnly, perItemOptions, destinationUriOverride,
+        chargingOnly, perItemOptions, destinationUriOverride, onQueued,
     )
     suspend fun enqueueMetadataNow(
         url: String,

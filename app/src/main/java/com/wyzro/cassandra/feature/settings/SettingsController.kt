@@ -27,6 +27,7 @@ import com.wyzro.cassandra.core.settings.AppSettings
 import com.wyzro.cassandra.core.util.Arguments
 import com.wyzro.cassandra.feature.MessageSink
 import com.wyzro.cassandra.feature.SettingsState
+import com.wyzro.cassandra.feature.launchGuarded
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.SharingStarted
@@ -34,7 +35,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
 
 /** App self-update state; held here so scrolling or leaving the About
  * category never cancels a check or download. */
@@ -142,7 +142,7 @@ class SettingsController(
         appUpdateController.updateBannerState
 
     fun restoreCorruptSettings() {
-        scope.launch {
+        scope.launchGuarded(messages) {
             val restored = settingsRepository.restoreCorruptSettings()
             messages.showRes(
                 if (restored) {
@@ -155,13 +155,13 @@ class SettingsController(
     }
 
     fun discardCorruptSettings() {
-        scope.launch { settingsRepository.discardCorruptSettings() }
+        scope.launchGuarded(messages) { settingsRepository.discardCorruptSettings() }
     }
 
     suspend fun currentSettings(): AppSettings = settingsRepository.current()
 
     override fun updateSettings(transform: (AppSettings) -> AppSettings) {
-        scope.launch {
+        scope.launchGuarded(messages) {
             val current = settingsRepository.current()
             val preview = transform(current)
             val error = Arguments.validateOptions(preview.defaultOptions)
@@ -169,7 +169,7 @@ class SettingsController(
                 argumentFieldsChanged(current.defaultOptions, preview.defaultOptions)
             ) {
                 messages.show(error)
-                return@launch
+                return@launchGuarded
             }
             runCatching { settingsRepository.update(transform) }
                 .onFailure { failure ->
@@ -213,14 +213,14 @@ class SettingsController(
     fun checkObservedSourcesNow() = observedSourcesController.checkObservedSourcesNow()
 
     fun clearTemporaryFiles() {
-        scope.launch {
+        scope.launchGuarded(messages) {
             temporaryFiles.clear { tasks.protectedTaskIds() }
             messages.showRes(R.string.ui_cache_and_finished_temporary_files_cleared)
         }
     }
 
     fun clearDownloadArchive() {
-        scope.launch {
+        scope.launchGuarded(messages) {
             tasks.clearDownloadArchive()
             messages.showRes(R.string.ui_download_archive_cleared)
         }
@@ -256,7 +256,15 @@ class SettingsController(
         healthController.writePendingDiagnostics(uri)
 
     fun pingPotProvider(baseUrl: String, onResult: (PotPingResult) -> Unit) {
-        scope.launch { onResult(engine.pingPotProvider(baseUrl)) }
+        // The result callback fires exactly once, even when the ping
+        // itself fails instead of returning a result.
+        val delivered = java.util.concurrent.atomic.AtomicBoolean(false)
+        fun deliver(result: PotPingResult) {
+            if (delivered.compareAndSet(false, true)) onResult(result)
+        }
+        scope.launchGuarded(
+            onFailure = { deliver(PotPingResult.UNREACHABLE) },
+        ) { deliver(engine.pingPotProvider(baseUrl)) }
     }
 
     fun normalizePotProviderUrl(baseUrl: String): String? =

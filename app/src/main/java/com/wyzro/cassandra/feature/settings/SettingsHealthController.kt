@@ -12,6 +12,7 @@ import com.wyzro.cassandra.core.domain.TaskRepository
 import com.wyzro.cassandra.core.domain.TemporaryFileCleaner
 import com.wyzro.cassandra.core.model.TaskStatus
 import com.wyzro.cassandra.core.util.Redaction
+import com.wyzro.cassandra.core.util.isProgrammingError
 import com.wyzro.cassandra.feature.MessageSink
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -106,6 +107,7 @@ class SettingsHealthController(
         )
     }
 
+    @Suppress("TooGenericExceptionCaught")
     fun repair() {
         if (_state.value.busy) return
         _state.update { it.copy(repairing = true, repairReport = "") }
@@ -186,6 +188,10 @@ class SettingsHealthController(
             } catch (error: CancellationException) {
                 _state.update { it.copy(repairing = false) }
                 throw error
+            } catch (error: Exception) {
+                _state.update { it.copy(repairing = false) }
+                if (error.isProgrammingError()) throw error
+                messages.showRes(R.string.msg_action_failed)
             }
         }
     }

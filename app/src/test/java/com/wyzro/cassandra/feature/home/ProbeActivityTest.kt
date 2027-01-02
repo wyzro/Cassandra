@@ -1,5 +1,6 @@
 package com.wyzro.cassandra.feature.home
 
+import com.wyzro.cassandra.R
 import com.wyzro.cassandra.core.domain.BackupManager
 import com.wyzro.cassandra.core.model.CookieProfileUi
 import com.wyzro.cassandra.core.model.DownloadOptions
@@ -298,15 +299,67 @@ class ProbeActivityTest {
         gate.complete(Unit)
     }
 
+    @Test
+    fun searchCacheKeyCoversProbeOptions() = runTest {
+        val engine = FakeEngineGateway()
+        val home = homeController(engine)
+
+        home.search(SearchSource.YOUTUBE, "lofi", DownloadOptions())
+        assertEquals(1, engine.probeCalls)
+        // Same query and options: served from cache, no new probe.
+        home.search(SearchSource.YOUTUBE, "lofi", DownloadOptions())
+        assertEquals(1, engine.probeCalls)
+        // A probe-affecting option change must not reuse results
+        // fetched under the old options.
+        home.search(
+            SearchSource.YOUTUBE,
+            "lofi",
+            DownloadOptions(geoBypassCountry = "DE"),
+        )
+        assertEquals(2, engine.probeCalls)
+    }
+
+    @Test
+    fun queuedCountReportsTasksActuallyQueued() = runTest {
+        val downloads = FakeDownloadGateway()
+        val messages = FakeMessageSink()
+        val home = homeController(
+            FakeEngineGateway(),
+            downloads = downloads,
+            messages = messages,
+        )
+
+        // Every item skipped as already archived: nothing queued,
+        // no service start, and the message says so.
+        downloads.enqueueResult = { emptyList() }
+        val skipped = home.enqueueUrlsNow(
+            "https://www.youtube.com/watch?v=abc",
+        )
+        assertEquals(0, skipped?.count)
+        assertFalse(downloads.started)
+        assertTrue(
+            "res-${R.string.msg_nothing_added_to_queue}" in messages.shown,
+        )
+
+        // Duplicates resolving to one existing task count once.
+        downloads.enqueueResult = { listOf("task-1", "task-1") }
+        val duplicate = home.enqueueUrlsNow(
+            "https://www.youtube.com/watch?v=abc " +
+                "https://www.youtube.com/watch?v=def",
+        )
+        assertEquals(1, duplicate?.count)
+        assertTrue(downloads.started)
+    }
+
     private fun homeController(
         engine: FakeEngineGateway,
         cookies: FakeCookieRepository = FakeCookieRepository(),
+        downloads: FakeDownloadGateway = FakeDownloadGateway(),
+        messages: FakeMessageSink = FakeMessageSink(),
     ): HomeController {
         val settings = FakeSettingsRepository()
         val templates = FakeTemplateRepository()
         val observed = FakeObservedSourceRepository()
-        val messages = FakeMessageSink()
-        val downloads = FakeDownloadGateway()
         val settingsController = SettingsController(
             scope = CoroutineScope(Dispatchers.Unconfined),
             settingsRepository = settings,

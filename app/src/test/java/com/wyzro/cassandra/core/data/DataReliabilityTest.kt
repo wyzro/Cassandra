@@ -176,6 +176,41 @@ class DataReliabilityTest {
     }
 
     @Test
+    fun clearHistoryRemovesFilesOnlyForDeletedRows() = runTest {
+        val dao = database.downloadTasks()
+        val suffix = System.nanoTime().toString()
+        val doneId = "clear-done-$suffix"
+        val retriedId = "clear-retried-$suffix"
+        dao.insert(task(doneId, status = "COMPLETED"))
+        dao.insert(task(retriedId, status = "FAILED"))
+        val publisher = StoragePublisher(context)
+        val doneFile = File(publisher.taskDirectory(doneId), "video.mp4")
+            .apply { writeText("done") }
+        val retriedFile = File(
+            publisher.taskDirectory(retriedId),
+            "video.mp4.part",
+        ).apply { writeText("partial") }
+
+        TaskRepositoryAdapter(
+            context,
+            database,
+            publisher,
+            json,
+            onHistorySnapshot = {
+                // The failed task is retried after the snapshot but
+                // before the delete, so its row survives as queued.
+                dao.update(dao.getById(retriedId)!!.copy(status = "QUEUED"))
+            },
+        ).clearHistory()
+
+        assertNull(dao.getById(doneId))
+        assertFalse(doneFile.exists())
+        // The retried task is live again and keeps its partial files.
+        assertEquals("QUEUED", dao.getById(retriedId)?.status)
+        assertTrue(retriedFile.exists())
+    }
+
+    @Test
     fun trimHistoryCascadesLogs() = runTest {
         val dao = database.downloadTasks()
         dao.insert(task("old", status = "COMPLETED", createdAt = 1))
