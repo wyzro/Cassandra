@@ -320,10 +320,16 @@ class CassandraViewModel(
     fun isMeteredNetwork(): Boolean = homeController.isMeteredNetwork()
 
     // Downloads
-    override val queueTasks get() = downloadsController.queueTasks
     override val taskListCounts get() = downloadsController.taskListCounts
     override val activeQueueTasks get() = downloadsController.activeQueueTasks
-    override val historyTasks get() = downloadsController.historyTasks
+    override fun queueTasksForTab(queueSelected: Boolean) =
+        downloadsController.queueTasksForTab(queueSelected)
+    override fun historyTasksForTab(historySelected: Boolean) =
+        downloadsController.historyTasksForTab(historySelected)
+    override fun queueTasksSnapshot() =
+        downloadsController.queueTasksSnapshot()
+    override fun historyTasksSnapshot() =
+        downloadsController.historyTasksSnapshot()
     override fun historyDerivedForTab(historySelected: Boolean) =
         downloadsController.historyDerivedForTab(historySelected)
     override fun visibleTasks(

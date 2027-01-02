@@ -49,6 +49,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -121,11 +122,25 @@ fun DownloadsScreen(
     detailViewModel: TaskDetailRoute? = null,
     onOpenCookieProfiles: () -> Unit = {},
 ) {
-    val queueTasks by viewModel.queueTasks.collectAsStateWithLifecycle()
-    val taskListCounts by viewModel.taskListCounts.collectAsStateWithLifecycle()
-    val historyTasks by viewModel.historyTasks.collectAsStateWithLifecycle()
-    val settings by viewModel.settings.collectAsStateWithLifecycle()
     var selectedTab by rememberSaveable { mutableStateOf(DownloadTab.QUEUE) }
+    // Only the selected tab's list stays subscribed: the hidden
+    // list would rerun its 1,000-row query on every progress tick
+    // for rows nobody sees. The last list is retained across tab
+    // switches, so switching back shows it immediately.
+    val queueTasksFlow = remember(viewModel, selectedTab) {
+        viewModel.queueTasksForTab(selectedTab == DownloadTab.QUEUE)
+    }
+    val queueTasks by queueTasksFlow.collectAsStateWithLifecycle(
+        initialValue = viewModel.queueTasksSnapshot(),
+    )
+    val taskListCounts by viewModel.taskListCounts.collectAsStateWithLifecycle()
+    val historyTasksFlow = remember(viewModel, selectedTab) {
+        viewModel.historyTasksForTab(selectedTab == DownloadTab.HISTORY)
+    }
+    val historyTasks by historyTasksFlow.collectAsStateWithLifecycle(
+        initialValue = viewModel.historyTasksSnapshot(),
+    )
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
     // History aggregates are only shown on the history tab; the
     // queue tab collects an empty flow so the storage projection
     // behind them can unsubscribe while downloads progress.
@@ -185,7 +200,15 @@ fun DownloadsScreen(
     val visibleFlow = remember(viewModel, selectedTab, search, filter) {
         viewModel.visibleTasks(selectedTab == DownloadTab.QUEUE, search, filter)
     }
-    val visibleTasks by visibleFlow.collectAsStateWithLifecycle(initialValue = tabTasks)
+    // Keyed by tab: an unkeyed collector retains the previous
+    // tab's rows until the new flow emits, flashing (and making
+    // tappable) the wrong tab's tasks after a switch.
+    val visibleTasks = key(selectedTab) {
+        val collected by visibleFlow.collectAsStateWithLifecycle(
+            initialValue = tabTasks,
+        )
+        collected
+    }
     val onTaskLongPress = remember(selectedIds, selectionModeState) {
         { task: TaskSummary ->
             selectionModeState.value = true
@@ -219,15 +242,23 @@ fun DownloadsScreen(
         sortName = DownloadSort.NEWEST.name
     }
 
-    LaunchedEffect(queueTasks, historyTasks) {
-        val ids = (queueTasks + historyTasks).mapTo(mutableSetOf()) { it.id }
-        if (selectedIds.any { it !in ids }) selectedIds.retainAll(ids)
-        // A removed task must not leave a stale detail pane behind.
-        if (detailTaskId != null && detailTaskId !in ids &&
-            (queueTasks.isNotEmpty() || historyTasks.isNotEmpty())
-        ) {
-            detailTaskId = null
+    // Selection belongs to the selected tab (switching tabs clears
+    // it), so only that tab's list prunes it. The detail pane
+    // observes its task by id: a task that finishes and leaves the
+    // queue list keeps its pane, and a removed task shows the
+    // not-found state instead of stale details.
+    LaunchedEffect(tabTasks, taskListCounts, selectedTab) {
+        if (selectedIds.isEmpty()) return@LaunchedEffect
+        // An empty list whose count says otherwise has not loaded
+        // yet; pruning now would wipe a restored selection.
+        val tabCount = if (selectedTab == DownloadTab.QUEUE) {
+            taskListCounts.queue
+        } else {
+            taskListCounts.history
         }
+        if (tabTasks.isEmpty() && tabCount > 0) return@LaunchedEffect
+        val ids = tabTasks.mapTo(mutableSetOf()) { it.id }
+        if (selectedIds.any { it !in ids }) selectedIds.retainAll(ids)
     }
 
     Scaffold(
