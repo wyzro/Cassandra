@@ -12,6 +12,7 @@ import com.wyzro.cassandra.core.model.DownloadPhase
 import com.wyzro.cassandra.core.model.EngineExecutionException
 import com.wyzro.cassandra.core.model.EngineTimeoutException
 import com.wyzro.cassandra.core.model.PlaylistEntry
+import com.wyzro.cassandra.core.model.PotPingResult
 import com.wyzro.cassandra.core.model.TaskStatus
 import com.wyzro.cassandra.core.model.TaskSummary
 import com.wyzro.cassandra.core.settings.AppSettings
@@ -329,6 +330,45 @@ class UiFlowLogicTest {
     }
 
     @Test
+    fun supersededProviderPingResultIsNotDelivered() = runTest {
+        val engine = FakeEngineGateway()
+        val gate = CompletableDeferred<PotPingResult>()
+        engine.pingGates["http://127.0.0.1:4416"] = gate
+        engine.pingResult = PotPingResult.OK
+        val settings = settingsController(engine)
+        val staleResults = mutableListOf<PotPingResult>()
+        val latestResults = mutableListOf<PotPingResult>()
+
+        // The first test is still in flight when the address is
+        // edited and tested again; only the newer result may land.
+        settings.pingPotProvider("http://127.0.0.1:4416") {
+            staleResults += it
+        }
+        settings.pingPotProvider("http://127.0.0.1:4417") {
+            latestResults += it
+        }
+        assertEquals(listOf(PotPingResult.OK), latestResults)
+
+        gate.complete(PotPingResult.UNREACHABLE)
+        assertTrue(staleResults.isEmpty())
+        assertEquals(listOf(PotPingResult.OK), latestResults)
+    }
+
+    @Test
+    fun latestProviderPingFailureIsStillDelivered() = runTest {
+        val engine = FakeEngineGateway()
+        val gate = CompletableDeferred<PotPingResult>()
+        engine.pingGates["http://127.0.0.1:4416"] = gate
+        val settings = settingsController(engine)
+        val results = mutableListOf<PotPingResult>()
+
+        settings.pingPotProvider("http://127.0.0.1:4416") { results += it }
+        gate.completeExceptionally(IOException("connection refused"))
+
+        assertEquals(listOf(PotPingResult.UNREACHABLE), results)
+    }
+
+    @Test
     fun searchAndAnalyzeApplyResolvedCookieProfile() = runTest {
         val engine = FakeEngineGateway()
         val cookies = FakeCookieRepository(resolvedProfileId = "youtube-profile")
@@ -577,10 +617,34 @@ class UiFlowLogicTest {
         cookies: FakeCookieRepository = FakeCookieRepository(),
         downloads: FakeDownloadGateway = FakeDownloadGateway(),
     ): HomeController {
+        val messages = FakeMessageSink()
+        return HomeController(
+            scope = CoroutineScope(Dispatchers.Unconfined),
+            settingsRepository = settings,
+            settingsController = settingsController(
+                engine,
+                settings,
+                downloads,
+                messages,
+            ),
+            clock = { 1_000L },
+            engine = engine,
+            cookies = cookies,
+            downloads = downloads,
+            platform = FakePlatformActions(),
+            messages = messages,
+        )
+    }
+
+    private fun settingsController(
+        engine: EngineGateway,
+        settings: FakeSettingsRepository = FakeSettingsRepository(),
+        downloads: FakeDownloadGateway = FakeDownloadGateway(),
+        messages: FakeMessageSink = FakeMessageSink(),
+    ): SettingsController {
         val templates = FakeTemplateRepository()
         val observed = FakeObservedSourceRepository()
-        val messages = FakeMessageSink()
-        val settingsController = SettingsController(
+        return SettingsController(
             scope = CoroutineScope(Dispatchers.Unconfined),
             settingsRepository = settings,
             templatesRepository = templates,
@@ -592,17 +656,6 @@ class UiFlowLogicTest {
             backupFiles = FakeBackupFileStore(),
             temporaryFiles = FakeTemporaryFileCleaner(),
             appUpdates = FakeAppUpdateGateway(),
-            platform = FakePlatformActions(),
-            messages = messages,
-        )
-        return HomeController(
-            scope = CoroutineScope(Dispatchers.Unconfined),
-            settingsRepository = settings,
-            settingsController = settingsController,
-            clock = { 1_000L },
-            engine = engine,
-            cookies = cookies,
-            downloads = downloads,
             platform = FakePlatformActions(),
             messages = messages,
         )

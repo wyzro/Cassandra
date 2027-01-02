@@ -28,6 +28,7 @@ import com.wyzro.cassandra.core.model.EngineFreshnessStatus
 import com.wyzro.cassandra.core.model.EngineState
 import com.wyzro.cassandra.core.model.MediaMetadata
 import com.wyzro.cassandra.core.model.ObservedSourceUi
+import com.wyzro.cassandra.core.model.PotPingResult
 import com.wyzro.cassandra.core.model.PotProviderInjection
 import com.wyzro.cassandra.core.model.SecretProtector
 import com.wyzro.cassandra.core.model.StorageCompletedRow
@@ -469,6 +470,10 @@ class FakeEngineGateway(
     val probeTimeouts = mutableListOf<Long?>()
     val probeCookieFiles = mutableListOf<Boolean>()
 
+    /** Holds a provider ping open until the test completes it. */
+    val pingGates = mutableMapOf<String, CompletableDeferred<PotPingResult>>()
+    var pingResult: PotPingResult = PotPingResult.UNREACHABLE
+
     override val state: StateFlow<EngineState> = MutableStateFlow(EngineState.READY)
 
     override fun version(): String = versionName
@@ -496,6 +501,9 @@ class FakeEngineGateway(
         probeGate?.await()
         return MediaMetadata(id = "id", title = "Title", webpageUrl = url)
     }
+
+    override suspend fun pingPotProvider(baseUrl: String): PotPingResult =
+        pingGates[baseUrl]?.await() ?: pingResult
 
     override fun cancel(processId: String): Boolean = true
 

@@ -1239,7 +1239,14 @@ internal fun PotProviderSettings(
                 FilledTonalButton(
                     onClick = {
                         pingState = "testing"
-                        actions.pingPotProvider(baseUrlText.trim()) { result ->
+                        val testedUrl = baseUrlText.trim()
+                        actions.pingPotProvider(testedUrl) { result ->
+                            // Editing the address clears the status;
+                            // a result for the previous address must
+                            // not bring it back for the new one.
+                            if (baseUrlText.trim() != testedUrl) {
+                                return@pingPotProvider
+                            }
                             pingState = when (result) {
                                 PotPingResult.OK -> "ok"
                                 PotPingResult.INVALID_URL -> "invalid"

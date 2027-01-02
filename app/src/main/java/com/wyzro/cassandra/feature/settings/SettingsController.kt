@@ -255,12 +255,24 @@ class SettingsController(
     fun writePendingDiagnostics(uri: String?) =
         healthController.writePendingDiagnostics(uri)
 
+    // Only the newest provider test may report: editing the address
+    // re-enables the test button while an earlier ping is still in
+    // flight, and that stale result must not overwrite the new one.
+    private val potPingGeneration =
+        java.util.concurrent.atomic.AtomicLong(0)
+
     fun pingPotProvider(baseUrl: String, onResult: (PotPingResult) -> Unit) {
-        // The result callback fires exactly once, even when the ping
-        // itself fails instead of returning a result.
+        // The result callback fires at most once, even when the ping
+        // itself fails instead of returning a result, and not at all
+        // once a newer test has superseded this one.
+        val generation = potPingGeneration.incrementAndGet()
         val delivered = java.util.concurrent.atomic.AtomicBoolean(false)
         fun deliver(result: PotPingResult) {
-            if (delivered.compareAndSet(false, true)) onResult(result)
+            if (potPingGeneration.get() == generation &&
+                delivered.compareAndSet(false, true)
+            ) {
+                onResult(result)
+            }
         }
         scope.launchGuarded(
             onFailure = { deliver(PotPingResult.UNREACHABLE) },
