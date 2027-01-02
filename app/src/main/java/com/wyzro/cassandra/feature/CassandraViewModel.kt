@@ -324,7 +324,8 @@ class CassandraViewModel(
     override val taskListCounts get() = downloadsController.taskListCounts
     override val activeQueueTasks get() = downloadsController.activeQueueTasks
     override val historyTasks get() = downloadsController.historyTasks
-    override val historyDerived get() = downloadsController.historyDerived
+    override fun historyDerivedForTab(historySelected: Boolean) =
+        downloadsController.historyDerivedForTab(historySelected)
     override fun visibleTasks(
         queue: Boolean,
         search: String,

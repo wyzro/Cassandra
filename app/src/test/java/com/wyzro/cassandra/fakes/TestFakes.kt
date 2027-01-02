@@ -58,6 +58,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.onStart
 import kotlinx.serialization.json.Json
 
 /** A vault backed by a fresh in-memory key, for tests that store secrets. */
@@ -307,6 +308,8 @@ class FakeTaskRepository(
         ),
     )
 
+    var storageProjectionSubscriptions = 0
+
     override fun storageProjection(): Flow<StorageProjection> {
         val completed = tasks.filter { it.status == TaskStatus.COMPLETED }
             .sortedWith(compareBy({ it.sortOrder }, { it.createdAtMillis }))
@@ -349,7 +352,7 @@ class FakeTaskRepository(
                     )
                 },
             ),
-        )
+        ).onStart { storageProjectionSubscriptions++ }
     }
 
     override fun activeCount(): Flow<Int> =
